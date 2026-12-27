@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._ci_runs import Clock, ci_run
+from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._sample import SAMPLE_BASE, HarnessOrigin, Sample, make_submodule
 from SPHarness.tests.conftest import harness_missing, write_brick, write_harness_python, write_settings
 
@@ -941,14 +942,14 @@ def _a_run(state: str, name: str = "Release", **more: Any) -> dict[str, Any]:
 
 
 class Publication:
-    """GitHub and the time, for ``--wait``: ``gh`` gives ``readings`` in turn, then the last one for good — the runs
-    of the tag, or what is raised. A run that holds a ``headSha`` is given for that commit only."""
+    """GitHub and the time, for ``--wait``: ``gh`` gives readings in turn, then the last one for good — the runs
+    of the tag, what is raised, or ``None`` for a failure. A run that holds a ``headSha`` is given for that commit
+    only."""
 
     def __init__(self, repo: FakeRepo, capsys: pytest.CaptureFixture[str]) -> None:
         self.repo = repo
         self.capsys = capsys
-        self.readings: list[Any] = [[]]
-        self.commands: list[list[str]] = []
+        self.github = FakeGitHub()
         self.clock = Clock()
 
     @property
@@ -956,22 +957,13 @@ class Publication:
         """The time that the last wait spent, in seconds."""
         return sum(self.clock.sleeps)
 
-    def gh(self, args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        self.commands.append(args)
-        found = self.readings.pop(0) if len(self.readings) > 1 else self.readings[0]
-        if isinstance(found, Exception):
-            raise found
-        if found is None:
-            return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
-        commit = args[args.index("--commit") + 1] if "--commit" in args else None
-        shown = [run for run in found if commit is None or run.get("headSha", commit) == commit]
-        return subprocess.CompletedProcess(args, 0, json.dumps(shown), "")
-
     def wait(self, *readings: Any, tag: str = "v1") -> dict[str, Any]:
         """The answer of ``--wait <tag>``, which always exits 0."""
         import release
 
-        self.readings, self.commands = list(readings), []
+        failed = (1, "", "HTTP 502")
+        self.github.answers = {"run list": [failed if reading is None else reading for reading in readings]}
+        self.github.calls.clear()
         self.clock.sleeps.clear()
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(sys, "argv", ["release.py", "--wait", tag])
@@ -991,7 +983,7 @@ def publication(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.
     repo = FakeRepo()
     repo.remote["refs/tags/v1"] = _SHA
     found = Publication(repo, capsys)
-    monkeypatch.setattr(pr_ready, "run_gh", found.gh)
+    monkeypatch.setattr(pr_ready, "run_gh", found.github.gh)
     monkeypatch.setattr(release, "monotonic", found.clock.now)
     monkeypatch.setattr(release, "sleep", found.clock.sleep)
     monkeypatch.setattr(release, "get_main_worktree", lambda: tmp_path)
@@ -1122,8 +1114,8 @@ def test_the_wait_finds_a_workflow_of_any_name(publication: Publication) -> None
     """The project names its workflow file, and the event that starts it, as it wants."""
     publication.repo.remote["refs/tags/v2026.01.02.3"] = _SHA
     publication.wait([_a_run("success")], tag="v2026.01.02.3")
-    [command] = publication.commands
-    assert command[:4] == ["run", "list", "--branch", "v2026.01.02.3"]
+    [command] = publication.github.calls
+    assert command[:5] == ["gh", "run", "list", "--branch", "v2026.01.02.3"]
     assert not {"--workflow", "--event"} & set(command)
 
 

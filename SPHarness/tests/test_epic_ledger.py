@@ -1,7 +1,7 @@
 """``epic_ledger.py``: what is under way between the user and the orchestrator, kept by one script.
 
-Git is real: the sample project and its bare origin. ``gh`` is answered by the
-fake of ``test_epic_docs.py``, which keeps the documents' pull request.
+Git is real: the sample project and its bare origin. GitHub is the fake
+(``SPHarness/tests/_fake_github.py``), set up as in ``test_epic_docs.py``.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ class Ledger(Docs):
         result = epic_ledger.main([args[0], "--issue", str(EPIC), *args[1:]])
         out = json.loads(self._capsys.readouterr().out)
         assert result == code, out
+        self.asked_for_the_documents()
         return dict(out)
 
     def write(self, *args: str) -> dict[str, Any]:
@@ -62,7 +63,7 @@ class Ledger(Docs):
 
     def label_reads(self) -> int:
         """How many times the epic's labels were read on GitHub."""
-        return sum(call[:2] == ["issue", "view"] for call in self.github.calls)
+        return len(self.github.asked("issue", "view"))
 
 
 @pytest.fixture
@@ -795,13 +796,13 @@ def test_init_writes_an_empty_ledger_once(ledger: Ledger) -> None:
 
 
 def test_writes_go_to_the_documents_directory_and_are_pushed_by_epic_docs(ledger: Ledger) -> None:
-    head = ledger.github.head(SAMPLE_BASE)
+    head = ledger.head(SAMPLE_BASE)
     question = ledger.ask()
     # Only the directory of the documents, nothing committed nor pushed.
     assert ledger.file() is not None
     assert ledger.sample.git("status", "--porcelain", cwd=ledger.sample.main).stdout == ""
     assert ledger.sample.git("rev-parse", "HEAD", cwd=ledger.work).stdout.strip() == head
-    assert ledger.github.head(SAMPLE_BASE) == head
+    assert ledger.head(SAMPLE_BASE) == head
     assert sorted(path.name for path in ledger.work.parent.iterdir()) == [f"SMP-{EPIC}", f"SMP-{EPIC}.lock"]
 
     assert ledger.push()["status"] == "pushed"
@@ -873,7 +874,7 @@ def test_writers_in_turn_lose_nothing(ledger: Ledger, monkeypatch: pytest.Monkey
 
 
 def test_only_an_epic_has_a_ledger(ledger: Ledger) -> None:
-    ledger.github.labels = ["kind:feature", "target:product"]
+    ledger.github.issue(EPIC).labels = ["kind:feature", "target:product"]
     assert ledger("summary", code=1)["error"] == "not an epic"
     assert ledger("order", "--words", "go", code=1)["error"] == "not an epic"
     assert not ledger.work.exists()
@@ -1055,8 +1056,8 @@ def test_a_ledger_left_in_a_closed_pull_request_stops_the_reads(ledger: Ledger) 
     question = ledger.ask()
     ledger("settle", "--id", question, "--by", "user", "--answer", "A")
     assert ledger.push()["status"] == "pull-request"
-    assert ledger.github.pr is not None
-    ledger.github.pr["state"] = "CLOSED"
+    assert ledger.pr is not None
+    ledger.pr["state"] = "CLOSED"
     for args in (["summary"], ["order", "--words", "go"]):
         out = ledger(*args, code=1)
         assert out["error"] == "the ledger's pull request was closed unmerged"

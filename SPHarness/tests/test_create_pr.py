@@ -16,10 +16,9 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_PRODUCT, SAMPLE_TESTS, Sample
 from SPHarness.tests.conftest import write_settings
-
-PR_URL = "https://github.com/acme/sample/pull/99\n"
 
 GIT_BRANCH = ["git", "branch", "--show-current"]
 GIT_TOP = ["git", "rev-parse", "--show-toplevel"]
@@ -38,40 +37,32 @@ def _make_fake_run(
     issue_body: str = "",
     issue_labels: list[str] | None = None,
     changed_files: list[str] | None = None,
-    issue_view_rc: int = 0,
-    null_labels: bool = False,
     tree: str | None = None,
+    branch: str = "SMP_42",
+    **switches: Any,
 ):
     """Return ``(fake_run, seen)``; ``seen`` records every command.
 
-    ``null_labels`` emits a literal JSON ``"labels": null`` (what the API
-    can actually return), which is NOT the same as an empty list — see
-    :func:`test_null_labels_degrade_to_no_lane_note`.
+    Git is answered here, on ``branch``; GitHub is the fake, with its ``switches``, whose issues 17 and 42 have
+    ``issue_body`` and ``issue_labels`` and whose next pull request is 99.
     """
     seen: list[list[str]] = []
     tree = tree or _TREE[0]
+    github = FakeGitHub(branch=branch, next_pr=99, **switches)
+    for issue in (17, 42):
+        github.add(issue, body=issue_body, labels=issue_labels or [])
 
-    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         seen.append(list(cmd))
         head = cmd[:3]
+        if head in (GH_ISSUE_VIEW, GH_PR_LIST, GH_PR_CREATE):
+            return github(cmd, **kwargs)
         if head == GIT_BRANCH:
-            return subprocess.CompletedProcess(cmd, 0, stdout="SMP_42\n", stderr="")
-        if head == GH_PR_LIST:
-            return subprocess.CompletedProcess(cmd, 0, stdout="[]", stderr="")
+            return subprocess.CompletedProcess(cmd, 0, stdout=f"{branch}\n", stderr="")
         if head == GIT_PUSH:
             return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
         if head == GIT_DIFF:
             return subprocess.CompletedProcess(cmd, 0, stdout="\n".join(changed_files or []) + "\n", stderr="")
-        if head == GH_ISSUE_VIEW:
-            payload = json.dumps(
-                {
-                    "body": issue_body,
-                    "labels": None if null_labels else [{"name": name} for name in (issue_labels or [])],
-                }
-            )
-            return subprocess.CompletedProcess(cmd, issue_view_rc, stdout=payload, stderr="")
-        if head == GH_PR_CREATE:
-            return subprocess.CompletedProcess(cmd, 0, stdout=PR_URL, stderr="")
         if head == GIT_TOP:
             return subprocess.CompletedProcess(cmd, 0, stdout=f"{tree}\n", stderr="")
         raise AssertionError(f"unexpected command: {cmd}")
@@ -144,15 +135,10 @@ def test_the_story_line_follows_the_issue_flag(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """``--issue`` names the issue and the story, on any branch."""
-    fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"], changed_files=["a.py"])
-
-    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[:3] == GIT_BRANCH:
-            seen.append(list(cmd))
-            return subprocess.CompletedProcess(cmd, 0, stdout="some-branch\n", stderr="")
-        return fake_run(cmd, **kwargs)
-
-    _run_main(monkeypatch, run, ["--issue", "17"])
+    fake_run, seen = _make_fake_run(
+        issue_labels=["kind:feature", "target:factory"], changed_files=["a.py"], branch="some-branch"
+    )
+    _run_main(monkeypatch, fake_run, ["--issue", "17"])
     assert _created_body(seen) == _expected_plain_body(17)
 
 
@@ -229,7 +215,7 @@ def test_null_labels_degrade_to_no_lane_note(
     degrades to no declared target — no Lane note — and the PR is
     otherwise intact."""
     fake_run, seen = _make_fake_run(
-        null_labels=True,
+        answers={"issue view": [(0, json.dumps({"body": "", "labels": None}), "")]},
         changed_files=[PRODUCT_FILE],
     )
     _run_main(monkeypatch, fake_run)
@@ -243,7 +229,7 @@ def test_issue_view_failure_stops_before_the_push(
 ) -> None:
     """A failing ``gh issue view`` leaves the task's base unknown: exit 2, nothing pushed."""
     fake_run, seen = _make_fake_run(
-        issue_view_rc=1,
+        refuse={"issue view"},
         changed_files=[PRODUCT_FILE],
     )
     with pytest.raises(SystemExit) as exc:
@@ -321,15 +307,9 @@ def test_bad_base_labels_stop_before_the_push(
 
 def test_an_existing_pr_is_reported_first(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """Unreadable labels do not hide the PR that already exists."""
-    fake_run, seen = _make_fake_run(issue_view_rc=1)
-
-    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[:3] == GH_PR_LIST:
-            seen.append(list(cmd))
-            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps([{"number": 7, "url": "u"}]), stderr="")
-        return fake_run(cmd, **kwargs)
-
-    _run_main(monkeypatch, run)
+    opened = {"SMP_42": [{"number": 7, "url": "u", "state": "OPEN"}]}
+    fake_run, _seen = _make_fake_run(refuse={"issue view"}, prs=opened)
+    _run_main(monkeypatch, fake_run)
     out = json.loads(capsys.readouterr().out)
     assert (out["pr_number"], out["already_existed"]) == (7, True)
 

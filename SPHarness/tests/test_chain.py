@@ -5,9 +5,9 @@ harness installs itself there, and the test writes what it says is missing.
 Then every script runs from the sample's own copy, as a subprocess, the way
 the agents run it — setup, context, render, hand-off, the pre-commit run, the
 PR, one review round, the readiness verdict, the finish.
-A script that read a file of the project would not find it. GitHub and
-``claude`` (the conftest's fake) are executables first on ``PATH``; git is
-real.
+A script that read a file of the project would not find it. GitHub
+(``SPHarness/tests/_fake_github.py``, as a program) and ``claude`` (the
+conftest's fake) are executables first on ``PATH``; git is real.
 
 The chain runs in the two cases: ``SPHarness/`` a directory, and a submodule
 whose origin is local. Shorter runs: two worktrees on two versions of the
@@ -29,6 +29,8 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._ci_runs import ci_run
+from SPHarness.tests._fake_github import FakeGitHub, Program
 from SPHarness.tests._paths import HARNESS_DIR, HARNESS_DOCS, HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
@@ -62,131 +64,6 @@ LABELS = ("kind:bug", "kind:feature", "target:product", "target:factory")
 # The one that the sync makes by itself.
 EPIC_LABEL = "scale:epic"
 
-# A GitHub of one issue and at most one PR, kept in a JSON file, one call at a time, and of the issues filed there, with their links; any
-# other number is that one issue. The PR's head and diff are read from the bare
-# origin, and a merge moves its base there. A command it does not know fails, and is named in the log.
-_FAKE_GH = f"""#!{sys.executable}
-import fcntl, json, os, pathlib, re, subprocess, sys
-
-path = pathlib.Path(os.environ["SPH_FAKE_GH_STATE"])
-# Held until this call ends: a script may run several at once, and one would read the file that another is writing.
-turn = open(str(path) + ".lock", "w")
-fcntl.flock(turn, fcntl.LOCK_EX)
-state = json.loads(path.read_text(encoding="utf-8"))
-args = sys.argv[1:]
-issue, pr, filed = state["issue"], state["pr"], state["filed"]
-
-def git(*command):
-    return subprocess.run(["git", "--git-dir", state["origin"], *command], capture_output=True, text=True, check=True).stdout
-
-def value(flag):
-    return args[args.index(flag) + 1]
-
-def values(flag):
-    return [args[i + 1] for i, arg in enumerate(args) if arg == flag]
-
-def pull_request():
-    head = "refs/heads/" + pr["headRefName"]
-    return {{**pr, "headRefOid": git("rev-parse", head).strip()}} if pr["state"] == "OPEN" else pr
-
-def answer(data):
-    print(json.dumps(data))
-
-def ref(number):
-    other = filed[str(number)]
-    return {{"number": number, "title": other["title"], "state": other["state"], "stateReason": None, "closedAt": None,
-            "labels": {{"nodes": other["labels"]}}, "repository": {{"nameWithOwner": "acme/sample"}}}}
-
-def graph(one):
-    parent = one.get("parent")
-    return {{**one, "createdAt": "2026-01-01T00:00:00Z", "repository": {{"nameWithOwner": "acme/sample"}},
-            "labels": {{"nodes": one["labels"]}}, "parent": None if parent is None else ref(parent),
-            "blockedBy": {{"nodes": [ref(number) for number in one.get("blocked_by", [])]}},
-            "stateReason": None, "subIssues": {{"nodes": [
-                {{**ref(other["number"]), "blockedBy": {{"nodes": [ref(n) for n in other.get("blocked_by", [])]}}}}
-                for other in filed.values() if other.get("parent") == one["number"]]}}}}
-
-command = " ".join(args[:2])
-if command == "issue view":
-    answer(filed.get(args[2], issue))
-elif command == "issue create":
-    number = {FILED} + len(filed)
-    names = value("--label").split(",")
-    filed[str(number)] = {{"number": number, "title": value("--title"), "body": value("--body"), "state": "OPEN",
-                          "labels": [{{"name": name}} for name in names]}}
-    print(f"https://github.com/acme/sample/issues/{{number}}")
-elif command == "issue edit" and "--body-file" in args:
-    filed[args[2]]["body"] = pathlib.Path(value("--body-file")).read_text(encoding="utf-8")
-elif args[0] == "api" and args[2:] == ["--jq", ".id"]:
-    print(1000 + int(args[1].split("/")[-1]))
-elif args[:3] == ["api", "-X", "POST"]:
-    kind, number = args[3].split("/")[-1], int(args[3].split("/issues/")[1].split("/")[0])
-    other = int(args[5].split("=")[1]) - 1000
-    if kind == "sub_issues":
-        filed[str(other)]["parent"] = number
-    else:
-        filed[str(number)].setdefault("blocked_by", []).append(other)
-    answer({{}})
-elif command == "issue edit":
-    issue = filed.get(args[2], issue)
-    removed = values("--remove-label")
-    names = [label["name"] for label in issue["labels"]] + values("--add-label")
-    issue["labels"] = [{{"name": name}} for name in names if name not in removed]
-elif command == "issue close":
-    issue["state"] = "CLOSED"
-elif command == "label list":
-    answer(state["labels"])
-elif command == "label create":
-    state["labels"].append({{"name": args[2]}})
-elif command == "api graphql":
-    if any("issues(" in arg for arg in args):
-        answer({{"data": {{"repository": {{"issues": {{"pageInfo": {{"hasNextPage": False, "endCursor": None}},
-                "nodes": [graph(one) for one in filed.values()]}}}}}}}})
-    elif any("pullRequests(" in arg for arg in args):
-        query = next(arg for arg in args if arg.startswith("query="))
-        asked = re.findall(r'(b[0-9]+):pullRequests[(]headRefName:"([^"]+)"', query)
-        answer({{"data": {{"repository": {{alias: {{"nodes": [{{**pull_request(), "isCrossRepository": False}}]
-                if pr and branch == pr["headRefName"] else []}} for alias, branch in asked}}}}}})
-    else:
-        number = next(arg for arg in args if arg.startswith("number=")).removeprefix("number=")
-        answer({{"data": {{"repository": {{"issue": graph(filed.get(number, issue))}}}}}})
-elif command == "repo view" and value("--json") == "url":
-    print("https://github.com/acme/sample")
-elif command == "repo view":
-    answer({{"defaultBranchRef": {{"name": state["base"]}}}})
-elif command == "pr list":
-    mine = pr and value("--head") == pr["headRefName"]
-    answer([pull_request()] if mine and ("--state" in args or pr["state"] == "OPEN") else [])
-elif command == "pr create":
-    branch = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True, check=True).stdout.strip()
-    url = "https://github.com/acme/sample/pull/{PR}"
-    state["pr"] = {{"number": {PR}, "url": url, "title": value("--title"), "body": value("--body"), "state": "OPEN",
-                   "baseRefName": value("--base"), "headRefName": branch, "isDraft": False, "mergeable": "MERGEABLE",
-                   "mergeStateStatus": "CLEAN", "mergeCommit": None, "comments": []}}
-    print(url)
-elif command == "pr view":
-    print(pull_request()[value("--jq").removeprefix(".")]) if "--jq" in args else answer(pull_request())
-elif command == "run list":
-    answer([{{"name": "ci", "status": "completed", "conclusion": "success"}}])
-elif command == "pr checks":
-    answer([{{"name": "ci", "state": "SUCCESS", "bucket": "pass", "link": "https://ci"}}])
-elif command == "api --paginate":  # the files of the PR, merged by then: its head is on the base
-    print(git("diff", "--name-only", state["pr_base"], pr["headRefOid"]), end="")
-elif command == "pr comment":
-    pr["comments"].append({{"body": sys.stdin.read()}})
-elif command == "pr merge":
-    head = value("--match-head-commit")
-    state["pr_base"] = git("rev-parse", "refs/heads/" + pr["baseRefName"]).strip()
-    git("update-ref", "refs/heads/" + pr["baseRefName"], head)
-    pr.update(state="MERGED", headRefOid=head)
-    filed.get(pr["headRefName"].split("_")[-1], issue)["state"] = "CLOSED"
-else:
-    with open(str(path) + ".unknown", "a", encoding="utf-8") as log:
-        log.write(json.dumps(args) + "\\n")
-    sys.exit(9)
-path.write_text(json.dumps(state), encoding="utf-8")
-"""
-
 # A stand-in for the harness's project checks, which the pre-commit run starts too: it logs that it ran, after the
 # bricks. The harness's other tests, of no changed file, stay out of it.
 _PROJECT_CHECK = """\
@@ -215,37 +92,21 @@ class Chain:
         """The fakes are written in ``directory``; ``made`` are the labels that GitHub already has."""
         self.sample = sample
         self.harness = harness  # its own repository, when it is a submodule
-        self.state_file = directory / "github.json"
         self.log = directory / "bricks.log"
-        fakes = directory / "bin"
-        fakes.mkdir()
-        (fakes / "gh").write_text(_FAKE_GH, encoding="utf-8")
-        (fakes / "gh").chmod(0o755)
-        labels = [{"name": name} for name in ("kind:feature", "target:factory")]
-        issue = {
-            "number": ISSUE,
-            "title": "A greeting for all",
-            "body": "Say hello.",
-            "state": "OPEN",
-            "labels": labels,
-        }
-        self.state_file.write_text(
-            json.dumps(
-                {
-                    "origin": str(sample.origin),
-                    "base": SAMPLE_BASE,
-                    "issue": issue,
-                    "filed": {},
-                    "pr": None,
-                    "labels": [{"name": name} for name in made],
-                }
-            ),
-            encoding="utf-8",
+        github = FakeGitHub(
+            labels=list(made),
+            origin=str(sample.origin),
+            runs=[ci_run("ci")],
+            new_pr={"checks": [{"name": "ci", "state": "SUCCESS", "bucket": "pass", "link": "https://ci"}]},
+            next_number=FILED,
+            next_pr=PR,
         )
+        labels = ["kind:feature", "target:factory"]
+        github.add(ISSUE, title="A greeting for all", body="Say hello.", labels=labels)
+        self.program = Program(directory, github)
         self.env = {
             **os.environ,  # make_sample isolated git there too
-            "PATH": f"{fakes}{os.pathsep}{os.environ['PATH']}",
-            "SPH_FAKE_GH_STATE": str(self.state_file),
+            "PATH": self.program.path,
             "SAMPLE_LOG": str(self.log),
         }
         # The real directory, under the sample's git directory; and the caches of Python, beside the scripts.
@@ -257,8 +118,8 @@ class Chain:
             self.env.pop(name, None)
 
     @property
-    def github(self) -> dict[str, Any]:
-        return json.loads(self.state_file.read_text(encoding="utf-8"))
+    def github(self) -> FakeGitHub:
+        return self.program.github
 
     def ran(self) -> list[str]:
         """What the bricks and the harness's tests logged since the last call."""
@@ -268,17 +129,8 @@ class Chain:
 
     def script(self, tree: Path, name: str, *args: str, stdin: str = "", code: int = 0) -> str:
         """The stdout of ``<tree>/SPHarness/scripts/<name> <args>``, run from ``tree``; it must exit ``code``."""
-        result = subprocess.run(
-            [sys.executable, f"SPHarness/scripts/{name}", *args],
-            cwd=tree,
-            env=self.env,
-            input=stdin,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        unknown = Path(f"{self.state_file}.unknown")
-        assert not unknown.exists(), unknown.read_text(encoding="utf-8")
+        command = [sys.executable, f"SPHarness/scripts/{name}", *args]
+        result = self.program.run(command, cwd=tree, env=self.env, input=stdin)
         assert result.returncode == code, f"{name} {args}:\n{result.stdout}\n{result.stderr}"
         assert "Traceback" not in result.stderr, result.stderr
         return result.stdout
@@ -470,8 +322,8 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     assert chain.sample.git("status", "--porcelain", cwd=work).stdout == ""
     pr = chain.json(work, "create_pr.py", "--title", "Hello", "--summary", "- hello", "--issue", str(ISSUE))
     assert pr["pr_number"] == PR
-    assert f"Fixes #{ISSUE}" in chain.github["pr"]["body"]
-    crossing = re.findall(r"^- `(.+)`$", chain.github["pr"]["body"].partition("## Lane note")[2], re.MULTILINE)
+    assert f"Fixes #{ISSUE}" in chain.github.pr(PR)["body"]
+    crossing = re.findall(r"^- `(.+)`$", chain.github.pr(PR)["body"].partition("## Lane note")[2], re.MULTILINE)
     assert sorted(crossing) == sorted(product)
 
     # One review round, with one finding the default decisions settle.
@@ -509,7 +361,7 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     for candidate in ledger("followups")["candidates"]:
         ledger("followup", "--keys", candidate["key"], "--drop", "cosmetic")
     assert ledger("finish")["comment"] == "posted"
-    assert chain.github["pr"]["comments"][0]["body"].startswith("Review loop: 1 round(s), 1 finding(s)")
+    assert chain.github.pr(PR)["comments"][0]["body"].startswith("Review loop: 1 round(s), 1 finding(s)")
 
     # The finish: the merge, main's own render and after-merge step, the clean-up.
     ready = chain.json(work, "pr_ready.py", "--pr", str(PR), "--work-dir", str(work))
@@ -517,7 +369,7 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     done = chain.json(main, "finish_task.py", "--work-dir", str(work))
     assert done["status"] == "done", done
     assert not [line for line in done["done"] if line.startswith("Warning")], done
-    assert chain.github["pr"]["state"] == "MERGED"
+    assert chain.github.pr(PR)["state"] == "MERGED"
     assert (main / "README.md").read_text(encoding="utf-8").endswith("hello\n")
     assert (main / ".claude" / "agents" / "sph-finish-task.md").is_file()
     assert chain.ran() == [f"after_merge.sh {work}"]
@@ -565,6 +417,8 @@ def _agent(tree: Path) -> str:
 def test_two_worktrees_run_the_version_that_each_branch_records(installed: Chain) -> None:
     chain, main = installed, installed.sample.main
     trees = {}
+    with chain.program.changed() as github:
+        github.add(ISSUE + 4, labels=github.issue(ISSUE).labels)
     for number, word in ((ISSUE, "the first version"), (ISSUE + 4, "the second version")):
         _take(chain, main, _new_version(chain, word))
         chain.sample.git("commit", "-q", "-m", word, "SPHarness")
@@ -602,7 +456,7 @@ def test_a_task_that_moves_the_harness_goes_from_setup_to_finish(installed: Chai
     chain.script(work, "render_agents.py")
 
     chain.json(work, "create_pr.py", "--title", "Move it", "--summary", "- the harness", "--issue", str(ISSUE))
-    assert "## Lane note" not in chain.github["pr"]["body"]
+    assert "## Lane note" not in chain.github.pr(PR)["body"]
     ledger = ("--issue", str(ISSUE))
     chain.json(work, "review_ledger.py", "start-round", *ledger)
     folder = chain.json(work, "review_ledger.py", "consolidate", *ledger, stdin="[]")["verifier_input"]
@@ -631,13 +485,15 @@ def test_an_epic_and_its_tasks(installed: Chain, tmp_path: Path) -> None:
     refuses the epic and takes its first task, whose planner reads the document as the remote has it."""
     chain, main = installed, installed.sample.main
     epic, first, second = FILED, FILED + 1, FILED + 2
+    with chain.program.changed() as github:
+        github.issues.clear()  # the epic and its tasks alone
     chain.json(main, "create_issue.py", "--title", "Greet", "--body", "The goal.", "--labels", EPIC_LABEL)
     for title, after in (("Say hello", ()), ("Say goodbye", ("--blocked-by", str(first)))):
         given = ("--title", title, "--body", "Why.", "--labels", "kind:feature,target:product", "--parent", str(epic))
         chain.json(main, "create_issue.py", *given, *after)
-    filed = chain.github["filed"]
-    assert [number for number, issue in filed.items() if issue.get("parent") == epic] == [str(first), str(second)]
-    assert filed[str(second)]["blocked_by"] == [first]
+    filed = chain.github.issues
+    assert [number for number, issue in filed.items() if issue.parent == epic] == [first, second]
+    assert filed[second].blocked_by == [first]
 
     def document(text: str) -> None:
         opened = chain.json(main, "epic_docs.py", "open", "--issue", str(epic))

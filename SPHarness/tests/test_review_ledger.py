@@ -10,7 +10,8 @@ the failures that once happened.
 Every test drives ``main()`` in-process against a real git repository,
 the env-isolation pattern of ``SPHarness/tests/_gitrepo.py``. Nothing
 reaches the network: the ``led`` fixture stands in for the sync with
-origin, the issue's labels and ``gh``; the tests of the sync itself use
+origin and the issue's labels, and hands ``gh`` to the fake GitHub
+(``SPHarness/tests/_fake_github.py``); the tests of the sync itself use
 a bare repository as origin.
 
 The repository is built once per run (the template: the task branch, the
@@ -21,8 +22,8 @@ own commands in a copy of the template, inside the first test that needs
 each (so under that test's patches), then copied for each test. The
 pytest-xdist workers share them: a file lock lets one worker build a
 state while the others wait, and a state is renamed into place only once
-complete. A state holds only what is on disk; a fake's memory (``gh``'s
-comments, the issues) is not part of it.
+complete. A state holds only what is on disk; the fake GitHub's memory
+(the comments, the issues) is not part of it.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._paths import HARNESS_TESTS
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES, _built, run_directory
 
@@ -205,32 +207,6 @@ def _merged_for(stdin: Any) -> list[dict[str, str]]:
     return merged
 
 
-class FakeGh:
-    """Stands in for ``review_ledger._gh``: canned answers, and the calls it got."""
-
-    def __init__(self) -> None:
-        self.calls: list[tuple[tuple[str, ...], str | None]] = []
-        self.comments: list[dict[str, str]] = []
-
-    def __call__(self, ctx: Any, *args: str, stdin: str | None = None) -> str:
-        self.calls.append((args, stdin))
-        assert args[:2] != ("pr", "diff"), "GitHub refuses the diff of a large PR (HTTP 406)"
-        if args[:2] == ("pr", "comment"):
-            url = f"https://github.com/o/r/pull/9#issuecomment-{len(self.comments) + 1}"
-            self.comments.append({"body": (stdin or "").strip(), "url": url})  # GitHub strips the text it keeps
-            return ""
-        if args[0] == "api":
-            assert args[2:] == ("-X", "PATCH", "-F", "body=@-", "--silent"), args
-            (comment,) = [c for c in self.comments if args[1].endswith(f"/comments/{c['url'].rpartition('-')[2]}")]
-            comment["body"] = (stdin or "").strip()
-            return ""
-        if "baseRefName" in args:
-            return f"{SAMPLE_BASE}\n"
-        if "comments" in args:
-            return json.dumps({"comments": self.comments})
-        raise AssertionError(f"nothing of the review asks GitHub for this: {args}")
-
-
 @dataclass(frozen=True)
 class State:
     """A starting state that several tests share: ``steps`` played once per run on a copy of ``parent`` (of the
@@ -261,7 +237,8 @@ class Ledger:
         self.path = repo / LEDGER_REL
         self.consolidates = True
         self.recorded: dict[str, Any] = {}  # what the last ``add`` answered
-        self.gh = FakeGh()
+        self.github = FakeGitHub(branch=BRANCH, next_number=101)
+        self.github.add_pr(BRANCH, 9)
         self.fork = ""  # the commit where the branch left the PR's base (``based`` sets it)
         # No network in these tests: the branch is "in sync" and left its base at the template's commit, the lane is
         # feature × product.
@@ -272,6 +249,20 @@ class Ledger:
         monkeypatch.setattr(mod, "_sync", lambda ctx: _head(ctx.root))
         monkeypatch.setattr(mod, "_task_axes", lambda issue: dict(AXES))
         monkeypatch.setattr(mod, "_gh", self.gh)
+
+    def gh(self, ctx: Any, *args: str, stdin: str | None = None) -> str:
+        """Stands in for ``review_ledger._gh``, on the fake GitHub."""
+        asks = args[:2] in (("pr", "view"), ("pr", "comment")) or args[0] == "api"
+        assert asks, f"nothing of the review asks GitHub for this: {args}"
+        done = self.github.gh(list(args), cwd=str(ctx.root), input=stdin, check=False)
+        if done.returncode != 0:
+            raise self.mod.LedgerError(1, f"gh {args[0]} {args[1]} failed", detail=done.stderr)
+        return done.stdout
+
+    @property
+    def comments(self) -> list[dict[str, str]]:
+        """Those of the pull request."""
+        return self.github.pr(9).get("comments", [])
 
     def __call__(self, cmd: str, *args: str, stdin: Any = None) -> tuple[int, Any]:
         if cmd == "add" and "--fallback" not in args and self.consolidates:
@@ -3233,45 +3224,33 @@ def _drop(led: Ledger, keys: str, reason: str = "not yet") -> dict[str, Any]:
     return led.ok("followup", "--keys", keys, "--drop", reason)
 
 
-class FakeIssues:
-    """Stands in for the GitHub calls of ``followup``: the open issues, their bodies, the creation, the links."""
-
-    def __init__(self, mod: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.open: list[dict[str, Any]] = []
-        self.bodies: dict[int, str] = {}
-        self.created: list[dict[str, Any]] = []
-        self.linked: list[tuple[int, int | None, list[int]]] = []
-        self.create_answer: dict[str, Any] | None = None
-        self.link_status = "added"
-        monkeypatch.setattr(mod.issue_links, "read_open_issues", lambda: self.open)
-        monkeypatch.setattr(mod.issue_links, "read_links", lambda number: {"body": self.bodies[number]})
-        monkeypatch.setattr(mod.issue_links, "add_links", self._add_links)
-        monkeypatch.setattr(mod.create_issue, "create_linked", self._create)
-
-    def exists(self, number: int, title: str, body: str, parent: int | None = None) -> None:
-        self.open.append({"number": number, "title": title, "parent": {"number": parent} if parent else None})
-        self.bodies[number] = body
-
-    def _links(self, parent: int | None, blocked_by: list[int]) -> list[dict[str, Any]]:
-        targets = ([("parent", parent)] if parent is not None else []) + [("blocked_by", n) for n in blocked_by]
-        return [{"type": kind, "target": n, "status": self.link_status, "detail": ""} for kind, n in targets]
-
-    def _add_links(self, issue: int, parent: int | None = None, blocked_by: Any = ()) -> list[dict[str, Any]]:
-        self.linked.append((issue, parent, list(blocked_by)))
-        return self._links(parent, list(blocked_by))
-
-    def _create(self, title: str, body: str, labels: list[str], parent: int, blocked_by: list[int]) -> dict[str, Any]:
-        if self.create_answer is not None:
-            return self.create_answer
-        self.created.append(
-            {"title": title, "body": body, "labels": labels, "parent": parent, "blocked_by": blocked_by}
-        )
-        return {"issue_number": 100 + len(self.created), "links": self._links(parent, blocked_by)}
-
-
 @pytest.fixture
-def issues(led: Ledger, mod: ModuleType) -> FakeIssues:
-    return FakeIssues(mod, led.monkeypatch)
+def issues(led: Ledger) -> FakeGitHub:
+    """GitHub with the task's issue, for ``followup``: the next issue filed is 101."""
+    utils = importlib.import_module("utils")
+    real = utils.run
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return led.github(cmd, **kwargs) if cmd[0] == "gh" else real(cmd, **kwargs)
+
+    led.monkeypatch.setattr(utils, "run", run)
+    led.github.add(ISSUE)
+    return led.github
+
+
+def _filed(issues: FakeGitHub) -> list[dict[str, Any]]:
+    """The issues that the test's command filed."""
+    return [
+        {
+            "title": issue.title,
+            "body": issue.body,
+            "labels": issue.labels,
+            "parent": issues.parent_of(number),
+            "blocked_by": issues.blockers_of(number),
+        }
+        for number, issue in issues.issues.items()
+        if number > 100
+    ]
 
 
 def _file(led: Ledger, keys: str, title: str = "Fix the lock", *extra: str, kind: str = "bug") -> dict[str, Any]:
@@ -3580,12 +3559,12 @@ def test_followups_is_read_only(led: Ledger) -> None:
 # -- followup: file a group as one linked issue ---------------------------------
 
 
-def test_followup_files_a_group_as_one_linked_issue(led: Ledger, issues: FakeIssues) -> None:
+def test_followup_files_a_group_as_one_linked_issue(led: Ledger, issues: FakeGitHub) -> None:
     """One command: the issue is created as a sub-issue of the task, blocked by it, and recorded ``filed``."""
     led.load(CANDIDATE)
     _story(led, _D1, _D2)
     out = _file(led, "F-001,D-1")
-    assert issues.created == [
+    assert _filed(issues) == [
         {
             "title": "Fix the lock",
             "body": f"Follow-up of {SAMPLE_NAMES.ref(ISSUE)}\n\n{_BODY}",
@@ -3602,47 +3581,46 @@ def test_followup_files_a_group_as_one_linked_issue(led: Ledger, issues: FakeIss
     assert _keys(listed) == ["D-2"] and listed["recorded"] == [record]
 
 
-def test_followup_free_discovery_is_not_blocked_and_may_land_elsewhere(led: Ledger, issues: FakeIssues) -> None:
+def test_followup_free_discovery_is_not_blocked_and_may_land_elsewhere(led: Ledger, issues: FakeGitHub) -> None:
     led.load(CANDIDATE)
     _story(led, _D1)
     out = _file(led, "D-1", "Retry", "--target", "factory", kind="feature")
-    assert (issues.created[0]["blocked_by"], issues.created[0]["labels"]) == ([], ["kind:feature", "target:factory"])
+    assert (_filed(issues)[0]["blocked_by"], _filed(issues)[0]["labels"]) == ([], ["kind:feature", "target:factory"])
     assert out["blocked"] is False
 
 
-def test_followup_keeps_a_body_that_already_opens_with_the_marker(led: Ledger, issues: FakeIssues) -> None:
+def test_followup_keeps_a_body_that_already_opens_with_the_marker(led: Ledger, issues: FakeGitHub) -> None:
     led.load(CANDIDATE)
     body = f"Follow-up of {SAMPLE_NAMES.ref(ISSUE)}\n\n## Why this exists\n\nx"
     led.ok("followup", "--keys", "F-001", "--title", "T", "--kind", "bug", stdin=body)
-    assert issues.created[0]["body"] == body
+    assert _filed(issues)[0]["body"] == body
 
 
-def test_followup_adopts_the_issue_an_earlier_run_filed(led: Ledger, issues: FakeIssues) -> None:
+def test_followup_adopts_the_issue_an_earlier_run_filed(led: Ledger, issues: FakeGitHub) -> None:
     """A run that died after filing: the open issue with that title and opening line is adopted, not duplicated."""
     led.load(CANDIDATE)
     opening = f"Follow-up of {SAMPLE_NAMES.ref(ISSUE)}\n\nbody"
-    issues.exists(31, "Fix the lock", "Something else entirely")  # same title, not this task's follow-up
-    issues.exists(32, "Fix the lock", opening, parent=99)  # another task's sub-issue
-    issues.exists(40, "Fix the lock", opening, parent=ISSUE)
-    issues.exists(35, "Fix the lock", opening)  # filed, not linked yet
-    issues.exists(36, "Another title", opening)
+    issues.add(31, title="Fix the lock", body="Something else entirely")  # same title, not this task's follow-up
+    issues.add(32, title="Fix the lock", body=opening, parent=99)  # another task's sub-issue
+    issues.add(40, title="Fix the lock", body=opening, parent=ISSUE)
+    issues.add(35, title="Fix the lock", body=opening)  # filed, not linked yet
+    issues.add(36, title="Another title", body=opening)
     out = _file(led, "F-001")
-    assert issues.created == []
+    assert _filed(issues) == []
     assert (out["issue"], out["status"], out["duplicates"]) == (35, "adopted", [40])
-    assert issues.linked == [(35, ISSUE, [ISSUE])]
+    assert (issues.parent_of(35), issues.blockers_of(35)) == (ISSUE, [ISSUE])
+    assert len(issues.select("post")) == 2
     assert led.data()["followups"][0]["issue"] == 35
 
 
 @pytest.mark.parametrize("failure", ["refused", "raises"])
-def test_followup_records_nothing_when_nothing_is_filed(led: Ledger, issues: FakeIssues, failure: str) -> None:
+def test_followup_records_nothing_when_nothing_is_filed(led: Ledger, issues: FakeGitHub, failure: str) -> None:
     """A failure leaves no record: the candidate is offered again."""
     led.load(CANDIDATE)
     if failure == "refused":
-        issues.create_answer = {"error": "Failed to create issue", "detail": "gh: nope"}
+        issues.answers = {"issue create": [(1, "", "gh: nope")]}
     else:
-        led.monkeypatch.setattr(
-            led.mod.issue_links, "read_open_issues", lambda: (_ for _ in ()).throw(OSError("no gh"))
-        )
+        issues.answers = {"bulk": [OSError("no gh")]}
     before = led.path.read_bytes()
     err = led.fail("followup", "--keys", "F-001", "--title", "T", "--kind", "bug", stdin=_BODY)
     assert err["detail"] in ("gh: nope", "no gh")
@@ -3650,15 +3628,15 @@ def test_followup_records_nothing_when_nothing_is_filed(led: Ledger, issues: Fak
     assert _keys(_fu(led)) == ["F-001"]
 
 
-def test_followup_records_the_issue_when_only_a_link_failed(led: Ledger, issues: FakeIssues) -> None:
+def test_followup_records_the_issue_when_only_a_link_failed(led: Ledger, issues: FakeGitHub) -> None:
     led.load(CANDIDATE)
-    issues.link_status = "failed"
+    issues.refuse = {"post-parent", f"post-blocker:{ISSUE}"}
     out = _file(led, "F-001")
     assert led.data()["followups"][0]["issue"] == 101
     assert f"issue_links.py add --issue 101 --parent {ISSUE} --blocked-by {ISSUE}" in out["hint"]
 
 
-def test_followup_iceberg_is_filed_alone_as_a_feature_of_the_task_area(led: Ledger, issues: FakeIssues) -> None:
+def test_followup_iceberg_is_filed_alone_as_a_feature_of_the_task_area(led: Ledger, issues: FakeGitHub) -> None:
     led.load(CANDIDATE)
     _story(led, "- D-1 — Iceberg: rework the poller — a.py. Free.", _D2)
     assert (
@@ -3671,21 +3649,21 @@ def test_followup_iceberg_is_filed_alone_as_a_feature_of_the_task_area(led: Ledg
         ]
     )
     _file(led, "D-1", "Iceberg: rework the poller")
-    assert issues.created[0]["labels"] == ["kind:feature", "target:product"]
+    assert _filed(issues)[0]["labels"] == ["kind:feature", "target:product"]
 
 
-def test_followup_a_finding_lands_in_the_task_area(led: Ledger, issues: FakeIssues) -> None:
+def test_followup_a_finding_lands_in_the_task_area(led: Ledger, issues: FakeGitHub) -> None:
     led.load(CANDIDATE)
     err = led.fail("followup", "--keys", "F-001", "--title", "T", "--kind", "bug", "--target", "factory", stdin=_BODY)
-    assert "own area" in err["error"] and issues.created == []
+    assert "own area" in err["error"] and _filed(issues) == []
 
 
-def test_followup_needs_a_title_and_a_kind_or_a_drop(led: Ledger, issues: FakeIssues) -> None:
+def test_followup_needs_a_title_and_a_kind_or_a_drop(led: Ledger, issues: FakeGitHub) -> None:
     led.load(CANDIDATE)
     assert "--drop" in led.fail("followup", "--keys", "F-001", "--title", "T", stdin=_BODY)["error"]
 
 
-def test_followup_needs_a_body(led: Ledger, issues: FakeIssues) -> None:
+def test_followup_needs_a_body(led: Ledger, issues: FakeGitHub) -> None:
     led.load(CANDIDATE)
     assert "stdin" in led.fail("followup", "--keys", "F-001", "--title", "T", "--kind", "bug", stdin=" \n")["error"]
 
@@ -3712,7 +3690,7 @@ def test_followup_unknown_or_repeated_key_exits_1(led: Ledger, keys: str) -> Non
     assert led.path.read_bytes() == before
 
 
-def test_followup_a_recorded_key_is_final(led: Ledger, issues: FakeIssues) -> None:
+def test_followup_a_recorded_key_is_final(led: Ledger, issues: FakeGitHub) -> None:
     led.load(CANDIDATE)
     _story(led, _D1)
     _drop(led, "F-001")
@@ -3721,7 +3699,7 @@ def test_followup_a_recorded_key_is_final(led: Ledger, issues: FakeIssues) -> No
         "already has an outcome"
         in led.fail("followup", "--keys", "F-001", "--title", "T", "--kind", "bug", stdin=_BODY)["error"]
     )
-    assert issues.created == []
+    assert _filed(issues) == []
 
 
 def test_followup_needs_a_recorded_round(led: Ledger) -> None:
@@ -3794,7 +3772,7 @@ def _pushes(led: Ledger) -> list[str]:
     return pushed
 
 
-def test_finish_commits_pushes_and_posts_the_comment_once(led: Ledger, issues: FakeIssues) -> None:
+def test_finish_commits_pushes_and_posts_the_comment_once(led: Ledger, issues: FakeGitHub) -> None:
     led.load(CANDIDATE)
     _story(led, _D1)
     _git(led.repo, "add", "--", STORY_REL)
@@ -3806,14 +3784,14 @@ def test_finish_commits_pushes_and_posts_the_comment_once(led: Ledger, issues: F
     assert out == {"committed": True, "pushed": True, "comment": "posted", "malformed": [], "settled": []}
     assert _git(led.repo, "log", "-1", "--format=%s") == SAMPLE_NAMES.subject(ISSUE, "review ledger")
     assert pushed == [_head(led.repo)]  # pushed after the ledger commit
-    (comment,) = led.gh.comments
+    (comment,) = led.comments
     lines = comment["body"].splitlines()
     assert lines[0] == "Review loop: 1 round(s), 1 finding(s) — 0 fixed, 1 skipped."
     assert lines[1] == "Follow-ups: F-001 → #101; not filed: D-1 (cosmetic)."
     assert lines[4].startswith("| ID | Round |") and "| F-001 |" in lines[6]
     again = led.ok("finish")  # a resumed session
     assert (again["committed"], again["comment"]) == (False, "already there")
-    assert len(led.gh.comments) == 1
+    assert len(led.comments) == 1
 
 
 def test_finish_refuses_while_a_candidate_has_no_outcome(led: Ledger) -> None:
@@ -3822,14 +3800,14 @@ def test_finish_refuses_while_a_candidate_has_no_outcome(led: Ledger) -> None:
     pushed = _pushes(led)
     err = led.fail("finish")
     assert err["keys"] == ["F-001"] and "followup" in err["hint"]
-    assert pushed == [] and led.gh.comments == []
+    assert pushed == [] and led.comments == []
 
 
 def test_finish_refuses_while_the_loop_is_not_done(led: Ledger) -> None:
     led.load(FIX_PENDING)
     pushed = _pushes(led)
     assert led.fail("finish")["action"] == "fix-then-review"
-    assert pushed == [] and led.gh.comments == []
+    assert pushed == [] and led.comments == []
 
 
 def test_finish_refuses_uncommitted_work(led: Ledger) -> None:
@@ -4192,7 +4170,7 @@ def test_a_ledger_without_a_lane_runs_the_product_loop(led: Ledger) -> None:
     assert "lane" not in led.data()
 
 
-def test_factory_round_1_with_should_fix_only_ends_with_an_unreviewed_fix(led: Ledger, issues: FakeIssues) -> None:
+def test_factory_round_1_with_should_fix_only_ends_with_an_unreviewed_fix(led: Ledger, issues: FakeGitHub) -> None:
     """``fix-then-finish``, then ``cap --decision fixed``, then done; no follow-up candidate."""
     led.load(F_SHOULD_FIX)
     out = led.next()
@@ -4207,7 +4185,7 @@ def test_factory_round_1_with_should_fix_only_ends_with_an_unreviewed_fix(led: L
     assert _fu(led)["candidates"] == []
     pushed = _pushes(led)
     led.ok("finish")
-    assert pushed and "not reviewed" in led.gh.comments[0]["body"].splitlines()[2]
+    assert pushed and "not reviewed" in led.comments[0]["body"].splitlines()[2]
 
 
 def test_factory_round_1_must_fix_leads_to_a_check_round(led: Ledger) -> None:
@@ -4373,7 +4351,7 @@ def test_triage_does_not_list_a_settled_should_fix_of_round_3(led: Ledger) -> No
     assert led.triaged(_obj([_settled()]))["settled"] == []
 
 
-def test_triage_lists_only_its_round_and_finish_every_round(led: Ledger, issues: FakeIssues) -> None:
+def test_triage_lists_only_its_round_and_finish_every_round(led: Ledger, issues: FakeGitHub) -> None:
     """``finish`` lists the findings of the whole ledger, the resolved ones included."""
     led.triaged(_obj([_settled(note="first")]))
     _commit(led.repo, "a.py", "two\n")
@@ -4666,7 +4644,7 @@ def test_a_factory_loop_with_nothing_left_to_fix_ends_without_a_question(led: Le
     assert (step["action"], step["findings"]) == ("fix-then-finish", []) and "question" not in step
     led.ok("cap", "--decision", "fixed")
     assert led.ok("finish")["comment"] == "posted"
-    assert "were not reviewed" in led.gh.comments[0]["body"]
+    assert "were not reviewed" in led.comments[0]["body"]
 
 
 def _unverified_factory_round_2(led: Ledger, *named: str) -> None:
@@ -4816,7 +4794,7 @@ def test_a_should_fix_left_aside_is_fixed_and_named_before_the_end(led: Ledger, 
     led.ok("cap", "--decision", "fixed", "--fixed", "F-002")
     assert _unfixed(led) == []
     led.ok("finish")
-    (line,) = [line for line in led.gh.comments[0]["body"].splitlines() if "were not reviewed" in line]
+    (line,) = [line for line in led.comments[0]["body"].splitlines() if "were not reviewed" in line]
     assert "F-002 (aside)" in line and "F-001" not in line and "F-003" not in line
     led.set("F-002", "accepted", note="(b) the other way")  # to be fixed again: it is no longer called fixed
     assert "F-002 (aside)" not in led.mod._summary(led.data(), [])
@@ -4938,7 +4916,7 @@ def test_close_round_refuses_a_fix_it_cannot_record(led: Ledger, named: str) -> 
 
 
 @pytest.mark.parametrize("between", [False, True], ids=["file it after all", "fix it, then no"])
-def test_a_follow_up_asked_for_again_is_offered_again(led: Ledger, issues: FakeIssues, between: bool) -> None:
+def test_a_follow_up_asked_for_again_is_offered_again(led: Ledger, issues: FakeGitHub, between: bool) -> None:
     """The user declined the issue, then wants it: their last decision counts. One already filed stays as it is."""
     led.start()
     led.add(_obj([_finding("C-1", needs_user=True), _finding("C-2", title="other", needs_user=True)]))
@@ -4968,7 +4946,7 @@ def test_a_skip_corrected_after_finish_corrects_the_comment(led: Ledger, reviewe
         _factory(led)
     led.round(_obj([_finding(severity="should-fix")]), {"F-001": ("rejected", "user")})
     assert led.ok("finish")["comment"] == "posted"
-    assert "| rejected | user |" in led.gh.comments[0]["body"]
+    assert "| rejected | user |" in led.comments[0]["body"]
     led.set("F-001", "accepted")
     _commit(led.repo, "a.py", "the fix\n")
     led.ok("close-round")
@@ -4977,7 +4955,7 @@ def test_a_skip_corrected_after_finish_corrects_the_comment(led: Ledger, reviewe
     else:
         led.ok("cap", "--decision", "fixed", "--fixed", "F-001")
     assert led.ok("finish")["comment"] == "updated"
-    (comment,) = led.gh.comments
+    (comment,) = led.comments
     assert "0 skipped" in comment["body"] and "rejected" not in comment["body"]
 
 
@@ -5121,7 +5099,7 @@ def test_set_on_a_settled_finding_waits_for_the_started_round(led: Ledger) -> No
 
 @pytest.mark.parametrize("answer", ["another option", "follow-up"])
 def test_a_change_on_a_closed_factory_loop_ends_with_the_same_finish(
-    led: Ledger, issues: FakeIssues, answer: str
+    led: Ledger, issues: FakeGitHub, answer: str
 ) -> None:
     """``set``, the new commit, ``close-round --fixed``, ``next-round`` (``done``), ``finish``: still one PR comment, which says
     what holds now."""
@@ -5144,7 +5122,7 @@ def test_a_change_on_a_closed_factory_loop_ends_with_the_same_finish(
     out = led.ok("finish")
     assert (out["comment"], out["settled"]) == ("updated", [])
     assert pushed[-1] == _head(led.repo)
-    (comment,) = led.gh.comments
+    (comment,) = led.comments
     # It was committed after the last fixes.
     assert "Not reviewed after round 1: code of the task." in comment["body"]
     assert ("| rejected | user |" in comment["body"]) is (answer == "follow-up")
@@ -5720,7 +5698,7 @@ _STOPS: dict[str, tuple[Callable[[Ledger], None], str, str | None, int, list[str
 
 
 @pytest.mark.parametrize("case", sorted(_STOPS))
-def test_the_user_s_stop_is_recorded_at_every_action(led: Ledger, issues: FakeIssues, case: str) -> None:
+def test_the_user_s_stop_is_recorded_at_every_action(led: Ledger, issues: FakeGitHub, case: str) -> None:
     """Whatever the ledger asks for next: the stop closes the loop, what it leaves is offered, the comment is posted."""
     build, action, fixed, n, left = _STOPS[case]
     build(led)
@@ -5734,7 +5712,7 @@ def test_the_user_s_stop_is_recorded_at_every_action(led: Ledger, issues: FakeIs
         _drop(led, key)
     _pushes(led)
     assert led.ok("finish")["comment"] == "posted"
-    assert f"Stopped by the user at round {n}: enough." in led.gh.comments[0]["body"]
+    assert f"Stopped by the user at round {n}: enough." in led.comments[0]["body"]
     assert led.fail("cap", "--decision", "finish")["action"] == "done"  # nothing is left to stop
 
 
@@ -6151,7 +6129,7 @@ def _left_unread(led: Ledger, stopped: bool = False) -> list[str]:
         led.ok("cap", "--decision", "finish")
     _pushes(led)
     led.ok("finish")
-    return [line for line in led.gh.comments[-1]["body"].splitlines() if line.startswith("Not reviewed")]
+    return [line for line in led.comments[-1]["body"].splitlines() if line.startswith("Not reviewed")]
 
 
 def test_the_comment_says_what_no_round_read(led: Ledger) -> None:
@@ -6166,7 +6144,7 @@ def test_the_comment_says_what_no_round_read(led: Ledger) -> None:
     assert _left_unread(led, stopped=True) == [
         "Not reviewed after round 1: the merge of the base, texts, code of the task."
     ]
-    assert len(led.gh.comments) == 1
+    assert len(led.comments) == 1
 
 
 @pytest.mark.parametrize("change", _UNREAD, ids=lambda change: change.__name__[3:])
@@ -6195,7 +6173,7 @@ def test_the_comment_of_a_factory_task_keeps_its_line(led: Ledger) -> None:
     _commit(led.repo, "a.py", "the fix\n")
     led.ok("cap", "--decision", "fixed", "--fixed", "F-001")
     assert _left_unread(led) == []
-    assert "The last fixes, after round 1, were not reviewed" in led.gh.comments[-1]["body"]
+    assert "The last fixes, after round 1, were not reviewed" in led.comments[-1]["body"]
 
 
 @pytest.mark.parametrize("change", [_o_conflict, _o_new_code], ids=lambda change: change.__name__[3:])
@@ -6218,4 +6196,4 @@ def test_the_verifier_does_not_get_the_pr_body(led: Ledger) -> None:
     led.start("--force-full")
     led.consolidate(1)
     assert not _input(led, "pr_body.md").exists()
-    assert all("body" not in args for args, _stdin in led.gh.calls)
+    assert all("body" not in cmd for cmd in led.github.calls)
