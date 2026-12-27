@@ -1,0 +1,604 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "3c36d848f593311fec26563a365c2062c21f8222",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "ac990e629d9e4150b5a46844c92a745d061a7663",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-005": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "ca51a6bba3a8a40309f36e657a2d02b0f039b9a8",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "roster": [],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:599",
+      "title": "\"After a plan\", step 2 (D10, \"ask before you apply the rule\"): the answer to the `[orchestrator]` question has no return path, wakes nobody, and may come only at the end of the phase",
+      "note": "Real, but only a delay: the answer comes with the phase's next question or report, and nothing is lost. Choice: the leading session's message asks the phase to answer at once with `SendMessage`, which wakes it, and led-phase.md (\"With no question waiting\" and \"Sending\") gets that one exception; the page also says that the part is unknown when the answer does not name it. Set aside: answering on `[phase: report]`, which the ledger would record as the end of a phase still at work, or having the leading session read the session's `last`, which nothing wakes it to do.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:183",
+      "reproduces_when": "In an epic run as sessions, implementation A runs, plan B is over, both stories name the same file and A's story does not say which part. The leading session asks A's session; A follows led-phase.md and keeps the answer for its next question or its report, so no event comes and B stays held meanwhile.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:288"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:603",
+      "title": "\"After a plan\", steps 2 and 3 (D10): unhandled when the running implementation is a process in the middle of its turn, so it can receive no message",
+      "note": "The page asks for a message that a working process cannot receive. Choice: the same rule as the page already has for a corrected answer (lead-epic.md:434): the question and the message about the shared files go at the end of the process's turn, with its next `--resume`; when its story and its `changed` do not show the part, the new task is held until that answer. Set aside: treating the part as unknown at once, which would hold the task until the first one is merged, though D10 says to ask first.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:102",
+      "reproduces_when": "`epic_phases` is `processes`, or API mode is on, and a second plan ends while the first implementation is in the middle of its turn: `run_phase.py --resume` exits 1, both for the question of step 2 and for the message of step 3.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:610"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:575",
+      "title": "\"Before a merge\" (D11, refusal of the finish): unhandled when the task's implementation is a process, so the user has no session in which to type `finish the task`",
+      "note": "The story's Design already says what holds for a process: a refused action comes back in its `denied`. The page does not say so, and states that everything else on it holds for both modes (lead-epic.md:54). Fix: limit the sentence to a phase run as a session, and point to leading-a-phase.md, \"Sessions or processes\", for a process.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/leading-a-phase.md:69",
+      "reproduces_when": "In API mode or with `epic_phases: processes`, the user's yes is passed on by `run_phase.py --resume` and Claude Code refuses the merge: lead-epic.md sends the user to a session that does not exist, while leading-a-phase.md handles the refusal through `denied` and `--allow`.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:581"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/lead-epic.md:294",
+      "title": "\"A task is named in full\" (D9): the short form of `epic_state.py` leaves out a finished task whose worktree is gone, so it gives no `title` for it",
+      "note": "The short form does leave such a task out, but the same page already says that `--task <T>` gives a finished task whole (lines 37-39), and a session that takes the epic over after a `/clear` reads `--full` first (line 86), which gives every title.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/docs/lead-epic.md:37",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-review-acceptance-auditor.md.j2:93",
+      "title": "The acceptance auditor is sent to `.sph/verify/commit.log` for the result of any gate command a criterion names, but that log does not hold most of them",
+      "note": "Each mode writes its own log (verify.py:348), and the lane check and doc drift only print. The effect is a false finding, which the verifier can still refute. Fix: say what commit.log holds (`check`, `test-impacted`, the selected harness tests), that these run only once the lane check and doc drift let the run go on, and that a gate command absent from the log is left to CI and is no finding.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:486",
+      "reproduces_when": "A criterion reads `Verified by: python SPHarness/scripts/verify.py --quick <file>` (as in docs/stories/HAR-28.story.md:65) or names `--doc-drift`: the auditor finds no such command in commit.log, may not run it, and step 5 of its prompt makes the criterion a must-fix.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/sph-review-acceptance-auditor.md.j2:95"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/phase-protocols.md:307",
+      "title": "\"With a PR closed unmerged, it does the same once the user has said yes to a question, or at once with `--cleanup-closed-pr`\" is contradicted by `finish_task.py`",
+      "note": "True, but harmless, so lowered: the script asks before anything is removed and nothing is lost. The page only leaves out that work which would be lost is asked about first, with the flag too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:885",
+      "reproduces_when": "`finish_task.py --cleanup-closed-pr` on a task whose PR was closed unmerged and whose worktree holds uncommitted files: it answers `question` instead of cleaning up at once.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_finding_rule.py:30",
+      "title": "`CODE_REVIEWERS` types again five names that `REVIEWERS` already holds, and the property it stands for is never read from the agents",
+      "note": "Duplicates: SPHarness/tests/agents/test_finding_rule.py:21 — `REVIEWERS` already lists the same five names, and `_claude_tools` (SPHarness/tests/agents/test_agent_tools.py:52) already reads an agent's tools. Those five are exactly the reviewers whose `tools:` line holds `Bash`, so the set can be derived from the two; a code reviewer added later with `Bash` and without the block would then fail the test, which stays green today.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/agents/test_finding_rule.py:21",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/test_finding_rule.py:42"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:599",
+      "title": "[discuss] [AC 7] D10: who is asked which part of a shared file a task changes, when that task is already being implemented",
+      "note": "To decide: when a task is already being implemented and its story does not say which part of a shared file it changes, whom does the leading session ask? A. The session of its implementation, as the page says: it holds the same story, and resuming the plan's session by its launch would set the worktree back to the plan phase; D10 is then reworded to say so. B. The session of its plan, as D10 is written: the page changes. D10 is your own decision and its words make no exception, but the question you answered at the alignment check was about a task ready to start, not one already being implemented.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:603",
+      "reproduces_when": "A task is being implemented and its story does not say which part of a shared file it changes: the leading session asks the session of its implementation, where D10 says the session of its plan.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A. The session of its implementation: the page stays, D10 is reworded to say so; the task ready to start is still asked of the session of its plan (the user, through the leading session)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-131.story.md:35"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/led-phase.md:285",
+      "title": "\"Sending\": a phase asked \"at once\" while it waits on its own question is not told to end its turn on that question again",
+      "note": "Real, but the effect is only a false alarm. \"An answer to some of your questions\" (led-phase.md:180) does say to ask again, but the new sentence in \"Sending\" gives only two cases and competes with it. Fix: a phase that waited on a question ends its turn on that question again, also after the message that names the other task and the shared files (lead-epic.md, \"After a plan\", step 3).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:291",
+      "reproduces_when": "In an epic run as sessions, implementation A has ended its turn on \"Finish the task?\" and waits. The leading session asks it which part of a shared file it changes. A sends the answer with SendMessage and ends its turn on a plain sentence: `claude.waits` (SPHarness/scripts/launchers/claude.py:1415) no longer counts it as waiting, and after an hour the watch reports it as silent in the middle of its work.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:292"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:601",
+      "title": "\"After a plan\", step 2: the running implementation's uncommitted edits are not seen by the diff",
+      "note": "The page itself says that an implementation commits its code only at its end, so this diff is empty during most of its work, while `changed` also lists what is not committed. Nothing is lost: the second task to merge merges its base. Fix: compare the running task's worktree with its fork point, `git -C <worktree> diff $(git -C <worktree> merge-base origin/<base> HEAD) -- <file>`, and correct the sentence of the story's Design that says \"what the running branch has committed\".",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:601",
+      "reproduces_when": "Implementation A, not committed yet, has edited function `g` of `x.py`, while its story names only `f` there. The plan of B, which changes `g`, ends. `changed` shows `x.py`, but `git diff origin/<base>...<branch> -- x.py` prints nothing, so the parts look different and B starts beside A.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:603"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:609",
+      "title": "\"After a plan\", steps 2 and 3: the messages to an implementation the user took over contradict \"left alone until its report\"",
+      "note": "Choice: the question of step 2 and the message of step 3 are the exception to \"left alone\", as D10 asks both of the implementation with no exception. For a session as for a process, the new task is held until the answer, and the user is told so. Set aside: never writing to a phase that the user leads, and holding the new task until the first one is merged.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:241",
+      "reproduces_when": "The user has taken over the implementation of A, the plan of B ends, both change `x.py`, and A's story does not say which part. Step 2 says to ask A's session, while \"The round\", step 4, says to leave it alone until its report. If it is not asked, or answers late because a card is open, B waits without the user being told.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:242"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/led-phase.md:292",
+      "title": "A process's answer put first in its last message is read by leading-a-phase.md as a phase still at work",
+      "note": "The two pages read the same message in opposite ways. The scripts already accept the line anywhere in the message (`phase_lines`, SPHarness/scripts/launchers/phases.py:152). The effect is a needless turn, paid in API mode. Fix: leading-a-phase.md says \"holds none of the four lines\".",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/leading-a-phase.md:133",
+      "reproduces_when": "With `epic_phases` at `processes`, or in API mode, a finished plan is resumed to say which part of a shared file it changes. Its last message gives the answer, then `[phase: report]`. It opens on none of the four lines, so leading-a-phase.md says to resume it with `Go on.`, though the phase is over.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/leading-a-phase.md:133"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/install/commands/sph-create-plan.md:11",
+      "title": "The page says the command alone never commits the story, but \"skip alignment\" lets it commit and launch",
+      "note": "Choice: the prompt stays, and the texts that say \"never\" gain the exception \"unless your request says to skip the alignment\": the two commands and their generated copies, harness.md, overview.md, and row D12 of the story, a planner's call whose reason (\"its alignment check always asks\") is not true in that case. Set aside: making \"skip alignment\" have no effect when the phase runs from its slash command, which would refuse what the user asked for in plain words.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_planner.md.j2:309",
+      "reproduces_when": "The user types `/sph-create-plan finalize, skip alignment` for a task with no question left and no change of the user's surface. The planner skips the alignment questions, then commits, pushes and hands off, though the page says that this command never commits the story.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/commands/sph-create-plan.md:11"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

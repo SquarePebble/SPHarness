@@ -126,8 +126,10 @@ declared by exactly one `kind:*` and one `target:*` label on its issue.
   setting ships the harness itself ([settings.md](settings.md), "The one exception");
   `SPHarness/scripts/targets.py` applies them.
 - The target is declared, never inferred from the files a diff touches.
-  An issue with a missing or ambiguous label stops the agent, which asks
-  the user to label it.
+  When a label is missing or ambiguous, the agent asks the user for the
+  lane, which is their choice, then sets the label itself. A plan may go on
+  without it until its next phase, which follows from the target; an
+  implementation cannot pass the gate without it.
 - `bug-product` is diagnosed before it is fixed
   ([lanes/bug-product.md](lanes/bug-product.md)); the three other lanes
   follow [phase-protocols.md](phase-protocols.md).
@@ -214,7 +216,7 @@ unsettled. A doc is checked against its `covers:` entries that
 that guarantee it), outside the code-docs root (`CODE_DOCS_ROOT` of
 `targets.py`). Any other entry that exists only warns. Each entry is the
 path of a file of the repository, from its root: one that leads nowhere fails
-the check, wherever it points.
+the doc-drift check, wherever it points.
 
 A doc belongs to the target that `python SPHarness/scripts/targets.py <path>`
 prints in its first column for its repo-relative path: `product` is the

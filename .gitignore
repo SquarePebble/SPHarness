@@ -15,10 +15,10 @@ __pycache__/
 # SPHarness/scripts/agent_templates/, which are the tracked source. An agent
 # with another name is the project's own.
 .claude/agents/sph-*.md
-# The desktop app's phase pin, one machine's. The `*` takes what an
-# interrupted write can leave beside it, and an older revision's backup.
+# The desktop app's phase pin and the labels that the gate keeps, one machine's.
+# The `*` takes what an interrupted write can leave beside them.
 .claude/settings.local.json*
-.lane_check_cache
+.lane_check_cache*
 # .sph/settings.json is tracked; the rest is one machine's: its own settings,
 # the review rounds, the explanation pages, the epics' documents being edited,
 # who leads a session, the whole output of the last runs of the gate, the harness's

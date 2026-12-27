@@ -142,7 +142,7 @@ to go on on the other account or to wait, `Whose: the user's`. Once it is
 answered, run the command again: a review round goes on from where it stopped,
 and a planner gives only the reviewers that have no report.
 
-**A plan's last check.** In every led plan, run as a session or as a
+**A plan's alignment check.** In every led plan, run as a session or as a
 process: before it asks the alignment check, a plan commits its story and
 its review record and pushes its branch, and its question gives the link to
 the story at that commit, `<url>/blob/<commit>/<story path>`, the `url` of
@@ -181,9 +181,10 @@ these cases only:
   answer to what it asked. Say it before the questions.
 
 With no question waiting, what the orchestrator must know goes in your next
-question or in your report. Anything that you say outside a question and a
-report is recorded nowhere and wakes nobody, but for a take-over and a
-give-back, which are sent.
+question or in your report, unless its message asks for the answer at once
+("Sending", below). Anything that you say outside a question and a
+report is recorded nowhere and wakes nobody, but for a take-over, a
+give-back and such an answer, which are sent.
 
 **A corrected answer.** `The user corrects:` is the user's decision, whatever
 phase asked the question. Change what the old answer decided where it is
@@ -284,8 +285,15 @@ words, run `lead --to user`, and go on as before.
 them**, in their form, in your last message, whole. A script reads it there
 within seconds, records it in the epic's ledger and wakes the orchestrator,
 once for all that comes together. A message sent would wake it by itself, for
-nothing more. Only a take-over and a give-back are sent, each alone and at
-once, with `SendMessage`, to the address that an `[orchestrator]` message gave.
+nothing more. Only three things are sent, each alone and at once, with
+`SendMessage`, to the address that an `[orchestrator]` message gave: a take-over,
+a give-back, and the answer to an `[orchestrator]` message that asks for it at
+once, such as which part of a file your task changes. After that answer, go on
+with your work; a phase that waited on a question ends its turn on that
+question again, in its form, and one that was over, on its report again. So it
+does after a message that asks nothing, such as one that names another task and
+the files that it shares with yours. A process, which has no address, gives the answer in its last message, before its
+question or its report.
 One exception: a plan whose task joined its epic during that plan goes on
 sending them as below, to its report, for the session that leads it was leading
 a task alone.

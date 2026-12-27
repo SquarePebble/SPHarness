@@ -26,7 +26,7 @@ based test would pass spuriously on a repo that never gained the entry.
 
 The pattern carries a trailing `*` so it also covers
 the writer's **siblings** — the atomic-write temp
-(`settings.local.json.<pid>.tmp`). `finally` cleanup covers Ctrl-C and
+(`settings.local.json.<random>.tmp`). `finally` cleanup covers Ctrl-C and
 `SystemExit` but not `SIGKILL`, an OOM kill, or power loss, so a temp can
 survive; un-ignored it would be swept into the next commit by a
 `git add .claude/` and would
@@ -44,11 +44,13 @@ from SPHarness.tests._paths import HARNESS_DIR, HARNESS_INSTALL
 
 GITIGNORE = HARNESS_INSTALL / "gitignore"
 
-# Filenames the pattern must cover. The bare settings file is the
-# one the launcher writes; the other is the writer's sibling.
+# Filenames the patterns must cover: each file that the harness writes there, and the temporary sibling that a killed
+# write leaves.
 COVERED_FILENAMES = (
     ".claude/settings.local.json",
-    ".claude/settings.local.json.12345.tmp",
+    ".claude/settings.local.json.k3x9_a1b.tmp",
+    ".lane_check_cache",
+    ".lane_check_cache.k3x9_a1b.tmp",
 )
 
 
@@ -60,7 +62,7 @@ def _patterns() -> list[str]:
 
 @pytest.mark.parametrize("filename", COVERED_FILENAMES)
 def test_gitignore_pattern_covers_the_writer_siblings(filename: str) -> None:
-    """Each file the pin writer can leave behind is matched by some pattern.
+    """Each file that a write can leave behind is matched by some pattern.
 
     Matched with `fnmatch` against the patterns read from `.gitignore`.
     `fnmatch` is not a gitignore engine (its `*` crosses `/`), which is
@@ -68,10 +70,8 @@ def test_gitignore_pattern_covers_the_writer_siblings(filename: str) -> None:
     """
     matching = [p for p in _patterns() if fnmatch.fnmatch(filename, p)]
     assert matching, (
-        f"{filename!r} is matched by no .gitignore pattern — the pin "
-        f"writer's leftovers (the atomic-write temp) would be "
-        f"offered for commit, then swept into the next commit by "
-        f"a `git add .claude/`."
+        f"{filename!r} is matched by no .gitignore pattern — what a killed write leaves (the atomic-write temp) would "
+        f"be offered for commit, then swept into the next one by a `git add`."
     )
 
 

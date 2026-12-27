@@ -9,11 +9,12 @@ from the branch name (`<prefix>_<N>`) and the GitHub issue.
 This command runs the phase as a sub-agent in this session, in one shot:
 it cannot ask you questions, not even for the production data a
 diagnosis usually needs. It works from the issue and from your request
-below, and its answer ends where an interactive session would have
-asked you something. For an interactive session, run
+below, and stops at the first question it has for you. A diagnosis has one
+before its commit, its alignment check: unless your request says to skip
+the alignment, this command alone does not commit the story. To go on, run
 `claude --agent sph-diagnose-task` in the worktree.
 
-The phase diagnoses the bug (bug × product lane) into the story
+Run to its end, the phase diagnoses the bug (bug × product lane) into the story
 `docs/stories/<prefix>-<N>.story.md` — the root cause in one sentence
 with its file and function, the fix plan, the red-test spec — has the
 diagnosis reviewers attack it once it is stable, and at finalize commits and

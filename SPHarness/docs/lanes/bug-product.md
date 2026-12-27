@@ -44,14 +44,15 @@ fix-minimalist answers for the project's principles
 Fixes the diagnosed bug in the product's paths
 (the setting `paths`, [settings.md](../settings.md)), with the red-test protocol:
 
-1. Write each specified regression test first. Run each one red: it must
-   fail for the diagnosed reason, not on an import or collection error.
-   Record in the story's `Progress notes`, for each test, the command
-   `pytest <file>::<test> -vv`, and the line `FAILED …` or `ERROR …` of
-   pytest's short summary, copied whole; then, only when that line does
-   not say why the test failed, the lines of the same output that do,
-   copied as printed. `-vv` keeps pytest from cutting the line at the
-   terminal's width.
+1. Write each specified regression test first. Run each one red, one test
+   for each command: it must fail for the diagnosed reason, not on an import
+   or collection error. Record in the story's `Progress notes`, for each
+   test, before the next run, which replaces the log:
+   - the command `python SPHarness/scripts/verify.py --quick <file>::<test>`;
+   - the line of the test runner's summary that names the failure
+     (`FAILED …` or `ERROR …` with pytest), as printed;
+   - only when that line is cut or does not say why the test failed, the
+     lines of `.sph/verify/quick.log` that do.
 2. Apply the minimal fix; run the tests green.
 3. Fix at the diagnosed scope: no drive-by refactor or cleanup. Work
    wider than the cause is an `Iceberg:` discovery, never part of the bug
