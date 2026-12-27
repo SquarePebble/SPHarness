@@ -230,7 +230,7 @@ def test_an_abandoned_move_asks_about_the_commits_that_only_its_branch_holds(mov
 
     stopped = move.run(abandon, code=2)
     assert (stopped["status"], stopped["finish"]["status"]) == ("error", "question"), stopped
-    assert "their work" in stopped["finish"]["question"]
+    assert "their work" in stopped["finish"]["message"]
     assert move.git("ls-remote", "--heads", "origin", branch).split()[0] == theirs
     assert move.issue(first).state == "OPEN"
 
@@ -299,7 +299,7 @@ def test_a_shallow_copy_tells_a_rollback_from_a_move_forward(move: Move) -> None
 def test_a_setup_that_fails_after_filing_names_the_issue_to_set_up_again(move: Move) -> None:
     move.record(move.publish(FIRST))
     move.publish(SECOND)
-    move.refuse("issue view")
+    (move.main / "scripts" / "project" / "worktree.sh").write_text("exit 1\n", encoding="utf-8")
     failed = move.start(code=2)
     assert failed["status"] == "error"
     [filed] = move.filed()

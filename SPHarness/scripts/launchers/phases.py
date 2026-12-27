@@ -41,8 +41,8 @@ class UnknownPhaseError(ValueError):
     """Raised by ``resolve_agent_for_next_cmd`` for an unknown phase.
 
     Subclass of ``ValueError`` so legacy ``except ValueError`` blocks
-    keep working. Carrying the ``value`` and ``known`` attributes lets callers (notably ``next_step.py``) format their JSON
-    error payload without re-parsing the exception message.
+    keep working. The ``value`` and ``known`` attributes let callers (``next_step.py``, ``setup_task.py``) write the
+    ``detail`` of their JSON error without re-parsing the exception message.
 
     Attributes:
         value: The original ``next_cmd`` input that failed resolution

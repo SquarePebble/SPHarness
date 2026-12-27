@@ -514,6 +514,7 @@ class FakeGitHub:
         node = {
             "number": number,
             "title": issue.title,
+            "state": issue.state,
             "body": issue.body,
             "repository": {"nameWithOwner": issue.repo},
             "labels": {"nodes": _named(issue.labels)},

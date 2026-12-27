@@ -67,6 +67,7 @@ def test_read_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.Capture
     assert out == {
         "issue": 470,
         "title": "Grandma's recipes",
+        "state": "open",
         "labels": ["kind:feature", "target:factory"],
         "parent": {"number": 467, "state": "closed", "labels": ["scale:epic"]},
         "blocked_by": [
@@ -105,6 +106,7 @@ _GOOD_NODE = {
     "number": 5,
     "repository": {"nameWithOwner": "acme/sample"},
     "title": "t",
+    "state": "OPEN",
     "body": "b",
     "labels": {"nodes": []},
     "parent": None,

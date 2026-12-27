@@ -4,7 +4,7 @@
 Usage:
     python SPHarness/scripts/fetch_issue.py --issue 42
 
-Output: JSON with issue number, title, body, labels, state, the parsed
+Output: JSON with issue number, title, labels, state, the parsed
 lane axes (``kind``/``target``/``lane``) and ``declaration_complete``.
 The axis parsing and the declaration truth table live in :mod:`targets`.
 
@@ -31,7 +31,7 @@ def main() -> None:
     task_names.require_names()
 
     try:
-        data = read_issue(args.issue, "number,title,body,labels,state")
+        data = read_issue(args.issue, "number,title,labels,state")
     except IssueReadError as exc:
         output_json({"error": exc.error, "detail": exc.detail})
         sys.exit(2)
@@ -44,7 +44,6 @@ def main() -> None:
         {
             "issue_number": data["number"],
             "title": data["title"],
-            "body": data["body"],
             "labels": label_names,
             "state": data["state"],
             "kind": axes["kind"],

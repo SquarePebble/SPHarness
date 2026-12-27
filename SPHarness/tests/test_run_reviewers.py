@@ -312,13 +312,20 @@ def test_a_reviewer_that_failed_beside_a_replaced_one_runs_again_without_it(revi
 
 def test_each_process_carries_the_same_terms(reviews: Reviews) -> None:
     """The person's own permission mode, what waits for an approval refused, and every sub-agent in the foreground;
-    what was refused is listed, once."""
+    what was refused is listed, once, a change of a file by its path alone."""
     denial = {"tool_name": "Bash", "tool_use_id": "t", "tool_input": {"command": "make"}}
-    end = done() | {"permission_denials": [denial, denial]}
+    writes = [
+        {"tool_name": "Write", "tool_use_id": "t", "tool_input": {"file_path": "/a/b.md", "content": text}}
+        for text in ("one", "two")
+    ]
+    end = done() | {"permission_denials": [denial, denial, *writes]}
     helper = [init("none"), *reports(A, B), end]
     reviews.claude.script(**{f"subscription:{HELPER}": helper, f"subscription:{A}": [init("none"), end]})
     for agents in ((A, B), (A,)):
-        assert reviews.call(*agents)["denied"] == [{"tool": "Bash", "input": {"command": "make"}}]
+        assert reviews.call(*agents)["denied"] == [
+            {"tool": "Bash", "input": {"command": "make"}},
+            {"tool": "Write", "input": {"file_path": "/a/b.md"}},
+        ]
     for run in reviews.claude.runs():
         assert run["args"][run["args"].index("--permission-prompts") + 1] == "none"
         assert "--permission-mode" not in run["args"]

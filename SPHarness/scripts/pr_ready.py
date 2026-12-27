@@ -86,9 +86,9 @@ checks may not be listed yet; empty when the runs were not read),
 ``harness_unpushed`` counts),
 ``detail`` (one line). ``failed`` also holds the runs of rule 4, with their
 conclusion in ``name``, which ``checks`` does not count: their ``log`` is
-``false``, for there is none to read. Exit codes: 0 ready · 1 failed · 2 blocked · 3
+``false``, for there is none to read. Exit codes: 0 ready · 1 failed · 2
 error (bad arguments, GitHub or git unreadable, an unexpected exception) ·
-4 pending.
+3 blocked · 4 pending.
 """
 
 from __future__ import annotations
@@ -107,7 +107,7 @@ import harness_submodule  # type: ignore[import-not-found]
 from utils import output_json, run_gh, run_git  # type: ignore[import-not-found]
 
 POLL_S = 15
-EXIT_CODES = {"ready": 0, "failed": 1, "blocked": 2, "error": 3, "pending": 4}
+EXIT_CODES = {"ready": 0, "failed": 1, "error": 2, "blocked": 3, "pending": 4}
 
 _VIEW_FIELDS = "state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,baseRefName,mergeCommit"
 _CHECK_FIELDS = "name,state,bucket,link"

@@ -51,6 +51,15 @@ def _run_main(monkeypatch: pytest.MonkeyPatch, capsys, argv: list[str]) -> dict:
     return json.loads(capsys.readouterr().out)
 
 
+def _refused(monkeypatch: pytest.MonkeyPatch, capsys, work: Path) -> tuple[int, dict]:
+    """The removal of ``work``, which fails: its exit code and its error."""
+    with pytest.raises(SystemExit) as stopped:
+        _run_main(monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force"])
+    out = json.loads(capsys.readouterr().out)
+    assert list(out) == ["error", "detail"]
+    return int(stopped.value.code or 0), out
+
+
 def test_removal_keeps_the_branch(main_and_worktree, monkeypatch, capsys) -> None:
     """The removal's JSON, key for key; the branch stays."""
     main, work = main_and_worktree
@@ -86,16 +95,16 @@ def test_launched_from_inside_the_worktree_still_removes_it(main_and_worktree) -
     assert BRANCH in _branches(main)
 
 
+@pytest.mark.real_task_names
 def test_dir_gone_errors(main_and_worktree, monkeypatch, capsys) -> None:
-    """A missing dir reports an error."""
+    """A missing dir is a bad argument: the stop of every script, exit 2."""
     import shutil
 
     main, work = main_and_worktree
     monkeypatch.chdir(main)
     shutil.rmtree(work)
-    out = _run_main(monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force"])
-    assert out["status"] == "error"
-    assert "does not exist" in out["message"]
+    code, out = _refused(monkeypatch, capsys, work)
+    assert (code, out["error"]) == (2, "directory not found") and str(work) in out["detail"]
 
 
 # --- Never rmtree the main checkout or an unregistered path ------------------
@@ -113,8 +122,8 @@ def test_refuses_an_unrelated_clone(main_and_worktree, monkeypatch, capsys) -> N
     _git(other, "commit", "-q", "-m", "init")
     _git(other, "checkout", "-q", "-b", BRANCH)
     monkeypatch.chdir(main)  # the process runs from THIS repo's main checkout
-    out = _run_main(monkeypatch, capsys, ["--work-dir", str(other), "--issue", "77", "--force"])
-    assert out["status"] == "error"
+    code, out = _refused(monkeypatch, capsys, other)
+    assert code == 1 and "not a registered linked worktree" in out["detail"]
     assert other.exists()
 
 
@@ -306,8 +315,7 @@ def test_mvd_worktree_with_live_admin_dir_is_refused(main_and_worktree, monkeypa
     work.rename(moved)  # plain mv: <common>/worktrees/SMP_77 admin dir stays live
     # sanity: the moved path is unregistered, its .git still points into our repo
     assert cleanup_worktree_module()._registered_branch(main, moved)[0] == "absent"
-    out = _run_main(monkeypatch, capsys, ["--work-dir", str(moved), "--issue", "77", "--force"])
-    assert out["status"] == "error"
+    assert _refused(monkeypatch, capsys, moved)[0] == 1
     assert moved.exists() and (moved / "wip.txt").read_text() == "precious\n"
 
 

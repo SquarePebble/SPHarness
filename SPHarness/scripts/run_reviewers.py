@@ -30,7 +30,7 @@ JSON object:
 - the round is recorded, exit 0: the answer of ``add``, and ``message``, one
   line for the user on the account. When they say something, ``reason`` and
   ``discarded`` (``start-round``), ``missing`` and ``invalid``
-  (``consolidate``), and ``denied``, the actions refused to the agents;
+  (``consolidate``), and ``denied``, the actions refused to the agents (as ``run_phase.py`` gives them);
 - it is not, exit 1: ``error``, ``message`` and ``hint``. ``failed`` lists the
   reviewers that gave no report, each with its ``error``; ``limit`` is true
   when the account refuses and there is no other one to go on with. The round

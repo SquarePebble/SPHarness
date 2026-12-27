@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._fake_github import FakeGitHub
+from SPHarness.tests._gitrepo import make_repo
 from SPHarness.tests._sample import SAMPLE_BASE, Sample, make_sample
 from SPHarness.tests.conftest import FakeClaude, write_harness_python, write_settings
 
@@ -130,24 +131,32 @@ def _make_fake_run(labels: list[str], **switches: Any):
 
     def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         seen.append(list(cmd))
-        if cmd[:3] == ["gh", "issue", "view"]:
+        if cmd[:3] in (["gh", "issue", "view"], ["gh", "api", "graphql"]):
             return github(cmd, **kwargs)
         raise AssertionError(f"unexpected command after refusal: {cmd}")
 
     return fake_run, seen
 
 
+# The issue is read with its links, or alone when they cannot be read.
+_either_read = pytest.mark.parametrize("refuse", [set(), {"read"}], ids=["with-its-links", "alone"])
+
+
+@_either_read
 def test_undeclared_issue_refuses_with_backfill_command(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], refuse: set[str]
 ) -> None:
+    """The refusal is enforcement BY CONSTRUCTION: it comes before the fetch/branch/worktree machinery, so a refused
+    issue never touches git (the fake raises on any command but a read of the issue)."""
     import setup_task
 
     import utils
 
-    fake_run, _seen = _make_fake_run(["bug"])
+    fake_run, _seen = _make_fake_run(["bug"], refuse=refuse)
     monkeypatch.setattr(utils, "run", fake_run)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--no-worktree"])
     with pytest.raises(SystemExit) as exc:
-        setup_task.check_declaration(42)
+        setup_task.main()
     assert exc.value.code == 1
     out = json.loads(capsys.readouterr().out)
     assert "error" in out
@@ -157,48 +166,40 @@ def test_undeclared_issue_refuses_with_backfill_command(
     assert "<N>" not in out["detail"]
 
 
-def test_gh_failure_refuses(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("how", ["refuse", "explode"])
+def test_an_issue_that_cannot_be_read_stops_the_setup(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], how: str
+) -> None:
+    """Neither with its links nor alone: exit 1, before any git command."""
     import setup_task
 
     import utils
 
-    fake_run, _seen = _make_fake_run([], refuse={"issue view"})
-    monkeypatch.setattr(utils, "run", fake_run)
-    with pytest.raises(SystemExit) as exc:
-        setup_task.check_declaration(42)
-    assert exc.value.code == 1
-    assert "error" in json.loads(capsys.readouterr().out)
-
-
-def test_main_refuses_before_any_git_work(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """The declaration check is enforcement BY CONSTRUCTION: it runs before
-    the fetch/branch/worktree machinery, so a refused issue never touches
-    git (the fake raises on any non-``gh issue view`` command).
-    """
-    import setup_task
-
-    import utils
-
-    fake_run, seen = _make_fake_run([])
+    fake_run, seen = _make_fake_run([], **{how: {"read", "issue view"}})
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--no-worktree"])
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
     assert exc.value.code == 1
-    assert all(cmd[0] == "gh" for cmd in seen)
-    assert "gh issue edit 42 --add-label" in json.loads(capsys.readouterr().out)["detail"]
+    assert json.loads(capsys.readouterr().out).keys() == {"error", "detail"}
+    assert len(seen) == 2
 
 
+@_either_read
 @pytest.mark.parametrize("labels", [[], ["kind:feature", "target:product"]], ids=["no-lane", "a-lane"])
 def test_an_epic_is_never_set_up(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], base_world: BaseWorld, labels: list[str]
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    base_world: BaseWorld,
+    labels: list[str],
+    refuse: set[str],
 ) -> None:
     """The stop comes before the lane's check, and nothing is made: the fake refuses any command but the read."""
     import setup_task
 
     import utils
 
-    fake_run, _seen = _make_fake_run([*labels, "scale:epic"])
+    fake_run, _seen = _make_fake_run([*labels, "scale:epic"], refuse=refuse)
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--no-worktree"])
     with pytest.raises(SystemExit) as exc:
@@ -238,8 +239,8 @@ def test_new_refuses_the_epic_label(
 
 
 def _fake_run_success(labels: list[str]):
-    """The labels of issue 42 from the fake GitHub, which says nothing of its links, and every git call OK."""
-    github = FakeGitHub(silent={"read"})
+    """Issue 42 with ``labels`` from the fake GitHub, and every git call OK."""
+    github = FakeGitHub()
     github.add(42, labels=labels)
     return _fake_world(github)
 
@@ -265,7 +266,7 @@ def test_render_import_error_fails_loudly(
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "agent render failed"
     assert "render_agents.py --work-dir" in out["detail"]
-    assert "next_step.py --next-cmd create-plan" in out["detail"]
+    assert out["detail"].endswith(f"next_step.py --next-cmd create-plan --work-dir {tmp_path} --issue 42")
 
 
 def test_render_render_error_fails_loudly(
@@ -325,11 +326,7 @@ def test_setup_task_passes_labels_lane(
 
     setup_task.main()
     assert seen["lane"] == targets.parse_axes(labels)["lane"] == "bug-product"
-    out = json.loads(capsys.readouterr().out)
-    assert out["launch_error"] is None
-    # The success JSON carries the link warning (the fake answers the
-    # GraphQL read with an empty stdout: links unread).
-    assert out["links_warning"]
+    assert json.loads(capsys.readouterr().out)["launch_error"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -340,7 +337,7 @@ def test_setup_task_passes_labels_lane(
 def test_unknown_phase_is_refused_before_any_call(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """An unknown phase prints the error JSON and exits 1 with no ``gh``
+    """An unknown phase prints the error JSON and exits 2 with no ``gh``
     and no git call — both seams (``utils.run`` and the
     ``worktree-setup.sh`` subprocess) raise."""
     import setup_task
@@ -357,7 +354,7 @@ def test_unknown_phase_is_refused_before_any_call(
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--next-cmd", "made-up-phase"])
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
-    assert exc.value.code == 1
+    assert exc.value.code == 2
     out = json.loads(capsys.readouterr().out)
     assert out == {
         "error": "unknown phase 'made-up-phase' — refusing to set up",
@@ -656,7 +653,8 @@ def test_closed_blockers_go_on(
     assert out["links_warning"] == ""
     assert "links_text" not in out
     assert git_seen
-    assert len(github.select("read")) == 1
+    # The issue is read once, with its links.
+    assert (len(github.select("read")), len(github.select("issue view"))) == (1, 0)
     assert github.select("patch") == []
     assert github.issue(42).body == body
 
@@ -669,7 +667,7 @@ def test_links_unread(
     github: Any,
     how: str,
 ) -> None:
-    """Links that cannot be read → a warning; setup goes on."""
+    """Links that cannot be read → the issue is read alone, a warning, and setup goes on."""
     import issue_links
 
     if how == "refuse":
@@ -688,6 +686,7 @@ def test_links_unread(
     out = json.loads(capsys.readouterr().out)
     assert "no blocker was checked" in out["links_warning"]
     assert git_seen
+    assert len(github.select("issue view")) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -801,6 +800,26 @@ def test_new_refuses_an_incomplete_lane_before_gh(
     assert github.select("create") == []
 
 
+@pytest.mark.parametrize("content", [None, "é".encode("latin-1")], ids=["missing", "not-utf-8"])
+def test_new_refuses_a_body_it_cannot_read_before_gh(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    content: bytes | None,
+) -> None:
+    body = tmp_path / "body.md"
+    if content is not None:
+        body.write_bytes(content)
+    argv = ["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join(_TASK)]
+    with pytest.raises(SystemExit) as exc:
+        _main(monkeypatch, tmp_path, github, _TASK, argv)
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "the body file could not be read" and out["detail"]
+    assert github.select("create") == []
+
+
 def test_new_files_the_issue_then_sets_it_up(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
@@ -820,7 +839,11 @@ def test_new_files_the_issue_then_sets_it_up(
         "the user's text\nverbatim",
         [*labels, f"base:{SAMPLE_BASE}"],
     )
-    assert json.loads(capsys.readouterr().out)["branch"] == f"SMP_{seen['issue']}"
+    out = json.loads(capsys.readouterr().out)
+    assert (out["branch"], out["links_warning"]) == (f"SMP_{seen['issue']}", "")
+    assert seen["lane"] == "feature-factory"
+    # What was just written is not read again.
+    assert github.select("read") == github.select("issue view") == []
 
 
 @pytest.mark.parametrize("new", [True, False], ids=["new", "existing"])
@@ -1235,11 +1258,18 @@ def test_the_setup_says_what_came_from_origin(
     assert len([text for text in lines if "From origin: " in text]) == 1
 
 
+@_either_read
 @pytest.mark.parametrize("state", ["OPEN", "CLOSED"])
 def test_a_setup_on_a_closed_issue_says_so(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, state: str
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    state: str,
+    refuse: set[str],
 ) -> None:
     """The user named it: the setup goes on, and warns."""
+    github.refuse = refuse
     github.add(42, labels=_TASK, state=state)
     _worktree_setup(monkeypatch, tmp_path)
     _main(monkeypatch, tmp_path, github, _TASK, ["42"])
@@ -2773,6 +2803,34 @@ def test_a_branch_only_setup_ignores_a_branch_deleted_on_origin(
     sample.git("update-ref", "-d", "refs/heads/SMP_42", cwd=sample.origin)
     base = sample.push_from_elsewhere({"base.txt": "base\n"})
     assert _branch_only(monkeypatch, sample, github, base_world, local=False, on_origin=False) == base
+
+
+def test_a_setup_fetches_origin_once(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, github: Any) -> None:
+    """The worktree script relies on the fetch of the setup: the worktree starts from the base as origin has it now."""
+    import render_agents
+    import setup_task
+
+    import utils
+
+    repo = make_repo(tmp_path, monkeypatch)
+    base = repo.push_from_elsewhere({"base.txt": "base\n"})
+    assert repo.git("rev-parse", f"origin/{repo.base}").stdout.strip() != base
+    trace = tmp_path / "git.trace"
+    monkeypatch.setenv("GIT_TRACE", str(trace))
+    github.add(42, labels=_TASK)
+    real, answers = utils.run, _fake_world(github)
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return real(cmd, **kwargs) if cmd[0] == "git" else answers(cmd, **kwargs)
+
+    monkeypatch.setattr(utils, "run", run)
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: repo.main)
+    monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--no-launch"])
+    setup_task.main()
+    assert repo.git("rev-parse", "HEAD", cwd=repo.worktrees / "SMP_42").stdout.strip() == base
+    ran = [line.rstrip() for line in trace.read_text(encoding="utf-8").splitlines()]
+    assert len([line for line in ran if line.endswith("built-in: git fetch origin")]) == 1
 
 
 @pytest.mark.parametrize("held", [False, True], ids=["free", "in-a-worktree"])

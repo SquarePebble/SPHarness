@@ -6,6 +6,9 @@ Claude Code lives in :mod:`SPHarness.scripts.launchers.claude`.
 Exit codes of the scripts: 0 = success; 1 = the check failed, or the
 answer is "no"; 2 = usage or environment error (bad arguments, ``gh`` or
 git unusable). A script that departs from it says so in its docstring.
+Its error is one JSON object on stdout, ``{"error": <what failed>, "detail":
+<why, or what to do>}``, both always there
+(``SPHarness/docs/harness-files.md``, "The errors of a script").
 """
 
 from __future__ import annotations
@@ -259,12 +262,15 @@ def read_issue(issue: int, fields: str = "labels", *, stdin: int | None = None) 
     ``fields`` is ``gh``'s comma list. ``labels`` comes back as a list of
     names and ``number`` as GitHub sends it; any other field is a string.
     A field GitHub answers ``null`` is its empty value (``[]``, ``""``).
-    Raises :class:`IssueReadError` on a non-zero exit, an answer that is
-    not a JSON object, a missing ``number`` or a malformed label; an
-    exception of the subprocess call itself propagates. ``stdin`` is
+    Raises :class:`IssueReadError` when ``gh`` cannot be run, on a non-zero
+    exit, an answer that is
+    not a JSON object, a missing ``number`` or a malformed label. ``stdin`` is
     forwarded to :func:`run`.
     """
-    result = run_gh(["issue", "view", str(issue), "--json", fields], check=False, stdin=stdin)
+    try:
+        result = run_gh(["issue", "view", str(issue), "--json", fields], check=False, stdin=stdin)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise IssueReadError(f"Failed to fetch issue #{issue}", str(exc) or repr(exc)) from exc
     if result.returncode != 0:
         raise IssueReadError(f"Failed to fetch issue #{issue}", result.stderr.strip())
     try:

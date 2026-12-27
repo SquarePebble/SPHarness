@@ -107,6 +107,19 @@ def test_read_issue_raises_on_an_unusable_answer(
     assert exc.value.detail == ("gh: boom" if returncode else stdout)
 
 
+def test_read_issue_says_that_gh_cannot_be_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As any failed read: a script prints it as its error, not a traceback."""
+    import utils
+
+    def boom(*_args: object, **_kwargs: object) -> None:
+        raise FileNotFoundError("no gh here")
+
+    monkeypatch.setattr(utils, "run", boom)
+    with pytest.raises(utils.IssueReadError) as exc:
+        utils.read_issue(7)
+    assert (exc.value.error, exc.value.detail) == ("Failed to fetch issue #7", "no gh here")
+
+
 def test_table_cell_escapes_the_backslash_before_the_pipe() -> None:
     import utils
 

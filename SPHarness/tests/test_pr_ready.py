@@ -443,7 +443,7 @@ def test_pr_side_blockers(env, capsys, fields: dict[str, Any], code: str) -> Non
     repo, fake, clock, pr_ready = env
     fake.pr.update(headRefOid=repo.head(), **fields)
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
-    assert rc == 2
+    assert rc == 3
     assert out["status"] == "blocked"
     assert out["blockers"] == [code]
     assert out["head_sha"] == repo.head()
@@ -459,7 +459,7 @@ def test_blockers_list_every_code(env, capsys) -> None:
     fake.pr.update(headRefOid=repo.head(), isDraft=True, mergeable="CONFLICTING")
     (repo.work / "notes.txt").write_text("x\n")
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
-    assert (rc, out["status"]) == (2, "blocked")
+    assert (rc, out["status"]) == (3, "blocked")
     assert out["blockers"] == ["draft", "conflict", "uncommitted"]
 
 
@@ -477,7 +477,7 @@ def test_untracked_file_blocks(env, capsys) -> None:
     (repo.work / "notes.txt").write_text("x\n")
     (repo.work / "ignored.txt").write_text("gitignored: not listed\n")
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
-    assert (rc, out["status"]) == (2, "blocked")
+    assert (rc, out["status"]) == (3, "blocked")
     assert out["blockers"] == ["uncommitted"]
     assert out["local"]["uncommitted"] == ["?? notes.txt"]
     assert fake.times("checks") == []
@@ -491,7 +491,7 @@ def test_unpushed_commit_blocks_before_waiting(env, capsys) -> None:
     fake.pr.update(headRefOid=pr_head)
     fake.pr["checks"] = [check("Tests (100% Coverage)", "pending")]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
-    assert (rc, out["status"]) == (2, "blocked")
+    assert (rc, out["status"]) == (3, "blocked")
     assert out["blockers"] == ["unpushed"]
     assert out["local"] == {"uncommitted": [], "unpushed": 2, "harness_unpushed": 0}
     assert "2" in out["detail"]
@@ -504,7 +504,7 @@ def test_worktree_dirtied_during_wait_blocks(env, capsys) -> None:
     fake.pr["checks"] = [check("Tests (100% Coverage)", "pending")]
     clock.on_sleep.append(lambda: (repo.work / "late.txt").write_text("x\n"))
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
-    assert (rc, out["status"]) == (2, "blocked")
+    assert (rc, out["status"]) == (3, "blocked")
     assert out["blockers"] == ["uncommitted"]
     assert out["local"]["uncommitted"] == ["?? late.txt"]
     assert fake.times("view") == [0.0, 15.0]
@@ -517,7 +517,7 @@ def test_merged_with_local_work_reports_both(env, capsys) -> None:
     (repo.work / "notes.txt").write_text("x\n")
     fake.pr.update(headRefOid=pr_head, state="MERGED", mergeable="UNKNOWN", mergeStateStatus="UNKNOWN")
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
-    assert (rc, out["status"]) == (2, "blocked")
+    assert (rc, out["status"]) == (3, "blocked")
     assert out["blockers"] == ["merged", "uncommitted", "unpushed"]
     assert out["local"] == {"uncommitted": ["?? notes.txt"], "unpushed": 1, "harness_unpushed": 0}
 
@@ -550,7 +550,7 @@ def test_an_unpublished_commit_of_the_submodule_blocks(env, capsys, harness: Har
     repo.git("submodule", "--quiet", "update", "--init", "SPHarness")
     fake.pr.update(headRefOid=head, baseRefName=SAMPLE_BASE)
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
-    assert (rc, out["status"]) == (2, "blocked")
+    assert (rc, out["status"]) == (3, "blocked")
     assert out["blockers"] == ["harness-unpushed"]
     assert out["local"] == {"uncommitted": [], "unpushed": 0, "harness_unpushed": 1}
     assert "1 commit(s) inside SPHarness/ that are on no branch of its origin" in out["detail"]
@@ -585,7 +585,7 @@ def test_a_submodule_that_cannot_be_read_is_a_failed_read(env, capsys, harness: 
 
     fake.real_run = run
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
-    assert (rc, out["status"]) == (3, "error")
+    assert (rc, out["status"]) == (2, "error")
     assert "fatal: bad object" in out["detail"]
 
 
@@ -603,7 +603,7 @@ def test_gh_view_unreadable_is_error(env, capsys, response: Response) -> None:
     repo, fake, _clock, pr_ready = env
     fake.github.answers["pr view"] = [response]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=30))
-    assert rc == 3
+    assert rc == 2
     assert out["status"] == "error"
     assert out["head_sha"] is None
     assert out["pr"] == PR
@@ -616,7 +616,7 @@ def test_gh_view_without_head_is_a_failed_read(env, capsys) -> None:
     repo, fake, _clock, pr_ready = env
     fake.pr.update(headRefOid=None)
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
-    assert (rc, out["status"]) == (3, "error")
+    assert (rc, out["status"]) == (2, "error")
     assert "headRefOid" in out["detail"]
 
 
@@ -629,7 +629,7 @@ def test_checks_unreadable_is_a_failed_read(env, capsys, response: Response) -> 
     repo, fake, _clock, pr_ready = env
     fake.github.answers["pr checks"] = [response]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
-    assert (rc, out["status"]) == (3, "error")
+    assert (rc, out["status"]) == (2, "error")
     assert "gh pr checks" in out["detail"]
 
 
@@ -643,7 +643,7 @@ def test_runs_unreadable_is_a_failed_read(env, capsys, response: Response) -> No
     repo, fake, _clock, pr_ready = env
     fake.github.answers["run list"] = [response]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
-    assert (rc, out["status"]) == (3, "error")
+    assert (rc, out["status"]) == (2, "error")
     assert "gh run list" in out["detail"]
 
 
@@ -668,7 +668,7 @@ def test_head_still_missing_is_a_failed_read(env, capsys) -> None:
     repo, fake, _clock, pr_ready = env
     fake.pr.update(headRefOid="1234567890123456789012345678901234567890")
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
-    assert (rc, out["status"]) == (3, "error")
+    assert (rc, out["status"]) == (2, "error")
     assert "1234567890123456789012345678901234567890" in out["detail"]
 
 
@@ -685,7 +685,7 @@ def test_git_status_failure_is_a_failed_read(env, capsys, monkeypatch) -> None:
 
     monkeypatch.setattr(utils, "run", broken)
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
-    assert (rc, out["status"]) == (3, "error")
+    assert (rc, out["status"]) == (2, "error")
     assert "git status" in out["detail"]
 
 
@@ -710,7 +710,7 @@ def test_ancestry_failure_is_a_failed_read(env, capsys, monkeypatch, command: st
 
     monkeypatch.setattr(utils, "run", broken)
     code, out = run_main(capsys, pr_ready, *ready_args(repo))
-    assert (code, out["status"]) == (3, "error")
+    assert (code, out["status"]) == (2, "error")
     assert command in out["detail"]
 
 
@@ -739,7 +739,7 @@ def test_bad_arguments_are_errors(env, capsys, tmp_path: Path, case: str) -> Non
         "git-dir": ["--pr", str(PR), "--work-dir", str(repo.work / ".git")],
     }[case]
     rc, out = run_main(capsys, pr_ready, *args)
-    assert rc == 3
+    assert rc == 2
     assert out["status"] == "error"
     assert out["head_sha"] is None
     # At once: no wait, no gh call.
@@ -755,6 +755,6 @@ def test_unexpected_exception_is_error(env, capsys, monkeypatch) -> None:
 
     monkeypatch.setattr(pr_ready, "run_gh", boom)
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
-    assert (rc, out["status"]) == (3, "error")
+    assert (rc, out["status"]) == (2, "error")
     assert "unexpected" in out["detail"]
     assert out["pr"] == PR

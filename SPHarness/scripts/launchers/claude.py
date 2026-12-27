@@ -703,16 +703,21 @@ def _parts(event: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _denials(value: object) -> tuple[dict[str, Any], ...]:
-    """The refused actions of a ``result``'s ``permission_denials``, each ``{"tool", "input"}``."""
-    entries = value if isinstance(value, list) else []
-    return tuple(
-        {
-            "tool": entry["tool_name"],
-            "input": entry.get("tool_input") if isinstance(entry.get("tool_input"), dict) else {},
-        }
-        for entry in entries
-        if isinstance(entry, dict) and _text(entry.get("tool_name"))
-    )
+    """The refused actions of a ``result``'s ``permission_denials``, each ``{"tool", "input"}``, once. Of a change of a
+    file, the input keeps the path alone: it is what the user allows, and the text may be long. Any other action is
+    whole: it is what they judge."""
+    found: list[dict[str, Any]] = []
+    for entry in value if isinstance(value, list) else []:
+        if not isinstance(entry, dict) or not _text(entry.get("tool_name")):
+            continue
+        tool, given = entry["tool_name"], entry.get("tool_input")
+        given = given if isinstance(given, dict) else {}
+        if tool in _EDITS:
+            given = {name: text for name, text in given.items() if name in _FILE_FIELDS}
+        action = {"tool": tool, "input": given}
+        if action not in found:
+            found.append(action)
+    return tuple(found)
 
 
 # The fields of a tool's input that name the file it acts on.
@@ -1567,11 +1572,11 @@ def stopped_unrecorded(
     ]
 
 
-def resume_command(work_dir: str, issue: int | str, title: str, entry: dict[str, Any], *, led: bool) -> str:
+def resume_command(work_dir: str, issue: int | str, entry: dict[str, Any], *, led: bool) -> str:
     """The command that resumes the recorded session ``entry``; ``led`` by the session that runs it."""
     return shlex.join([
         "python", "SPHarness/scripts/next_step.py", "--next-cmd", entry["phase"], "--work-dir", work_dir,
-        "--issue", str(issue), "--title", title, "--launch", *(["--led"] if led else []), "--resume", entry["id"],
+        "--issue", str(issue), "--launch", *(["--led"] if led else []), "--resume", entry["id"],
     ])  # fmt: skip
 
 
@@ -1601,7 +1606,7 @@ def own_stopped(
             f'"{latest["title"]}" (session {latest["id"]}), the recorded session of this phase, has stopped, and its '
             "conversation is kept: it may hold a question that waits for you, and the session that runs does not know it."
         ]
-    command = resume_command(work_dir, issue, latest["title"], latest, led=led)
+    command = resume_command(work_dir, issue, latest, led=led)
     leads = "" if led else " (a session that leads the phase adds --led)"
     return [
         f'"{latest["title"]}" (session {latest["id"]}), the session of this phase, has stopped, and its conversation is '
@@ -1661,7 +1666,7 @@ def remove_replaced(
             )
             lines.append(
                 f"{which} was removed from the list, its conversation kept. To resume it, once the new one is closed: "
-                f"{resume_command(work_dir, issue, entry['title'], entry, led=led)}"
+                f"{resume_command(work_dir, issue, entry, led=led)}"
                 if failed is None
                 else f"{which} was not removed ({failed}): do not open it, it would work beside the new one; remove it "
                 f"with claude rm {job['id']}."
@@ -2508,7 +2513,7 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, An
         return line, False
     command = [
         "python", "SPHarness/scripts/next_step.py", "--next-cmd", notice["phase"], "--work-dir", notice["worktree"],
-        "--issue", str(notice["issue"]), "--title", notice["short_name"] or notice["title"], "--launch",
+        "--issue", str(notice["issue"]), "--launch",
     ]  # fmt: skip
     if led is not None:
         command += ["--led", *([] if led["model"] is None else ["--model", led["model"]])]

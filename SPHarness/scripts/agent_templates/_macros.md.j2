@@ -45,12 +45,12 @@ python SPHarness/scripts/next_step.py \
     --next-cmd "[[ next_cmd ]]" \
     --work-dir "[[ task_worktree ]]" \
     --issue [[ task_issue ]] \
-    --title '{{title}}' \
     --launch
 ```
 
-`{{title}}` is the issue's current title, in single quotes (a `'` in it
-written `'\''`)[[ (", and `" ~ next_cmd ~ "` the phase you resolved above") if next_cmd.startswith("{{") else "" ]].
+[% if next_cmd.startswith("{{") %]
+`[[ next_cmd ]]` is the phase you resolved above.
+[% endif %]
 Print the `message` of its JSON as it is: it says whether the session
 started, is already running, or how to start it by hand. When the
 command fails, or its JSON has no `message`, show its raw output
@@ -88,7 +88,7 @@ with the `Agent` tool and the prompt `Run the finish of this task: <command>`
 first time. It answers with one JSON object; act on its `status`:
 
 - **`done`** — print `message` as it is, outside any code fence.
-  When `done` has `Worktree removed: …`, Claude Code refuses this
+  When it has a line `Worktree removed: …`, Claude Code refuses this
   session's next Bash command, whatever it is, then moves its shell to
   the home directory: right after printing `message`, before any other
   tool call, run `true` once, expect that refusal, and say nothing

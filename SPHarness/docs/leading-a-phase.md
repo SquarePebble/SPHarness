@@ -15,7 +15,7 @@ your session.
 
 - the first phase — `python SPHarness/scripts/setup_task.py <N> --led`;
 - a later one — `python SPHarness/scripts/next_step.py --next-cmd <phase>
-  --work-dir <worktree> --issue <N> --title '<title>' --launch --led`. The
+  --work-dir <worktree> --issue <N> --launch --led`. The
   report of the phase before names it.
 
 A phase whose session has stopped is resumed by that same launch, with its
@@ -65,7 +65,8 @@ three actions change:
 - *Receive*: the end of that command. Its `result` is the phase's last
   message, read as a message of the phase; in an epic, the `look` that follows
   records it in the ledger, with an event that wakes nobody. Each entry of
-  `denied` is an action that was refused: one question to the user, the phase's own question about
+  `denied` is an action that was refused, a change of a file by its path
+  alone: one question to the user, the phase's own question about
   it, with its `rule`; a refusal that the phase did not ask about is asked
   all the same. A `rule` that is `null`, a command that holds a `*` (a rule
   would allow more than that command), cannot be allowed for a turn: the

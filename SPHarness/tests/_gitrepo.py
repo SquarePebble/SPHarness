@@ -41,11 +41,13 @@ class Repo(Sample):
     def setup(
         self, branch: str, directory: Path | str | None = None, base: str = SAMPLE_BASE
     ) -> subprocess.CompletedProcess[str]:
-        """The script for the task branch ``branch`` on ``base``, in ``directory`` (by default :attr:`worktrees`)."""
+        """The script for the task branch ``branch`` on ``base``, in ``directory`` (by default :attr:`worktrees`), after
+        the fetch of its caller, ``setup_task.py``."""
+        self.git("fetch", "-q", "origin")
         return self.run(branch, str(self.worktrees if directory is None else directory), base)
 
     def run(self, *args: str) -> subprocess.CompletedProcess[str]:
-        """The script with raw arguments. Whatever it answers, no error is on stdout: ``setup_task.py`` shows stderr."""
+        """The script alone, with raw arguments. Whatever it answers, no error is on stdout: ``setup_task.py`` shows stderr."""
         result = subprocess.run(
             [BASH, str(self.clone / "SPHarness" / "scripts" / "worktree-setup.sh"), *args],
             cwd=str(self.clone),

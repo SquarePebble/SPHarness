@@ -1,0 +1,564 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "f5ec53483fe6bbfdc1205b28be2e3ceaedb3c1f5",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "29b104a53d5c9e8552733e15beaaa161ea3fac78",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "6d4673f68d2c0eabccc827ef98db0306a698ff28",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "resolved",
+        "F-011": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/next_step.py:229",
+      "title": "[discuss] Contract C-1: without `--title`, the issue's title is not always used, though GitHub can be read",
+      "note": "Contract C-1 gives the issue's title with no condition but GitHub being readable, so the code is brought in line with it: when the render's title is not the one of `--issue`, and neither `--title` nor a stored short name exists, the script reads the title of `--issue` itself, else `Issue #<N>`. It never takes the other task's title, as the progress note asks. Set aside: writing the restriction into C-1, which would reword the contract to fit the code. Rare in practice: the setup always stores a short name.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/next_step.py:204",
+      "reproduces_when": "`next_step.py --next-cmd create-plan --work-dir <worktree> --issue 42` with no `--title`, no stored short name and GitHub readable, while the worktree is on another task's branch or on a detached HEAD: the session is named `issue #42`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/next_step.py:241"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/setup_task.py:221",
+      "title": "[discuss] Altitude: `read_issue` lets the exception of the `gh` call through, so `setup_task.py` patches it by hand, and `fetch_issue.py` and `create_pr.py` end in a traceback when `gh` cannot be run",
+      "note": "Deeper fix: `read_issue` (`SPHarness/scripts/utils.py:270`) lets `OSError` and `subprocess.SubprocessError` through, so `setup_task.py:221` rebuilds its error by hand, and `fetch_issue.py:35` and `create_pr.py:70`, which catch `IssueReadError` alone, end in a traceback when `gh` cannot be run, not in the `error` and `detail` of C-5. Decision: (A) `read_issue` raises `IssueReadError` for both exceptions, its docstring says so and the added `except` of `setup_task.py` goes: every caller gains it, `update_harness.py` included; (B) add the same `except` to `fetch_issue.py` and `create_pr.py` only; (C) leave it for a follow-up, as the gap in those two scripts was there before this PR and needs a machine without `gh`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/utils.py:270",
+      "reproduces_when": "`python SPHarness/scripts/fetch_issue.py --issue 129` on a machine with no `gh` on PATH: a FileNotFoundError traceback, exit 1, no JSON on stdout",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: A, `read_issue` raises `IssueReadError` for both exceptions and the added `except` of `setup_task.py` goes — the user's decision D8 covers these scripts, and only A avoids writing the same handling three times"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/utils.py:272"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/next_step.py:170",
+      "title": "The bad-phase error is written by hand in `next_step.py`, where `task_names.stop_with` and `UnknownPhaseError` already give it",
+      "note": "Duplicates: `SPHarness/scripts/run_phase.py:971`, `raise task_names.stop_with(\"unknown phase\", str(exc)) from None`, already gives the error, the value with the known phases, and exit 2; `next_step.py` can do the same, and the `code` parameter of its `_refuse` then goes. It still meets C-6, and adds the usual line on stderr. Choice: `next_step.py` alone changes. Set aside: rewording the refusal of `setup_task.py:818` too, which already has the form of C-5 and whose text its test pins; C-6 changes only its exit code.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/next_step.py:170",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/next_step.py:186"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/models.py:103",
+      "title": "`ModelPolicyError.stem` has no reader left",
+      "note": "Leftover: `next_step.py:241` now gives `str(exc)`, and nothing else in the repository, tests included, reads the `stem` attribute of `ModelPolicyError`. Remove the attribute and the lines of the docstring that describe it (`models.py:97-98`); the message already names the agent.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/models.py:103",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/models.py:98"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/session_guard.py:150",
+      "title": "The sweep still requires `short_name` in a notice, though nothing uses the field any more",
+      "note": "Leftover: `_notice_line` no longer uses `notice[\"short_name\"]`, so the check at `SPHarness/scripts/launchers/sessions.py:669-670` rejects a notice for a field with no other reader. Remove that check, its test `test_a_notice_without_a_short_name_key_is_skipped` (`test_sweep.py:658`) and the `short_name: 3` case of `test_sessions.py:359`. Keep writing the field in `session_guard.py`: the progress note keeps it for the sweep of an older harness.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/sessions.py:669",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/sessions.py:667"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_finish_task.py:1331",
+      "title": "Several assertions on `message` check the same thing twice",
+      "note": "Simpler: drop the second assertion at lines 1331, 1361, 1371 and 1461 of `SPHarness/tests/test_finish_task.py`. Each checks that a line taken from, or already found in, `out[\"message\"].splitlines()` is in `out[\"message\"]`, which cannot fail.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_finish_task.py:1331",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_finish_task.py:1330"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/led_phase.py:137",
+      "title": "AC 10: the second failure of `led_phase.py lead`, \"the state could not be written\", has no test",
+      "note": "The code does what C-6 says; only the test that AC-10 asks for is missing. `test_a_state_that_cannot_be_written_blocks_nothing` runs the hook, never `lead`. Add a case where a led session's state cannot be written: exit 1, with `error` and `detail`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_led_phase.py:193",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_led_phase.py:199"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/setup_task.py:221",
+      "title": "AC 8: a closed issue read by the fallback (links unreadable, issue read alone) has no test",
+      "note": "The code is right (`setup_task.py:224` lowers the state); only the test of AC-8's \"by either read\" is missing. `test_a_setup_on_a_closed_issue_says_so` always reads the links. Run it for the fallback too, with the links read refused.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_setup_task.py:1242",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_setup_task.py:1241"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/next_step.py:229",
+      "title": "Hypothetical: the fallback name `Issue #<N>` is saved in the record and kept once GitHub answers again",
+      "note": "Hypothetical: it needs a task with no stored short name, which the setup always stores, and GitHub unreadable at that same moment; only the session's name is affected.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/setup_task.py:405",
+      "title": "`read_new` does not handle a `--body-file` that is not valid UTF-8",
+      "note": "Raised to must-fix because Contract C-5 is not met: `setup_task.py` must always give `error` and `detail`, and exit 2 for a bad argument. Rare in practice, and nothing is filed. Fix: catch `(OSError, UnicodeDecodeError)`, as `create_issue.py:116` does for the same option.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:405",
+      "reproduces_when": "`setup_task.py --new --title T --body-file F --labels kind:bug,target:factory`, where F was saved in Latin-1 and holds one accented letter: a UnicodeDecodeError traceback, exit 1, nothing on stdout",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/setup_task.py:405"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/settings.md:163",
+      "title": "The passage on a `--work-dir` that is gone names `finish_task.py` as the only script with its own check, but `run_phase.py` and `pr_ready.py` have one too",
+      "note": "Choice: correct the page, which names `run_phase.py` (`bad arguments`, `no such worktree: …`) and `pr_ready.py` (`status: error`, `… is not a git work tree`) beside `finish_task.py`. Their answers already have the form and the exit 2 of C-5 and D9, and C-6 lists no change for this case. Set aside: dropping the check of `run_phase.py` so that it answers `directory not found`, which changes an output that the story does not mention. Kept at should-fix: the gap is older than the PR, and the script's own message is clear.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:954",
+      "reproduces_when": "`python SPHarness/scripts/run_phase.py --work-dir <a removed worktree> --issue <N> --start create-plan`: it answers `bad arguments`, `no such worktree: <path>`, where the page announces `directory not found`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/settings.md:163"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/next_step.py:247",
+      "title": "Hypothetical: `main` stores the fallback name `Issue #<N>` when GitHub is unreadable, and later sessions keep it",
+      "note": "Hypothetical: it needs a task with no stored short name, which the setup always stores, and GitHub unreadable at that same moment; only the session's name is affected. Same subject as F-009, skipped in round 1; related as new because the lines that compute the title changed since.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

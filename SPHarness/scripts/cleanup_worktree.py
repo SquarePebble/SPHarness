@@ -11,10 +11,9 @@ Usage::
     python SPHarness/scripts/cleanup_worktree.py --work-dir /path --issue 42 --force
 
 The branch is never touched (finish-task deletes the remote branch on
-its own). Project settings that cannot give the prefix stop it with exit
-2 before the removal (the JSON stop ``bad project settings``,
-its line on stderr); a directory that does not exist keeps its own
-message, checked first.
+its own). Exit codes: 0 = removed; 1 = the removal failed (``{"error", "detail"}``); 2, before the removal = bad
+arguments, or a JSON stop, its line on stderr too: ``bad project settings``, that cannot give the prefix, or
+``directory not found``.
 """
 
 from __future__ import annotations
@@ -23,6 +22,7 @@ import argparse
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import task_names  # type: ignore[import-not-found]
@@ -224,21 +224,6 @@ def _prune_worktrees(main_wt: Path) -> None:
     )
 
 
-def _emit(work_dir: Path, *, status: str, wt_error: str | None, fields: dict, message: str) -> None:
-    """One place that writes the cleanup result JSON."""
-    output_json(
-        {
-            "status": status,
-            "worktree_path": str(work_dir),
-            "worktree_remove_error": wt_error,
-            "branch_deleted": fields.get("branch_deleted", False),
-            "branch_delete_error": fields.get("branch_delete_error"),
-            "branch_absent": fields.get("branch_absent", False),
-            "message": message,
-        }
-    )
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description="Clean up a git worktree.")
     parser.add_argument("--work-dir", required=True)
@@ -252,38 +237,26 @@ def main() -> None:
     args = parser.parse_args()
 
     work_dir = Path(args.work_dir).resolve()
-
-    if not work_dir.exists():
-        output_json(
-            {
-                "status": "error",
-                "message": f"Worktree directory does not exist: {work_dir}",
-            }
-        )
-        return
-
     names = task_names.require_names(work_dir)
     wt_error = remove_worktree(work_dir)
     if wt_error and work_dir.exists():
-        _emit(
-            work_dir,
-            status="error",
-            wt_error=wt_error,
-            fields={},
-            message=f"Worktree removal failed: {wt_error}",
-        )
-        return
+        output_json({"error": "the worktree could not be removed", "detail": wt_error})
+        sys.exit(1)
     if wt_error:
         # remove_worktree flagged an error but the directory is actually
         # gone — prune the stale registration and report success with the
         # error noted, rather than dead-ending on a spurious failure.
         _prune_worktrees(_main_worktree_or_fallback())
-    _emit(
-        work_dir,
-        status="removed",
-        wt_error=wt_error,
-        fields={},
-        message=f"Worktree {names.branch(args.issue)} fully cleaned up.",
+    output_json(
+        {
+            "status": "removed",
+            "worktree_path": str(work_dir),
+            "worktree_remove_error": wt_error,
+            "branch_deleted": False,
+            "branch_delete_error": None,
+            "branch_absent": False,
+            "message": f"Worktree {names.branch(args.issue)} fully cleaned up.",
+        }
     )
 
 

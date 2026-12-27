@@ -75,6 +75,8 @@ class Phases:
         sys.stdin = io.StringIO(stdin)
         try:
             code = run_phase.main(["--work-dir", str(self.work), "--issue", str(ISSUE), *args])
+        except SystemExit as stopped:
+            code = int(stopped.code or 0)
         finally:
             sys.stdin = sys.__stdin__
         out = self._capsys.readouterr().out
@@ -199,6 +201,24 @@ def test_start_runs_the_phase_detached_in_auto_mode(phases: Phases) -> None:
             "permission_mode": "auto",
             "taken_over": None,
         }
+    ]
+
+
+def test_a_refused_change_of_a_file_is_given_with_its_path_alone(phases: Phases) -> None:
+    """What the user allows is the path; two contents refused on one file are one question. A command stays whole."""
+    command = "python - <<'X'\n" + "print(1)\n" * 50 + "X"
+    refused = [
+        denial("Write", file_path="/a/b.md", content="one"), denial("Write", file_path="/a/b.md", content="two"),
+        denial("Edit", file_path="/a/b.md", old_string="x", new_string="y"),
+        denial("NotebookEdit", notebook_path="/a/n.ipynb", new_source="z"), denial("Bash", command=command),
+    ]  # fmt: skip
+    phases.claude.script(phase=[{"init": None}, done("[phase: question] create-plan · #7", refused)])
+    _code, out = phases.call("--start", "create-plan")
+    assert out["denied"] == [
+        {"tool": "Write", "input": {"file_path": "/a/b.md"}, "rule": "Edit(//a/b.md)"},
+        {"tool": "Edit", "input": {"file_path": "/a/b.md"}, "rule": "Edit(//a/b.md)"},
+        {"tool": "NotebookEdit", "input": {"notebook_path": "/a/n.ipynb"}, "rule": "Edit(//a/n.ipynb)"},
+        {"tool": "Bash", "input": {"command": command}, "rule": f"Bash({command})"},
     ]
 
 
@@ -533,14 +553,14 @@ def test_a_take_over_removes_the_phases_older_session(phases: Phases, started: b
 
 def test_the_refusals_run_nothing(phases: Phases) -> None:
     phases.claude.script(phase=QUESTION)
-    assert phases.call("--start", "nope")[0] == 1
+    assert phases.call("--start", "nope")[0] == 2
     for action in ("--resume", "--wait", "--take-over"):
         code, out = phases.call(action, "no-such-run", stdin="x")
         assert (code, out["error"]) == (1, "no such run")
     assert phases.claude.runs() == []
     _code, started = phases.call("--start", "create-plan")
     code, out = phases.call("--resume", started["session_id"], stdin="  \n")
-    assert (code, out["error"]) == (1, "empty message")
+    assert (code, out["error"]) == (2, "empty message")
     assert len(phases.claude.runs()) == 1
 
 
