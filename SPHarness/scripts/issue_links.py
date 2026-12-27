@@ -61,7 +61,7 @@ from utils import output_json, run_gh  # type: ignore[import-not-found]
 
 QUERY = (
     "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)"
-    "{issue(number:$number){number title body repository{nameWithOwner} labels(first:100){nodes{name}} "
+    "{issue(number:$number){number title state body repository{nameWithOwner} labels(first:100){nodes{name}} "
     "parent{number state labels(first:100){nodes{name}} repository{nameWithOwner}} "
     "blockedBy(first:100){nodes{number title state stateReason closedAt repository{nameWithOwner}}}}}}"
 )
@@ -268,13 +268,13 @@ def _read_issue_node(query: str, issue: int, *, stdin: int | None = None) -> Any
 
 
 def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
-    """Read an issue's title, labels, body and links in ONE GraphQL call.
+    """Read an issue's title, state, labels, body and links in ONE GraphQL call.
 
-    Returns ``{"issue", "title", "labels", "parent", "blocked_by",
+    Returns ``{"issue", "title", "state", "labels", "parent", "blocked_by",
     "outside_blockers", "body"}``: ``parent`` is ``{"number", "state", "labels"}`` or ``None``;
     ``blocked_by`` lists every blocker, open or closed, ascending, each
     ``{"number", "title", "state", "state_reason", "closed_at"}`` (see
-    :func:`_blocker_ref`) with a lower-case state; ``labels`` is a list
+    :func:`_blocker_ref`) with a lower-case state, as the issue's own; ``labels`` is a list
     of names. A null title or body becomes ``""``, a null list ``[]``.
 
     Only links inside the issue's own repository are this pipeline's
@@ -301,6 +301,7 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
         return {
             "issue": _int(node["number"]),
             "title": _str(node["title"]),
+            "state": _ref(node)["state"],
             "labels": _labels(node),
             "parent": _parent_ref(node),
             "blocked_by": blockers,

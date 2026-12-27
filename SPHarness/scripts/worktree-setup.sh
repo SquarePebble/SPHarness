@@ -14,7 +14,8 @@
 #
 # <base> is the task's base branch: a new branch starts from
 # origin/<base>. The caller (setup_task.py) has checked that it exists on
-# origin; the script only checks that it is a branch name.
+# origin, and has just fetched origin; the script only checks that it is a
+# branch name, and fetches <branch> alone, when it lacks its commits.
 #
 # When the setup succeeds, the worktree holds every commit that origin's <branch>
 # has: a branch that origin alone has is taken from there, one that is behind is
@@ -1211,10 +1212,6 @@ if [ -d "$WORKTREE_DIR" ]; then
         rm -rf "$WORKTREE_DIR"
     fi
 fi
-
-# Fetch latest so origin/<base> is up to date (safe whatever branch the main checkout is on)
-echo "Fetching latest from origin..."
-git -C "$MAIN_DIR" fetch origin
 
 # The local branch at its start before the worktree exists: its files are then filled
 # once. Origin's tip when the branch is missing or behind; origin/<base> when origin does

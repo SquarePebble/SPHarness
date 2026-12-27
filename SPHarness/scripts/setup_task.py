@@ -194,23 +194,46 @@ def epic_message(issue: int, title: str) -> str:
     )
 
 
-def check_declaration(issue: int) -> tuple[list[str], str, bool]:
-    """Refuse to proceed unless ``issue`` carries a complete lane declaration; an epic is a stop, exit 3, first.
+class _Issue(NamedTuple):
+    """The issue to set up, read once; ``links`` are those of :func:`issue_links.read_links`, ``None`` when nothing
+    was read: a new issue, which has none, or links that ``links_warning`` says could not be read."""
 
-    Returns the issue's label names and title, and whether it is closed, so
-    the caller renders the agents and picks the lane without a second ``gh`` call. The validity
-    rule lives in :func:`targets.validate_declaration`; the refusal's
-    ``detail`` carries the exact ``gh issue edit`` commands.
-    """
+    title: str
+    labels: list[str]
+    closed: bool = False
+    links: dict[str, Any] | None = None
+    links_warning: str = ""
+
+
+def read_existing(issue: int) -> _Issue:
+    """``issue`` and its links, in one call. When the links cannot be read, one blocker that the token cannot see being
+    enough, the issue is read alone; exit 1 when it cannot be read either."""
+    try:
+        links = issue_links.read_links(issue)
+        return _Issue(links["title"], links["labels"], links["state"] == "closed", links)
+    except _LINK_ERRORS as exc:
+        warning = f"the links of #{issue} could not be read ({str(exc) or repr(exc)}); no blocker was checked"
     try:
         data = read_issue(issue, "labels,title,state")
     except IssueReadError as exc:
         output_json({"error": exc.error, "detail": exc.detail})
         sys.exit(1)
+    except (OSError, subprocess.SubprocessError) as exc:
+        output_json({"error": f"Failed to fetch issue #{issue}", "detail": str(exc) or repr(exc)})
+        sys.exit(1)
+    return _Issue(data["title"], data["labels"], data["state"].lower() == "closed", links_warning=warning)
 
-    labels = data["labels"]
+
+def check_declaration(issue: int, title: str, labels: list[str]) -> None:
+    """Refuse to proceed unless ``labels``, those of ``issue``, are a complete lane declaration; an epic is a stop,
+    exit 3, first.
+
+    The validity
+    rule lives in :func:`targets.validate_declaration`; the refusal's
+    ``detail`` carries the exact ``gh issue edit`` commands.
+    """
     if targets.is_epic(labels):
-        output_json({"stop": "epic", "issue": issue, "message": epic_message(issue, data["title"])})
+        output_json({"stop": "epic", "issue": issue, "message": epic_message(issue, title)})
         sys.exit(3)
     ok, missing, message = targets.validate_declaration(labels)
     if not ok:
@@ -222,7 +245,6 @@ def check_declaration(issue: int) -> tuple[list[str], str, bool]:
             }
         )
         sys.exit(1)
-    return labels, data["title"], data["state"] == "CLOSED"
 
 
 def next_phase(lane: str | None) -> str:
@@ -315,34 +337,21 @@ def _stop(kind: str, issue: int, blockers: list[dict], anyway: str) -> None:
     sys.exit(3)
 
 
-def check_links(issue: int, despite: bool, anyway: str) -> str:
-    """Check the issue's blockers, before anything is created; return ``links_warning``.
-
-    When the links cannot be read, the warning says why and setup goes
-    on: no blocker was checked. Otherwise the warning is ``""`` and,
-    unless ``despite``: an open blocker, of another repository included, prints the ``open_blockers`` stop
+def check_links(issue: int, links: dict[str, Any], anyway: str) -> None:
+    """Check the issue's blockers, in the ``links`` read, before anything is created: an open blocker, of another repository included, prints the ``open_blockers`` stop
     object (the open and the abandoned blockers) and exits 3; else a
     blocker closed as ``not_planned`` prints the ``abandoned_blockers``
     stop object and exits 3. ``anyway`` is the command of the stop's
     "set it up anyway" answer.
     """
-    try:
-        links = issue_links.read_links(issue)
-    except _LINK_ERRORS as exc:
-        return f"the links of #{issue} could not be read ({str(exc) or repr(exc)}); no blocker was checked"
-    if not despite:
-        blockers = [*links["blocked_by"], *links["outside_blockers"]]
-        abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
-        if any(ref["state"] != "closed" for ref in blockers):
-            _stop(
-                "open_blockers",
-                issue,
-                [ref for ref in blockers if ref["state"] != "closed" or ref in abandoned],
-                anyway,
-            )
-        if abandoned:
-            _stop("abandoned_blockers", issue, abandoned, anyway)
-    return ""
+    blockers = [*links["blocked_by"], *links["outside_blockers"]]
+    abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
+    if any(ref["state"] != "closed" for ref in blockers):
+        _stop(
+            "open_blockers", issue, [ref for ref in blockers if ref["state"] != "closed" or ref in abandoned], anyway
+        )
+    if abandoned:
+        _stop("abandoned_blockers", issue, abandoned, anyway)
 
 
 def check_worktrees_dir(main_dir: Path) -> Path:
@@ -843,6 +852,7 @@ def main() -> None:
     launch = not args.no_worktree and not args.no_launch
     header: list[str] = []
     base: str | None = None
+    found: _Issue | None = None
     if args.auto:
         issue, why = pick_auto()
         header.append(f"Auto-picked #{issue} — {why}")
@@ -857,7 +867,9 @@ def main() -> None:
         base = args.base or setting
         check_on_origin(main_dir, base)
         _labelled(task_base.ensure_label(base))
-        issue = create_new(args.title, body, task_base.edited(given, base))
+        labels = task_base.edited(given, base)
+        issue = create_new(args.title, body, labels)
+        found = _Issue(args.title, labels)
     else:
         issue = args.issue_number
 
@@ -876,8 +888,12 @@ def main() -> None:
         if not args.new:
             check_creatable(work.parent)
 
-    labels, issue_title, closed = check_declaration(issue)
-    links_warning = check_links(issue, args.despite_blockers, rerun_despite_blockers(args, issue))
+    if found is None:
+        found = read_existing(issue)
+        check_declaration(issue, found.title, found.labels)
+        if found.links is not None and not args.despite_blockers:
+            check_links(issue, found.links, rerun_despite_blockers(args, issue))
+    labels, links_warning = found.labels, found.links_warning
     lane = targets.parse_axes(labels)["lane"] or None
     next_cmd = args.next_cmd or next_phase(lane)
 
@@ -905,7 +921,7 @@ def main() -> None:
     worktree_kept = False
     from_origin: list[str] = []
     moved: tuple[str, str] | None = None
-    warnings = [f"issue #{issue} is closed; to open it again: gh issue reopen {issue}"] if closed else []
+    warnings = [f"issue #{issue} is closed; to open it again: gh issue reopen {issue}"] if found.closed else []
     if args.no_worktree:
         placed = _place_branch(main_dir, branch, base, on_origin=on_origin)
         if placed.error is not None:
@@ -955,7 +971,7 @@ def main() -> None:
         moved = _moved(result.stdout)
         work_dir = str(work)
 
-    title = args.title or issue_title or f"Issue #{issue}"
+    title = args.title or found.title or f"Issue #{issue}"
     new_worktree = not args.no_worktree and not worktree_kept
     stale_sessions = _prepare_record(work_dir, issue, args.short_name, title, new_worktree=new_worktree, moved=moved)
 

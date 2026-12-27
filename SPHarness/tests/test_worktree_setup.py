@@ -1964,7 +1964,8 @@ def test_another_submodule_of_the_project_follows_too(repo: Repo) -> None:
     before = _head(repo, wt)
     _record_library(repo, "lib", _new_library_version(repo, "lib", "2"))
     origin.rename(repo.root / "away")
-    res = repo.setup(BRANCH)
+    # Without the fetch of the caller, which goes into the submodules that the main checkout has filled.
+    res = repo.run(BRANCH, str(repo.worktrees), SAMPLE_BASE)
     assert res.returncode == 1, res.stdout + res.stderr
     assert (_head(repo, wt), (wt / "lib" / "version").read_text()) == (before, "1\n")
     assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
@@ -2001,7 +2002,8 @@ def test_a_harness_just_filled_goes_when_another_submodule_fails(repo: Repo) -> 
     repo.git("push", "-q", "origin", f"{SAMPLE_BASE}:refs/heads/{BRANCH}")
     _record_library(repo, "lib", _new_library_version(repo, "lib", "2"))
     origin.rename(repo.root / "away")
-    res = repo.setup(BRANCH)
+    # Without the fetch of the caller, which goes into the submodules that the main checkout has filled.
+    res = repo.run(BRANCH, str(repo.worktrees), SAMPLE_BASE)
     assert res.returncode == 1, res.stdout + res.stderr
     assert _head(repo, wt) == before
     assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
