@@ -27,7 +27,13 @@ from pathlib import Path
 
 import task_names  # type: ignore[import-not-found]
 
-from utils import get_main_worktree, output_json  # type: ignore[import-not-found]
+from utils import (  # type: ignore[import-not-found]
+    get_main_worktree,
+    listed_worktrees,
+    main_checkout_of,
+    output_json,
+    run_git,
+)
 from utils import git_common_dir as _git_common_dir  # type: ignore[import-not-found]
 
 
@@ -90,12 +96,8 @@ def remove_worktree(work_dir: Path) -> str | None:
         )
 
     error: str | None = None
-    result = subprocess.run(
-        ["git", "-C", str(main_wt), "worktree", "remove", str(work_dir), "--force"],
-        capture_output=True,
-        text=True,
-        cwd=str(main_wt),
-    )
+    # From the main checkout: git may refuse to remove the directory that it was started in.
+    result = run_git(["worktree", "remove", str(work_dir), "--force"], cwd=str(main_wt), check=False)
     if result.returncode != 0:
         error = result.stderr.strip() or f"git worktree remove exited {result.returncode}"
 
@@ -117,38 +119,26 @@ def _registered_branch(main_wt: Path, work_dir: Path) -> tuple[str, str | None]:
     ``"branch"`` (checks out ``branch``), ``"detached"``, ``"absent"`` (no
     entry for ``work_dir``) or ``"unreadable"`` (the listing itself failed).
     """
-    result = subprocess.run(
-        ["git", "-C", str(main_wt), "worktree", "list", "--porcelain"],
-        capture_output=True,
-        text=True,
-        cwd=str(main_wt),
-        check=False,
-    )
-    if result.returncode != 0:
+    try:
+        listed = listed_worktrees(main_wt)
+    except subprocess.CalledProcessError:
         return "unreadable", None
     # Compare resolved paths, not raw strings — the porcelain path and the
     # caller's ``work_dir`` can differ byte-for-byte yet name the same directory
     # (a symlinked component, ``/var`` vs ``/private/var`` on macOS, …).
     target = work_dir.resolve()
-    current: Path | None = None
-    for line in result.stdout.splitlines():
-        if line.startswith("worktree "):
-            current = Path(line[len("worktree ") :]).resolve()
-        elif current == target and line.startswith("branch "):
-            ref = line[len("branch ") :]
-            short = ref[len("refs/heads/") :] if ref.startswith("refs/heads/") else ref
-            return "branch", short
-        elif current == target and line == "detached":
-            return "detached", None
-    return "absent", None
+    found = next((worktree for worktree in listed if worktree.path.resolve() == target), None)
+    if found is None:
+        return "absent", None
+    return ("detached", None) if found.branch is None else ("branch", found.branch)
 
 
 def _main_worktree_or_fallback() -> Path:
     """The main worktree — resolved from the cwd, else from this script.
 
-    ``get_main_worktree()`` runs ``git worktree list`` in the *process cwd*. In
+    ``get_main_worktree()`` asks git in the *process cwd*. In
     the retry path the cwd is often the just-removed worktree, so it dies. Fall
-    back to running the same listing anchored at this script's own repo
+    back to asking the same of this script's own repo
     (``SPHarness/scripts/`` → repo root two levels up). If both fail, re-raise the
     original error so the caller can report it.
 
@@ -159,19 +149,10 @@ def _main_worktree_or_fallback() -> Path:
     try:
         return get_main_worktree()
     except RuntimeError, subprocess.CalledProcessError, OSError:
-        anchor = Path(__file__).resolve().parents[2]
-        result = subprocess.run(
-            ["git", "-C", str(anchor), "worktree", "list", "--porcelain"],
-            capture_output=True,
-            text=True,
-            cwd=str(anchor),
-            check=False,
-        )
-        if result.returncode == 0:
-            for line in result.stdout.splitlines():
-                if line.startswith("worktree "):
-                    return Path(line[len("worktree ") :])
-        raise
+        main_wt = main_checkout_of(Path(__file__).resolve().parents[2])
+        if main_wt is None:
+            raise
+        return main_wt
 
 
 def _abandoned_worktree_gitdir(main_wt: Path, work_dir: Path) -> bool:
@@ -215,13 +196,7 @@ def _abandoned_worktree_gitdir(main_wt: Path, work_dir: Path) -> bool:
 
 
 def _prune_worktrees(main_wt: Path) -> None:
-    subprocess.run(
-        ["git", "-C", str(main_wt), "worktree", "prune"],
-        capture_output=True,
-        text=True,
-        cwd=str(main_wt),
-        check=False,
-    )
+    run_git(["worktree", "prune"], cwd=str(main_wt), check=False)
 
 
 def main() -> None:

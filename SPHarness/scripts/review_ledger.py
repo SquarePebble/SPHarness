@@ -117,7 +117,7 @@ import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
-from utils import atomic_write, get_repo_root  # type: ignore[import-not-found]
+from utils import atomic_write  # type: ignore[import-not-found]
 
 VERSION = 1
 DIFF_CAP = 200
@@ -256,13 +256,9 @@ def _gh(ctx: _Ctx, *args: str, stdin: str | None = None) -> str:
 
 def resolve_root(arg: str | None) -> Path:
     try:
-        base = Path(arg) if arg is not None else get_repo_root()
-        proc = subprocess.run(
-            ["git", "-C", str(base), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True
-        )
+        return project_settings.toplevel_of(Path(arg or "."))
     except (subprocess.CalledProcessError, OSError) as exc:
         raise LedgerError(1, "not a git repo") from exc
-    return Path(proc.stdout.strip())
 
 
 # --- storage seam -----------------------------------------------------------

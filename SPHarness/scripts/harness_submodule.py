@@ -19,7 +19,7 @@ submodule. It answers even when the directory is empty.
 - :func:`off_record`: what to do when another commit is checked out;
 - :func:`fetches_alone`: what to do when a fetch of the project also fetches
   the submodule, and fails with it;
-- :func:`run` and :func:`answer`: git, asked in a directory.
+- :func:`answer`: git, asked in a directory, whose failure is an error.
 
 ``worktree-setup.sh`` asks git the same question by itself, and removes the
 same files: it starts no Python. Standard library only, with its siblings.
@@ -29,12 +29,11 @@ from __future__ import annotations
 
 import os
 import shlex
-import subprocess
 from collections.abc import Collection
 from pathlib import Path
 from typing import NamedTuple
 
-from utils import last_line, run_git  # type: ignore[import-not-found]
+from utils import git_in, last_line  # type: ignore[import-not-found]
 
 NAME = "SPHarness"
 COMMAND = f"git submodule update --init {NAME}"
@@ -57,15 +56,10 @@ class Update(NamedTuple):
     text: str
 
 
-def run(directory: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """``git -C <directory> <args>``, whatever it answers."""
-    return run_git(["-C", str(directory), *args], check=False)
-
-
 def answer(directory: Path, *args: str, what: str = "") -> str:
     """The output of ``git -C <directory> <args>``; raises :class:`GitError` when it fails, its message led by
     ``what``."""
-    result = run(directory, *args)
+    result = git_in(directory, *args)
     if result.returncode != 0:
         lead = f"{what}: " if what else ""
         raise GitError(f"{lead}git {args[0]} failed in {directory}: {last_line(result)}")
@@ -124,7 +118,7 @@ def _count(inside: Path, wanted: str | None, known: Collection[str]) -> int:
     tips = ["HEAD", "--branches", *answer(inside, "stash", "list", "--format=%H").split()]
     absent = 0
     if wanted is not None and wanted not in known:
-        if run(inside, "cat-file", "-e", f"{wanted}^{{commit}}").returncode == 0:
+        if git_in(inside, "cat-file", "-e", f"{wanted}^{{commit}}").returncode == 0:
             tips.append(wanted)
         else:
             absent = 1
@@ -139,7 +133,7 @@ def _checked_count(inside: Path, wanted: str | None, known: Collection[str]) -> 
     count = _count(inside, wanted, known)
     # Every branch: the copy may follow one alone, as a shallow one does.
     every = "+refs/heads/*:refs/remotes/origin/*"
-    if count and run(inside, "fetch", "--quiet", "--no-recurse-submodules", "origin", every).returncode == 0:
+    if count and git_in(inside, "fetch", "--quiet", "--no-recurse-submodules", "origin", every).returncode == 0:
         count = _count(inside, wanted, known)
     return count
 
@@ -199,7 +193,7 @@ def update(tree: Path) -> Update | None:
         stopped = _empty(where)
         if stopped is not None:
             return Update(False, f"{where} {stopped}: move out what you want to keep, then run in {tree}: {REPLACE}")
-    result = run(tree, "submodule", "update", "--init", *(["--force"] if unfilled else []), NAME)
+    result = git_in(tree, "submodule", "update", "--init", *(["--force"] if unfilled else []), NAME)
     if result.returncode != 0:
         why = last_line(result)
         return Update(
@@ -280,10 +274,10 @@ def fetches_alone(tree: Path) -> str | None:
     One line of ``.gitmodules`` settles it for every fetch, of a script or by hand; a fetch that asks for the
     submodules still takes them.
     """
-    declared = run(tree, "config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout.splitlines()
+    declared = git_in(tree, "config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout.splitlines()
     paths = dict(reversed(line.rsplit(" ", 1)) for line in declared)
     key = f"{paths.get(NAME, f'submodule.{NAME}.path').removesuffix('.path')}.fetchRecurseSubmodules"
-    value = run(tree, "config", "-f", ".gitmodules", "--type=bool", "--get", key)
+    value = git_in(tree, "config", "-f", ".gitmodules", "--type=bool", "--get", key)
     if value.stdout.strip() == "false":
         return None
     return f"run: git config -f .gitmodules {shlex.quote(key)} false, then git add .gitmodules"
