@@ -90,6 +90,7 @@ from cleanup_worktree import remove_worktree  # type: ignore[import-not-found]
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
     PrReadError,
+    atomic_write,
     get_main_worktree,
     last_line,
     open_pr,
@@ -421,7 +422,7 @@ def _put_over(work: Path, commit: str, target: str) -> dict[str, Any] | None:
     git(work, "update-ref", START, target)
     if paths:
         git(work, "reset", "--quiet")  # no merge in progress: the markers stay in the files
-        _conflict_file(work).write_text("\0".join([commit, *paths]), encoding="utf-8")
+        atomic_write(_conflict_file(work), "\0".join([commit, *paths]))
         return _conflict(paths, commit)
     return None
 

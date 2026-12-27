@@ -20,10 +20,10 @@ your session.
 
 A phase whose session has stopped is resumed by that same launch, with its
 whole conversation, when Claude Code keeps it; its `message` says whether it
-resumed it or started it again. `--fresh` starts a new session anyway;
-`--resume <id>` resumes the recorded session of that id, one that a rebuilt
-worktree set aside included, on the user's word only: `epic_state.py` gives
-the command as its `resume`.
+resumed it or started it again. `--fresh` starts a new session instead, never
+beside a run of the task that works; `--resume <id>` resumes the recorded
+session of that id, one that a rebuilt worktree set aside included, on the
+user's word only: `epic_state.py` gives the command as its `resume`.
 
 `--account credits|subscription` says what pays for the phase; without it, the
 mode does ("API mode and quota mode", below). `--model <id>` runs it on another
@@ -61,7 +61,9 @@ three actions change:
   where Claude Code's check allows the safe actions and refuses the risky
   ones, and nothing waits for an approval; on an account without auto mode,
   with file edits and the project's allowed commands. It refuses beside a
-  run of the task that works, or a session that may work in its worktree.
+  run of the task that works, a session that an earlier setup left open, or one
+  that may work on its phase in its worktree. So does a resume; a take-over
+  refuses beside the first two, before it stops anything.
 - *Receive*: the end of that command. Its `result` is the phase's last
   message, read as a message of the phase; in an epic, the `look` that follows
   records it in the ledger, with an event that wakes nobody. Each entry of

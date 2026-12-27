@@ -92,7 +92,10 @@ of the phase that the record does not hold: one started with the manual line,
 or by a launch that passed its 60 s without a word. The two implement
 phases count as one (`sph-implem`), and when the record holds such a session
 but `claude agents` cannot be read, nothing starts either; when it holds none,
-the launch starts, with a warning. A hand-off
+the launch starts, with a warning. Nor does a session start, resumed or new,
+`--fresh` included, beside a run of the task that works (`run_phase.py`), one
+that a rebuilt worktree set aside included: `launch_error` says which, and the
+way out, to wait for its end or, for a current run, to take it over. A hand-off
 without `--launch`, and one that is led, also name any other
 session open there, or in a directory below: whoever prepares a phase to
 lead it would start it beside that one. One of another phase that is over is
@@ -237,8 +240,7 @@ model picker. Pick the agent's model, the `model:` line of
   a launched session too, and the hand-off's `message` says so when the setting
   gives a number. The writer refuses, with a warning on stderr, a
   file it cannot read or parse as a JSON object, and a symlink at
-  `.claude`, at the file or at its temporary sibling (the write would
-  leave the worktree). That refusal repeats at every handoff until you
+  `.claude` or at the file (the write would leave the worktree). That refusal repeats at every handoff until you
   fix it: `rm .claude/settings.local.json` (the next handoff recreates it,
   mode `0600`) or remove the link. A write that loses a race with the app
   (both write the file, without a lock) is rare; re-run the handoff.

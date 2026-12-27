@@ -66,6 +66,19 @@ list is the project's.
 Models are set in `SPHarness/scripts/models.py` only: no other
 script and no agent template names one ([harness.md](harness.md), "Model policy").
 
+## Writing a file
+
+A script of `SPHarness/scripts/` writes a state file with
+`utils.atomic_write`, never with `write_text` or `write_bytes`. A state file
+is one that another process, or a later run, reads back: a record, a ledger,
+a cache, a prompt. Written in place, it stays cut when the script is killed
+in the middle, and the next reader takes it so. A file that may hold a token
+is given its mode there too (`mode`, `utils.private_mode`).
+`SPHarness/tests/test_state_files.py` fails on any other writer, with one
+exception: `bricks.py`, whose list of the changed files lives in a temporary
+directory for the command that it starts. A log that grows, a lock and a file
+created to be claimed (`O_EXCL`) are no state files.
+
 ## The errors of a script
 
 A script of a task's life cycle — `setup_task.py`, `next_step.py`,

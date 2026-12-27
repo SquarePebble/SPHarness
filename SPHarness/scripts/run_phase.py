@@ -102,11 +102,14 @@ Exit codes: 0 when the run or the launch was attempted, whatever its ``ok`` or
 ``--resume``, a run that still works or was taken over, or whose last turn a
 take-over cut (its session may have started); for ``--take-over``, a
 run already taken over; ``"set aside"`` for ``--wait`` and ``--take-over`` on a
-run that an earlier setup left; for ``--start`` and ``--resume``, another run of
-the task that still works, a set-aside one included, or a session open in the
-worktree that may work on its phase: one of the same phase, or one whose phase
-cannot be told (a recorded session of another phase, which has ended its phase,
-does not count); ``"no key"`` for ``--account credits`` with no key command set;
+run that an earlier setup left; for ``--start``, ``--resume`` and
+``--take-over``, ``"a run works"``, another run of the task, a set-aside one
+included, and ``"a session is open"``, one that an earlier setup left: a
+take-over then stops nothing; for ``--start`` and ``--resume``, that error too
+for a session open in the worktree that may work on its phase: one of the same
+phase, or one whose phase cannot be told (a recorded session of another phase,
+which has ended its phase, does not count), or for open sessions that cannot be
+read; ``"no key"`` for ``--account credits`` with no key command set;
 for the credits and every ``--resume``, a file of ``api_mode.py`` that cannot be
 read. 2: bad arguments, an unknown phase and an empty message included, no such worktree, project settings that cannot be
 read.
@@ -147,7 +150,7 @@ from launchers.phases import (  # type: ignore[import-not-found]
     resolve_agent_for_next_cmd,
 )
 
-from utils import output_json  # type: ignore[import-not-found]
+from utils import atomic_write, output_json  # type: ignore[import-not-found]
 
 # How long Claude Code may take to give its first event, the session id and the permission mode.
 FIRST_EVENT_S = 120
@@ -381,6 +384,13 @@ class _Task:
         """The outcome written for the last turn of ``session_id``, or ``None``."""
         return sessions.written_outcome(self.record, session_id)
 
+    def write_outcome(self, session_id: str, outcome: dict[str, Any]) -> None:
+        """Write ``outcome``, that of the last turn of ``session_id``; one that cannot be written is a warning."""
+        try:
+            atomic_write(self.outcome(session_id), json.dumps(outcome, indent=2) + "\n")
+        except OSError as exc:
+            print(f"warning: the outcome of the turn could not be written ({exc})", file=sys.stderr)
+
 
 def _outcome(
     session_id: str | None,
@@ -441,10 +451,7 @@ def _close_turn(task: _Task, run: dict[str, Any], pid: int | None, outcome: dict
             return written if current["pid"] is None and written is not None else outcome
         if written is not None:
             return written
-        try:
-            task.outcome(session_id).write_text(json.dumps(outcome, indent=2) + "\n", encoding="utf-8")
-        except OSError as exc:
-            print(f"warning: the outcome of the turn could not be written ({exc})", file=sys.stderr)
+        task.write_outcome(session_id, outcome)
         sessions.end_turn(current)
         sessions.save(task.record, record)
     return outcome
@@ -519,40 +526,25 @@ def _follow_to_the_end(
 # --------------------------------------------------------------------------- #
 
 
-def _blocking_session(
-    task: _Task, record: dict[str, Any], entries: list[dict[str, Any]] | None, word: str
-) -> str | None:
-    """Why a session of ``entries``, the listing, open in the worktree may work on the phase ``word``, or ``None``."""
-    if entries is None:
-        return "the running sessions could not be read (claude agents --json): one may work in this worktree"
-    for entry, known in launcher.sessions_beside(launcher.with_process(entries), str(task.work), record):
-        if known is None or known == word:
-            name, which = entry.get("name"), entry.get("id") or entry.get("sessionId")
-            return f'a session of the task is open in the worktree: "{name}" (session {which})'
-    return None
-
-
 def _refuse_beside(task: _Task, record: dict[str, Any], phase: str, *, new: bool = False) -> list[str]:
-    """Refuse to run the phase ``phase`` beside a run of the task that works, a set-aside one included, or a session
-    open in the worktree that may work on it. Else the warnings: such a session that has stopped, and that the record
-    does not hold; for a ``new`` run, the phase's own one that has stopped too, whose conversation it leaves behind."""
-    working = next((run for run in sessions.runs(record) if sessions.run_works(run)), None)
-    if working is not None:
-        raise api_mode.Refused("a run works", f"the {working['phase']} run {working['session_id']} still works")
-    aside = next((run for run in sessions.earlier_runs(record) if sessions.run_works(run)), None)
-    if aside is not None:
-        raise api_mode.Refused(
-            "a run works",
-            f"the {aside['phase']} run {aside['session_id']}, set aside by a rebuilt worktree, still works",
-        )
-    word = phase_word(phase)
-    entries = launcher.listing()
-    blocking = _blocking_session(task, record, entries, word)
-    if blocking is not None:
-        raise api_mode.Refused("a session is open", blocking)
-    work, kept, listed = str(task.work), task.record.parent, entries or []
+    """Refuse to run the phase ``phase`` beside what is in its way (``launchers/claude.py``, ``in_the_way``). Else the
+    warnings: a session open in the worktree that may work on it, that has stopped, and that the record does not hold;
+    for a ``new`` run, the phase's own one that has stopped too, whose conversation it leaves behind."""
+    word, work, kept, entries = phase_word(phase), str(task.work), task.record.parent, launcher.listing()
+    listed = entries or []
+    _refuse(launcher.in_the_way(_open(entries), work, word, record, kept))
     own = launcher.own_stopped(listed, work, task.issue, record, kept, word, led=True) if new else []
     return [*own, *launcher.stopped_unrecorded(listed, work, record, kept, word)]
+
+
+def _open(entries: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+    return None if entries is None else launcher.with_process(entries)
+
+
+def _refuse(found: tuple[str, str] | None) -> None:
+    """Raise what ``in_the_way`` found, if anything."""
+    if found is not None:
+        raise api_mode.Refused(*found)
 
 
 def _epic(issue: int) -> tuple[int | None, str | None]:
@@ -728,10 +720,7 @@ def _close_gone_turn(task: _Task, run: dict[str, Any]) -> None:
     if events.seen.refused is not None and api_mode.account_of(task.repo, run["session_id"]) == api_mode.CREDITS:
         refused = _refused_text(events.seen.refused, run["session_id"])
     ended = _outcome(run["session_id"], run["phase"], run["permission_mode"], events.seen, NOT_ENDED, cut, refused)
-    try:
-        task.outcome(run["session_id"]).write_text(json.dumps(ended, indent=2) + "\n", encoding="utf-8")
-    except OSError as exc:
-        print(f"warning: the outcome of the turn could not be written ({exc})", file=sys.stderr)
+    task.write_outcome(run["session_id"], ended)
     sessions.end_turn(run)
 
 
@@ -847,6 +836,13 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
             raise api_mode.Refused(
                 "taken over", f"the run {session_id} was already taken over (session {run['taken_over']})"
             )
+        word = phase_word(run["phase"])
+        # Before anything is stopped: a refusal changes nothing.
+        _refuse(
+            launcher.in_the_way(
+                _open(launcher.listing()), str(task.work), word, record, task.record.parent, new=True, own=session_id
+            )
+        )
         agent = resolve_agent_for_next_cmd(run["phase"])
         working = sessions.run_works(run)
         if not working and run["pid"] is not None and task.written(session_id) is None:
@@ -862,10 +858,7 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
             task.settings(session_id).unlink(missing_ok=True)
             outcome = _outcome(session_id, run["phase"], run["permission_mode"], events.seen, sessions.TAKEN_OVER)
             outcome["ok"], outcome["error"] = False, sessions.TAKEN_OVER
-            try:
-                task.outcome(session_id).write_text(json.dumps(outcome, indent=2) + "\n", encoding="utf-8")
-            except OSError as exc:
-                print(f"warning: the outcome of the turn could not be written ({exc})", file=sys.stderr)
+            task.write_outcome(session_id, outcome)
             sessions.end_turn(run)
         short_name = record.get("short_name") or str(task.issue)
         title = launcher.session_title(task.issue, run["phase"], short_name)
@@ -873,7 +866,7 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
         argv = launcher.session_argv(
             agent, title, first, model=run["model"], resume=session_id, permission_mode=run["permission_mode"]
         )
-        replaced, lines = launcher.sessions_of(record, phase_word(run["phase"])), []
+        replaced, lines = launcher.sessions_of(record, word), []
         started, error = launcher.launch_session(str(task.work), argv)
         if started is not None:
             sessions.move_told(record)

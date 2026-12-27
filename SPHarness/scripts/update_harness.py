@@ -140,6 +140,7 @@ from utils import (  # type: ignore[import-not-found]
     atomic_write,
     last_line,
     output_json,
+    private_mode,
     prs_of,
     read_issue,
     run_gh,
@@ -838,8 +839,7 @@ def _keep_own_rights(tree: Path) -> list[str]:
     added = [rule for rule in lacking if rule not in kept]
     if added:
         local["permissions"] = {**there, "allow": [*kept, *added]}
-        path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write(path, json.dumps(local, indent=2) + "\n")
+        atomic_write(path, json.dumps(local, indent=2) + "\n", mode=private_mode(path))
     return lacking
 
 

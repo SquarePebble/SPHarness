@@ -17,12 +17,14 @@ Usage::
 With ``--launch``, a phase whose latest recorded session has stopped is
 resumed, with its whole conversation, when Claude Code still keeps it; a new
 session starts only when it cannot be resumed, and the message says which it
-did. A resume starts nothing while that session is open again, a run of the
-task works, or another session open in the worktree may work on the phase.
-``--fresh`` starts a new session anyway; ``--resume <id>`` resumes the
-recorded session of that short or full id, one that an earlier setup left
-included, which is then the task's current session again. No launch starts
-while a session that an earlier setup left is open.
+did. ``--fresh`` starts a new session instead of a resume; ``--resume <id>``
+resumes the recorded session of that short or full id, one that an earlier
+setup left included, which is then the task's current session again. No launch
+starts, ``--fresh`` included, while a run of the task works, one that an
+earlier setup left included, or while a session that an earlier setup left is
+open: ``launch_error`` says which, and the way out. Nor does a resume while
+that session is open again, or another session open in the worktree may work on
+the phase.
 
 The session's name ends with the task's stored short name; with none stored, with the first three words
 of ``--title``, by default the issue's title, read on GitHub, else ``Issue #<N>``.
@@ -164,7 +166,9 @@ def main() -> None:
     )
     chosen = parser.add_mutually_exclusive_group()
     chosen.add_argument(
-        "--fresh", action="store_true", help="With --launch: start a new session even when one could be resumed."
+        "--fresh",
+        action="store_true",
+        help="With --launch: start a new session even when one could be resumed; never beside a run that works.",
     )
     chosen.add_argument(
         "--resume",

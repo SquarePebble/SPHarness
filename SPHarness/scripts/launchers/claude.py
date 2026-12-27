@@ -48,7 +48,6 @@ import math
 import os
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -81,12 +80,7 @@ from launchers.phases import (  # type: ignore[import-not-found]
 # ``I001`` violation — verify with ``ruff check --select I001`` before
 # "fixing" it. (``models`` and ``project_settings`` are siblings too, but
 # isort sorts them into the block above.)
-from utils import atomic_write, is_worktree, last_line  # type: ignore[import-not-found]
-
-# Mode for a freshly created pin file. Owner-only because this file can
-# carry an ``env`` block with a token, and because a fresh worktree has no
-# existing mode to honour. An existing file's mode is copied, not replaced.
-_PRIVATE_MODE = 0o600
+from utils import atomic_write, is_worktree, last_line, private_mode  # type: ignore[import-not-found]
 
 
 def _is_linked_worktree(work_dir: str) -> bool:
@@ -206,30 +200,6 @@ def _context_limit(work_dir: str, agent: str) -> tuple[int | None, str | None]:
         return None, f"the harness sets no context limit for this phase: {exc}"
 
 
-def _render(settings: dict) -> str:
-    """The on-disk form of ``settings``."""
-    return json.dumps(settings, indent=2) + "\n"
-
-
-def _late_render(target: Path, change: Callable[[dict], dict]) -> str | None:
-    """Re-render from ``target``'s current bytes, or ``None`` to keep the first.
-
-    Shrinks — it does not close — the read-modify-write race against the
-    live Claude Code session that owns this file: the handoff normally runs
-    from inside a session on this very worktree, so a permission the user
-    approves between our first read and the publish would otherwise be
-    dropped. Silent by design: the first read already warned about anything
-    wrong, and anything unreadable or unparseable here simply leaves the
-    first render standing. ``utf-8-sig`` for the same reason as
-    ``_read_settings``.
-    """
-    try:
-        parsed = json.loads(target.read_bytes().decode("utf-8-sig"))
-    except OSError, ValueError:
-        return None
-    return _render(change(parsed))
-
-
 def _write_phase_agent(work_dir: str, agent: str, effort: str | None, limit: int | None) -> bool:
     """Pin ``agent`` into ``<work_dir>/.claude/settings.local.json``.
 
@@ -275,23 +245,14 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None, limit: int
 
     * anything we cannot read, or cannot parse as a JSON object, is **left
       exactly as it is** and the pin is skipped;
-    * a **symlink** is **refused**, not followed, at any of the three paths
-      this function touches: ``.claude``, the settings file, and the temp
-      sibling. Those three are the writes, so refusing them keeps the writes
-      inside ``work_dir``. (Stated as the enumeration it is, rather than as
-      an invariant: an earlier phrasing claimed containment "by
-      construction" while the temp was still missing from the list.)
+    * a **symlink** is **refused**, not followed, at ``.claude`` and at the
+      settings file, which keeps the write inside ``work_dir``
+      (``utils.atomic_write`` creates its temporary file, and never opens
+      one that is there).
 
     Best-effort by contract — a handoff must never break because of this
-    write, hence the suppressed temp cleanup. Warnings go to
-    ``sys.stderr``; ``stdout`` carries the JSON payload that
-    ``next_step.py`` callers parse.
-
-    **No ``fsync``** before the replace, matching the project's gate, which
-    writes its seed status the same way — the in-repo atomic-write
-    precedent. A crash between the write and the replace can therefore
-    publish a short file; re-running the handoff repairs it, and diverging
-    from the precedent for that is not worth it.
+    write. Warnings go to ``sys.stderr``; ``stdout`` carries the JSON
+    payload that ``next_step.py`` callers parse.
 
     Returns:
         ``True`` if the file was written, ``False`` on any skip or failure —
@@ -316,23 +277,16 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None, limit: int
 
 def _change_settings(claude_dir: Path, change: Callable[[dict], dict], what: str) -> bool:
     """Write ``change`` of the settings of ``<claude_dir>/settings.local.json``, with the guards that
-    :func:`_write_phase_agent` states: no write through a symlink, a file that cannot be used left as it is, the
-    late re-read. ``what`` names the change in the warnings.
+    :func:`_write_phase_agent` states: no write through a symlink, a file that cannot be used left as it is. The file
+    keeps its mode; a new one is its owner's alone. ``what`` names the change in the warnings.
 
     ``change`` answers its argument itself when there is nothing to change:
     nothing is then written. ``False`` when the write was refused or failed.
     """
     target = claude_dir / "settings.local.json"
-    tmp = target.with_suffix(f"{target.suffix}.{os.getpid()}.tmp")
-    # Refuse a symlink at any of the three paths this function writes to or
-    # through; never follow one. Each was found the hard way: a link at
-    # ``.claude`` let the write land in the main checkout while reporting
-    # success, and a link at the *temp* name — reachable via a leftover temp
-    # plus a reused PID — sent the merged settings outside the worktree and
-    # then renamed the link onto the pin file, leaving the worktree
-    # permanently unpinnable. ``write_text`` follows links, so this check is
-    # what keeps the writes inside ``work_dir``.
-    for suspect in (claude_dir, target, tmp):
+    # A link at ``.claude`` would let the write land in another checkout while reporting success; one at the file
+    # would be replaced by a file, when the user chose to share it.
+    for suspect in (claude_dir, target):
         if suspect.is_symlink():
             print(
                 f"warning: {suspect} is a symlink; refusing to write through "
@@ -348,54 +302,11 @@ def _change_settings(claude_dir: Path, change: Callable[[dict], dict], what: str
     changed = change(settings)
     if changed is settings:
         return True
-    content = _render(changed)
     try:
-        # Ordinary high-level file operations only: ``write_text`` writes
-        # fully or raises, and ``copymode`` is one call for "keep whatever
-        # mode the user chose". Hand-rolled descriptor-level writing was
-        # tried here and produced two distinct defects (a discarded
-        # partial-write result, and a temp that followed a symlink), so it
-        # is deliberately not used.
-        tmp.write_text(content, encoding="utf-8")
-        late = _late_render(target, change)
-        if late is not None and late != content:
-            tmp.write_text(late, encoding="utf-8")
-        # Non-fatal on purpose: the content is already written and
-        # ``os.replace`` needs only directory permission, so a mode failure
-        # (``EPERM`` on a chmod-hostile mount, a settings file owned by
-        # another uid, or a ``FileNotFoundError`` if the live session
-        # replaced ``target`` between the check and the stat) degrades to
-        # "published at the default mode" rather than "not pinned at all",
-        # which would be permanent for that worktree.
-        #
-        # It warns, though: silence here is sticky. One failure publishes at
-        # ``0o666 & ~umask``, Claude Code may then persist an ``env`` token
-        # into that same file, and every later handoff faithfully copies the
-        # widened mode forward — so a transient failure would otherwise
-        # leave a secrets-bearing file world-readable for good, with an
-        # empty stderr and ``phase_agent_pinned: True``.
-        try:
-            if target.exists():
-                shutil.copymode(target, tmp)  # keep a deliberate chmod
-            else:
-                tmp.chmod(_PRIVATE_MODE)  # fresh file: owner-only
-        except OSError as exc:
-            print(
-                f"warning: could not set the mode of {target} ({exc}); "
-                f"publishing it at the default mode rather than skipping "
-                f"{what} — check the mode if the file holds secrets",
-                file=sys.stderr,
-            )
-        os.replace(tmp, target)
+        atomic_write(target, json.dumps(changed, indent=2) + "\n", mode=private_mode(target))
     except OSError as exc:
         print(f"warning: could not write {target} ({exc})", file=sys.stderr)
         return False
-    finally:
-        # ``missing_ok=True`` only covers FileNotFoundError; EACCES on the
-        # directory or EIO on a network mount would otherwise propagate out
-        # of this ``finally`` and break the handoff.
-        with contextlib.suppress(OSError):
-            tmp.unlink(missing_ok=True)
     return True
 
 
@@ -1758,7 +1669,7 @@ def set_aside_open(
 
 
 def _set_aside_open(entries: list[dict[str, Any]], record: dict[str, Any], directory: Path | None) -> str | None:
-    """Why no launch starts: a session that an earlier setup of the task left still runs where it would; or ``None``.
+    """Why no phase starts: a session that an earlier setup of the task left still runs where it would; or ``None``.
 
     The way out named is the listed session's own: ``claude rm`` of its short id, or, opened by hand (no short id),
     closing it. The session that this runs in, when it is such a session, is told so: it starts no phase."""
@@ -1776,31 +1687,95 @@ def _set_aside_open(entries: list[dict[str, Any]], record: dict[str, Any], direc
         )
         return (
             f'"{entry["title"]}", a session that an earlier setup of the task left, is open '
-            f"(session {short or listed.get('sessionId')}): both would work in this worktree; {way}, then launch again"
+            f"(session {short or listed.get('sessionId')}): both would work in this worktree; {way}, then try again"
         )
     return None
 
 
+# The ``error`` of :func:`in_the_way`.
+RUN_WORKS = "a run works"
+SESSION_OPEN = "a session is open"
+
+
+def in_the_way(
+    entries: list[dict[str, Any]] | None,
+    work_dir: str,
+    word: str,
+    record: dict[str, Any],
+    directory: Path | None,
+    *,
+    new: bool = False,
+    own: str | None = None,
+) -> tuple[str, str] | None:
+    """What holds back the phase ``word`` of the task of ``record``, whatever starts it: two phases in one worktree
+    would both commit. ``(error, detail)``, or ``None``: a run of the task that works, set aside or not; a session that
+    an earlier setup left, open; a session open in the worktree that may work on the phase.
+
+    ``entries``: the sessions that have a process (:func:`with_process`), ``None`` when they could not be read;
+    ``directory``: the record's. ``new``, for a new session, whose caller has looked for one of the phase: a session
+    whose phase is unknown is the user's own business, and an unreadable listing holds nothing back. ``own``: the
+    session id of the run that is taken over, which does not hold itself back."""
+    for run, set_aside in [
+        *((run, "") for run in sessions.runs(record)),
+        *((run, ", set aside by a rebuilt worktree,") for run in sessions.earlier_runs(record)),
+    ]:
+        if run["session_id"] != own and sessions.run_works(run):
+            return RUN_WORKS, f"the {run['phase']} run {run['session_id']}{set_aside} still works"
+    left = _set_aside_open(entries or [], record, directory)
+    if left is not None:
+        return SESSION_OPEN, left
+    if new:
+        return None
+    if entries is None:
+        return SESSION_OPEN, (
+            "the running sessions could not be read (claude agents --json): one may work in this worktree"
+        )
+    for entry, known in sessions_beside(entries, work_dir, record):
+        if known is None or known == word:
+            which = entry.get("id") or entry.get("sessionId")
+            return SESSION_OPEN, f'another session is open in the worktree: "{entry.get("name")}" (session {which})'
+    return None
+
+
+def _launch_refusal(
+    entries: list[dict[str, Any]],
+    work_dir: str,
+    word: str,
+    record: dict[str, Any],
+    directory: Path | None,
+    *,
+    new: bool = False,
+) -> str | None:
+    """:func:`in_the_way` for a launch: the detail, with the way out of a run that works."""
+    found = in_the_way(entries, work_dir, word, record, directory, new=new)
+    if found is None:
+        return None
+    error, detail = found
+    if error != RUN_WORKS:
+        return detail
+    current = next((run["session_id"] for run in sessions.runs(record) if sessions.run_works(run)), None)
+    way = "" if current is None else f", or take it over (run_phase.py --take-over {current})"
+    return f"{detail}: wait for its end{way}"
+
+
 def _resume_refusal(
-    entries: list[dict[str, Any]], work_dir: str, word: str, record: dict[str, Any], entry: dict[str, Any], kept: str
+    entries: list[dict[str, Any]],
+    work_dir: str,
+    word: str,
+    record: dict[str, Any],
+    directory: Path | None,
+    entry: dict[str, Any],
+    kept: str,
 ) -> str | None:
     """Why the recorded session ``entry``, whose conversation is ``kept``, is not resumed now: it would run beside
-    itself, a run of the task that works, or another session open in the worktree that may work on the phase ``word``
-    (the rule of a phase run as a process); ``None`` when nothing stands in the way."""
+    itself, or something else is in the way (:func:`_launch_refusal`); ``None`` when nothing is."""
     listed = open_as(entries, entry, kept)
     if listed is not None:
         return (
             f'the conversation of "{entry["title"]}" is open again (session {listed.get("id") or listed.get("sessionId")})'
             ": open that one rather than resume it"
         )
-    for run in [*sessions.runs(record), *sessions.earlier_runs(record)]:
-        if sessions.run_works(run):
-            return f"the {run['phase']} run {run['session_id']} of the task still works: a resume would run beside it"
-    for other, known in sessions_beside(entries, work_dir, record):
-        if known is None or known == word:
-            which = other.get("id") or other.get("sessionId")
-            return f'another session is open in the worktree: "{other.get("name")}" (session {which})'
-    return None
+    return _launch_refusal(entries, work_dir, word, record, directory)
 
 
 @dataclass
@@ -2057,9 +2032,10 @@ def _launch_or_resume(
 ) -> _Launch:
     """The launch of :func:`build_payload` once nothing refused it: a session of the phase still open (``listed``, the
     ids of the open ones) is pointed to; else the session named by ``resume``, or the phase's latest one unless
-    ``fresh``, is resumed when its conversation is kept; else a new session starts (``argv``), and is recorded, or,
-    given ``run``, none does: the phase runs by that command. ``unaddressed``: why this session cannot lead another.
-    ``entries`` are the open sessions of the listing ``every``."""
+    ``fresh``, is resumed when its conversation is kept; else, unless something is in the way (:func:`in_the_way`), a
+    new session starts (``argv``), and is recorded, or, given ``run``, none does: the phase runs by that command.
+    ``unaddressed``: why this session cannot lead another. ``entries`` are the open sessions of the listing
+    ``every``."""
     done.running = next((entry["id"] for entry in reversed(mine) if entry["id"] in listed), None)
     if done.running is not None:
         return done
@@ -2084,7 +2060,7 @@ def _launch_or_resume(
         )
         if lost is None and conversation is not None:
             done.refused = done.error = unaddressed or _resume_refusal(
-                entries, work_dir, word, record, target, conversation
+                entries, work_dir, word, record, beside, target, conversation
             )
             if done.error is not None:
                 return done
@@ -2095,6 +2071,9 @@ def _launch_or_resume(
             done.refused = done.error = f'{lost} the conversation of "{target["title"]}" (session {target["id"]})'
             return done
         warnings.append(f'"{target["title"]}" (session {target["id"]}) was not resumed: {lost} its conversation.')
+    done.refused = done.error = _launch_refusal(entries, work_dir, word, record, beside, new=True)
+    if done.error is not None:
+        return done
     if run is not None:
         done.run = run
         return done
@@ -2132,14 +2111,16 @@ def build_payload(
     three words) and stored. With ``launch``, a session of this phase that
     is recorded and still has its process is reported and nothing starts. Otherwise
     the phase's latest recorded session, stopped, is resumed with its whole
-    conversation when Claude Code keeps it (:func:`_resume`), unless
-    something would run beside it; with no session to resume, a new one is
-    started and recorded, with a warning when the latest one could not be
-    resumed. ``fresh`` starts a new one anyway, which takes the place of the
+    conversation when Claude Code keeps it (:func:`_resume`); with no
+    session to resume, a new one is started and recorded, with a warning
+    when the latest one could not be resumed. ``fresh`` starts a new one
+    instead of a resume, which takes the place of the
     phase's stopped ones (:func:`remove_replaced`); ``resume`` names the
     recorded session to resume, current or set aside, by its short or full
-    id. No launch starts while a session that an earlier setup left is
-    open. In a task's worktree, a session of this phase that is open there
+    id. No launch starts, ``fresh`` included, while a run of the task works
+    or a session that an earlier setup left is open; nor does a resume
+    beside another session that may work on the phase
+    (:func:`in_the_way`). In a task's worktree, a session of this phase that is open there
     and that the record does not hold counts as running too: one started with
     the manual line, or by a launch that passed its time limit. Without ``launch``,
     ``message`` says the same, and names any other session open there, unless

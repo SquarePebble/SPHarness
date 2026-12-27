@@ -707,6 +707,54 @@ def _set_aside(phases: Phases) -> None:
         phases.sessions.save(phases.record_path, record)
 
 
+def test_no_take_over_beside_another_run_that_works(phases: Phases) -> None:
+    """The session would work beside that run: nothing starts, and the run goes on."""
+    phases.claude.script(phase=QUESTION)
+    _code, ended = phases.call("--start", "create-plan")
+    phases.claude.script(phase=[{"init": None}, {"sleep": 60}, done()])
+    starter = phases.background("--start", "implement-task")
+    working = phases.working()
+    try:
+        code, out = phases.call("--take-over", ended["session_id"], stdin=TAKE_OVER)
+        assert (code, out["error"]) == (1, "a run works") and working["session_id"] in out["detail"]
+        assert not any(call[0] == "--bg" for call in phases.claude.calls())
+        assert phases.sessions.run_works(phases.run())
+        assert phases.run(0)["taken_over"] is None
+    finally:
+        os.killpg(working["pid"], signal.SIGKILL)
+        starter.communicate(timeout=60)
+
+
+def test_no_run_beside_a_set_aside_session_that_is_open(phases: Phases) -> None:
+    """A session that an earlier setup left works in the same worktree, whatever its phase and whatever starts this
+    one: no run starts or goes on, and a take-over stops nothing. The way out is said."""
+    phases.claude.script(phase=QUESTION, resume=QUESTION)
+    _code, started = phases.call("--start", "create-plan")
+    session_id, title = started["session_id"], "SMP_7 sph-implem a b"
+    record = phases.record()
+    record["earlier_sessions"] = [{"phase": "implement-task", "id": "ffff0000", "session_id": "s-1", "title": title}]
+    turn = subprocess.Popen(["sleep", "60"], start_new_session=True)
+    try:
+        phases.sessions.save(phases.record_path, record)
+        phases.claude.agents(
+            [{"id": "ffff0000", "sessionId": "s-1", "name": title, "cwd": str(phases.work), "pid": 4242}]
+        )
+        for action in (["--start", "create-plan"], ["--resume", session_id], ["--take-over", session_id]):
+            code, out = phases.call(*action, stdin=TAKE_OVER)
+            assert (code, out["error"]) == (1, "a session is open"), action
+            assert "claude rm ffff0000" in out["detail"]
+        # The run at work, too.
+        record["runs"][0].update(pid=turn.pid, started=phases.sessions.process_started(turn.pid))
+        phases.sessions.save(phases.record_path, record)
+        code, out = phases.call("--take-over", session_id, stdin=TAKE_OVER)
+        assert (code, out["error"]) == (1, "a session is open")
+        assert turn.poll() is None and phases.sessions.run_works(phases.run())
+    finally:
+        turn.kill()
+        turn.wait()
+    assert len(phases.claude.runs()) == 1 and not any(call[0] == "--bg" for call in phases.claude.calls())
+
+
 def _cut_and_gone(phases: Phases, script: list, said: str) -> dict:
     """A turn whose process was killed, with the script that followed it: nobody wrote its outcome. The run."""
     phases.claude.script(phase=script, resume=[{"init": None}, done("[phase: report] create-plan · #7")])

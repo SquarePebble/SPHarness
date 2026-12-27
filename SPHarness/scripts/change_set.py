@@ -25,7 +25,7 @@ here:
   (never in CI).
 
 No project file imports this module, and it imports none. Standard library only, with its siblings
-``project_settings``, ``task_base``, ``task_names`` and ``targets``: CI
+``project_settings``, ``task_base``, ``task_names``, ``targets`` and ``utils``: CI
 runs it on a bare interpreter.
 """
 
@@ -44,6 +44,8 @@ import project_settings  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
+
+from utils import atomic_write  # type: ignore[import-not-found]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -190,9 +192,9 @@ def _read_labels(issue: int, branch: str) -> list[str] | None:
     ok, _missing, _message = targets.validate_declaration(labels)
     if ok and not is_ci():
         try:
-            LABEL_CACHE_FILE.write_text(
+            atomic_write(
+                LABEL_CACHE_FILE,
                 json.dumps({"issue": issue, "branch": branch, "labels": labels, "time": time.time()}),
-                encoding="utf-8",
             )
         except OSError:
             pass
