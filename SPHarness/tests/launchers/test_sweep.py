@@ -351,7 +351,7 @@ def test_a_notice_with_a_command_is_printed_by_every_sweep(main: Path, archived:
         "SMP_42 sph-implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
         "the pipeline stopped it and started its removal. To resume or start that phase again: "
         f"python SPHarness/scripts/next_step.py --next-cmd implement-task --work-dir {_worktree(main, 42)} --issue 42 "
-        "--title 'print menu' --launch"
+        "--launch"
     ]
     assert _launcher().sweep(main)["lines"] == expected
     write_notice(main, short_name="print menu")  # the guard says it again
@@ -449,16 +449,6 @@ def test_the_notice_of_a_led_phase_starts_it_again_led(
     [line] = _launcher().sweep(main)["lines"]
     assert '"the epic"' in line and "the one that leads now" in line
     assert line.endswith(" --launch --led --model claude-x")
-
-
-def test_a_notice_without_a_short_name_uses_the_title(
-    main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
-) -> None:
-    _worktree(main, 42).mkdir(parents=True)
-    _record_ids(_record_under_tmp, "bbbb2222")
-    write_notice(main, short_name=None)
-    [line] = _launcher().sweep(main)["lines"]
-    assert line.endswith("--title 'SMP_42 sph-implem a b' --launch")
 
 
 def test_a_notice_of_a_session_no_longer_recorded_has_no_command(main: Path, fake_claude: FakeClaude) -> None:

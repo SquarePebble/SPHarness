@@ -554,7 +554,6 @@ def _fail_render(
     exc: Exception,
     work_dir: str,
     issue: int,
-    title: str,
     next_cmd: str,
     *,
     launch: bool = True,
@@ -577,8 +576,7 @@ def _fail_render(
             "detail": _with_sessions(
                 f"{exc}. Remedy: python SPHarness/scripts/render_agents.py --work-dir "
                 f"{work_dir}, then python SPHarness/scripts/next_step.py --next-cmd "
-                f"{phase} --work-dir {work_dir} --issue {issue} --title "
-                f"{title!r}"
+                f"{phase} --work-dir {work_dir} --issue {issue}"
                 + (" " + shlex.join(["--launch", *led]) if launch else "")
                 + "".join(f". Warning: {line}" for line in warnings or []),
                 swept or [],
@@ -982,7 +980,6 @@ def main() -> None:
             exc,
             work_dir,
             issue,
-            title,
             next_cmd,
             launch=launch,
             led=_led_flags(args),
@@ -994,7 +991,6 @@ def main() -> None:
             exc,
             work_dir,
             issue,
-            title,
             next_cmd,
             launch=launch,
             led=_led_flags(args),

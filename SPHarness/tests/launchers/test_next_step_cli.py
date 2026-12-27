@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from SPHarness.tests._fake_github import FakeGitHub, Program
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_NAMES, Sample
 from SPHarness.tests.conftest import FakeClaude, write_conversation, write_settings
@@ -84,6 +85,54 @@ def test_a_failed_launch_exits_zero(tmp_path: Path, work_dir: str, fake_claude: 
     ]
 
 
+@pytest.mark.parametrize(
+    ("stored", "readable", "expected"),
+    [("two words", True, "two words"), (None, True, "print the menu"), (None, False, "issue #42")],
+    ids=["stored", "issue-title", "unreadable"],
+)
+def test_the_name_of_the_session_without_a_title(
+    sample: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    _record_under_tmp: Path, stored: str | None, readable: bool, expected: str,
+) -> None:  # fmt: skip
+    """The stored short name, else the issue's title read on GitHub; a GitHub that does not answer stops nothing."""
+    import next_step
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    work = sample.worktrees / "SMP_42"
+    sample.git("worktree", "add", "-q", "-b", "SMP_42", str(work))
+    github = FakeGitHub(refuse=set() if readable else {"read", "issue view"})
+    github.add(42, title="Print the menu of the day", labels=["kind:feature", "target:product"])
+    monkeypatch.setenv("PATH", Program(tmp_path, github).path)
+    if stored is not None:
+        sessions.save(_record_under_tmp / "SMP_42.json", {**sessions.empty(), "short_name": stored})
+    monkeypatch.setattr(
+        sys, "argv", ["next_step.py", "--next-cmd", "create-plan", "--work-dir", str(work), "--issue", "42"]
+    )
+    with pytest.raises(SystemExit) as done:
+        next_step.main()
+    assert done.value.code == 0
+    assert _title_in(json.loads(capsys.readouterr().out)["message"], "create-plan", 42, expected)
+
+
+def test_the_title_of_another_task_names_no_session(
+    sample: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The worktree is on the branch of issue 41: its title is not the one of ``--issue 42``."""
+    import next_step
+
+    work = sample.worktrees / "SMP_41"
+    sample.git("worktree", "add", "-q", "-b", "SMP_41", str(work))
+    github = FakeGitHub()
+    github.add(41, title="Print the menu", labels=["kind:feature", "target:product"])
+    monkeypatch.setenv("PATH", Program(tmp_path, github).path)
+    monkeypatch.setattr(
+        sys, "argv", ["next_step.py", "--next-cmd", "create-plan", "--work-dir", str(work), "--issue", "42"]
+    )
+    with pytest.raises(SystemExit):
+        next_step.main()
+    assert _title_in(json.loads(capsys.readouterr().out)["message"], "create-plan", 42, "issue #42")
+
+
 def _handoff_argv(work_dir: str, next_cmd: str = "create-plan") -> list[str]:
     return [
         "next_step.py",
@@ -111,20 +160,20 @@ def test_next_step_rejects_empty_work_dir(monkeypatch: pytest.MonkeyPatch, capsy
     assert "usage:" in cap.err and "--work-dir" in cap.err
 
 
-@pytest.mark.parametrize("bad_next_cmd", ["", "   "])
-def test_empty_or_whitespace_next_cmd_rejected(
+@pytest.mark.parametrize("bad_next_cmd", ["", "   ", "bogus"])
+def test_an_unknown_or_empty_phase_is_a_bad_argument(
     bad_next_cmd: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """Empty / whitespace-only --next-cmd → JSON error + exit 1."""
+    """Exit 2; the ``detail`` names the value and the known phases."""
     import next_step
 
     monkeypatch.setattr(sys, "argv", _handoff_argv(str(tmp_path), bad_next_cmd))
     with pytest.raises(SystemExit) as exc:
         next_step.main()
-    assert exc.value.code == 1
+    assert exc.value.code == 2
     payload = json.loads(capsys.readouterr().out)
-    assert payload["error"] == "empty next-cmd"
-    assert payload["value"] == bad_next_cmd
+    assert list(payload) == ["error", "detail"] and payload["error"] == "unknown phase"
+    assert repr(bad_next_cmd) in payload["detail"] and "create-plan" in payload["detail"]
 
 
 # ---------------------------------------------------------------------------
@@ -234,7 +283,7 @@ def test_a_led_launch_is_passed_to_the_launcher(work_dir: str, monkeypatch: pyte
 
     seen: dict = {}
     monkeypatch.setattr(next_step.claude_launcher, "build_payload", _capturing_build_payload(seen))
-    given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42", "--title", "t"]
+    given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42"]
     monkeypatch.setattr(sys, "argv", [*given, "--launch", "--led", "--model", "claude-x"])
     with pytest.raises(SystemExit) as done:
         next_step.main()
@@ -277,7 +326,7 @@ def test_fresh_and_resume_are_passed_to_the_launcher(
     sessions.save(_record_under_tmp / "SMP_42.json", record)
     seen: dict = {}
     monkeypatch.setattr(next_step.claude_launcher, "build_payload", _capturing_build_payload(seen))
-    given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42", "--title", "t"]
+    given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42"]
     for flags, expected in ((["--fresh"], (True, None)), (["--resume", "aaaa1111"], (False, "aaaa1111"))):
         monkeypatch.setattr(sys, "argv", [*given, "--launch", *flags])
         with pytest.raises(SystemExit) as done:
@@ -298,13 +347,13 @@ def test_a_resume_from_a_record_that_cannot_be_used_says_so(
 
     path = _record_under_tmp / "SMP_42.json"
     path.write_text("{truncated", encoding="utf-8")
-    given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42", "--title", "t"]
+    given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42"]
     monkeypatch.setattr(sys, "argv", [*given, "--launch", "--resume", "aaaa1111"])
     with pytest.raises(SystemExit) as refused:
         next_step.main()
     out = json.loads(capsys.readouterr().out)
     assert (refused.value.code, out["error"]) == (1, "the session record cannot be used")
-    assert out["value"] == "aaaa1111" and str(path) in out["detail"]
+    assert "value" not in out and str(path) in out["detail"]
 
 
 @pytest.mark.parametrize(("named", "error"), [("nothing0", "no such session"), ("i-full", "another phase")])
@@ -327,12 +376,13 @@ def test_a_resume_that_the_record_cannot_give_stops_before_anything(
     touched: list[str] = []
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: touched.append("render"))
     monkeypatch.setattr(next_step.claude_launcher, "build_payload", lambda *a, **k: touched.append("payload"))
-    given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42", "--title", "t"]
+    given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42"]
     monkeypatch.setattr(sys, "argv", [*given, "--launch", "--resume", named])
     with pytest.raises(SystemExit) as refused:
         next_step.main()
     assert refused.value.code == 1
-    assert json.loads(capsys.readouterr().out) == {"error": error, "value": named}
+    out = json.loads(capsys.readouterr().out)
+    assert (list(out), out["error"]) == (["error", "detail"], error) and named in out["detail"]
     assert touched == []
     assert not (Path(work_dir) / ".claude" / "settings.local.json").exists()
 

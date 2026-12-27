@@ -293,7 +293,7 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     chain.sample.git("add", "-A", cwd=work)
     chain.sample.git("commit", "-q", "-m", "create plan", cwd=work)
     handoff = ("--next-cmd", "implement-setup-task", "--work-dir", str(work), "--issue", str(ISSUE))
-    launched = chain.json(main, "next_step.py", *handoff, "--title", "A greeting for all", "--launch")
+    launched = chain.json(main, "next_step.py", *handoff, "--launch")
     assert (launched["agent"], launched["launch_error"]) == ("sph-implement-setup-task", None)
     starts = [call for call in fake_claude.calls() if call[0] == "--bg"]
     assert [start[start.index("-n") + 1] for start in starts] == [

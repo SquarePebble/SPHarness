@@ -1567,11 +1567,11 @@ def stopped_unrecorded(
     ]
 
 
-def resume_command(work_dir: str, issue: int | str, title: str, entry: dict[str, Any], *, led: bool) -> str:
+def resume_command(work_dir: str, issue: int | str, entry: dict[str, Any], *, led: bool) -> str:
     """The command that resumes the recorded session ``entry``; ``led`` by the session that runs it."""
     return shlex.join([
         "python", "SPHarness/scripts/next_step.py", "--next-cmd", entry["phase"], "--work-dir", work_dir,
-        "--issue", str(issue), "--title", title, "--launch", *(["--led"] if led else []), "--resume", entry["id"],
+        "--issue", str(issue), "--launch", *(["--led"] if led else []), "--resume", entry["id"],
     ])  # fmt: skip
 
 
@@ -1601,7 +1601,7 @@ def own_stopped(
             f'"{latest["title"]}" (session {latest["id"]}), the recorded session of this phase, has stopped, and its '
             "conversation is kept: it may hold a question that waits for you, and the session that runs does not know it."
         ]
-    command = resume_command(work_dir, issue, latest["title"], latest, led=led)
+    command = resume_command(work_dir, issue, latest, led=led)
     leads = "" if led else " (a session that leads the phase adds --led)"
     return [
         f'"{latest["title"]}" (session {latest["id"]}), the session of this phase, has stopped, and its conversation is '
@@ -1661,7 +1661,7 @@ def remove_replaced(
             )
             lines.append(
                 f"{which} was removed from the list, its conversation kept. To resume it, once the new one is closed: "
-                f"{resume_command(work_dir, issue, entry['title'], entry, led=led)}"
+                f"{resume_command(work_dir, issue, entry, led=led)}"
                 if failed is None
                 else f"{which} was not removed ({failed}): do not open it, it would work beside the new one; remove it "
                 f"with claude rm {job['id']}."
@@ -2508,7 +2508,7 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, An
         return line, False
     command = [
         "python", "SPHarness/scripts/next_step.py", "--next-cmd", notice["phase"], "--work-dir", notice["worktree"],
-        "--issue", str(notice["issue"]), "--title", notice["short_name"] or notice["title"], "--launch",
+        "--issue", str(notice["issue"]), "--launch",
     ]  # fmt: skip
     if led is not None:
         command += ["--led", *([] if led["model"] is None else ["--model", led["model"]])]

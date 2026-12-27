@@ -94,8 +94,8 @@ STEMS: frozenset[str] = frozenset(_FLAT) | _PLANNING
 class ModelPolicyError(ValueError):
     """Raised by :func:`resolve` for a stem with no policy row.
 
-    ``stem`` carries the offending agent so callers can report it
-    structurally (``next_step``'s JSON error payload).
+    ``stem`` is the offending agent, which the message names too
+    (``next_step.py`` gives it as the ``detail`` of its JSON error).
     """
 
     def __init__(self, stem: str) -> None:

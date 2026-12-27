@@ -53,7 +53,7 @@ the implem session yet starts nothing; "start the next phase" (or
 The hand-off runs
 
 ```bash
-python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> --title '<title>' [--launch [--led] [--fresh | --resume <id>]]
+python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> [--launch [--led] [--fresh | --resume <id>]]
 ```
 
 It re-renders the worktree's agents and pins the next phase for the
@@ -73,7 +73,8 @@ its name ([sessions.md](sessions.md), "The conversations"), and
 `claude attach <id>` opens it in a terminal. The title is
 `<prefix>_<N> <phase word> <short name>` — `sph-plan`, `sph-diag` or
 `sph-implem` (`SPHarness/scripts/launchers/phases.py`), and the two or three
-words of the short name, stored with the task. The setup session keeps the name the
+words of the short name, stored with the task: without one, the first three
+words of the issue's title. The setup session keeps the name the
 user or the app gave it.
 
 The JSON of both scripts carries `agent`, `phase_model`,

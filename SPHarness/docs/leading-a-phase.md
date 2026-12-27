@@ -15,7 +15,7 @@ your session.
 
 - the first phase — `python SPHarness/scripts/setup_task.py <N> --led`;
 - a later one — `python SPHarness/scripts/next_step.py --next-cmd <phase>
-  --work-dir <worktree> --issue <N> --title '<title>' --launch --led`. The
+  --work-dir <worktree> --issue <N> --launch --led`. The
   report of the phase before names it.
 
 A phase whose session has stopped is resumed by that same launch, with its

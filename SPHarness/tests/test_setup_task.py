@@ -265,7 +265,7 @@ def test_render_import_error_fails_loudly(
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "agent render failed"
     assert "render_agents.py --work-dir" in out["detail"]
-    assert "next_step.py --next-cmd create-plan" in out["detail"]
+    assert out["detail"].endswith(f"next_step.py --next-cmd create-plan --work-dir {tmp_path} --issue 42")
 
 
 def test_render_render_error_fails_loudly(

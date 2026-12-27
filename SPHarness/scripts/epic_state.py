@@ -312,12 +312,11 @@ def _run_status(run: dict[str, Any]) -> str:
 
 @dataclass(frozen=True)
 class _Where:
-    """What the command that resumes a phase of a task names: its worktree, or where it was, its issue and title,
-    and its record."""
+    """What the command that resumes a phase of a task names: its worktree, or where it was, its issue and its
+    record."""
 
     work: Path
     issue: int
-    title: str
     record: Path | None
     # The phase the worktree is pinned to, the task's current one; ``None`` when it cannot be told (no worktree).
     phase: str | None = None
@@ -368,7 +367,7 @@ def _stopped(
                 "last": claude.last_message(conversation),
                 "set_aside": set_aside,
                 "current": entry is where.latest(current),
-                "resume": claude.resume_command(str(where.work), where.issue, where.title, entry, led=True)
+                "resume": claude.resume_command(str(where.work), where.issue, entry, led=True)
                 if resumable
                 and (
                     where.current(entry["phase"]) and (set_aside or latest.get(PHASE_WORD.get(entry["phase"])) == index)
@@ -542,7 +541,6 @@ def state(
                     _Where(
                         work or places / branch,
                         number,
-                        task["title"],
                         record_path,
                         None if work is None else claude.pinned_phase(work),
                     ),

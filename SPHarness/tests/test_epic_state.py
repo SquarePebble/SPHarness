@@ -414,7 +414,6 @@ def test_each_phase_says_what_resuming_it_needs(
     """Every recorded session and run, open or not, current or set aside. A stopped one whose conversation is kept has
     the command that resumes it when it is the latest current one of its phase, or set aside; an older current one,
     left behind on purpose, has none. One set aside that is open is marked so, and a listed run is a process only."""
-    import shlex
 
     from launchers import sessions  # type: ignore[import-not-found]
 
@@ -454,9 +453,8 @@ def test_each_phase_says_what_resuming_it_needs(
     assert found["process", "run-listed"]["set_aside"] is True
     assert (found["session", "open-full"]["set_aside"], found["session", "open-full"]["resume"]) == (True, None)
     assert found["session", "old-plan"]["resume"] is None and found["session", "old-plan"]["status"] == "stopped"
-    title = shlex.quote("Task 10")
     assert found["session", "new-plan"]["resume"] == (
-        f"python SPHarness/scripts/next_step.py --next-cmd create-plan --work-dir {work} --issue 10 --title {title} "
+        f"python SPHarness/scripts/next_step.py --next-cmd create-plan --work-dir {work} --issue 10 "
         "--launch --led --resume neww0000"
     )
     assert found["session", "aside-plan"]["set_aside"] is True

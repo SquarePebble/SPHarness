@@ -147,6 +147,7 @@ def main() -> int:
                 "id": sid,
                 "phase": entry["phase"],
                 "title": entry["title"],
+                # For the sweep of an older harness, in a worktree under way: it skips a notice without it.
                 "short_name": record["short_name"],
                 "worktree": project,
             },

@@ -12,7 +12,6 @@ Usage::
         --next-cmd "/create-plan" \\
         --work-dir /path/to/worktree \\
         --issue 42 \\
-        --title "Story 3.2: foo bar" \\
         [--launch [--led [--account credits|subscription]] [--model <id>] [--fresh | --resume <id>]]
 
 With ``--launch``, a phase whose latest recorded session has stopped is
@@ -24,6 +23,9 @@ task works, or another session open in the worktree may work on the phase.
 recorded session of that short or full id, one that an earlier setup left
 included, which is then the task's current session again. No launch starts
 while a session that an earlier setup left is open.
+
+The session's name ends with the task's stored short name; with none stored, with the first three words
+of ``--title``, by default the issue's title, read on GitHub, else ``Issue #<N>``.
 
 With ``--led``, the session that runs this script leads the phase
 (``SPHarness/docs/leading-a-phase.md``): the first message of the phase gives it the
@@ -65,15 +67,16 @@ Exit shapes:
   account or ``epic_phases``** (exit 2) —
   ``{"error": "bad project settings", "detail": ...}`` on stdout and its
   line on stderr, or ``"directory not found"`` for a ``--work-dir`` that
-  does not exist; nothing rendered, pinned or started. Checked after the
-  empty ``--next-cmd``.
-- **Expected user errors** (exit 1, JSON ``{"error": ..., "value": ...}``
-  on stdout) — an unknown phase, an empty / whitespace-only
-  ``--next-cmd``, a phase agent with no model policy row; ``--account
-  credits`` with no key command set (``"no key"``, with its ``detail``); for ``--resume``,
+  does not exist; nothing rendered, pinned or started. Checked after
+  ``--next-cmd``.
+- **A bad phase** (exit 2, JSON ``{"error": "unknown phase", "detail": ...}``
+  on stdout) — an unknown or empty ``--next-cmd``; ``detail`` gives it and the known phases. Checked first.
+- **Refusals** (exit 1, JSON ``{"error", "detail"}``
+  on stdout) — a phase agent with no model policy row; ``--account
+  credits`` with no key command set (``"no key"``); for ``--resume``,
   ``"no such session"`` (the task's record holds none of that id),
   ``"another phase"`` (it is not of the phase of ``--next-cmd``) and
-  ``"the session record cannot be used"`` (with its ``detail``), with
+  ``"the session record cannot be used"``, with
   nothing rendered, pinned or started.
 - **Programmer errors** — any other exception propagates as a traceback.
 """
@@ -82,6 +85,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from typing import NoReturn
 
 import api_mode  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
@@ -90,7 +94,6 @@ from launchers import claude as claude_launcher  # type: ignore[import-not-found
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     UnknownPhaseError,
-    phase_word,
     resolve_agent_for_next_cmd,
 )
 from models import ModelPolicyError  # type: ignore[import-not-found]
@@ -98,23 +101,22 @@ from models import ModelPolicyError  # type: ignore[import-not-found]
 from utils import main_checkout_of, output_json  # type: ignore[import-not-found]
 
 
+def _refuse(error: str, detail: str, code: int = 1) -> NoReturn:
+    output_json({"error": error, "detail": detail})
+    sys.exit(code)
+
+
 def _check_resumable(args: argparse.Namespace) -> None:
     """Exit 1 when the task's record holds no session ``--resume``, or one of another phase than ``--next-cmd``, or cannot
     be used:
     before anything is rendered, pinned or started. The launch checks it again under the record's lock."""
     try:
-        phase_word(args.next_cmd)
-    except UnknownPhaseError:
-        return  # refused by the launch, with the known phases
-    try:
         record = sessions.load(sessions.record_path(args.work_dir, args.issue))
     except sessions.UnusableRecord as exc:
-        output_json({"error": sessions.UNUSABLE, "value": args.resume, "detail": str(exc)})
-        sys.exit(1)
+        _refuse(sessions.UNUSABLE, str(exc))
     _found, error = claude_launcher.named_session(record, args.resume, args.next_cmd)
     if error is not None:
-        output_json({"error": error, "value": args.resume})
-        sys.exit(1)
+        _refuse(error, f"--resume {args.resume}, for the phase {args.next_cmd} of task #{args.issue}")
 
 
 def main() -> None:
@@ -128,7 +130,9 @@ def main() -> None:
     )
     parser.add_argument("--work-dir", required=True, help="Worktree the new session should open in")
     parser.add_argument("--issue", type=int, required=True)
-    parser.add_argument("--title", required=True)
+    parser.add_argument(
+        "--title", default=None, help="Names the session of a task with no short name, in place of the issue's title."
+    )
     parser.add_argument(
         "--launch",
         action="store_true",
@@ -160,15 +164,10 @@ def main() -> None:
 
     # In main() rather than an argparse ``type=``: this script reports user
     # errors as JSON, and an argparse type error prints a usage banner.
-    if not args.next_cmd.strip():
-        output_json(
-            {
-                "error": "empty next-cmd",
-                "value": args.next_cmd,
-                "detail": "--next-cmd must be a non-empty, non-whitespace string",
-            }
-        )
-        sys.exit(1)
+    try:
+        agent = resolve_agent_for_next_cmd(args.next_cmd)
+    except UnknownPhaseError as exc:
+        _refuse("unknown phase", f"--next-cmd {exc.value!r}; known phases: {', '.join(exc.known)}", 2)
 
     if not args.work_dir.strip():
         parser.error("--work-dir must be a non-empty path")
@@ -196,16 +195,16 @@ def main() -> None:
     # the render raises, the handoff falls back to the no-lane row, and the
     # warning below tells the user to re-render.
     lane: str | None = None
+    title = args.title
     try:
         import render_agents  # noqa: PLC0415 — local so a missing jinja2 is caught here
 
         render_context = render_agents.build_render_context(args.work_dir, names=names)
         lane = render_context.get("lane")
-        try:
-            # The phase's own agent is rendered, even by a worktree whose version predates the phase.
-            templates = render_agents.templates_for(args.work_dir, resolve_agent_for_next_cmd(args.next_cmd))
-        except UnknownPhaseError:
-            templates = None  # refused below, with the known phases
+        if render_context.get("issue") == args.issue:  # else the worktree is another task's, or no task's
+            title = title or render_context.get("title")
+        # The phase's own agent is rendered, even by a worktree whose version predates the phase.
+        templates = render_agents.templates_for(args.work_dir, agent)
         render_agents.render_all(args.work_dir, context=render_context, templates_dir=templates)
         if render_context["facts_state"] == "unbound":
             print(
@@ -223,13 +222,11 @@ def main() -> None:
     except render_agents.RenderError as exc:
         print(f"{_render_warn} ({exc})", file=sys.stderr)
 
-    # Only ``UnknownPhaseError`` is caught: any other ``ValueError`` must
-    # propagate so a different failure is not misreported as "unknown phase".
     try:
         payload = claude_launcher.build_payload(
             args.work_dir,
             args.issue,
-            args.title,
+            title or f"Issue #{args.issue}",
             next_cmd=args.next_cmd,
             lane=lane,
             launch=args.launch,
@@ -240,24 +237,8 @@ def main() -> None:
             account=account,
             as_process=as_process,
         )
-    except UnknownPhaseError as exc:
-        output_json(
-            {
-                "error": "unknown phase",
-                "value": exc.value,
-                "known": exc.known,
-            }
-        )
-        sys.exit(1)
     except ModelPolicyError as exc:
-        output_json(
-            {
-                "error": "no model policy row",
-                "value": exc.stem,
-                "detail": str(exc),
-            }
-        )
-        sys.exit(1)
+        _refuse("no model policy row", str(exc))
     if unread is not None:
         payload["message"] += f"\nWarning: {unread}"
     swept = claude_launcher.sweep_and_warn(main_checkout_of(args.work_dir))

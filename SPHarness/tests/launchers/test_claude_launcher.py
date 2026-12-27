@@ -1376,8 +1376,9 @@ def test_without_launch_the_phases_own_stopped_session_is_named(
     [warning] = [line for line in payload["message"].splitlines() if line.startswith("Warning: ")]
     assert _TITLE in warning and "gone0000" in warning
     # The whole command: the setup prints this message too, and takes no --launch.
-    assert f"next_step.py --next-cmd create-plan --work-dir {work_dir} --issue 6" in warning
-    assert "--launch --resume gone0000" in warning
+    assert warning.endswith(
+        f"next_step.py --next-cmd create-plan --work-dir {work_dir} --issue 6 --launch --resume gone0000"
+    )
     # One that leads the phase and ran it as it is would resume a phase that does not learn who leads it.
     assert "--led" in warning
 
