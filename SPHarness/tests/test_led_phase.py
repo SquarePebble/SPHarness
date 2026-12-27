@@ -153,7 +153,7 @@ def test_the_user_takes_over_and_gives_back(session: Session) -> None:
 def test_lead_is_refused_in_a_session_that_nobody_leads(session: Session, to: str) -> None:
     code, out = session.lead(to)
     assert code == 1
-    assert list(out) == ["error"]
+    assert list(out) == ["error", "detail"]
     assert not session.state.exists()
     session.monkeypatch.delenv("CLAUDE_CODE_SESSION_ID")
     assert session.lead(to)[0] == 1

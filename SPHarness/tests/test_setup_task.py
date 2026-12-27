@@ -337,7 +337,7 @@ def test_setup_task_passes_labels_lane(
 def test_unknown_phase_is_refused_before_any_call(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """An unknown phase prints the error JSON and exits 1 with no ``gh``
+    """An unknown phase prints the error JSON and exits 2 with no ``gh``
     and no git call — both seams (``utils.run`` and the
     ``worktree-setup.sh`` subprocess) raise."""
     import setup_task
@@ -354,7 +354,7 @@ def test_unknown_phase_is_refused_before_any_call(
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--next-cmd", "made-up-phase"])
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
-    assert exc.value.code == 1
+    assert exc.value.code == 2
     out = json.loads(capsys.readouterr().out)
     assert out == {
         "error": "unknown phase 'made-up-phase' — refusing to set up",

@@ -299,7 +299,7 @@ def test_a_shallow_copy_tells_a_rollback_from_a_move_forward(move: Move) -> None
 def test_a_setup_that_fails_after_filing_names_the_issue_to_set_up_again(move: Move) -> None:
     move.record(move.publish(FIRST))
     move.publish(SECOND)
-    move.refuse("issue view")
+    (move.main / "scripts" / "project" / "worktree.sh").write_text("exit 1\n", encoding="utf-8")
     failed = move.start(code=2)
     assert failed["status"] == "error"
     [filed] = move.filed()

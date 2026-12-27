@@ -1432,7 +1432,10 @@ def test_a_record_that_cannot_be_deleted_is_a_warning(env: Env, capsys, monkeypa
     monkeypatch.setattr(Path, "unlink", unlink)
     out = finish(env, capsys)
     assert out["status"] == "done"
-    assert any(line.startswith(f"Warning: the session record {record} could not be deleted") for line in out["message"].splitlines())
+    assert any(
+        line.startswith(f"Warning: the session record {record} could not be deleted")
+        for line in out["message"].splitlines()
+    )
 
 
 def test_no_record_removes_nothing(env: Env, capsys) -> None:
@@ -1451,7 +1454,9 @@ def test_an_unusable_record_is_kept_with_a_warning(env: Env, capsys) -> None:
     assert out["status"] == "done"
     assert env.removed == []
     assert record.read_text(encoding="utf-8") == content
-    warning = next(line for line in out["message"].splitlines() if line.startswith(f"Warning: the session record {record}"))
+    warning = next(
+        line for line in out["message"].splitlines() if line.startswith(f"Warning: the session record {record}")
+    )
     assert "claude agents" in warning and "claude rm <id>" in warning
     assert warning in out["message"]
     assert out["close_session"] is None
@@ -2121,13 +2126,19 @@ def test_the_main_checkout_whose_directory_became_a_submodule(env: Env, capsys, 
     warnings = [line for line in out["message"].splitlines() if line.startswith("Warning")]
     if left == "caches":
         assert warnings == []
-        assert "Agents rendered on main." in out["message"].splitlines() and AFTER_MERGE_LINE in out["message"].splitlines()
+        assert (
+            "Agents rendered on main." in out["message"].splitlines()
+            and AFTER_MERGE_LINE in out["message"].splitlines()
+        )
         assert env.world.git("status", "--porcelain") == ""
         return
     [warning] = warnings
     assert "the agents were not rendered and the project's after-merge step did not run" in warning
     assert warning.endswith("run python SPHarness/scripts/render_agents.py there.")
-    assert "Agents rendered on main." not in out["message"].splitlines() and AFTER_MERGE_LINE not in out["message"].splitlines()
+    assert (
+        "Agents rendered on main." not in out["message"].splitlines()
+        and AFTER_MERGE_LINE not in out["message"].splitlines()
+    )
     assert f"rm -rf SPHarness && {UPDATE}" in warning
     assert "it holds scripts/mine.log: move out what you want to keep" in warning
     assert (main / "SPHarness" / "scripts" / "mine.log").read_text() == "mine\n"

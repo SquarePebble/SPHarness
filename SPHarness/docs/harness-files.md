@@ -66,6 +66,30 @@ list is the project's.
 Models are set in `SPHarness/scripts/models.py` only: no other
 script and no agent template names one ([harness.md](harness.md), "Model policy").
 
+## The errors of a script
+
+A script of a task's life cycle — `setup_task.py`, `next_step.py`,
+`run_phase.py`, `led_phase.py`, `fetch_issue.py`, `create_pr.py`,
+`cleanup_worktree.py` — says a failure in one way, on stdout:
+`{"error": <what failed>, "detail": <why, or what to do>}`, both always
+there. It may add keys, such as `missing` or `filed_issue`.
+
+- **Exit 2: a bad argument**, a value that no state of the task could make
+  right, such as an unknown phase or an empty text. An option that
+  `argparse` refuses keeps its usage text on stderr, exit 2 too.
+- **Exit 1: a refusal that depends on the state**: no such session, a run
+  that works, no key command.
+- A failed call to GitHub or to git exits with the code that the docstring
+  of the script gives.
+
+**A script that gives every outcome in one form keeps it for its errors**:
+`finish_task.py` and `pr_ready.py` with their `status`, `close_session.py`
+with `closed` and `message`. Its reader acts on that form, whatever the
+outcome. A bad argument exits with 2 there too.
+
+The scripts of the review records and of the epics are not concerned: their
+error holds a `hint`, which their loops act on.
+
 ## No past task
 
 **A file of the harness says why, never a number.** It cites no task,

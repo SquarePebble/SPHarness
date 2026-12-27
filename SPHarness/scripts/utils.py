@@ -6,6 +6,9 @@ Claude Code lives in :mod:`SPHarness.scripts.launchers.claude`.
 Exit codes of the scripts: 0 = success; 1 = the check failed, or the
 answer is "no"; 2 = usage or environment error (bad arguments, ``gh`` or
 git unusable). A script that departs from it says so in its docstring.
+Its error is one JSON object on stdout, ``{"error": <what failed>, "detail":
+<why, or what to do>}``, both always there
+(``SPHarness/docs/harness-files.md``, "The errors of a script").
 """
 
 from __future__ import annotations

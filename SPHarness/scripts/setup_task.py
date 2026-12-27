@@ -116,7 +116,7 @@ Exit codes: 0 = done; 1 = a failure (a JSON ``error``, ``--account credits``
 with no key command set, ``no key``, and an incomplete lane declaration included, with its ``missing`` axes; once ``--new`` has
 filed its issue, every failure also carries ``filed_issue``, its number,
 for a rerun on that issue instead of filing another); 2 = bad
-arguments or project settings (``bad project settings``, ``worktrees
+arguments, an unknown ``--next-cmd`` included, or project settings (``bad project settings``, ``worktrees
 directory not usable``, ``bad base branch``); 3 = stopped for the user's decision (a JSON ``{"stop",
 "message", ...}``: ``open_blockers`` and ``abandoned_blockers`` carry
 ``issue``, ``blockers`` (the ``repository`` of each, ``null`` for this one) and ``answers``; ``nothing_to_start`` is an ``--auto`` with
@@ -228,9 +228,8 @@ def check_declaration(issue: int, title: str, labels: list[str]) -> None:
     """Refuse to proceed unless ``labels``, those of ``issue``, are a complete lane declaration; an epic is a stop,
     exit 3, first.
 
-    The validity
-    rule lives in :func:`targets.validate_declaration`; the refusal's
-    ``detail`` carries the exact ``gh issue edit`` commands.
+    The validity rule lives in :func:`targets.validate_declaration`; the refusal's ``detail`` carries the exact ``gh issue
+    edit`` commands.
     """
     if targets.is_epic(labels):
         output_json({"stop": "epic", "issue": issue, "message": epic_message(issue, title)})
@@ -338,7 +337,8 @@ def _stop(kind: str, issue: int, blockers: list[dict], anyway: str) -> None:
 
 
 def check_links(issue: int, links: dict[str, Any], anyway: str) -> None:
-    """Check the issue's blockers, in the ``links`` read, before anything is created: an open blocker, of another repository included, prints the ``open_blockers`` stop
+    """Check the issue's blockers, in the ``links`` read, before anything is created: an open blocker, of another
+    repository included, prints the ``open_blockers`` stop
     object (the open and the abandoned blockers) and exits 3; else a
     blocker closed as ``not_planned`` prints the ``abandoned_blockers``
     stop object and exits 3. ``anyway`` is the command of the stop's
@@ -347,9 +347,7 @@ def check_links(issue: int, links: dict[str, Any], anyway: str) -> None:
     blockers = [*links["blocked_by"], *links["outside_blockers"]]
     abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
     if any(ref["state"] != "closed" for ref in blockers):
-        _stop(
-            "open_blockers", issue, [ref for ref in blockers if ref["state"] != "closed" or ref in abandoned], anyway
-        )
+        _stop("open_blockers", issue, [ref for ref in blockers if ref["state"] != "closed" or ref in abandoned], anyway)
     if abandoned:
         _stop("abandoned_blockers", issue, abandoned, anyway)
 
@@ -823,7 +821,7 @@ def main() -> None:
                     "detail": "known phases: " + ", ".join(sorted(exc.known)),
                 }
             )
-            sys.exit(1)
+            sys.exit(2)
 
     # Bad settings stop every setup that needs a worktree, before anything is created; a
     # tracked file that cannot give the prefix stops every setup, a branch-only one before its first change.

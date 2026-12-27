@@ -94,7 +94,8 @@ def test_any_other_id_is_refused(closing: Closing, given: str) -> None:
             closing.listed("ffff6666", closing.worktree.with_name("SMP_420")),
         ]
     )
-    assert closing.call(*(given.split() or [""]))[0] == 1
+    code, _out = closing.call(*(given.split() or [""]))
+    assert code == (2 if given == "--discard-unpushed" else 1)  # the parser refuses an option
     assert closing.changes() == []
 
 

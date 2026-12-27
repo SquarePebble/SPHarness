@@ -75,6 +75,8 @@ class Phases:
         sys.stdin = io.StringIO(stdin)
         try:
             code = run_phase.main(["--work-dir", str(self.work), "--issue", str(ISSUE), *args])
+        except SystemExit as stopped:
+            code = int(stopped.code or 0)
         finally:
             sys.stdin = sys.__stdin__
         out = self._capsys.readouterr().out
@@ -551,14 +553,14 @@ def test_a_take_over_removes_the_phases_older_session(phases: Phases, started: b
 
 def test_the_refusals_run_nothing(phases: Phases) -> None:
     phases.claude.script(phase=QUESTION)
-    assert phases.call("--start", "nope")[0] == 1
+    assert phases.call("--start", "nope")[0] == 2
     for action in ("--resume", "--wait", "--take-over"):
         code, out = phases.call(action, "no-such-run", stdin="x")
         assert (code, out["error"]) == (1, "no such run")
     assert phases.claude.runs() == []
     _code, started = phases.call("--start", "create-plan")
     code, out = phases.call("--resume", started["session_id"], stdin="  \n")
-    assert (code, out["error"]) == (1, "empty message")
+    assert (code, out["error"]) == (2, "empty message")
     assert len(phases.claude.runs()) == 1
 
 

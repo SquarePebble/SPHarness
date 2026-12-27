@@ -98,8 +98,7 @@ stopped, leaves the list, its conversation kept: ``message`` says so, with the
 command that resumes it.
 
 Exit codes: 0 when the run or the launch was attempted, whatever its ``ok`` or
-``launch_error``. 1, ``{"error", "detail"}``, nothing run: an unknown phase; an
-empty message; ``"the session record cannot be used"``, the file left as it is; a session id that the task's record does not hold; for
+``launch_error``. 1, ``{"error", "detail"}``, nothing run: ``"the session record cannot be used"``, the file left as it is; a session id that the task's record does not hold; for
 ``--resume``, a run that still works or was taken over, or whose last turn a
 take-over cut (its session may have started); for ``--take-over``, a
 run already taken over; ``"set aside"`` for ``--wait`` and ``--take-over`` on a
@@ -109,7 +108,7 @@ worktree that may work on its phase: one of the same phase, or one whose phase
 cannot be told (a recorded session of another phase, which has ended its phase,
 does not count); ``"no key"`` for ``--account credits`` with no key command set;
 for the credits and every ``--resume``, a file of ``api_mode.py`` that cannot be
-read. 2: bad arguments, no such worktree, project settings that cannot be
+read. 2: bad arguments, an unknown phase and an empty message included, no such worktree, project settings that cannot be
 read.
 """
 
@@ -945,7 +944,7 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
 def _message() -> str:
     message = sys.stdin.read()
     if not message.strip():
-        raise api_mode.Refused("empty message", "the message, on standard input, is empty")
+        raise task_names.stop_with("empty message", "the message, on standard input, is empty")
     return message
 
 
@@ -969,8 +968,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             answer = take_over(task, args.take_over, _message())
     except UnknownPhaseError as exc:
-        output_json({"error": "unknown phase", "detail": str(exc)})
-        return 1
+        raise task_names.stop_with("unknown phase", str(exc)) from None
     except sessions.UnusableRecord as exc:
         output_json({"error": sessions.UNUSABLE, "detail": str(exc)})
         return 1

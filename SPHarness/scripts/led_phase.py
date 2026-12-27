@@ -25,7 +25,7 @@ cannot be read, a state that cannot be written. The hook never blocks a
 session because it cannot work.
 
 ``lead`` is run by the phase when the user takes over, or gives the phase
-back. It prints ``{"lead": ...}``; exit 1 with ``{"error": ...}`` in a session
+back. It prints ``{"lead": ...}``; exit 1 with ``{"error", "detail"}`` in a session
 that nobody leads, or when the state cannot be written.
 
 The state is ``.sph/led/<session id>.json`` under the root of the tree that
@@ -129,12 +129,12 @@ def hook() -> int:
 def lead(to: str) -> int:
     path = _path(os.environ.get("CLAUDE_CODE_SESSION_ID"))
     if path is None or _read(path) is None:
-        output_json({"error": "nobody leads this session: there is nothing to take over or to give back"})
+        output_json({"error": "nobody leads this session", "detail": "there is nothing to take over or to give back"})
         return 1
     try:
         _write(path, to)
     except OSError as exc:
-        output_json({"error": f"the state could not be written: {exc}"})
+        output_json({"error": "the state could not be written", "detail": str(exc)})
         return 1
     output_json({"lead": to})
     return 0

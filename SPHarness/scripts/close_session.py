@@ -21,9 +21,9 @@ rest of the harness only after that.
 Output: JSON, ``closed`` and ``message``. Exit 0: the session is closed, or the
 record holds it and it has left the list already. 1, ``closed`` false: it is
 refused, an id that nothing holds included, whether it is a wrong one or was
-closed earlier; bad arguments; a ``python`` too old, and no environment of the
+closed earlier; a ``python`` too old, and no environment of the
 harness; the list cannot be read; ``claude rm`` failed.
-2: project settings that cannot give the prefix, or a repository that git cannot
+2: bad arguments, in the same form; project settings that cannot give the prefix, or a repository that git cannot
 read (the JSON stop ``bad project settings``).
 """
 
@@ -46,10 +46,11 @@ def _answer(message: str, *, closed: bool = False) -> int:
 
 
 class _Parser(argparse.ArgumentParser):
-    """An option in place of the id is refused as any wrong id is."""
+    """A bad argument is refused in the form of every answer."""
 
     def error(self, message: str) -> NoReturn:
-        raise SystemExit(_answer(f"Nothing was closed: {message}."))
+        _answer(f"Nothing was closed: {message}.")
+        raise SystemExit(2)
 
 
 def close(main: Path, issue: int, session: str) -> int:
