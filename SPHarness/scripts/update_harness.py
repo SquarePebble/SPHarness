@@ -11,10 +11,13 @@ Usage::
 
 Each verb acts on the tree it is run in, wherever the script lies: ``start`` on the main checkout, the four others in
 the worktree of the move's task. The session of that task runs them from the main checkout's harness: ``move`` changes
-the worktree's, and an older version may not have this script (``SPHarness/docs/phase-protocols.md``,
-"update-harness").
+the worktree's, and an older version may not have this script. What the person who moves a project sees and is asked is
+in ``SPHarness/docs/install.md``, "Move to another version".
 
-**The newer version leads.** The main checkout's script is the only one that is called, and it passes each call on when
+**The newer version leads.** The project is where the harness is the older one: a defect fixed in the move then serves
+the very move that brings the fix, and a version can add a step to its own move. A rollback is led by the version in
+place: the older one may have a defect that was fixed since, or lack this script. A version that predates this rule
+leads its own next move. The main checkout's script is the only one that is called, and it passes each call on when
 the version in place there (``HEAD`` of the main checkout's ``SPHarness/``) comes before the version asked for in the
 harness's history (:func:`_leader`): that version's own script then answers, with the same arguments, standard input,
 output, exit code and current directory. The version asked for is, for ``start``, ``--tag``, else the newest one; for
@@ -45,7 +48,8 @@ between the two leads, though ``start`` calls that move a rollback. So this vers
   that has not adapted to it yet: until ``sync``, it needs no page and no setting that its upgrade notes ask for;
 - it calls the ``setup_task.py`` and the ``finish_task.py`` in place, and gives the command of the ``next_step.py`` in
   place ("Pick it up"), with the options that it uses today, and no other. The version asked for could refuse a project
-  that lacks what its own upgrade notes ask for, before showing them.
+  that lacks what its own upgrade notes ask for, before showing them. ``/sph-finish-task``, typed in the worktree, runs
+  that worktree's own script, as in every task: the version moved to's, once ``move`` has run.
 
 The version a project is at is the commit that ``origin/<base>`` records for ``SPHarness``, never the index nor the
 files: the main checkout may be behind the base, and the index holds the new commit once ``move`` has staged it. A
@@ -53,19 +57,23 @@ version is shown as the ``VERSION`` file of its commit, else its ``release-v*`` 
 
 **start**, on the main checkout. One JSON object, always with ``status`` and ``message``, the text to show as it is:
 
-- ``started`` (exit 0): the task is set up (``setup_task.py --new``, the lane ``feature`` × ``factory``, the next
-  phase ``update-harness``) and its session started; with ``from``, ``to``, ``issue`` and ``setup``, the JSON of the
-  setup. The issue is titled ``Move the harness to <version>`` (``Roll the harness back to <version>``), and its body
-  holds the line ``Harness version: <tag>``, which the other verbs read;
+- ``started`` (exit 0): the task is set up (``setup_task.py --new``, the lane ``feature`` × ``factory``, the next phase
+  ``update-harness``, the short name ``harness <YYYY.MM.DD.N>``) and its session started; with ``from``, ``to``,
+  ``issue`` and ``setup``, the JSON of the setup. The issue is titled ``Move the harness to <version>`` (``Roll the
+  harness back to <version>``), and its body holds the line ``Harness version: <tag>``, which the other verbs read;
 - ``current`` (exit 0): the base already records that version;
 - ``unknown`` (exit 1): the tag is not a ``release-v*`` tag of the harness's origin;
 - ``rollback`` (exit 0): the version is older than the one recorded and ``--rollback`` is not given; ``from`` and
   ``to`` name both, for the question that asks;
 - ``not-submodule`` (exit 1): the harness is plain files;
 - ``open-move`` (exit 0): a move is still open, an open issue of the lane of a move (``kind:feature``,
-  ``target:factory``) whose body holds the line ``Harness version:`` outside a code fence; with ``issue``
-  and ``answers``, a list of ``{"label", "run"}``. ``--replace-open N`` abandons that move first: its PR closed
-  unmerged when one is open, its worktree removed by ``finish_task.py --discard-local-work``, N closed as not planned;
+  ``target:factory``) whose body holds the line ``Harness version:`` outside a code fence; with ``issue`` and
+  ``answers``, a list of ``{"label", "run"}``: pick it up, its session started again, or its setup run again when it has
+  no worktree; or abandon it and start this one. ``--replace-open N`` abandons that move first: its PR closed unmerged
+  when one is open, its worktree removed by ``finish_task.py --discard-local-work``, N closed as not planned. When that
+  finish asks something, about commits that only the branch on GitHub holds for instance, the answer is ``error``, with
+  its JSON under ``finish``: the session asks its question, runs the answer, then the same ``start`` again. On a no, N
+  stays open, its PR already closed;
 - ``error`` (exit 2): the harness's origin does not answer, a commit cannot be found, the settings cannot be used,
   or the setup failed (its JSON under ``setup``; when it had filed the issue, ``message`` gives the command that sets
   that issue up again);
@@ -98,13 +106,14 @@ removes its right. Once ``sync_project.py`` has run, ``kept_rights`` lists the r
 moved to took out: they are written in the worktree's ``.claude/settings.local.json``, which git ignores, so that the
 session runs this script again, a new ``sync`` or the hand-off, with no question that only a terminal answers.
 
-**handoff**, in the task's worktree: files an issue of the project for the work the move cannot do, a sub-issue of
-the move's issue (``--notes``: its body the upgrade notes, computed as ``move`` does; ``--failure-file``: the text of
-the file, or of the standard input for ``-``, its start cut past :data:`FAILURE_LIMIT` characters), or takes the one
-an earlier run filed (``issue_links.filed_already``), linked when it is not yet; then closes the move's PR when one is
-open and the move's issue as not planned, with a comment naming the new one. The new issue's body never holds a line
-``Harness version:``. JSON ``issue``, ``url`` and ``finish``, the command that removes the worktree. Exit 0; 1 the
-tag is gone; 2 ``gh`` or git failed — when the filing failed, nothing is closed.
+**handoff**, in the task's worktree: files an issue of the project for the work the move cannot do, labelled
+``kind:feature`` and ``target:factory``, titled as the move's with ``and adapt`` at the end, a sub-issue of the move's
+issue, its body saying how to make the move by hand (``--notes``: it holds the upgrade notes, computed as ``move`` does;
+``--failure-file``: the text of the file, or of the standard input for ``-``, its start cut past :data:`FAILURE_LIMIT`
+characters), or takes the one an earlier run filed (``issue_links.filed_already``), linked when it is not yet; then
+closes the move's PR when one is open and the move's issue as not planned, with a comment naming the new one. The new
+issue's body never holds a line ``Harness version:``. JSON ``issue``, ``url`` and ``finish``, the command that removes
+the worktree. Exit 0; 1 the tag is gone; 2 ``gh`` or git failed — when the filing failed, nothing is closed.
 
 The two install commands, ``sync_project.py`` and ``check_project.py``, have no right of their own: an agent could
 edit the original of the rights, then widen its own. ``sync`` runs them on the files that the harness's maintainer

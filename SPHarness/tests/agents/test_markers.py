@@ -126,8 +126,8 @@ MARKERS = (
         (lambda it: it in str(release._base_changed("trunk", "")),),
     ),
     # What a card shows of who chose an option.
-    Marker("(plan's choice)", PLANNERS, (LED_PAGE, LEAD_PAGE, REVIEW_PAGE, PHASES_PAGE)),
-    Marker("(my view)", (), (LED_PAGE, LEAD_PAGE)),
+    Marker("(plan's choice)", PLANNERS, (LEAD_PAGE,)),
+    Marker("(my view)", (), (LEAD_PAGE,)),
     Marker("My view:", (), (LEADING_PAGE, LEAD_PAGE)),
     # What a story and its review record hold.
     Marker("(planner's call)", (*PLANNERS, "sph-plan-scope-guardian")),

@@ -198,14 +198,9 @@ that ends then waits for the answer.
    grows too large").
 2. **Push the ledger** at one of its moments only ("The ledger", "When it is
    pushed").
-3. **Look at `waiting`.** A document in an open pull request that holds more
-   than the ledger, `ledger_only` false, is told to the user at once, when its
-   push answers `pull-request`, in one line with its link. It is asked about
-   once: before a task that needs it starts, else at the end of the epic. With
-   `ledger_only` true, it is not told, and is asked about at the end of the epic
-   alone: everything reads the ledger through `epic_ledger.py`, which reads that
-   pull request. On the user's yes, merge it as
-   [create-epic.md](create-epic.md), "A document that waits", says.
+3. **Look at `waiting`**, a document in an open pull request:
+   [create-epic.md](create-epic.md), "A document that waits", says when to tell the
+   user, when to ask, and how it is merged.
 4. **Take what the phases sent**, from the ledger, never typed again:
    - *a new question*: read its entry (`epic_ledger.py show --id Q-<n>`), whose
      `context` is what its message said before its questions, then add your
@@ -328,11 +323,10 @@ merge is always theirs.
   Offer the precisions to give the agent with the answer as such ("A,
   telling it also to …"), which the user keeps or drops. The user always
   decides.
-- **The alignment check** of a plan or a diagnosis: the phase's line
-  `Story's choice: <option>` is shown, that option marked `(plan's choice)`
-  on the card, beside your `(my view)`, with no recommended label. Your signed view
-  goes in the message before the card and ends its question, as for any
-  question.
+- **The alignment check** of a plan or a diagnosis: the story's option comes on
+  the phase's line `Story's choice: <option>`. Each of its questions keeps the
+  words that open it, `Last check before…` and its number, however you reword the
+  rest: they tell the user what comes after it, and how far it goes.
 - **Judgment with the whole epic in view**, which no phase has. Every
   proposal of a phase that reaches beyond its task — a finish, a cut of a
   task, new tasks or an epic, a follow-up, a change of scope, a release — is
@@ -502,7 +496,8 @@ closed or a restart loses nothing, a lost disk or a take-over from another
 computer misses it, the user's orders included. When the push answers
 `nothing was opened for this issue`, nothing waits. A write after a push opens
 the directory again. Where the base refuses the push, the ledger
-gathers in one pull request: "The round", step 3. When that pull request is
+gathers in one pull request ([create-epic.md](create-epic.md), "A document that
+waits"). When that pull request is
 closed unmerged, every command of the ledger stops, `the ledger's pull
 request was closed unmerged`, and `epic_state.py` gives no `ledger`, with a
 warning: the base's ledger is older. Ask the user whether that work can go;
@@ -756,13 +751,9 @@ resumed.
 
 ## What the user can do
 
-At any moment, in plain words, to you or in the session of a phase
-([led-phase.md](led-phase.md)): talk to a phase, take it over, for that phase
-or for the whole task, and give it back. A process is taken over at once,
-even in the middle of a turn: its conversation becomes a session, in the app
-and on the phone, which first tells the user what the stop cut, starts again
-a step that stays in the worktree, and reports one that may have acted
-outside it — a push, a comment — before it waits for them. A task that they lead stays in the
+At any moment, in plain words, to you or in the session of a phase: talk to a
+phase, take it over, for that phase or for the whole task, and give it back
+([led-phase.md](led-phase.md)). A task that they lead stays in the
 count of `free`, and you ask nothing about it. They may also pause the epic,
 an order like any other: you then start nothing more, let the phases that run
 reach their report, stop the watch once none runs, and push the ledger, as at

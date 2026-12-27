@@ -30,12 +30,9 @@ It is in two places, and each fact is in one of them only:
   and the state of each number by itself: neither is copied.
 - The documents are `README.md` and `ledger.json`. `README.md` opens them,
   and says in one line what each of them holds.
-- `ledger.json` is the ledger: what is under way between the user and the
-  session that leads the epic — the phases' questions and every answer, with
-  what an answer given in the user's place rests on; the phases' reports, whose
-  text goes once they are handled; the user's orders; the
-  to-dos of each ([lead-epic.md](lead-epic.md), "The ledger"). It is written
-  only by `python SPHarness/scripts/epic_ledger.py`, and read through it.
+- `ledger.json` is the ledger, what is under way between the user and the
+  session that leads the epic ([lead-epic.md](lead-epic.md), "The ledger"). It
+  is written only by `python SPHarness/scripts/epic_ledger.py`, and read through it.
 - An epic made before the ledger has an `answers.md`, and may have a
   hand-written `questions.md`, and no `ledger.json`: it is read with them
   until its orchestrator moves what is still in force into the ledger, once

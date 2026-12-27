@@ -36,16 +36,21 @@ its story, its base, where its worktree goes, the gate's diff base — reads
 older commit, and the project's settings are the main checkout's. For
 these reads, to try a new value, edit the files of the main checkout.
 
-A file that cannot be read or decoded, is not JSON or not an object, or
-holds a `worktrees_dir` that is not a valid value (below; `null`
-included), stops every setup that needs a worktree, before anything is
-created: `setup_task.py` exits 2 with `"error": "bad project settings"`
-and a `detail` that names the file to fix. A tracked file that cannot
-give the prefix (`project_prefix`, below) or the paths (`paths`) stops
-**every** setup, a branch-only one (`--no-worktree`) included. A bad `worktrees_dir`, or a
-broken local file, still does not stop a branch-only setup: it does not
-check the worktrees directory, and its sweep of ghost sessions falls
-back on the default directory.
+**A file that cannot be used** — it cannot be read or decoded, is not a JSON
+object, lacks a setting that must be there, or holds one that is not valid or
+that this file may not hold — stops each script that needs it, before its first
+side effect (an issue filed, a file written, a git command that changes
+something): exit 2,
+`{"error": "bad project settings", "detail": "<the file and what is wrong>"}`
+on stdout, and its line on stderr. No script guesses a value. The sections below
+say only what differs for each setting.
+
+A setup so stops before an issue, a branch or a worktree is created. The prefix,
+the paths and the base stop **every** one, a branch-only one (`--no-worktree`)
+included. A `worktrees_dir` that is not valid (`null` included), or a local file
+that cannot be read, stops only one that needs a worktree: a branch-only one does
+not check the worktrees directory, and its sweep of ghost sessions falls back on
+the default one.
 
 ## `paths`
 
@@ -109,12 +114,9 @@ which are the factory's ([lane-model.md](lane-model.md)). Required.
   finish reads the main checkout's, the worktree being about to go, and
   the setup checks the main checkout's. The key is **refused in
   `.sph/settings.local.json`**.
-- **A file that cannot give it** — the key or the file missing, or a
-  value that is refused — stops what needs it before its first side
-  effect, as for `project_prefix` (exit 2, `bad project settings`, the
-  detail naming the file): `targets.py`, `check_doc_drift.py`,
-  `create_pr.py` (before the push), `render_agents.py`, and every setup
-  (before an issue, a branch or a worktree; `--no-worktree` renders the
+- **A file that cannot give it** stops ("The two files", above) `targets.py`,
+  `check_doc_drift.py`, `create_pr.py` (before the push), `render_agents.py`, and
+  every setup (`--no-worktree` renders the
   main checkout's agents, so it needs it too). The lane check fails, its
   text starting `lane check FAILED: bad project settings`. The render
   called by `next_step.py` and `release.py` fails with its usual warning.
@@ -144,19 +146,10 @@ are built by `SPHarness/scripts/task_names.py` from this value.
   worktree's copy. The check of the project's traces reads the copy of the
   tree that it checks.
   The key is **refused in `.sph/settings.local.json`**: the prefix is a
-  fact of the project, not of a machine. Every script that needs a task name stops on it, with
-  an error that names the local file.
-- **A file that cannot give it** — the tracked file is missing, cannot be
-  read, is not a JSON object, does not hold the key or holds a value that
-  is not valid; or the key is in the local file — stops every script that needs a task name, before
-  its first side effect (an issue filed, a file written, a git command
-  that changes something): exit 2,
-  `{"error": "bad project settings", "detail": "<the file and what is wrong>"}`
-  on stdout and its line on stderr. No script
-  guesses the prefix. The setup stops before an issue, a branch or a
-  worktree is created, with or without `--no-worktree`. `finish_task.py`
-  ends `error` with the same `error` and `detail` keys in its object, and
-  touches nothing. A
+  fact of the project, not of a machine.
+- **A file that cannot give it** stops every script that needs a task name ("The
+  two files", above). `finish_task.py` ends `error` with the same `error` and
+  `detail` keys in its object, and touches nothing. A
   directory a script works on that no longer exists — a `--work-dir` or
   `--root` that is gone, or a current directory that was removed — stops
   it the same way with `"error": "directory not found"`, whose detail
@@ -224,10 +217,8 @@ the change set against it.
   working tree, whatever branch the main checkout is on. The key is
   **refused in `.sph/settings.local.json`**, with an error that names
   that file.
-- **A file that cannot give it** stops every script that reads it before
-  its first side effect, as for `project_prefix` (exit 2, `bad project
-  settings`, the detail naming the file): the setup (with or without
-  `--no-worktree`, before an issue, a branch or a worktree), `create_pr.py`
+- **A file that cannot give it** stops every script that reads it ("The two
+  files", above): the setup, `create_pr.py`
   (before the push), the finish (`error`, nothing touched), the review
   ledger, `render_agents.py` and `release.py` (before the pull). The
   render called by `next_step.py`
@@ -367,8 +358,8 @@ holds one of them, or the prefix of the task names
   (`--root`, by default the repository of the script), by the rule of
   [the two files](#the-two-files): a PR that adds a term is checked with
   its own files, locally as in CI.
-- **A file that cannot give it** stops the check of the traces: exit 2,
-  `"error": "bad project settings"`, the detail naming the file. One other
+- **A file that cannot give it** stops the check of the traces ("The two
+  files", above). One other
   script reads the key: `check_project.py`, which says whether its value can
   be used.
 - **Adding a term** fails the check of the traces on each file of the pipeline that
@@ -403,12 +394,11 @@ the session that leads the phases keeps it, on the user's word
   not a JSON object — stops, before anything starts, what needs the key or the
   mode: `run_reviewers.py`; `epic_state.py`; `epic_watch.py`; `api_mode.py
   state`, `check` and `set`; a `--led` launch and a turn of `run_phase.py`, when
-  the mode chooses their account or when they run on the credits. Exit 2, `bad
-  project settings`, the detail naming the file. A stray
+  the mode chooses their account or when they run on the credits ("The two files",
+  above). A stray
   comma so never turns the credits off unsaid. Another hand-off only warns.
   So does a setup, but for a local file that cannot be read or is not a
-  JSON object: a setup that needs a worktree stops on it ("The two files",
-  above). `check_project.py` says it too.
+  JSON object: a setup that needs a worktree stops on it. `check_project.py` says it too.
 
 ## `epic_tasks_at_once`, `epic_stronger_model`, `epic_phases` and `epic_context_limit`
 
@@ -435,8 +425,7 @@ near that warns at once, each time.
 
 Another value, or a file that cannot be read, stops `epic_state.py`, which
 applies them, `epic_watch.py`, which takes the state from it, and, for
-`epic_phases`, the launch of a led phase: exit 2, `bad project
-settings`, the detail naming the file. They are read in the main checkout, at
+`epic_phases`, the launch of a led phase ("The two files", above). They are read in the main checkout, at
 each look: a change counts at once. `check_project.py` says a wrong one too,
 before an epic needs it.
 
@@ -528,28 +517,8 @@ checked, since the re-run does not use it. A worktree so kept is moved
 forward when its branch is behind origin's
 ([phase-protocols.md](phase-protocols.md), "setup-task").
 
-A worktree whose directory was deleted by hand (`rm -rf`, no
-`git worktree prune`) is still listed by git. A setup re-run of its
-task removes that registration (`git worktree remove --force`, for the
-task's branch only) and rebuilds the worktree in the directory the
-settings give now. When git still keeps work of it that is nowhere else, what
-was staged included, the setup stops instead, and gives the commands that save it or
-drop it ([phase-protocols.md](phase-protocols.md), "setup-task"). A directory
-recreated since without its `.git` is removed first when it holds only
-`.DS_Store` and caches (`__pycache__`, `.pytest_cache`, `.mypy_cache`,
-`.ruff_cache`, `.tox`); holding anything else (a `.envrc` included), it
-stops the setup, which names the files to move out. An unreadable one
-stops it on its permissions. A worktree moved by hand into the
-directory the settings give is relinked (`git worktree repair`), not
-rebuilt, when it is on the task's branch, or in a rebase or a bisect of it. On no
-branch or on another one, it stops the setup, as a directory with a git of its own
-does ([phase-protocols.md](phase-protocols.md), "setup-task"). When git
-cannot manage it there, because the harness is a submodule, or because its paths
-are relative and it is not on that branch, the setup stops before it changes
-anything, and names the place to move it back to. The local branch and its unpushed commits are kept. A
-**locked** worktree is never removed: the setup stops and says how to
-get out — mount its volume and re-run, or `git worktree unlock <path>`
-and re-run, which then drops it and rebuilds it.
+What a setup does with a worktree whose directory was deleted or moved by hand:
+[phase-protocols.md](phase-protocols.md), "A worktree deleted or moved by hand".
 
 **A worktree directory that still exists elsewhere is cross-linked.**
 When the setup drops a registration whose directory is only out of

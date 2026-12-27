@@ -107,7 +107,7 @@ ask them once, on a card, whether to merge it, its link in the message before
 the card:
 
 - **you lead the epic**: before a task that needs it starts, else at the end of
-  the epic ([lead-epic.md](lead-epic.md), "The round", step 3);
+  the epic;
 - **you are a planner that pushed it**: at once, for your session ends.
 
 One whose `ledger_only` is true, beside its link in the same answer, is asked
@@ -149,8 +149,7 @@ the user asks whether it is. A task too large becomes an epic, or adds tasks
 to the epic it belongs to: there is no other way to cut it. Nothing is
 created without the user's yes.
 
-A **bug never becomes an epic**: it is a minimal fix, and its wider work
-leaves as one Iceberg issue, whose own planner may make it an epic.
+A **bug never becomes an epic** ([rules.md](rules.md), "Issues from a task").
 
 **Who is led.** A plan is **led** once it has received the address of an
 orchestrator ([led-phase.md](led-phase.md)), even when the user then took

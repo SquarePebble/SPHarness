@@ -15,12 +15,7 @@ enumerate edge cases.
   alone, the *correction check*. A later round starts by itself when an edit changed
   the story since its last round, at "finalize", or on the user's
   request.
-  `sph-plan-cut-auditor` is in no round: `sph-create-plan` runs it once,
-  alone, before it asks whether its task becomes an epic, or when the user
-  asks whether the task is too large ([create-epic.md](create-epic.md), "A task that
-  proves too large"). The session that writes an epic has its cut into
-  tasks checked by the same reviewer, once, before the epic is shown to the
-  user ([lead-epic.md](lead-epic.md)).
+  `sph-plan-cut-auditor` is in no round ("Plan reviewers", below).
 - The **code review** is a loop the implement agent runs on its own PR,
   in the same session, right after opening it: a reviewer fan-out, one
   **finding verifier** over their consolidated output, the fixes, then
@@ -164,11 +159,8 @@ rendered in `sph-create-plan` and `sph-plan-concrete-planner`).
 
 ## The principles
 
-The principles of the project are the numbered list of
-`docs/product/principles.md`. A plan or a change that goes against one is
-the user's decision ([rules.md](rules.md), "Sources of truth"), so a
-breach is never settled by an agent. One reviewer answers for them in
-each review:
+What the principles are, and who may go against one: [rules.md](rules.md),
+"Sources of truth". One reviewer answers for them in each review:
 
 | Review | Who answers for the principles |
 |---|---|
@@ -193,7 +185,7 @@ let a planned or a minor finding through do not apply to it:
 | a finding of the fit auditor is `should-fix`, `must-fix` with a runtime scenario only | `must-fix` |
 | a finding with no `[discuss]` is fixed without asking | always asked, at every round; one that the user chose to fix, and that a check finds still there, is fixed again without asking |
 | a finding with no runtime scenario is `nice-to-have`, but from the three exempt reviewers | exempt, whoever reports it |
-| a rule that the PR changes is applied as changed | the page is applied as it was before the PR: removing, weakening or reordering a principle is a breach, which a row with its old title covers; adding one is not |
+| a rule that the PR changes is applied as changed | the page is applied as it was before the PR |
 | the planner settles a `discuss` in three cases, and rejects a hypothetical finding or a detail of the implementation | none of them applies: the user is asked |
 
 What no reviewer sees:
@@ -230,7 +222,7 @@ the planner judges; a reviewer never asks the user itself.
 | `sph-plan-concrete-planner` | plan + repo, read-only | vague or non-existent paths, vague test specs; every acceptance criterion has a `Verified by:`, every contract a task touches is in `Contracts`, every file that must change is assigned to a task; in a factory task, the principles |
 | `sph-plan-dev-proxy` | plan + project rules and context + the code the tasks land in | what would make the implementer fail (layer boundaries, async anti-patterns, missing context, an acceptance criterion that cannot be tested), and whether the plan fits the code: a mechanism duplicating an existing one, the wrong layer, a bypassed single source of truth; in a product feature, the principles |
 | `sph-plan-scope-guardian` | plan + issue body + repo | scope against the issue: over-engineering, gold-plating, silent expansion — and too little, as a `discuss`. It names each `Contracts` entry, criterion, task or extra section that no requirement and no `Decisions` row stands behind (a removal is `redesign`); a part that could leave as its own issue is `discuss` |
-| `sph-plan-cut-auditor` (alone, in no round) | plan + issue body + the task's `kind` and `target` + repo, and the proposed cut; or, for an epic not created yet, its goal, decisions and tasks | whether a task is too large: a smaller perimeter that ships alone; the cut of a task that becomes an epic: its own part, each other task, their order, and the task that each waiting issue is handed over to; the cut of an epic: whether each task ships alone, the order the code imposes, two tasks that change the same files with no order between them. A missing cut or another cut is always `discuss` |
+| `sph-plan-cut-auditor` (alone, in no round) | plan + issue body + the task's `kind` and `target` + repo, and the proposed cut; or, for an epic not created yet, its goal, decisions and tasks | whether a task is too large: a smaller perimeter that ships alone; the cut of a task that becomes an epic: its own part, each other task, their order, and the task that each waiting issue is handed over to; the cut of an epic: whether each task ships alone, the order the code imposes, two tasks that change the same files with no order between them. A missing cut or another cut is always `discuss`. It runs once, before a cut is created: `sph-create-plan` runs it before it asks whether its task becomes an epic, or when the user asks whether the task is too large ([create-epic.md](create-epic.md), "A task that proves too large"), and the session that writes an epic before it shows it ([lead-epic.md](lead-epic.md), "Start from a discussion"). A bug's plan never runs it |
 | `sph-plan-delta-auditor` (the correction check; every round after round 1) | its prompt alone: the diff between the story as it was last read and the story now, and the findings marked `resolved` that no check verified (in a correction check, the `critical` and `redesign` ones alone) | whether the edits resolved each of those findings, and what they broke. It answers "No delta to review." on an empty diff |
 
 The roster of a round follows the lane:
@@ -241,8 +233,7 @@ The roster of a round follows the lane:
 | `sph-create-plan` | `target:product` (or a target not known at render time) | concrete planner, scope guardian, dev proxy |
 | `sph-diagnose-task` | `bug-product` | `sph-diag-root-cause-skeptic`, `sph-diag-fix-minimalist` ([lanes/bug-product.md](lanes/bug-product.md)) |
 
-The cut auditor is in no round: it audits a cut before it is created,
-and a bug's plan never runs it. A plan review is **one round**, which the
+A plan review is **one round**, which the
 planner starts by itself once the story is stable ("The automatic
 steps", below). A later round starts the same way, by FINALIZE or on
 the user's request, whenever no round has read the story as it stands:
@@ -300,10 +291,8 @@ else opens a round. When the earlier text is gone, a round opens.
 
 **The alignment check.** The last exchange before the story ships: the
 planner asks the user about the approach, every durable decision and
-the concrete situations that matter. Each question opens with
-`Last check before the implementation` (or `… before closing the
-diagnosis`) and its number among the questions of this check; its
-story's option is marked `(plan's choice)`, and no option is recommended.
+the concrete situations that matter. The form of its questions is in the
+planners' template.
 In a phase that the user leads, nothing is committed before they have
 answered. A led plan commits and pushes its story before it asks, so that its
 question can link to it ([led-phase.md](led-phase.md), "A plan's alignment
@@ -397,10 +386,8 @@ verifier refutes a finding that holds nothing else. But a note excuses
 nothing: a defect, a broken contract, an unmet criterion, or a departure
 from a decision of the user without their yes, stays a finding.
 
-**The PR body is not evidence.** It holds the summary, the `Fixes #`
-line, the story link and what `create_pr.py` writes
-([rules.md](rules.md), "Pull requests"). No reviewer reads it for proof,
-and what it shows or lacks is never a finding.
+**The PR body is not evidence** ([rules.md](rules.md), "Pull requests"): no
+reviewer reads it for proof, and what it shows or lacks is never a finding.
 
 **No test run.** No reviewer of the code runs a test, nor any other command
 of the gate: the pre-commit run has just run them, CI runs them all before the
