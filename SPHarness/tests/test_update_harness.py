@@ -13,6 +13,7 @@ import inspect
 import json
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -382,6 +383,33 @@ def test_start_answers_for_the_version_asked(move: Move) -> None:
     assert move.issue(started["issue"])["title"] == f"Roll the harness back to {FIRST}"
 
 
+def test_a_shallow_copy_tells_a_rollback_from_a_move_forward(move: Move) -> None:
+    """The main checkout's copy is cut at the version in place: git sees none of the older ones behind it."""
+    inside = move.main / "SPHarness"
+    move.publish(FIRST)
+    second = move.publish(SECOND)
+    move.record(second)
+    move.publish(THIRD)
+
+    def cut() -> None:
+        move.git("submodule", "deinit", "-q", "-f", "SPHarness")
+        shutil.rmtree(move.main / ".git" / "modules" / "SPHarness")
+        move.git("submodule", "--quiet", "update", "--init", "--depth", "1", "SPHarness")
+        behind = move.chain.sample.git("rev-parse", "-q", "--verify", f"{second}^", cwd=inside, check=False)
+        assert behind.returncode != 0, "the copy is not cut at the version in place"
+
+    cut()
+    rollback = move.start("--tag", f"release-v{FIRST}")
+    assert rollback["status"] == "rollback"
+    assert move.filed() == []
+
+    cut()
+    assert move.git("rev-parse", "--is-shallow-repository", cwd=inside).strip() == "true"
+    started = move.start()
+    assert started["status"] == "started", started
+    assert move.issue(started["issue"])["title"] == f"Move the harness to {THIRD}"
+
+
 def test_a_setup_that_fails_after_filing_names_the_issue_to_set_up_again(move: Move) -> None:
     move.record(move.publish(FIRST))
     move.publish(SECOND)
@@ -600,6 +628,32 @@ def test_a_commit_is_found_in_a_copy_that_follows_one_branch(move: Move, tmp_pat
         assert move.harness.git("cat-file", "-t", commit, cwd=copy) == "commit"
     with pytest.raises(update_harness.GitError):
         update_harness._ensure(copy, "0" * 40)
+
+
+def test_versions_are_compared_past_the_cut_of_a_shallow_copy(move: Move, tmp_path: Path) -> None:
+    import update_harness  # type: ignore[import-not-found]
+
+    first = move.publish(FIRST)
+    second = move.publish(SECOND)
+    below, both, alone = (tmp_path / name for name in ("below", "both", "alone"))
+    for copy in (below, both, alone):
+        address = move.harness.origin.as_uri()
+        move.harness.git("clone", "-q", "--depth", "1", "--branch", HARNESS_RELEASE, address, str(copy))
+    third = move.publish(THIRD)
+
+    # Cut below the version in place, which came later with the history that follows the cut.
+    update_harness._ensure(below, third)
+    update_harness._ensure(below, first)
+    # Both versions cut: the newer one leads a move forward.
+    move.harness.git("fetch", "-q", "--depth", "1", "origin", third, cwd=both)
+    told = {"below": update_harness._older(below, first, third), "both": update_harness._older(both, second, third)}
+    assert told == {"below": True, "both": True}
+
+    # The rest of the history cannot be had: no answer, rather than a wrong one.
+    update_harness._ensure(alone, first)
+    move.harness.gone()
+    with pytest.raises(update_harness.GitError):
+        update_harness._older(alone, first, second)
 
 
 def test_a_rollback_below_this_command_runs_from_the_main_checkouts_harness(move: Move) -> None:
