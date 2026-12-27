@@ -14,10 +14,8 @@ versions is shown once. The page travels with each version, so a project
 reads the notes of the version it moves to, whichever version it comes
 from.
 
-`/sph-update-harness` shows the new notes of a move before anything else
-([phase-protocols.md](phase-protocols.md), "`update-harness`"), and asks:
-file an issue of the project for the work and abandon the move, go on
-when the project needs nothing for them, or stop. A move made by hand
+`/sph-update-harness` shows the new notes of a move before anything else, and
+asks what to do ([install.md](install.md), "Move to another version"). A move made by hand
 reads them here, in the new version's `SPHarness/docs/upgrade-notes.md`.
 
 ## Every `covers:` entry names a file that exists

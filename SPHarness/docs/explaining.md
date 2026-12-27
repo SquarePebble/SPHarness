@@ -40,5 +40,4 @@ be about one question or several questions of a batch.
    question of a led phase that the leading session asks, that session
    offers the page and publishes it.
 4. Then ask only those questions again, with their options, in the form
-   the prompt gives them (the alignment check keeps its own: no
-   recommended label, the plan's choice marked on its option).
+   the prompt gives them (the alignment check keeps its own).

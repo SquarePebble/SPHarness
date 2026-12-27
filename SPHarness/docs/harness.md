@@ -18,36 +18,6 @@ started — its resume, its record, its end — is in
   the hook scripts `SPHarness/scripts/session_guard.py` and
   `SPHarness/scripts/led_phase.py`; prompts keep only judgment.
 
-## A task in two sessions
-
-The pipeline starts the sessions of a task, and the user drives it with
-buttons:
-
-1. In a session on the main checkout, the user types `/sph-setup-task …`.
-   The command runs in that session (it does not spawn a sub-agent), so
-   setup can ask: it proposes the lane and a short name in one question
-   — "Set up as `<kind>` · `<target>`, sessions named "`<short name>`",
-   and start the `<phase word>` session?". The yes covers both the setup
-   and the launch; "Change something" asks what to change, then goes on.
-   To set a task up from the phone, keep a session on the main checkout
-   open: the phone reaches running sessions, it cannot browse to a
-   directory.
-2. At the end of the plan (or of a diagnosis that leads to a fix): no
-   button — the plan reviews itself, then asks the alignment check, and
-   its answers start the implem session.
-3. At the end of the implementation: "Finish the task? It merges the PR
-   as soon as CI is green." The finish runs inside the implement session,
-   as an `sph-finish-task` sub-agent ("The finish" below).
-4. After the finish: no button — the session closes itself, unless its
-   report holds something to act on ([sessions.md](sessions.md),
-   "The record, and the sessions' end").
-
-A launched session starts its phase at once: the yes — or, for the
-implem session, the alignment check — is the go, there is no message
-to send from the phone. No answer, "Not now", or a request not to start
-the implem session yet starts nothing; "start the next phase" (or
-"finish the task") asked later does it then.
-
 ## The launch
 
 The hand-off runs
@@ -139,17 +109,6 @@ an answer that a closed `stdin` cannot give: the launch then fails after
 60 s with the manual line. Answer the CLI's question once by hand (run
 the manual line in a terminal). This case was not tested.
 
-## The finish
-
-The finish is not a session of its own. On the yes to "Finish the
-task?", the implement session spawns `sph-finish-task` with the `Agent`
-tool: the sub-agent runs `finish_task.py` until it answers `done`,
-`question`, `blocked` or `error`, and returns that JSON object. The
-session that spawned it prints the report and closes itself, fixes what
-blocks in its own context, asks the question, or stops. A diagnosis that
-leaves a bug without a fix offers the finish the same way.
-`/sph-finish-task` typed by hand runs the same sub-agent.
-
 ## Ways to start a phase
 
 1. **The hand-off** — setup's button or the plan's finalize, above. One
@@ -162,7 +121,8 @@ leaves a bug without a fix offers the finish the same way.
    its first question. A plan or a diagnosis then does not reach its commit,
    for its alignment check asks, unless the request says to skip the
    alignment: go on with
-   `claude --agent sph-<phase>` in the worktree. Five commands run inline instead, in the main
+   `claude --agent sph-<phase>` in the worktree. Use such a command only where
+   the hand-off is not available. Five commands run inline instead, in the main
    session: `/sph-setup-task`, because setup asks one question first;
    `/sph-release`, because the push needs the user's approval in the session
    that runs it; `/sph-update-harness`, which may ask about a rollback or
@@ -171,16 +131,9 @@ leaves a bug without a fix offers the finish the same way.
    writes the epic, then leads it ([lead-epic.md](lead-epic.md)); and
    `/sph-what-next`, a read-only list with no agent.
 4. **Desktop app, through the pin** — "GUI launch surface" below.
-5. **By another session, which leads it** — a plan, a diagnosis or an
-   implementation then asks that session, and its hand-off runs without
-   `--launch` ([led-phase.md](led-phase.md)). The session that leads starts
-   each one with `--led` ([leading-a-phase.md](leading-a-phase.md)): the same launch, whose first message gives the
-   phase the name of that session, which gets its questions: by a message, or,
-   in an epic, by the watch that reads what the phase ended its turn on
-   ([lead-epic.md](lead-epic.md), "Watch"). The user's
-   yes to the epic is the go for all of them. It is not the desktop app that
-   starts them: the app lets a session start one in another folder only on
-   the user's own message, each time, and never on a stronger model.
+5. **By another session, which leads it** ([led-phase.md](led-phase.md)): the
+   same launch, with `--led` ([leading-a-phase.md](leading-a-phase.md),
+   "Leading a phase").
 
 ## GUI launch surface (Claude Code Desktop)
 

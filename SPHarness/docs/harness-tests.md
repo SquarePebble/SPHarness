@@ -35,9 +35,8 @@ command that builds it.
   another (`--dist worksteal`, in `SPHarness/pytest.ini`), since the tests'
   times differ a hundredfold. A failed run ends on the line that says how to
   rerun the failing ones
-  (`verify.py --quick <their node ids>`) and debug one
-  (`.sph/venv/bin/python -m pytest <node id>
-  --confcutdir=SPHarness/tests`). Three selections:
+  (`verify.py --quick <their node ids>`) and debug one ("Raw `pytest`",
+  below). Three selections:
   - all of `SPHarness/tests`, in two runs (below): `--harness-tests`,
     whose exit code is pytest's, and `--full`;
   - the named paths, not measured: `--quick`;
@@ -166,13 +165,6 @@ command that builds it.
   that proved no real use asks the user whether to lower it, rather than
   keeping those tests; the floor is lowered only on their yes, its reason
   in the commit message.
-- **One test, to debug it** — raw `pytest` takes one node id only, on the
-  harness's interpreter:
-  `.sph/venv/bin/python -m pytest <node id> --confcutdir=SPHarness/tests`.
-  Without `-c`, pytest finds `SPHarness/pytest.ini` by itself, the closest
-  one above the test. On the project's environment the test would fail at
-  its setup: that environment's plugins need options of the project's
-  `pytest.ini`, which is not read.
 
 **`project_check`.** A test that checks the project the harness is
 installed in — a file around `SPHarness/`: `.claude/`, `docs/`,
@@ -407,9 +399,14 @@ says what to do.
 
 ## Raw `pytest`
 
-A harness test is debugged with raw `pytest` on one node id,
+A harness test is debugged with raw `pytest`, on one node id only and on the
+harness's interpreter,
 `.sph/venv/bin/python -m pytest <file>::<test>
---confcutdir=SPHarness/tests`: it shows the whole traceback. Anything
+--confcutdir=SPHarness/tests`: it shows the whole traceback.
+Without `-c`, pytest finds `SPHarness/pytest.ini` by itself, the closest
+one above the test. On the project's environment the test would fail at
+its setup: that environment's plugins need options of the project's
+`pytest.ini`, which is not read. Anything
 wider goes through `verify.py` (`--quick`, or
 `--harness-tests` for all of `SPHarness/tests`). The project's rule for
 its own tests is in its page.

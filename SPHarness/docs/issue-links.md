@@ -57,16 +57,15 @@ GitHub.
 
 ## Follow-ups
 
-- Nothing is filed without the user's yes.
+When one is filed, and on whose word: [rules.md](rules.md), "Issues from a task".
+
 - A follow-up's body opens with `Follow-up of <prefix>-<N>`, then
   `## Why this exists`, `## Scope`, `## Done when`: it must make sense on
   its own, months later.
-- The implement agents offer their follow-ups at the end of the review
-  loop, in one question: the late should-fix findings, the findings left
-  unfixed when the user stopped the loop, the findings the user left for
-  a follow-up (`review_ledger.py set --followup`), and the session's
-  discoveries.
-  `review_ledger.py followups` lists them; `review_ledger.py followup`
+- The implement agents offer theirs at the end of the review loop, in one
+  question. `review_ledger.py followups` lists them
+  ([adversarial-review.md](adversarial-review.md), "Follow-ups and the end of
+  the loop"); `review_ledger.py followup`
   files a group as one sub-issue (writing the opening line itself) or
   drops it with a reason, and records the outcome in the ledger. A
   finding is blocked by the task; a discovery only when it builds on the

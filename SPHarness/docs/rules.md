@@ -176,25 +176,17 @@ names the project's gate:
 - the quick run, on named tests, while iterating on them
   (`verify.py --quick <paths>`);
 - the pre-commit run, before every commit (`verify.py --commit`). Never
-  commit on a red run. The lane check, doc drift and the project's
-  checks come first, and a failed one stops the run before any test;
+  commit on a red run;
 - the full run, every check and every test on the whole tree
-  (`verify.py --full`), without the lane check and doc drift, which judge a
-  change set. Run it only when the user asks.
+  (`verify.py --full`), only when the user asks.
+
+What each one runs, in what order, and what is the harness's and what the
+project's: [quality-gate.md](quality-gate.md), "The contract".
 
 Before a merge, CI runs the harness's checks on the pull request, the lane
 check and doc drift with them, and the project's own workflow runs the
 project's checks and tests; the finish waits for all of them. In a project
 with no such workflow, only the pre-commit run has checked the project's code.
-
-The harness owns what is common to every project: the order of the
-checks, the lane check, doc drift, its own tests and the verdict. The
-project gives its checks and its tests in one script,
-`scripts/project/verify.sh`, which the harness calls; no file of the
-project calls the harness
-([project-scripts.md](project-scripts.md)). Everything behind that
-script — lint, types, the project's tests and their coverage — is the
-project's ([quality-gate.md](quality-gate.md), "The contract").
 
 When a run fails, fix the code or the tests; do not run the full gate
 to investigate. After two or three failed attempts on the same failure,
@@ -235,7 +227,8 @@ fix stays minimal.
 - Work found during implementation that is outside the story's scope is
   a discovery line in the story, offered as a follow-up at the end of
   the review loop. Format and link rules: [issue-links.md](issue-links.md).
-- A bug never becomes an epic: its wider work is one Iceberg issue. A
+- A bug never becomes an epic: its fix is minimal, and its wider work is one
+  Iceberg issue, whose own planner may make it an epic. A
   feature too large for one PR becomes an epic, or adds tasks to the
   epic it belongs to, on the user's yes: [create-epic.md](create-epic.md) ("A task
   that proves too large"). A story is never cut during its
@@ -271,44 +264,26 @@ key.
 
 ## Asking the user
 
-The desktop app and the phone show that a session waits for the user
-only when it waits on a question. So every phase that talks to the user
-ends a turn that still needs the user on a question through the
-question tool, its options what the user can do next — in a session
-without the tool, numbered questions with lettered options; never on a
-menu, a list of words to type back, or a question in plain text. It
-does not ask a next step with one sensible answer; ends a turn without
-a question only when the phase is over, when the user asked to pause,
-while the reviewers that it started run (it goes on when told that they
-have ended), or as a sub-agent, which never asks; and ends on an error it cannot get
-past, where a rerun is safe once the cause is fixed, with the options
-`Try again` and `Stop here` — an error that the phase must not rerun (a
-release that failed half-way) ends the phase. A state line that says
-where the session stands is information, not a question. One exception:
-the notice of the session that leads an epic, which tells the user what
-waits for them, is a plain sentence and a push to the phone, never a
-card, so that it never blocks that session; the questions themselves are
-asked on cards ([lead-epic.md](lead-epic.md), "The ledger"). So is its
-warning that its conversation has grown too large, since a card would leave
-no place to type `/clear` ("When your conversation grows too large", there).
+The desktop app and the phone show that a session waits for the user only
+when it waits on a question. So a phase ends a turn that still needs the user
+on a question through the question tool, its options what the user can do
+next, and never asks what has one sensible answer. A state line that says
+where the session stands is information, not a question. The session that
+leads an epic has two exceptions, its notice and the warning that its
+conversation has grown too large ([lead-epic.md](lead-epic.md), "The ledger"
+and "When your conversation grows too large").
 
-The rule applies at every turn, so its full text is in the agents, not
-here. Its one home is the macro `waiting_rule()` of
-`SPHarness/scripts/agent_templates/_macros.md.j2`, rendered in every
-phase agent that talks to the user (setup, the planners, the implement
-agents, finish, release, the move of the harness) and in no sub-agent. The form of a question —
-the question tool, the decision format, a question that stands back
-from the code, the offer to explain, the IDs and their links — is the
-macro `ask_format()` of the same file, rendered in the planners and in
-the implement agents' review loop.
+The rule applies at every turn, so its full text is in the agents, in two
+macros of `SPHarness/scripts/agent_templates/_macros.md.j2`: `waiting_rule()`,
+when a turn may end and what an error asks, in every phase agent that talks to
+the user and in no sub-agent; `ask_format()`, the form of a question, in the
+planners and in the implement agents' review loop.
 
 A click on an option runs it, with no second confirmation.
 
-**A led phase.** A planner or an implement agent may be led by another
-session, the orchestrator. It then asks that session, in text in a fixed
-form, and a question card is refused; a choice that is the user's stays
-theirs ([led-phase.md](led-phase.md)). The macro `led_phase()` sends the
-agent to that page.
+**A led phase** asks the session that leads it, in text, and a choice that is
+the user's stays theirs ([led-phase.md](led-phase.md), to which the macro
+`led_phase()` sends the agent).
 
 **The user's surface.** A change of the user's own surface with the
 project is always the user's decision, never an agent's call: it is
