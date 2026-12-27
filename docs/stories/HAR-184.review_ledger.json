@@ -46,6 +46,21 @@
         "F-002": "resolved",
         "F-003": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "34323d977047a64ee5a25c47e820c69c3e237017",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "roster": [],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "resolved"
+      }
     }
   ],
   "findings": [
@@ -259,7 +274,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -274,6 +289,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix here: the clean-up takes the base of the verdict, with its test"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1326"
         }
       ]
     }
