@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "2523a4998a99ef6460e62d1dfaac1d45307684f4",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/update_harness.py:255",
+      "title": "Hypothetical: `_older` runs `--unshallow` through the copy's own refspec, which fails when the followed branch is gone from the origin",
+      "note": "Hypothetical: it needs a shallow copy whose followed branch was deleted or renamed on the harness's origin, and nothing shows a project in that state. The command would then stop with an error before filing anything, as the story plans for a history that cannot be fetched.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}

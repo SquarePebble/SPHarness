@@ -272,6 +272,11 @@ settings fails a test. The leak checks look for the
 sample's prefix, through `leaked_prefixes` of
 `SPHarness/tests/test_task_names.py`.
 
+**The fake GitHub.** A test that needs GitHub uses the one fake of
+`SPHarness/tests/_fake_github.py`, in the process or as a `gh` program first on
+`PATH`. A command that the fake does not know fails the test: teach it there,
+rather than in a stand-in of the test.
+
 **The project's values.** The harness names no path, prefix nor
 word of a project, and its tests take those of the sample. A word of the
 project in a test module, marked or not, fails the check of the project's

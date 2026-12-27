@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._sample import SAMPLE_BASE, Sample, make_sample
 from SPHarness.tests.conftest import FakeClaude, write_harness_python, write_settings
 
@@ -120,23 +121,17 @@ class _RealRefFormat:
         return subprocess.run(cmd, **kwargs)
 
 
-def _gh_labels_response(labels: list[str]) -> str:
-    return json.dumps({"labels": [{"name": name} for name in labels]})
-
-
-def _make_fake_run(labels: list[str] | None, *, gh_rc: int = 0):
-    """Return ``(fake_run, seen_cmds)``; ``labels=None`` + ``gh_rc`` fakes a gh failure."""
+def _make_fake_run(labels: list[str], **switches: Any):
+    """``(fake_run, seen_cmds)``: the read of issue 42, which has ``labels``, from the fake GitHub with its
+    ``switches``. Any other command is refused."""
+    github = FakeGitHub(**switches)
+    github.add(42, labels=labels)
     seen: list[list[str]] = []
 
-    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         seen.append(list(cmd))
         if cmd[:3] == ["gh", "issue", "view"]:
-            return subprocess.CompletedProcess(
-                args=cmd,
-                returncode=gh_rc,
-                stdout=_gh_labels_response(labels or []),
-                stderr="" if gh_rc == 0 else "boom",
-            )
+            return github(cmd, **kwargs)
         raise AssertionError(f"unexpected command after refusal: {cmd}")
 
     return fake_run, seen
@@ -167,7 +162,7 @@ def test_gh_failure_refuses(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
 
     import utils
 
-    fake_run, _seen = _make_fake_run(None, gh_rc=1)
+    fake_run, _seen = _make_fake_run([], refuse={"issue view"})
     monkeypatch.setattr(utils, "run", fake_run)
     with pytest.raises(SystemExit) as exc:
         setup_task.check_declaration(42)
@@ -243,14 +238,10 @@ def test_new_refuses_the_epic_label(
 
 
 def _fake_run_success(labels: list[str]):
-    """A fake ``run`` that answers the gh label lookup and every git call OK."""
-
-    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[:3] == ["gh", "issue", "view"]:
-            return subprocess.CompletedProcess(cmd, 0, _gh_labels_response(labels), "")
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    return fake_run
+    """The labels of issue 42 from the fake GitHub, which says nothing of its links, and every git call OK."""
+    github = FakeGitHub(silent={"read"})
+    github.add(42, labels=labels)
+    return _fake_world(github)
 
 
 def test_render_import_error_fails_loudly(
@@ -404,14 +395,11 @@ def test_the_move_of_the_harness_is_a_phase_the_setup_accepts(
 _TASK = ["kind:feature", "target:factory"]
 
 
-def _composite_run(gh: Any, labels: list[str], *, git_ok: bool):
-    """Labels from ``gh issue view``; the GraphQL read from the fake
-    GitHub; git answered OK — or raising, to prove no git command ran."""
+def _composite_run(gh: FakeGitHub, *, git_ok: bool):
+    """The fake GitHub; git answered OK — or raising, to prove no git command ran."""
     git_seen: list[list[str]] = []
 
     def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[:3] == ["gh", "issue", "view"]:
-            return subprocess.CompletedProcess(cmd, 0, _gh_labels_response(labels), "")
         if cmd[0] == "gh":
             return gh(cmd, **kwargs)
         git_seen.append(list(cmd))
@@ -435,7 +423,8 @@ def _run_setup(
 
     import utils
 
-    fake_run, git_seen = _composite_run(gh, _TASK, git_ok=git_ok)
+    gh.issue(42).labels = _TASK
+    fake_run, git_seen = _composite_run(gh, git_ok=git_ok)
     monkeypatch.setattr(utils, "run", fake_run)
 
     def main_worktree() -> Any:
@@ -463,8 +452,6 @@ _ANYWAY = "python SPHarness/scripts/setup_task.py 42 --title T --no-worktree --d
 
 @pytest.fixture
 def github() -> Any:
-    from SPHarness.tests._fake_github import FakeGitHub
-
     return FakeGitHub()
 
 
@@ -625,7 +612,7 @@ def test_the_rerun_of_a_led_setup_stays_led(
     github.add(41, title="Open")
     github.add(42, labels=_TASK, blocked_by=[41])
     _worktree_setup(monkeypatch, tmp_path)
-    monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
+    monkeypatch.setattr(utils, "run", _fake_world(github))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     for flags in ("--led --model claude-x", "--led --account credits --model claude-x"):
         if "credits" in flags:
@@ -708,13 +695,10 @@ def test_links_unread(
 # ---------------------------------------------------------------------------
 
 
-def _fake_world(gh: Any, labels: list[str]):
-    """``gh issue view`` answers ``labels``; other gh calls and ``git ls-remote``
-    go to the fake GitHub; any other git command succeeds."""
+def _fake_world(gh: FakeGitHub):
+    """The gh calls and ``git ls-remote`` go to the fake GitHub; any other git command succeeds."""
 
     def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[:3] == ["gh", "issue", "view"]:
-            return subprocess.CompletedProcess(cmd, 0, _gh_labels_response(labels), "")
         if cmd[0] == "gh" or cmd[:2] == ["git", "ls-remote"]:
             return gh(cmd, **kwargs)
         return subprocess.CompletedProcess(cmd, 0, "", "")
@@ -725,7 +709,7 @@ def _fake_world(gh: Any, labels: list[str]):
 def _main(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any, gh: Any, labels: list[str], argv: list[str], *, run: Any = None
 ) -> dict:
-    """Run ``main``; return the ``build_payload`` kwargs. ``run`` replaces the fake world of ``utils.run``."""
+    """Run ``main``; return the ``build_payload`` kwargs. Issue 42, when there is one, has ``labels``; ``run`` replaces the fake world of ``utils.run``."""
     import render_agents
     import setup_task
 
@@ -737,7 +721,9 @@ def _main(
         seen.update(kwargs, issue=args[1])
         return {"agent": "sph-x", "launch_error": None, "message": "HANDOFF"}
 
-    monkeypatch.setattr(utils, "run", run or _fake_world(gh, labels))
+    if 42 in gh.issues:
+        gh.issue(42).labels = labels
+    monkeypatch.setattr(utils, "run", run or _fake_world(gh))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
     monkeypatch.setattr(setup_task.claude_launcher, "build_payload", build_payload)
@@ -853,7 +839,7 @@ def test_a_failure_after_the_issue_is_filed_names_it(
     labels = ["kind:feature", "target:factory"]
     if not new:
         github.add(42, labels=labels)
-    world = _fake_world(github, labels)
+    world = _fake_world(github)
 
     def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if cmd[:2] == ["git", "fetch"]:
@@ -977,7 +963,7 @@ def _launch_for_real(
     github.add(42, labels=_TASK)
     work_dir = _worktree_setup(monkeypatch, tmp_path, claude=claude, **setup)
     work_dir.mkdir(exist_ok=True)
-    monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
+    monkeypatch.setattr(utils, "run", _fake_world(github))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--short-name", "a b", *flags])
@@ -1158,7 +1144,7 @@ def test_the_render_remedy_launches(
 
     github.add(42, labels=_TASK)
     _worktree_setup(monkeypatch, tmp_path)
-    monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
+    monkeypatch.setattr(utils, "run", _fake_world(github))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setitem(sys.modules, "render_agents", None)
     argv = ["setup_task.py", "42", "--short-name", " import   old recipes "]
@@ -1254,17 +1240,9 @@ def test_a_setup_on_a_closed_issue_says_so(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, state: str
 ) -> None:
     """The user named it: the setup goes on, and warns."""
-    github.add(42, labels=_TASK)
+    github.add(42, labels=_TASK, state=state)
     _worktree_setup(monkeypatch, tmp_path)
-    world = _fake_world(github, _TASK)
-
-    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        answer = world(cmd, **kwargs)
-        if cmd[:3] == ["gh", "issue", "view"]:
-            answer.stdout = json.dumps({**json.loads(answer.stdout), "state": state})
-        return answer
-
-    _main(monkeypatch, tmp_path, github, _TASK, ["42"], run=run)
+    _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     message = json.loads(capsys.readouterr().out)["message"]
     warned = [line for line in message.splitlines() if line.startswith("  Warning:") and "#42 is closed" in line]
     assert len(warned) == (state == "CLOSED")
@@ -1276,15 +1254,8 @@ def test_the_warnings_are_said_when_the_render_fails(
     """The remedy does not run the setup again: nobody would say it."""
     import sys
 
-    github.add(42, labels=_TASK)
+    github.add(42, labels=_TASK, state="CLOSED")
     _worktree_setup(monkeypatch, tmp_path)
-    world = _fake_world(github, _TASK)
-
-    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        answer = world(cmd, **kwargs)
-        if cmd[:3] == ["gh", "issue", "view"]:
-            answer.stdout = json.dumps({**json.loads(answer.stdout), "state": "CLOSED"})
-        return answer
 
     import render_agents
 
@@ -1294,7 +1265,7 @@ def test_the_warnings_are_said_when_the_render_fails(
     monkeypatch.setattr(render_agents, "build_render_context", no_render)
     assert sys.modules["render_agents"] is render_agents
     with pytest.raises(SystemExit):
-        _main(monkeypatch, tmp_path, github, _TASK, ["42"], run=run)
+        _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     assert "#42 is closed" in json.loads(capsys.readouterr().out)["detail"]
 
 
@@ -1632,7 +1603,7 @@ def test_the_stale_sessions_are_named_when_the_render_fails(
     sessions.save(_records / "SMP_42.json", old)
     github.add(42, labels=_TASK)
     _worktree_setup(monkeypatch, tmp_path)
-    monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
+    monkeypatch.setattr(utils, "run", _fake_world(github))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setitem(sys.modules, "render_agents", None)
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42"])
@@ -1731,7 +1702,7 @@ def test_a_failed_render_still_shows_the_sweep_lines(
 
     github.add(42, labels=_TASK)
     _worktree_setup(monkeypatch, tmp_path, claude=_claude_listing([_old_session(tmp_path)], []))
-    monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
+    monkeypatch.setattr(utils, "run", _fake_world(github))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setitem(sys.modules, "render_agents", None)
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42"])
@@ -1753,7 +1724,7 @@ def test_the_other_failures_show_the_sweep_lines(
 
     github.add(42, labels=_TASK)
     _worktree_setup(monkeypatch, tmp_path, claude=_claude_listing([_old_session(tmp_path)], []))
-    world = _fake_world(github, _TASK)
+    world = _fake_world(github)
 
     def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if cmd[:2] == ["git", "branch"]:
@@ -1899,8 +1870,8 @@ def test_a_directory_that_cannot_be_created_stops_the_setup(
     assert str(tmp_path / "file") in out["detail"]
 
 
-def _with_worktree_list(gh: Any, labels: list[str], listing: str):
-    base = _fake_world(gh, labels)
+def _with_worktree_list(gh: FakeGitHub, listing: str):
+    base = _fake_world(gh)
 
     def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if cmd[:1] == ["git"] and cmd[-3:] == ["worktree", "list", "--porcelain"]:
@@ -1934,7 +1905,7 @@ def test_a_kept_worktree_is_checked_in_its_own_directory(
     (kept / ".git").write_text("gitdir: elsewhere\n")  # a worktree
     calls: list[list[str]] = []
     _worktree_setup(monkeypatch, main, calls=calls, settings=True)
-    _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, _TASK, _listing(main, kept)))
+    _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, _listing(main, kept)))
     assert calls[-1][-2:] == [str(tmp_path / "old"), SAMPLE_BASE]
     assert json.loads(capsys.readouterr().out)["worktree_path"] == str(kept)
 
@@ -2120,7 +2091,7 @@ def test_existing_worktree_wins_over_the_settings(
     _worktree_setup(monkeypatch, main, calls=calls, settings=True)
     listing = _listed_elsewhere(main, old, listed_name)
     try:
-        _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, _TASK, listing))
+        _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, listing))
     finally:
         if state == "unreadable":
             (old / listed_name).chmod(0o755)
@@ -2162,7 +2133,7 @@ def test_another_prefix_names_every_part_of_the_setup(
     _worktree_setup(monkeypatch, git_main, claude=claude, calls=calls, settings=True)
     worktrees = git_main.parent / "repo-worktrees"
     (worktrees / "ZZ_42").mkdir(parents=True)
-    monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
+    monkeypatch.setattr(utils, "run", _fake_world(github))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: git_main)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--short-name", "a b"])
@@ -2218,7 +2189,7 @@ def test_a_prefix_the_settings_cannot_give_stops_every_setup(
     main.mkdir()
     path = write_settings(main, content, name)
     github.add(42, labels=_TASK)
-    fake_run, git_seen = _composite_run(github, _TASK, git_ok=False)
+    fake_run, git_seen = _composite_run(github, git_ok=False)
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: main)
     monkeypatch.setattr(
@@ -2256,7 +2227,7 @@ def test_paths_that_cannot_be_used_stop_every_setup(
     main = tmp_path / "repo"
     main.mkdir()
     github.add(42, labels=_TASK)
-    fake_run, git_seen = _composite_run(github, _TASK, git_ok=False)
+    fake_run, git_seen = _composite_run(github, git_ok=False)
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: main)
     monkeypatch.chdir(tmp_path)
@@ -2276,8 +2247,8 @@ def test_paths_that_cannot_be_used_stop_every_setup(
 # ---------------------------------------------------------------------------
 
 
-def _recording_world(gh: Any, labels: list[str], seen: list[list[str]]):
-    world = _fake_world(gh, labels)
+def _recording_world(gh: FakeGitHub, seen: list[list[str]]):
+    world = _fake_world(gh)
 
     def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         seen.append(list(cmd))
@@ -2302,7 +2273,7 @@ def _base_main(
         return real(*args, **kwargs)
 
     monkeypatch.setattr(render_agents, "build_render_context", build)
-    payload = _main(monkeypatch, tmp_path, github, labels, argv, run=_recording_world(github, labels, seen))
+    payload = _main(monkeypatch, tmp_path, github, labels, argv, run=_recording_world(github, seen))
     return payload, seen, rendered
 
 
@@ -2320,7 +2291,7 @@ def _refused(
     seen: list[list[str]] = []
     github.add(42, labels=labels)
     with pytest.raises(SystemExit) as exc:
-        _main(monkeypatch, tmp_path, github, labels, argv, run=_recording_world(github, labels, seen))
+        _main(monkeypatch, tmp_path, github, labels, argv, run=_recording_world(github, seen))
     assert exc.value.code == code
     assert not any(cmd[:2] == ["git", "fetch"] or cmd[:2] == ["git", "branch"] for cmd in seen)
     assert github.select("create") == []
@@ -2369,7 +2340,7 @@ def test_the_checks_come_before_the_fetch(
     def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if cmd[:2] == ["git", "fetch"]:
             order.append("fetch")
-        return _fake_world(github, _TASK)(cmd, **kwargs)
+        return _fake_world(github)(cmd, **kwargs)
 
     _main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"], run=run)
     assert order == ["local_branch", "remote_heads", "set_label", "fetch"]
@@ -2609,7 +2580,7 @@ def test_a_label_that_cannot_be_made_stops(
     seen: list[list[str]] = []
     github.add(42, labels=_TASK)
     with pytest.raises(SystemExit) as exc:
-        _main(monkeypatch, tmp_path, github, _TASK, argv, run=_recording_world(github, _TASK, seen))
+        _main(monkeypatch, tmp_path, github, _TASK, argv, run=_recording_world(github, seen))
     assert exc.value.code == 1
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "Failed to label the task's base"
@@ -2663,7 +2634,7 @@ def test_a_bad_base_setting_stops_every_setup(
     main.mkdir()
     path = write_settings(main, {"base_branch": None})
     github.add(42, labels=_TASK)
-    fake_run, git_seen = _composite_run(github, _TASK, git_ok=False)
+    fake_run, git_seen = _composite_run(github, git_ok=False)
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: main)
     monkeypatch.chdir(tmp_path)
@@ -2728,7 +2699,7 @@ def _branch_only(
     world.branches |= {branch} if local else set()
     world.origin |= {branch} if on_origin else set()
     github.add(42, labels=_TASK)
-    real, answers = utils.run, _fake_world(github, _TASK)
+    real, answers = utils.run, _fake_world(github)
 
     def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         return real(cmd, **kwargs) if cmd[0] == "git" else answers(cmd, **kwargs)

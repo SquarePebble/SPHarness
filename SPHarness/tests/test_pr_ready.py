@@ -1,7 +1,7 @@
 """``SPHarness/scripts/pr_ready.py``, the readiness verdict of ``finish-task``.
 
-``utils.run`` is patched with a runner that answers ``gh`` itself and passes
-``git`` on to the real ``utils.run``: a real git repository in ``tmp_path``
+``utils.run`` is patched with a runner that hands ``gh`` to the fake GitHub (``SPHarness/tests/_fake_github.py``) and
+passes ``git`` on to the real ``utils.run``: a real git repository in ``tmp_path``
 serves the local check: the sample project, on the task branch of issue 485,
 with or without the harness as a submodule; each is built once per run and
 copied for each test (``SPHarness/tests/_sample.py``). The clock and the sleep are the module's ``_now`` /
@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._ci_runs import Clock, ci_run
+from SPHarness.tests._fake_github import FakeGitHub, Response
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_NAMES,
@@ -94,13 +95,6 @@ def repo(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.Mon
     return Repo(origin=sample.origin, work=sample.main)
 
 
-Response = tuple[int, str, str]
-
-
-def ok(obj: Any) -> Response:
-    return (0, json.dumps(obj), "")
-
-
 def check(name: str, bucket: str) -> dict[str, str]:
     state = {"pass": "SUCCESS", "skipping": "SKIPPED", "pending": "IN_PROGRESS", "fail": "FAILURE"}
     return {"name": name, "state": state.get(bucket, "WHATEVER"), "bucket": bucket, "link": f"https://ci/{name}"}
@@ -113,70 +107,49 @@ GREEN = [
 ]
 
 
+# What the verdict asks GitHub: it changes nothing there.
+READS = {"pr view", "run list", "pr checks"}
 DONE = [ci_run("Project checks"), ci_run("Harness checks", number=2, workflow=2)]
 
 
-class FakeGh:
-    """Answers ``gh pr view`` / ``gh run list`` / ``gh pr checks``; passes ``git`` to the real runner.
+class Runner:
+    """Stands in for ``utils.run``: ``git`` is the real one, ``gh`` the fake GitHub. ``gh_calls`` holds when each of
+    its commands was run."""
 
-    ``views`` / ``runs`` / ``checks`` are response queues: each call takes the first one
-    and the last one repeats.
-    """
-
-    def __init__(self, real_run: Callable[..., subprocess.CompletedProcess[str]], clock: Clock) -> None:
+    def __init__(
+        self, real_run: Callable[..., subprocess.CompletedProcess[str]], clock: Clock, github: FakeGitHub
+    ) -> None:
         self.real_run = real_run
         self.clock = clock
-        self.views: list[Response] = []
-        self.runs: list[Response] = [ok(DONE)]
-        self.checks: list[Response] = [ok(GREEN)]
+        self.github = github
         self.gh_calls: list[tuple[float, list[str]]] = []
-        self.git_calls: list[list[str]] = []
-        self.gh_kwargs: list[dict[str, Any]] = []
 
-    def view(self, **fields: Any) -> dict[str, Any]:
-        return {
-            "state": "OPEN",
-            "isDraft": False,
-            "mergeable": "MERGEABLE",
-            "mergeStateStatus": "CLEAN",
-            "headRefName": BRANCH,
-            **fields,
-        }
-
-    @staticmethod
-    def _take(queue: list[Response]) -> Response:
-        return queue.pop(0) if len(queue) > 1 else queue[0]
+    @property
+    def pr(self) -> dict[str, Any]:
+        """The one pull request."""
+        [[pr]] = self.github.prs.values()
+        return pr
 
     def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if cmd[0] == "git":
-            self.git_calls.append(cmd)
             return self.real_run(cmd, **kwargs)
-        assert cmd[0] == "gh", cmd
         self.gh_calls.append((self.clock.t, cmd))
-        self.gh_kwargs.append(kwargs)
-        if cmd[1:3] == ["pr", "view"]:
-            rc, out, err = self._take(self.views)
-        elif cmd[1:3] == ["run", "list"]:
-            rc, out, err = self._take(self.runs)
-        elif cmd[1:3] == ["pr", "checks"]:
-            rc, out, err = self._take(self.checks)
-        else:
-            raise AssertionError(f"unexpected gh call: {cmd}")
-        return subprocess.CompletedProcess(cmd, rc, out, err)
+        return self.github(cmd, **kwargs)
 
     def times(self, sub: str) -> list[float]:
         return [t for t, cmd in self.gh_calls if cmd[2] == sub]
 
 
 @pytest.fixture
-def env(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> tuple[Repo, FakeGh, Clock, Any]:
+def env(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> tuple[Repo, Runner, Clock, Any]:
     import pr_ready  # type: ignore[import-not-found]
 
     import utils  # type: ignore[import-not-found]
 
     clock = Clock()
-    fake = FakeGh(utils.run, clock)
-    fake.views = [ok(fake.view(headRefOid=repo.head()))]
+    github = FakeGitHub(runs=DONE, only=READS)
+    github.add_pr(BRANCH, PR, headRefOid=repo.head(), checks=GREEN)
+    fake = Runner(utils.run, clock, github)
     monkeypatch.setattr(utils, "run", fake)
     monkeypatch.setattr(pr_ready, "_now", clock.now)
     monkeypatch.setattr(pr_ready, "_sleep", clock.sleep)
@@ -220,13 +193,13 @@ def test_ready_when_all_green(env, capsys) -> None:
     # A ready verdict returns at once: no wait.
     assert clock.sleeps == []
     # gh reads the repository of the worktree it checks.
-    assert all(kw.get("cwd") == str(repo.work) for kw in fake.gh_kwargs)
-    assert all(kw.get("check") is False for kw in fake.gh_kwargs)
+    assert all(call.cwd == str(repo.work) for call in fake.github.log)
+    assert all(call.check is False for call in fake.github.log)
 
 
 def test_ready_with_has_hooks(env, capsys) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.views = [ok(fake.view(headRefOid=repo.head(), mergeStateStatus="HAS_HOOKS"))]
+    fake.pr.update(headRefOid=repo.head(), mergeStateStatus="HAS_HOOKS")
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (0, "ready")
 
@@ -239,7 +212,7 @@ def test_ready_with_has_hooks(env, capsys) -> None:
 def test_failed_check_stops_at_once(env, capsys) -> None:
     """A bucket outside the known ones is a failure."""
     repo, fake, clock, pr_ready = env
-    fake.checks = [ok([check("Tests shard 1/4", "pass"), check("Tests shard 2/4", "pending"), check("Lint", "weird")])]
+    fake.pr["checks"] = [check("Tests shard 1/4", "pass"), check("Tests shard 2/4", "pending"), check("Lint", "weird")]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
     assert rc == 1
     assert out["status"] == "failed"
@@ -256,8 +229,8 @@ def test_failed_check_stops_at_once(env, capsys) -> None:
 def test_a_failed_check_is_said_while_a_run_is_unfinished(env, capsys) -> None:
     """The failure is known: nobody waits for the end of the runs to hear of it."""
     repo, fake, clock, pr_ready = env
-    fake.runs = [ok([ci_run("Harness checks", "in_progress")])]
-    fake.checks = [ok([check("Lane check", "fail")])]
+    fake.github.runs = [ci_run("Harness checks", "in_progress")]
+    fake.pr["checks"] = [check("Lane check", "fail")]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
     assert (rc, out["status"]) == (1, "failed")
     assert clock.sleeps == []
@@ -267,7 +240,7 @@ def test_a_failed_check_is_said_while_a_run_is_unfinished(env, capsys) -> None:
 def test_a_run_that_never_started_is_a_failure(env, capsys, name: str, shown: str) -> None:
     """GitHub ends it with no job, so no check says it, and often gives it no name; it will not move by itself."""
     repo, fake, clock, pr_ready = env
-    fake.runs = [ok([DONE[0], ci_run(name, conclusion="startup_failure", number=7, workflow=2)])]
+    fake.github.runs = [DONE[0], ci_run(name, conclusion="startup_failure", number=7, workflow=2)]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
     assert (rc, out["status"]) == (1, "failed")
     assert out["failed"] == [{"name": f"{shown} (startup_failure)", "link": "https://ci/runs/7", "log": False}]
@@ -283,7 +256,7 @@ def test_a_newer_run_of_the_workflow_replaces_the_one_that_never_started(
     """On the same commit, as after a pull request closed and reopened; ``gh`` lists the most recent first."""
     repo, fake, _clock, pr_ready = env
     dead = ci_run("Harness checks", conclusion="startup_failure", number=2, workflow=2)
-    fake.runs = [ok([ci_run("Harness checks", status, number=3, workflow=2), dead])]
+    fake.github.runs = [ci_run("Harness checks", status, number=3, workflow=2), dead]
     _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (out["status"], out["failed"]) == (verdict, [])
 
@@ -292,7 +265,7 @@ def test_a_newer_run_of_the_workflow_replaces_the_one_that_never_started(
 def test_a_run_that_did_not_end_well_is_a_failure(env, capsys, conclusion: str) -> None:
     """Whatever GitHub ends it with, it may have no job, and then no check says it: here they are all green."""
     repo, fake, _clock, pr_ready = env
-    fake.runs = [ok([DONE[0], ci_run("Harness checks", conclusion=conclusion, number=7, workflow=2)])]
+    fake.github.runs = [DONE[0], ci_run("Harness checks", conclusion=conclusion, number=7, workflow=2)]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (1, "failed")
     ((name, link, log),) = [(each["name"], each["link"], each["log"]) for each in out["failed"]]
@@ -304,7 +277,7 @@ def test_a_run_that_did_not_end_well_is_a_failure(env, capsys, conclusion: str) 
 @pytest.mark.parametrize("conclusion", ["success", "skipped", "neutral"])
 def test_a_run_that_ended_well_lets_the_pr_through(env, capsys, conclusion: str) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.runs = [ok([DONE[0], ci_run("Harness checks", conclusion=conclusion, number=7, workflow=2)])]
+    fake.github.runs = [DONE[0], ci_run("Harness checks", conclusion=conclusion, number=7, workflow=2)]
     _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert out["status"] == "ready"
 
@@ -314,7 +287,7 @@ def test_a_failed_run_whose_check_is_listed_is_named_once(env, capsys) -> None:
     repo, fake, _clock, pr_ready = env
     said = {**check("Lint", "fail"), "link": "https://ci/runs/71/job/3"}
     ended = [ci_run("Harness checks", conclusion="failure", number=number, workflow=number) for number in (71, 7)]
-    fake.runs, fake.checks = [ok(ended)], [ok([said])]
+    fake.github.runs, fake.pr["checks"] = ended, [said]
     _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert [(each["link"], each["log"]) for each in out["failed"]] == [
         ("https://ci/runs/71/job/3", True),
@@ -326,7 +299,7 @@ def test_only_a_commit_replaces_a_run_with_no_name(env, capsys) -> None:
     """GitHub files it under a workflow of its own: a newer run of the real one does not say that it is replaced."""
     repo, fake, _clock, pr_ready = env
     nameless = ci_run("", conclusion="startup_failure", number=2, workflow=1434900)
-    fake.runs = [ok([ci_run("Harness checks", number=3, workflow=2), nameless])]
+    fake.github.runs = [ci_run("Harness checks", number=3, workflow=2), nameless]
     _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert out["status"] == "failed"
     assert "push a commit" in out["detail"] and "again" not in out["detail"]
@@ -340,7 +313,7 @@ def test_only_a_commit_replaces_a_run_with_no_name(env, capsys) -> None:
 def test_last_reading_at_wait_deadline(env, capsys) -> None:
     repo, fake, clock, pr_ready = env
     assert pr_ready.POLL_S == 15
-    fake.checks = [ok([check("Tests (100% Coverage)", "pending"), check("Lint", "pass")])]
+    fake.pr["checks"] = [check("Tests (100% Coverage)", "pending"), check("Lint", "pass")]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=40))
     assert (rc, out["status"]) == (4, "pending")
     assert out["pending"] == ["Tests (100% Coverage)"]
@@ -362,7 +335,7 @@ def test_last_reading_at_wait_deadline(env, capsys) -> None:
 def test_last_reading_never_starts_after_the_deadline(env, capsys, monkeypatch) -> None:
     """A reading that overruns the deadline is the last one."""
     repo, fake, clock, pr_ready = env
-    fake.checks = [ok([check("Tests (100% Coverage)", "pending")])]
+    fake.pr["checks"] = [check("Tests (100% Coverage)", "pending")]
     original = fake.__call__
 
     def slow(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -383,13 +356,13 @@ def test_last_reading_never_starts_after_the_deadline(env, capsys, monkeypatch) 
 
 def test_no_checks_reported_is_pending(env, capsys) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.checks = [(1, "", "no checks reported on the 'SMP_485' branch")]
+    fake.pr["checks"] = []
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=15))
     assert (rc, out["status"]) == (4, "pending")
     assert out["checks"]["total"] == 0
     assert "no check" in out["detail"]
     # An empty JSON list is "no check reported" too.
-    fake.checks = [ok([])]
+    fake.github.answers["pr checks"] = [(0, "[]", "")]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (4, "pending")
 
@@ -398,7 +371,7 @@ def test_a_run_whose_checks_are_not_listed_yet_is_pending(env, capsys) -> None:
     """A run that waits for the one it replaces to end lists no check: the green ones are not all of them."""
     repo, fake, clock, pr_ready = env
     waiting = [DONE[0], ci_run("Harness checks", "pending", number=2, workflow=2)]
-    fake.runs = [ok(waiting)]
+    fake.github.runs = waiting
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (4, "pending")
     assert out["checks"]["passed"] == 2 and out["pending"] == []
@@ -410,7 +383,7 @@ def test_a_run_whose_checks_are_not_listed_yet_is_pending(env, capsys) -> None:
     assert command[command.index("--commit") + 1] == repo.head()
 
     # Within one wait, the run ends.
-    fake.runs = [ok(waiting), ok(DONE)]
+    fake.github.answers["run list"] = [waiting, DONE]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=30))
     assert (rc, out["status"]) == (0, "ready")
     assert clock.sleeps == [15.0]
@@ -419,7 +392,7 @@ def test_a_run_whose_checks_are_not_listed_yet_is_pending(env, capsys) -> None:
 @pytest.mark.parametrize("status", ["queued", "in_progress", "something_new"])
 def test_a_run_that_is_not_completed_is_pending(env, capsys, status: str) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.runs = [ok([ci_run("Harness checks", status)])]
+    fake.github.runs = [ci_run("Harness checks", status)]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (4, "pending")
 
@@ -427,7 +400,7 @@ def test_a_run_that_is_not_completed_is_pending(env, capsys, status: str) -> Non
 def test_checks_of_no_run_are_enough(env, capsys) -> None:
     """A project whose checks come from elsewhere than GitHub Actions."""
     repo, fake, _clock, pr_ready = env
-    fake.runs = [ok([])]
+    fake.github.runs = []
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (0, "ready")
 
@@ -435,7 +408,7 @@ def test_checks_of_no_run_are_enough(env, capsys) -> None:
 @pytest.mark.parametrize("state", ["BLOCKED", "SOMETHING_NEW"])
 def test_merge_state_not_clean_is_pending(env, capsys, state: str) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.views = [ok(fake.view(headRefOid=repo.head(), mergeStateStatus=state))]
+    fake.pr.update(headRefOid=repo.head(), mergeStateStatus=state)
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=30))
     assert (rc, out["status"]) == (4, "pending")
     assert f"mergeStateStatus {state}" in out["detail"]
@@ -445,7 +418,7 @@ def test_merge_state_not_clean_is_pending(env, capsys, state: str) -> None:
 
 def test_mergeable_unknown_is_pending(env, capsys) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.views = [ok(fake.view(headRefOid=repo.head(), mergeable="UNKNOWN"))]
+    fake.pr.update(headRefOid=repo.head(), mergeable="UNKNOWN")
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=15))
     assert (rc, out["status"]) == (4, "pending")
     assert "mergeable UNKNOWN" in out["detail"]
@@ -468,7 +441,7 @@ def test_mergeable_unknown_is_pending(env, capsys) -> None:
 )
 def test_pr_side_blockers(env, capsys, fields: dict[str, Any], code: str) -> None:
     repo, fake, clock, pr_ready = env
-    fake.views = [ok(fake.view(headRefOid=repo.head(), **fields))]
+    fake.pr.update(headRefOid=repo.head(), **fields)
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
     assert rc == 2
     assert out["status"] == "blocked"
@@ -483,7 +456,7 @@ def test_pr_side_blockers(env, capsys, fields: dict[str, Any], code: str) -> Non
 
 def test_blockers_list_every_code(env, capsys) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.views = [ok(fake.view(headRefOid=repo.head(), isDraft=True, mergeable="CONFLICTING"))]
+    fake.pr.update(headRefOid=repo.head(), isDraft=True, mergeable="CONFLICTING")
     (repo.work / "notes.txt").write_text("x\n")
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (2, "blocked")
@@ -492,8 +465,8 @@ def test_blockers_list_every_code(env, capsys) -> None:
 
 def test_conflict_comes_after_a_failed_check(env, capsys) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.views = [ok(fake.view(headRefOid=repo.head(), mergeable="CONFLICTING"))]
-    fake.checks = [ok([check("Lint", "fail")])]
+    fake.pr.update(headRefOid=repo.head(), mergeable="CONFLICTING")
+    fake.pr["checks"] = [check("Lint", "fail")]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (1, "failed")
     assert out["blockers"] == ["conflict"]
@@ -515,8 +488,8 @@ def test_unpushed_commit_blocks_before_waiting(env, capsys) -> None:
     pr_head = repo.head()
     repo.commit("local1.txt")
     repo.commit("local2.txt")
-    fake.views = [ok(fake.view(headRefOid=pr_head))]
-    fake.checks = [ok([check("Tests (100% Coverage)", "pending")])]
+    fake.pr.update(headRefOid=pr_head)
+    fake.pr["checks"] = [check("Tests (100% Coverage)", "pending")]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
     assert (rc, out["status"]) == (2, "blocked")
     assert out["blockers"] == ["unpushed"]
@@ -528,7 +501,7 @@ def test_unpushed_commit_blocks_before_waiting(env, capsys) -> None:
 
 def test_worktree_dirtied_during_wait_blocks(env, capsys) -> None:
     repo, fake, clock, pr_ready = env
-    fake.checks = [ok([check("Tests (100% Coverage)", "pending")])]
+    fake.pr["checks"] = [check("Tests (100% Coverage)", "pending")]
     clock.on_sleep.append(lambda: (repo.work / "late.txt").write_text("x\n"))
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
     assert (rc, out["status"]) == (2, "blocked")
@@ -542,7 +515,7 @@ def test_merged_with_local_work_reports_both(env, capsys) -> None:
     pr_head = repo.head()
     repo.commit("local.txt")
     (repo.work / "notes.txt").write_text("x\n")
-    fake.views = [ok(fake.view(headRefOid=pr_head, state="MERGED", mergeable="UNKNOWN", mergeStateStatus="UNKNOWN"))]
+    fake.pr.update(headRefOid=pr_head, state="MERGED", mergeable="UNKNOWN", mergeStateStatus="UNKNOWN")
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (2, "blocked")
     assert out["blockers"] == ["merged", "uncommitted", "unpushed"]
@@ -575,7 +548,7 @@ def test_an_unpublished_commit_of_the_submodule_blocks(env, capsys, harness: Har
     repo.git("push", "-q", "--no-recurse-submodules", "origin", BRANCH)
     repo.git("reset", "-q", "--hard", "HEAD~1")
     repo.git("submodule", "--quiet", "update", "--init", "SPHarness")
-    fake.views = [ok(fake.view(headRefOid=head, baseRefName=SAMPLE_BASE))]
+    fake.pr.update(headRefOid=head, baseRefName=SAMPLE_BASE)
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
     assert (rc, out["status"]) == (2, "blocked")
     assert out["blockers"] == ["harness-unpushed"]
@@ -594,14 +567,14 @@ def test_a_merged_pr_still_shows_the_commit_it_brought(env, capsys, harness: Har
     repo.git("push", "-q", "--no-recurse-submodules", "origin", f"{head}:{BRANCH}", f"{merge}:{SAMPLE_BASE}")
     repo.git("update-ref", f"refs/remotes/origin/{SAMPLE_BASE}", base)
     view = {"state": "MERGED", "baseRefName": SAMPLE_BASE, "mergeCommit": {"oid": "a" * 40}}
-    fake.views = [ok(fake.view(headRefOid=head, **view))]
+    fake.pr.update(headRefOid=head, **view)
     _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert out["blockers"] == ["merged", "harness-unpushed"]
 
 
 def test_a_submodule_that_cannot_be_read_is_a_failed_read(env, capsys, harness: HarnessOrigin) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.views = [ok(fake.view(headRefOid=repo.head(), baseRefName=SAMPLE_BASE))]
+    fake.pr.update(headRefOid=repo.head(), baseRefName=SAMPLE_BASE)
     inside = repo.work / "SPHarness" / ".git"
     real = fake.real_run
 
@@ -628,7 +601,7 @@ def test_a_submodule_that_cannot_be_read_is_a_failed_read(env, capsys, harness: 
 )
 def test_gh_view_unreadable_is_error(env, capsys, response: Response) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.views = [response]
+    fake.github.answers["pr view"] = [response]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=30))
     assert rc == 3
     assert out["status"] == "error"
@@ -641,7 +614,7 @@ def test_gh_view_unreadable_is_error(env, capsys, response: Response) -> None:
 
 def test_gh_view_without_head_is_a_failed_read(env, capsys) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.views = [ok(fake.view(headRefOid=None))]
+    fake.pr.update(headRefOid=None)
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (3, "error")
     assert "headRefOid" in out["detail"]
@@ -654,7 +627,7 @@ def test_gh_view_without_head_is_a_failed_read(env, capsys) -> None:
 )
 def test_checks_unreadable_is_a_failed_read(env, capsys, response: Response) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.checks = [response]
+    fake.github.answers["pr checks"] = [response]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (3, "error")
     assert "gh pr checks" in out["detail"]
@@ -668,7 +641,7 @@ def test_checks_unreadable_is_a_failed_read(env, capsys, response: Response) -> 
 def test_runs_unreadable_is_a_failed_read(env, capsys, response: Response) -> None:
     """Never ready on a doubt."""
     repo, fake, _clock, pr_ready = env
-    fake.runs = [response]
+    fake.github.answers["run list"] = [response]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (3, "error")
     assert "gh run list" in out["detail"]
@@ -677,14 +650,14 @@ def test_runs_unreadable_is_a_failed_read(env, capsys, response: Response) -> No
 def test_checks_json_read_whatever_the_exit_code(env, capsys) -> None:
     """``gh pr checks`` may exit 8 on pending checks: stdout is still read."""
     repo, fake, _clock, pr_ready = env
-    fake.checks = [(8, json.dumps([check("Tests (100% Coverage)", "pending")]), "")]
+    fake.github.answers["pr checks"] = [(8, json.dumps([check("Tests (100% Coverage)", "pending")]), "")]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (4, "pending")
 
 
 def test_late_failure_keeps_last_verdict(env, capsys) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.checks = [ok([check("Tests (100% Coverage)", "pending")]), (1, "", "HTTP 502")]
+    fake.github.answers["pr checks"] = [[check("Tests (100% Coverage)", "pending")], (1, "", "HTTP 502")]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=30))
     assert (rc, out["status"]) == (4, "pending")
     assert out["pending"] == ["Tests (100% Coverage)"]
@@ -693,7 +666,7 @@ def test_late_failure_keeps_last_verdict(env, capsys) -> None:
 
 def test_head_still_missing_is_a_failed_read(env, capsys) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.views = [ok(fake.view(headRefOid="1234567890123456789012345678901234567890"))]
+    fake.pr.update(headRefOid="1234567890123456789012345678901234567890")
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (3, "error")
     assert "1234567890123456789012345678901234567890" in out["detail"]
@@ -725,7 +698,7 @@ def test_ancestry_failure_is_a_failed_read(env, capsys, monkeypatch, command: st
     repo, fake, _clock, pr_ready = env
     pr_head = repo.head()
     repo.commit("local.txt")
-    fake.views = [ok(fake.view(headRefOid=pr_head))]
+    fake.pr.update(headRefOid=pr_head)
     original = fake.__call__
 
     def broken(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
