@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -28,7 +29,6 @@ from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_NAMES,
     SAMPLE_PATHS,
-    SAMPLE_PREFIX,
     SAMPLE_SETTINGS,
     HarnessOrigin,
     built_state,
@@ -135,23 +135,28 @@ def test_a_stale_directory_is_reported_rebuilt(repo: Repo) -> None:
 @pytest.mark.parametrize(
     "args",
     [
-        [BRANCH, "<dir>"],
-        [BRANCH, "<dir>", SAMPLE_BASE, "x"],
-        [BRANCH, "relative/dir", SAMPLE_BASE],
-        [f"{SAMPLE_PREFIX}-42", "<dir>", SAMPLE_BASE],
-        [f"{SAMPLE_PREFIX}_", "<dir>", SAMPLE_BASE],
-        [f"{BRANCH}x", "<dir>", SAMPLE_BASE],
-        [f"4{BRANCH}", "<dir>", SAMPLE_BASE],
-        [BRANCH, "<dir>", "a..b"],
-        [BRANCH, "<dir>", "@{-1}"],
-        [BRANCH, "<dir>", ""],
+        [BRANCH, "<dir>", SAMPLE_BASE],
+        [BRANCH, "<dir>", SAMPLE_BASE, "<main>"],
+        [BRANCH, "<dir>", SAMPLE_BASE, "<main>", sys.executable, "x"],
+        [BRANCH, "relative/dir", SAMPLE_BASE, "<main>", sys.executable],
+        [BRANCH, "<dir>", SAMPLE_BASE, "relative/dir", sys.executable],
+        [BRANCH, "<dir>", SAMPLE_BASE, "<main>", "relative/dir"],
+        ["", "<dir>", SAMPLE_BASE, "<main>", sys.executable],
+        ["../x", "<dir>", SAMPLE_BASE, "<main>", sys.executable],
+        ["a/b", "<dir>", SAMPLE_BASE, "<main>", sys.executable],
+        ["..", "<dir>", SAMPLE_BASE, "<main>", sys.executable],
+        ["-x", "<dir>", SAMPLE_BASE, "<main>", sys.executable],
+        [BRANCH, "<dir>", "a..b", "<main>", sys.executable],
+        [BRANCH, "<dir>", "@{-1}", "<main>", sys.executable],
+        [BRANCH, "<dir>", "", "<main>", sys.executable],
     ],
 )
 def test_usage_errors(repo: Repo, args: list[str]) -> None:
-    """The first argument is a task branch, the directory a required absolute
-    path, the base a branch name; nothing is created on a usage error."""
+    """The first argument is a plain directory name, the directory, the main checkout and the Python required absolute
+    paths, the base a branch name; nothing is created on a usage error."""
     given = repo.root / "given"
-    res = repo.run(*[str(given) if arg == "<dir>" else arg for arg in args])
+    places = {"<dir>": str(given), "<main>": str(repo.clone)}
+    res = repo.raw(*[places.get(arg, arg) for arg in args])
     assert res.returncode == 1, res.stdout + res.stderr
     if "relative/dir" not in args:  # a good directory: the count, the branch or the base is what is refused
         assert res.stderr.startswith("Usage: "), res.stderr
@@ -1268,7 +1273,7 @@ def test_the_harness_environment_is_linked_before_the_step(repo: Repo) -> None:
     link = repo.worktrees / BRANCH / ".sph" / "venv"
     assert link.is_symlink() and link.resolve() == venv.resolve()
     assert len(_runs(log)) == 1
-    assert f"Linked the harness's environment: {link} -> {venv}" in res.stderr.splitlines()
+    assert f"linked: {link} -> {venv}" in res.stderr.splitlines()
     assert repo.git("status", "--porcelain", cwd=repo.worktrees / BRANCH).stdout == ""
 
 
@@ -2175,7 +2180,7 @@ def test_a_directory_there_that_cannot_be_read_stops_the_setup(merged: tuple[Rep
     finally:
         closed.chmod(0o755)
     assert res.returncode == 1, res.stdout + res.stderr
-    assert "could not list the content of" in res.stderr
+    assert str(closed) in res.stderr and "could not be removed" in res.stderr
     assert all((wt / "SPHarness" / name).is_file() for name in CACHES)
 
 
@@ -2187,7 +2192,8 @@ def test_a_fill_killed_after_its_git_file_is_finished(submodule: tuple[Repo, Har
     wt = repo.worktrees / BRANCH
     (Path(harness.git("rev-parse", "--absolute-git-dir", cwd=wt / "SPHarness")) / "index").unlink()
     shutil.rmtree(wt / "SPHarness" / "scripts")
-    (wt / "SPHarness" / "version").unlink()
+    for name in ("version", ".gitignore"):
+        (wt / "SPHarness" / name).unlink()
     assert [path.name for path in (wt / "SPHarness").iterdir()] == [".git"]
     repo.git("submodule", "update", "--init", "SPHarness", cwd=wt)
     assert not (wt / "SPHarness" / "version").exists()
@@ -2244,3 +2250,82 @@ def test_a_worktree_on_no_branch_moved_with_the_submodule_stops_the_setup(
     _run_printed(repo, res, "mv ")
     assert _head(repo, a / BRANCH) == mine
     assert repo.git("status", "--porcelain", cwd=a / BRANCH).stdout == ""
+
+
+# --------------------------------------------------------------------------- #
+# What the script asks the Python modules
+# --------------------------------------------------------------------------- #
+
+
+def _python(repo: Repo, body: str) -> tuple[str, Path]:
+    """A Python that logs what it is asked, then runs ``body``, where ``$real`` is the one of the tests; and its log."""
+    log = repo.root / "asked"
+    python = repo.root / "python"
+    python.write_text(f'#!/bin/sh\necho "$*" >>"{log}"\nreal="{sys.executable}"\n{body}\n', encoding="utf-8")
+    python.chmod(0o755)
+    return str(python), log
+
+
+def _asked(log: Path) -> list[str]:
+    """What the script asked: the module and its command, one per call."""
+    calls = [line.split() for line in log.read_text(encoding="utf-8").splitlines()]
+    log.unlink()
+    return [f"{Path(call[0]).name} {call[1]}" for call in calls]
+
+
+def test_a_python_without_any_package_is_enough(merged: tuple[Repo, Path]) -> None:
+    """On a new machine, the one that runs ``setup_task.py`` may have none: each question is asked once, and no call
+    starts itself again."""
+    repo, wt = merged
+    venv = repo.clone / ".sph" / "venv" / "bin"
+    venv.mkdir(parents=True)
+    (venv / "python").write_text("#!/bin/sh\necho 'started again' >&2\nexit 9\n", encoding="utf-8")
+    (venv / "python").chmod(0o755)
+    python, log = _python(repo, 'exec "$real" -S "$@"')
+    write_files(wt / "SPHarness", CACHES)
+    res = repo.run(BRANCH, str(repo.worktrees), SAMPLE_BASE, python=python)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _version(wt) == "1\n"
+    assert _asked(log) == ["harness_submodule.py recorded", "harness_submodule.py empty"]
+    res = repo.run(OTHER_BRANCH, str(repo.worktrees), SAMPLE_BASE, python=python)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert (repo.worktrees / OTHER_BRANCH / ".sph" / "venv").is_symlink()
+    assert _version(repo.worktrees / OTHER_BRANCH) == "1\n"
+    assert _asked(log) == ["harness_submodule.py recorded", "harness_env.py --link"]
+
+
+_AT = {
+    "recorded": "harness_submodule.py recorded",
+    "empty": "harness_submodule.py empty",
+    "link": "harness_env.py --link",
+}
+
+
+@pytest.mark.parametrize("answer", ["exit 2", "echo no; exit 1", "echo Traceback; exit 0", "exit 0"])
+@pytest.mark.parametrize("question", ["recorded", "empty"])
+def test_a_question_without_an_answer_stops_the_setup(merged: tuple[Repo, Path], question: str, answer: str) -> None:
+    """Never read as "no submodule", which would leave the worktree without its harness and say that it is ready."""
+    repo, wt = merged
+    write_files(wt / "SPHarness", CACHES)
+    python, _log = _python(repo, f'case "$*" in *" {question} "*) {answer} ;; esac\nexec "$real" "$@"')
+    res = repo.run(BRANCH, str(repo.worktrees), SAMPLE_BASE, python=python)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert res.stderr.splitlines()[-1].startswith("Error: ") and _AT[question] in res.stderr
+    assert "already set up" not in res.stdout
+    assert all((wt / "SPHarness" / name).is_file() for name in CACHES)
+
+
+@pytest.mark.parametrize("question", ["recorded", "link"])
+def test_a_new_worktree_goes_with_a_question_without_an_answer(
+    submodule: tuple[Repo, HarnessOrigin], question: str
+) -> None:
+    """As after a failed step of the project: the next setup builds it whole."""
+    repo, _harness = submodule
+    python, _log = _python(repo, f'case "$*" in *"{question} "*) exit 1 ;; esac\nexec "$real" "$@"')
+    res = repo.run(BRANCH, str(repo.worktrees), SAMPLE_BASE, python=python)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert res.stderr.splitlines()[-1].startswith("Error: ") and _AT[question] in res.stderr
+    assert not (repo.worktrees / BRANCH).exists() and _listed(repo, BRANCH) == []
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _version(repo.worktrees / BRANCH) == "1\n"

@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """What a tree's ``SPHarness/`` is, a plain directory or a git submodule, and what a submodule calls for.
 
 A project may hold the harness as a submodule, its own repository at the same
@@ -21,15 +22,29 @@ submodule. It answers even when the directory is empty.
   the submodule, and fails with it;
 - :func:`answer`: git, asked in a directory, whose failure is an error.
 
-``worktree-setup.sh`` asks git the same question by itself, and removes the
-same files: it starts no Python. Standard library only, with its siblings.
+As a command, for ``worktree-setup.sh``, which reads its first line::
+
+    python SPHarness/scripts/harness_submodule.py recorded <tree> [<commit>]
+    python SPHarness/scripts/harness_submodule.py empty <tree>
+
+``recorded`` answers ``yes`` when ``SPHarness`` is a submodule in the index of
+``tree``, or in its ``commit``, else ``no``. ``empty`` removes what Python alone
+wrote in ``<tree>/SPHarness`` and answers ``emptied``, also when nothing is
+there; with any other file, it removes nothing and answers ``held``, then those
+files, one path a line. Exit 0 with an answer; 2, the reason on stderr, when it
+cannot answer.
+
+Standard library only, with its siblings: a package that is missing can neither
+stop the command nor start it again.
 """
 
 from __future__ import annotations
 
+import argparse
 import os
 import shlex
-from collections.abc import Collection
+import sys
+from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -190,7 +205,13 @@ def update(tree: Path) -> Update | None:
     if held is not None:
         return Update(False, f"{where} was left as it is: it holds {held}, then run: {COMMAND}")
     if there is None and where.is_dir():
-        stopped = _empty(where)
+        try:
+            others = empty(where)
+        except OSError as exc:
+            stopped = f"could not be emptied ({exc})"
+        else:
+            more = f" and {len(others) - _NAMED} more" if len(others) > _NAMED else ""
+            stopped = f"was left as it is: it holds {', '.join(others[:_NAMED])}{more}" if others else None
         if stopped is not None:
             return Update(False, f"{where} {stopped}: move out what you want to keep, then run in {tree}: {REPLACE}")
     result = git_in(tree, "submodule", "update", "--init", *(["--force"] if unfilled else []), NAME)
@@ -206,35 +227,30 @@ def _unreadable(error: OSError) -> None:
     raise error
 
 
-def _empty(where: Path) -> str | None:
-    """Remove what Python alone wrote in ``where``, the ``.pyc`` files of its ``__pycache__`` directories, then every
-    directory, all empty by then. ``None`` when nothing is left; else why not, with nothing removed when another file is
-    there."""
+def empty(where: Path) -> list[str]:
+    """Remove what Python alone wrote in the directory ``where``, the ``.pyc`` files of its ``__pycache__`` directories,
+    then every directory, all empty by then. The other files, when there is any, with nothing removed. Raises
+    ``OSError``."""
     caches: list[Path] = []
     directories: list[Path] = []
     others: list[str] = []
-    try:
-        for root, below, files in os.walk(where, topdown=False, onerror=_unreadable):
-            parent = Path(root)
-            # A link to a directory is listed with the directories, and is not followed.
-            links = [name for name in below if (parent / name).is_symlink()]
-            directories += [parent / name for name in below if name not in links]
-            for path in (parent / name for name in [*files, *links]):
-                if parent.name == "__pycache__" and path.suffix == ".pyc":
-                    caches.append(path)
-                else:
-                    others.append(str(path.relative_to(where)))
-        if others:
-            others.sort()
-            more = f" and {len(others) - _NAMED} more" if len(others) > _NAMED else ""
-            return f"was left as it is: it holds {', '.join(others[:_NAMED])}{more}"
-        for path in caches:
-            path.unlink()
-        for directory in directories:
-            directory.rmdir()
-    except OSError as exc:
-        return f"could not be emptied ({exc})"
-    return None
+    for root, below, files in os.walk(where, topdown=False, onerror=_unreadable):
+        parent = Path(root)
+        # A link to a directory is listed with the directories, and is not followed.
+        links = [name for name in below if (parent / name).is_symlink()]
+        directories += [parent / name for name in below if name not in links]
+        for path in (parent / name for name in [*files, *links]):
+            if parent.name == "__pycache__" and path.suffix == ".pyc":
+                caches.append(path)
+            else:
+                others.append(str(path.relative_to(where)))
+    if others:
+        return sorted(others)
+    for path in caches:
+        path.unlink()
+    for directory in directories:
+        directory.rmdir()
+    return []
 
 
 def _held(tree: Path, *, unfilled: bool) -> str | None:
@@ -281,3 +297,29 @@ def fetches_alone(tree: Path) -> str | None:
     if value.stdout.strip() == "false":
         return None
     return f"run: git config -f .gitmodules {shlex.quote(key)} false, then git add .gitmodules"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="What SPHarness/ is in a tree, and what a plain directory left there.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    asked = commands.add_parser("recorded", help="yes when SPHarness is a submodule there, else no")
+    asked.add_argument("tree", type=Path)
+    asked.add_argument("commit", nargs="?", default=None, help="the commit to read, by default the index")
+    emptied = commands.add_parser("empty", help="remove what Python alone wrote there, unless something else is there")
+    emptied.add_argument("tree", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "recorded":
+            print("no" if recorded(args.tree, args.commit) is None else "yes")
+            return 0
+        where = args.tree / NAME
+        others = empty(where) if where.is_dir() else []
+    except (GitError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print("\n".join(["held", *others]) if others else "emptied")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

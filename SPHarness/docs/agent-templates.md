@@ -97,6 +97,8 @@ for each agent. A "placeholder" is what an unbound render prints.
 | `story_file` | the bound task's story path, or `None` |
 | `facts_state` | `bound`, `unbound`, or `lookup_failed` (the issue's labels could not be read) |
 | `phase_words` | the word of each phase in session titles and setup's question, by phase name |
+| `first_phases` | the first phase after the setup, by lane (`bug-product`): from `LANE_PHASES` of `SPHarness/scripts/launchers/phases.py`, as the next one. A template never writes by itself which phase a lane has |
+| `implement_phases` | the implementation phase, by target (`product`, `factory`) |
 | `task_issue` | the issue number; placeholder `<N>` |
 | `task_branch` | the task branch, `AB_519`; placeholder `<prefix>_<N>` |
 | `task_worktree` | the worktree path; placeholder `<worktree>` |

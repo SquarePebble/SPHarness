@@ -25,6 +25,7 @@ import check_doc_drift  # type: ignore[import-not-found]  # isort: skip
 import led_phase  # type: ignore[import-not-found]  # isort: skip
 import plan_review  # type: ignore[import-not-found]  # isort: skip
 import release  # type: ignore[import-not-found]  # isort: skip
+import review_ledger  # type: ignore[import-not-found]  # isort: skip
 import run_phase  # type: ignore[import-not-found]  # isort: skip
 from launchers import claude, phases, sessions  # type: ignore[import-not-found]  # isort: skip
 
@@ -141,6 +142,12 @@ MARKERS = (
         (*PLANNERS, "sph-implement-task"),
         (RULES_PAGE, PHASES_PAGE),
         (lambda it: check_doc_drift.DOC_OK_RE.match(f"- {it} docs/product/a.md — a reason") is not None,),
+    ),
+    Marker(
+        "Test-rework:",
+        PLANNERS,
+        (REVIEW_PAGE,),
+        (lambda it: review_ledger._REWORK_RE.search(f"# A story\n\n{it} a reason\n") is not None,),
     ),
     Marker(
         "Verified by:",

@@ -94,7 +94,7 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any
 
 import api_mode  # type: ignore[import-not-found]
 import epic_ledger  # type: ignore[import-not-found]
@@ -105,7 +105,7 @@ import project_settings  # type: ignore[import-not-found]
 import quota  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
-from epic_docs import Epic, Failure  # type: ignore[import-not-found]
+from epic_docs import Epic, Failure, Parser  # type: ignore[import-not-found]
 from launchers import claude, sessions  # type: ignore[import-not-found]
 from launchers.phases import REPORT_LINE, WAITING_LINES, deciding_line  # type: ignore[import-not-found]
 
@@ -672,13 +672,8 @@ def handled(watch: Watch, through: int) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 
-class _Parser(argparse.ArgumentParser):
-    def error(self, message: str) -> NoReturn:
-        raise Failure("bad arguments", message)
-
-
 def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
-    parser = _Parser(description="Watch the phases of an epic, or of a task led alone, with no call of a model.")
+    parser = Parser(description="Watch the phases of an epic, or of a task led alone, with no call of a model.")
     commands = parser.add_subparsers(dest="command", required=True)
     for name, says in (
         ("wait", "look until there is something to do, then say what"),

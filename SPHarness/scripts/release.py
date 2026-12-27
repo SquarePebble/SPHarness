@@ -114,7 +114,16 @@ import project_settings  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
-from utils import get_current_branch, get_main_worktree, last_line, output_json, run, run_git, time_limit
+from utils import (
+    VERSION_FORM,
+    get_current_branch,
+    get_main_worktree,
+    last_line,
+    output_json,
+    run,
+    run_git,
+    time_limit,
+)
 
 
 class ReleaseError(Exception):
@@ -145,19 +154,10 @@ def determine_next_tag() -> str:
 
     result = run_git(["tag", "--list", f"v{today}.*"], check=False)
 
-    existing = []
-    for line in result.stdout.strip().split("\n"):
-        tag = line.strip()
-        if tag.startswith(f"v{today}."):
-            idx_str = tag.replace(f"v{today}.", "")
-            try:
-                existing.append(int(idx_str))
-            except ValueError:
-                pass
-
-    if not existing:
-        return f"v{today}.0"
-    return f"v{today}.{max(existing) + 1}"
+    # The glob also lists a tag that is no version.
+    versions = (re.fullmatch(f"v{VERSION_FORM}", line.strip()) for line in result.stdout.splitlines())
+    numbers = [int(version[4]) for version in versions if version]
+    return f"v{today}.{max(numbers, default=-1) + 1}"
 
 
 def read_base(main_dir: Path) -> str:

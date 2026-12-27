@@ -1,4 +1,4 @@
-"""Phase name → static-agent name mapping (single source of truth).
+"""The phases: the agent of each, and the two phases of each lane (single source of truth).
 
 Both ``launchers/claude.py`` (used by ``setup_task.py`` and friends) and
 ``next_step.py`` import this module to validate ``--next-cmd`` values and
@@ -11,6 +11,9 @@ grep-able. The ``sph-<phase>`` convention (every value is
 ``SPHarness/tests/launchers/test_phase_mapping.py::test_phase_to_agent_values_match_sph_prefix``;
 the mapping stays as an explicit dict so that adding a new phase
 remains a single-line, reviewable change.
+
+Which phases a lane has is said here alone, :data:`LANE_PHASES`: the
+scripts and the agent templates take a next phase from it.
 
 Public names (``PHASE_TO_AGENT``, ``PHASE_WORD``, ``phase_name``,
 ``phase_word``, ``resolve_agent_for_next_cmd``, ``UnknownPhaseError``, ``phase_lines``, ``deciding_line``,
@@ -112,6 +115,42 @@ def resolve_agent_for_next_cmd(next_cmd: str) -> str:
     if phase in PHASE_TO_AGENT:
         return PHASE_TO_AGENT[phase]
     raise UnknownPhaseError(next_cmd, sorted(PHASE_TO_AGENT))
+
+
+# The two phases of each lane: its plan, then its implementation.
+LANE_PHASES: dict[str, tuple[str, str]] = {
+    "feature-product": ("create-plan", "implement-task"),
+    "feature-factory": ("create-plan", "implement-setup-task"),
+    "bug-product": ("diagnose-task", "implement-task"),
+    "bug-factory": ("create-plan", "implement-setup-task"),
+}
+# What a refusal of :func:`not_of_lane` is called, the same from every script.
+NOT_OF_LANE = "not a phase of the lane"
+
+
+def first_phase(lane: str | None) -> str:
+    """The phase after the setup, ``create-plan`` when no lane is known."""
+    return LANE_PHASES[lane][0] if lane in LANE_PHASES else "create-plan"
+
+
+def implement_phase(target: str | None) -> str | None:
+    """The implementation phase of the lanes of ``target``; ``None`` when no target is known."""
+    return next((last for lane, (_, last) in LANE_PHASES.items() if lane.partition("-")[2] == target), None)
+
+
+def not_of_lane(next_cmd: str, lane: str | None) -> str | None:
+    """Why the phase of a ``--next-cmd`` value is refused for a task of ``lane``; ``None`` when it is one of the
+    lane's, is of no lane (``finish-task``, ``update-harness``…), or no lane is known."""
+    phase = phase_name(next_cmd)
+    if lane not in LANE_PHASES or phase in LANE_PHASES[lane]:
+        return None
+    if all(phase not in phases for phases in LANE_PHASES.values()):
+        return None
+    plan, implementation = LANE_PHASES[lane]
+    return (
+        f"{phase} is not a phase of this task: its lane is {lane}, whose phases are {plan} then {implementation}. "
+        "The labels of its issue declare its lane: to change the phase, change them."
+    )
 
 
 # The word a session title and setup's question use for a phase

@@ -118,9 +118,9 @@ Every task is in one of four lanes, {bug, feature} × {product, factory},
 declared by exactly one `kind:*` and one `target:*` label on its issue.
 
 - `target:product` is the product: the project's code and the tests and
-  docs that guarantee or describe it; it is implemented by
-  `implement-task`. `target:factory` is the pipeline itself; it is
-  implemented by `implement-setup-task`. The project lists the paths of
+  docs that guarantee or describe it. `target:factory` is the pipeline
+  itself. The phases of each lane are in one table, [overview.md](overview.md),
+  "The phases of each lane". The project lists the paths of
   each target in its setting `paths` ([settings.md](settings.md)), which
   the harness completes with its own places — factory, but where the
   setting ships the harness itself ([settings.md](settings.md), "The one exception");

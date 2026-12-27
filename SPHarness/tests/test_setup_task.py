@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -731,7 +732,7 @@ def _main(
 
 @pytest.mark.parametrize(
     ("labels", "expected"),
-    [(["kind:bug", "target:product"], "/diagnose-task"), (["kind:bug", "target:factory"], "/create-plan")],
+    [(["kind:bug", "target:product"], "diagnose-task"), (["kind:bug", "target:factory"], "create-plan")],
 )
 def test_next_phase_follows_the_lane(
     monkeypatch: pytest.MonkeyPatch,
@@ -746,6 +747,56 @@ def test_next_phase_follows_the_lane(
     assert seen["next_cmd"] == expected
     out = json.loads(capsys.readouterr().out)
     assert out["message"].startswith("Task #42 set up.")
+
+
+@pytest.mark.parametrize("new", [True, False], ids=["new", "existing"])
+@pytest.mark.parametrize(
+    ("labels", "phase", "taken"),
+    [
+        (["kind:feature", "target:product"], "/diagnose-task", False),
+        (["kind:feature", "target:product"], "implement-setup-task", False),
+        (["kind:bug", "target:product"], "create-plan", False),
+        (["kind:bug", "target:factory"], "implement-task", False),
+        (["kind:bug", "target:product"], "/diagnose-task", True),
+        (["kind:feature", "target:factory"], "implement-setup-task", True),
+        (["kind:feature", "target:factory"], "update-harness", True),
+        (["kind:bug", "target:product"], "finish-task", True),
+    ],
+)
+def test_a_next_phase_of_another_lane_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    base_world: BaseWorld,
+    new: bool,
+    labels: list[str],
+    phase: str,
+    taken: bool,
+) -> None:
+    """Exit 1 with nothing filed, labelled or created; a phase of the lane, or of no lane, is taken."""
+    body = tmp_path / "body.md"
+    body.write_text("text", encoding="utf-8")
+    if not new:
+        github.add(42, labels=labels)
+    git: list[list[str]] = []
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[0] == "git":
+            git.append(cmd)
+        return _fake_world(github)(cmd, **kwargs)
+
+    given = ["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join(labels)] if new else ["42"]
+    argv = [*given, "--no-worktree", "--next-cmd", phase]
+    if taken:
+        assert _main(monkeypatch, tmp_path, github, labels, argv, run=run)["next_cmd"] == phase
+        return
+    with pytest.raises(SystemExit) as exc:
+        _main(monkeypatch, tmp_path, github, labels, argv, run=run)
+    assert exc.value.code == 1
+    out = json.loads(capsys.readouterr().out)
+    assert (list(out), out["error"]) == (["error", "detail"], "not a phase of the lane")
+    assert github.select("create") == [] and base_world.calls == [] and git == []
 
 
 @pytest.mark.parametrize(
@@ -956,7 +1007,7 @@ def test_setup_starts_the_next_session(
     seen = _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "import old recipes"])
     assert seen["launch"] is True
     assert seen["short_name"] == "import old recipes"
-    assert seen["next_cmd"] == "/create-plan"
+    assert seen["next_cmd"] == "create-plan"
     out = json.loads(capsys.readouterr().out)
     assert out["message"].startswith("Task #42 set up.")
     assert out["message"].endswith("\n\nHANDOFF")
@@ -1927,7 +1978,7 @@ def test_a_kept_worktree_is_checked_in_its_own_directory(
     calls: list[list[str]] = []
     _worktree_setup(monkeypatch, main, calls=calls, settings=True, listing=_listing(main, kept))
     _main(monkeypatch, main, github, _TASK, ["42"])
-    assert calls[-1][-2:] == [str(tmp_path / "old"), SAMPLE_BASE]
+    assert calls[-1][3:5] == [str(tmp_path / "old"), SAMPLE_BASE]
     assert json.loads(capsys.readouterr().out)["worktree_path"] == str(kept)
 
 
@@ -2043,7 +2094,15 @@ def test_setup_uses_the_configured_worktrees_dir(
     _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     expected = tmp_path.parent / "local" / tmp_path.name
     assert calls == [
-        ["bash", str(tmp_path / "SPHarness" / "scripts" / "worktree-setup.sh"), "SMP_42", str(expected), SAMPLE_BASE]
+        [
+            "bash",
+            str(tmp_path / "SPHarness" / "scripts" / "worktree-setup.sh"),
+            "SMP_42",
+            str(expected),
+            SAMPLE_BASE,
+            str(tmp_path),
+            sys.executable,
+        ]
     ]
     out = json.loads(capsys.readouterr().out)
     assert out["worktree_path"] == str(expected / "SMP_42")
@@ -2117,7 +2176,7 @@ def test_existing_worktree_wins_over_the_settings(
         if state == "unreadable":
             (old / listed_name).chmod(0o755)
     expected = old if kept else new
-    assert calls[-1][-2:] == [str(expected), SAMPLE_BASE]
+    assert calls[-1][3:5] == [str(expected), SAMPLE_BASE]
     assert json.loads(capsys.readouterr().out)["worktree_path"] == str(expected / "SMP_42")
 
 
@@ -2162,7 +2221,15 @@ def test_another_prefix_names_every_part_of_the_setup(
     raw = capsys.readouterr().out
     out = json.loads(raw)
     assert calls == [
-        ["bash", str(git_main / "SPHarness" / "scripts" / "worktree-setup.sh"), "ZZ_42", str(worktrees), SAMPLE_BASE]
+        [
+            "bash",
+            str(git_main / "SPHarness" / "scripts" / "worktree-setup.sh"),
+            "ZZ_42",
+            str(worktrees),
+            SAMPLE_BASE,
+            str(git_main),
+            sys.executable,
+        ]
     ]
     assert out["branch"] == "ZZ_42"
     assert out["worktree_path"].endswith("ZZ_42")
@@ -2417,7 +2484,15 @@ def test_the_worktree_script_gets_the_base(
     _worktree_setup(monkeypatch, tmp_path, calls=calls)
     _base_main(monkeypatch, tmp_path, github, _TASK, ["42", "--base", "integration"])
     assert calls == [
-        ["bash", str(tmp_path / "SPHarness" / "scripts" / "worktree-setup.sh"), "SMP_42", str(tmp_path), "integration"]
+        [
+            "bash",
+            str(tmp_path / "SPHarness" / "scripts" / "worktree-setup.sh"),
+            "SMP_42",
+            str(tmp_path),
+            "integration",
+            str(tmp_path),
+            sys.executable,
+        ]
     ]
 
 
@@ -2876,7 +2951,7 @@ def test_the_script_runs_without_the_harness_environment(
     _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     [(cmd, env)] = seen
     script = tmp_path / "SPHarness" / "scripts" / "worktree-setup.sh"
-    assert cmd == ["bash", str(script), "SMP_42", str(tmp_path), SAMPLE_BASE]
+    assert cmd == ["bash", str(script), "SMP_42", str(tmp_path), SAMPLE_BASE, str(tmp_path), sys.executable]
     assert "VIRTUAL_ENV" not in env
     assert str(venv / "bin") not in env["PATH"].split(os.pathsep)
 

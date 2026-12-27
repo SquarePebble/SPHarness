@@ -54,7 +54,8 @@ import task_names  # type: ignore[import-not-found]
 from utils import output_json, run_git, table_cell  # type: ignore[import-not-found]
 
 ROOTS_CAP = 5
-_READ_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
+# What :func:`ready` raises when GitHub does not give the open issues.
+READ_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
 _SEPARATOR = " · "
 
 
@@ -149,7 +150,7 @@ def rank(
     unblocked_by: int | None,
     now: str,
 ) -> dict[str, Any]:
-    """The JSON of :func:`main` without ``table``, from :func:`issue_links.read_open_issues`.
+    """The JSON of :func:`main` without ``table`` nor the warning on the branches, from :func:`issue_links.read_open_issues`.
 
     ``in_progress`` is ``None`` when the branches could not be read: then
     nothing is marked and ``pick`` is ``None``. ``warnings`` holds one
@@ -241,6 +242,18 @@ def render_table(result: dict[str, Any], unblocked_by: int | None) -> str:
     return "\n\n".join(parts)
 
 
+def ready(unblocked_by: int | None = None) -> dict[str, Any]:
+    """The JSON of :func:`main`, read on GitHub now: what can start, or with ``unblocked_by`` what the end of that
+    issue unblocks. Raises one of :data:`READ_ERRORS` when the open issues cannot be read; branches that cannot be
+    are a warning."""
+    issues = issue_links.read_open_issues()
+    in_progress, warning = in_progress_branches()
+    result = rank(issues, in_progress, unblocked_by, _now())
+    warnings = [*result.pop("warnings"), *([warning] if warning else [])]
+    table = render_table({**result, "warnings": warnings}, unblocked_by)
+    return {**result, "table": table, "warnings": warnings}
+
+
 class _BadArguments(Exception):
     pass
 
@@ -261,28 +274,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     task_names.require_names()
     try:
-        issues = issue_links.read_open_issues()
-    except _READ_ERRORS as exc:
+        result = ready(args.unblocked_by)
+    except READ_ERRORS as exc:
         output_json({"error": "the open issues could not be read", "detail": str(exc) or repr(exc)})
         return 2
-    in_progress, warning = in_progress_branches()
-    result = rank(issues, in_progress, args.unblocked_by, _now())
-    if warning:
-        result["warnings"].append(warning)
-    table = render_table(result, args.unblocked_by)
     if args.text:
-        print(table)
+        print(result["table"])
         return 0
-    output_json(
-        {
-            "unblocked": result["unblocked"],
-            "roots": result["roots"],
-            "still_blocked": result["still_blocked"],
-            "pick": result["pick"],
-            "table": table,
-            "warnings": result["warnings"],
-        }
-    )
+    output_json(result)
     return 0
 
 

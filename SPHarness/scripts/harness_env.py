@@ -4,6 +4,7 @@
 Usage::
 
     python3 SPHarness/scripts/harness_env.py --setup [--lint]
+    python3 SPHarness/scripts/harness_env.py --link <tree>
 
 The rule: the harness's interpreter of a tree — a worktree or the main
 checkout — is ``<tree>/.sph/venv/bin/python`` (:func:`interpreter`). One
@@ -11,8 +12,7 @@ environment per repository: the main checkout's ``.sph/venv`` is a directory,
 and a worktree's is a link to it. Callers get the interpreter, or the
 missing-environment message, from here (:func:`python`,
 :func:`missing_message`); no other file builds the path, but the hooks of
-``.claude/settings.json`` and ``SPHarness/scripts/worktree-setup.sh``, which cannot
-import this module.
+``.claude/settings.json``, which cannot import this module.
 
 ``--setup`` builds the main checkout's ``.sph/venv`` with the running
 interpreter when it has no interpreter yet (``<python> -m venv``, with
@@ -23,11 +23,17 @@ the worktree's ``.sph/venv`` to it. Rerun, it updates. ``--lint`` also
 installs ``SPHarness/scripts/requirements-lint.txt``, the tools of
 ``verify.py --harness-checks``; without it, nothing is removed.
 
+``--link <tree>``, which ``worktree-setup.sh`` runs for a new worktree, makes that
+link in ``tree`` when the main checkout has an environment and ``tree`` holds no
+``.sph/venv``, and nothing else: it builds nothing, and needs no package. Exit 0
+then, whether there was a link to make or not; exit 1, with one ``error:`` line on stderr, when the
+main checkout cannot be found or the link cannot be made.
+
 The harness may be alone: its repository checked out as ``SPHarness`` in a
 directory that no repository holds, as its own CI does. The environment is
 then that directory's.
 
-Exit 0 when the environment is ready; exit 1, with one ``error:`` line on
+``--setup`` exits 0 when the environment is ready; 1, with one ``error:`` line on
 stderr, when the running interpreter is older than
 ``SPHarness/scripts/.python-version``, when the main checkout cannot be found,
 when the worktree holds a ``.sph/venv`` that is not that link, or when
@@ -225,6 +231,17 @@ def _check_link(tree: Path, main_venv: Path) -> bool:
     raise _Refused(f"{venv} is not a link to {main_venv}: remove it, then run {SETUP} again")
 
 
+def _link(tree: Path, main_venv: Path) -> None:
+    """Make ``tree``'s ``.sph/venv`` the link to ``main_venv``; refused when it cannot be made."""
+    venv = tree / VENV
+    try:
+        venv.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(str(main_venv), str(venv))
+    except OSError as exc:
+        raise _Refused(f"{venv} could not be made: {exc}") from None
+    print(f"linked: {venv} -> {main_venv}", file=sys.stderr)
+
+
 def _step(name: str, cmd: list[str]) -> None:
     """Run ``cmd``, its output on stderr (stdout stays the caller's); refused when it fails."""
     try:
@@ -265,9 +282,7 @@ def build(tree: Path, *, lint: bool = False) -> str | None:
             ],
         )
         if link:
-            (tree / VENV).parent.mkdir(parents=True, exist_ok=True)
-            os.symlink(str(main_venv), str(tree / VENV))
-            print(f"linked: {tree / VENV} -> {main_venv}", file=sys.stderr)
+            _link(tree, main_venv)
     except _Refused as refused:
         return str(refused)
     return None
@@ -283,6 +298,18 @@ def setup(tree: Path, *, lint: bool = False) -> int:
     return 0
 
 
+def link(tree: Path) -> int:
+    """``--link`` run for ``tree``: exit 0 when nothing is left to link, else 1 and the ``error:`` line."""
+    try:
+        main_venv = _main_checkout(tree) / VENV
+        if main_venv.is_dir() and not os.path.lexists(str(tree / VENV)):
+            _link(tree, main_venv)
+    except _Refused as refused:
+        print(f"error: {refused}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def ensure(tree: str | Path = TREE) -> str | None:
     """Build the harness's environment of ``tree`` when it is missing (:func:`build`): ``None`` when it is ready,
     else the cause."""
@@ -294,11 +321,17 @@ def ensure(tree: str | Path = TREE) -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="harness_env.py", description="The harness's environment, .sph/venv.")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
         "--setup",
         action="store_true",
-        required=True,
         help="Build or update the main checkout's .sph/venv from this tree's requirements; link a worktree's to it.",
+    )
+    mode.add_argument(
+        "--link",
+        metavar="TREE",
+        type=Path,
+        help="Link TREE's .sph/venv to the main checkout's when that one exists and TREE has none; build nothing.",
     )
     parser.add_argument(
         "--lint",
@@ -306,7 +339,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Also install ruff and mypy, which check the harness's own code (verify.py --harness-checks).",
     )
     args = parser.parse_args(argv)
-    return setup(TREE, lint=args.lint)
+    if args.link is None:
+        return setup(TREE, lint=args.lint)
+    if args.lint:
+        parser.error("--lint goes with --setup")
+    return link(args.link)
 
 
 if __name__ == "__main__":
