@@ -44,7 +44,6 @@ lacks has the value of :data:`PULL_REQUEST`; one that it holds, ``headRefOid`` a
 - ``merge_queue`` — a merge is accepted, and nothing moves;
 - ``new_pr`` — what a pull request made by ``gh pr create`` holds, beside its text;
 - ``concurrent_edit`` — a body someone writes in the web UI right before the REST read that precedes a PATCH;
-  ``concurrent_edit_on`` limits it to the reads of one issue;
 - ``lagging`` — the first ``lagging`` reads ignore the links the POSTs added (a stale read);
   :meth:`FakeGitHub.link_unseen` adds a link that only a non-lagging read shows;
 - ``read_answer`` — a raw stdout returned by every read, for the shape tests; ``bulk_answers``, by the bulk reads, one
@@ -106,6 +105,17 @@ PULL_REQUEST: dict[str, Any] = {
 ISSUE_FIELDS = ("number", "title", "body", "state", "labels", "url")
 RUN_FIELDS = ("name", "workflowName", "status", "conclusion", "databaseId", "workflowDatabaseId", "event", "url")
 CHECK_FIELDS = ("name", "state", "bucket", "link")
+# The fields that the `--json` of each command may ask: it asks at least one.
+_FIELDS = {
+    "issue view": ISSUE_FIELDS,
+    "issue list": ISSUE_FIELDS,
+    "label list": ("name",),
+    "repo view": ("defaultBranchRef", "url"),
+    "run list": RUN_FIELDS,
+    "pr list": PULL_REQUEST,
+    "pr view": PULL_REQUEST,
+    "pr checks": CHECK_FIELDS,
+}
 
 # The options of each command: those that take a value, then the others.
 _OPTIONS = {
@@ -126,6 +136,14 @@ _OPTIONS = {
     "pr comment": ("--body-file", ""),
     "pr close": ("--comment", ""),
     "pr merge": ("--match-head-commit", "--merge --admin"),
+}
+# The options that the scripts always give, by family, with their one value when it matters.
+_ALWAYS: dict[str, dict[str, str | None]] = {
+    "issue list": {"--state": "open"},
+    "pr_list": {"--head": None},
+    "pr comment": {"--body-file": "-"},  # the text is on the standard input
+    "comment": {"-F": "body=@-"},  # the same: `-f` would send "@-" itself
+    "pr merge": {"--merge": None, "--match-head-commit": None},
 }
 # What a refused command answers, where it is not `BAD_GATEWAY` with exit 1.
 _REFUSALS = {
@@ -157,7 +175,6 @@ class Call(NamedTuple):
 
     cmd: list[str]
     cwd: str | None
-    stdin: int | None
     input: str | None
     check: bool
 
@@ -199,13 +216,15 @@ class FakeIssue:
 
 
 class _Asked:
-    """A command, read: its family, its words and its options."""
+    """A command, read: its family, its words, its options and the fields of its ``--json``. What it asks is checked
+    here, whatever GitHub holds and answers."""
 
     def __init__(self, cmd: list[str]) -> None:
         self.cmd = cmd
         self.family = ""
         self.words: list[str] = []
         self.options: dict[str, list[str]] = {}
+        self.fields: list[str] = []
         if cmd[:3] == ["git", "ls-remote", "--heads"]:
             self.family = "ls_remote"
             return
@@ -226,6 +245,14 @@ class _Asked:
         self.family = (
             self._api_family() if name == "api" else {"issue create": "create", "pr list": "pr_list"}.get(name, name)
         )
+        for option, value in _ALWAYS.get(self.family, {}).items():
+            if option not in self.options or (value is not None and self.get(option) != value):
+                raise Unanswered(f"the fake GitHub wants {option} {value or ''}: {cmd}")
+        if name in _FIELDS:
+            self.fields = self.get("--json", "").split(",")
+            unknown = [field for field in self.fields if field not in _FIELDS[name]]
+            if unknown or self.get("--jq", f".{self.fields[0]}").removeprefix(".") not in self.fields:
+                raise Unanswered(f"the fake GitHub does not know these fields, {unknown}, or their --jq: {cmd}")
 
     def _api_family(self) -> str:
         path, method = self.words[0], self.get("-X", "GET")
@@ -265,21 +292,11 @@ class _Asked:
         """The issue or the pull request that the command names."""
         return int(re.findall(r"\d+", self.words[0])[0])
 
-    def fields(self, known: Any) -> list[str]:
-        """The fields of ``--json``, each of them ``known``."""
-        asked = self.get("--json", "").split(",")
-        unknown = [name for name in asked if name not in known]
-        if unknown:
-            raise Unanswered(f"the fake GitHub does not know the fields {unknown}: {self.cmd}")
-        return asked
-
     def print(self, shown: dict[str, Any]) -> str:
         """``shown`` as ``--json`` prints it, or the one field that ``--jq`` takes out of it."""
         path = self.get("--jq")
         if path is None:
             return json.dumps(shown)
-        if path.removeprefix(".") not in shown:
-            raise Unanswered(f"the fake GitHub does not know this --jq: {self.cmd}")
         return f"{shown[path.removeprefix('.')]}\n"
 
 
@@ -290,7 +307,7 @@ class FakeGitHub:
     issues: dict[int, FakeIssue] = field(default_factory=dict)
     labels: list[str] = field(default_factory=list)  # of the repository
     prs: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
-    runs: list[dict[str, Any]] = field(default_factory=list)  # those with a `headSha` or a `headBranch`: of it alone
+    runs: list[dict[str, Any]] = field(default_factory=list)  # one with a `headSha`: of that commit alone
     default_branch: str = "trunk"
     origin: str | None = None  # the bare repository that the pull requests are read from and merged in
     branch: str | None = None  # the current branch, where git is faked too
@@ -303,7 +320,6 @@ class FakeGitHub:
     silent: set[str] = field(default_factory=set)
     answers: dict[str, list[Any]] = field(default_factory=dict)
     concurrent_edit: str | None = None
-    concurrent_edit_on: int | None = None
     lagging: int = 0
     read_answer: str | None = None
     bulk_answers: list[str] | None = None
@@ -399,7 +415,7 @@ class FakeGitHub:
         return self(["gh", *args], **kwargs)
 
     def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        call = Call(list(cmd), kwargs.get("cwd"), kwargs.get("stdin"), kwargs.get("input"), kwargs.get("check", True))
+        call = Call(list(cmd), kwargs.get("cwd"), kwargs.get("input"), kwargs.get("check", True))
         self.calls.append(call.cmd)
         self.log.append(call)
         with _known(call.cmd):
@@ -585,7 +601,7 @@ class FakeGitHub:
 
     def _on_body(self, asked: _Asked, _call: Call) -> Response:
         issue = self.issue(asked.number)
-        if self.concurrent_edit is not None and self.concurrent_edit_on in (None, issue.number):
+        if self.concurrent_edit is not None:
             issue.body = self.concurrent_edit
         return (0, json.dumps({"number": issue.number, "body": issue.body or None}), "")
 
@@ -615,8 +631,6 @@ class FakeGitHub:
         return (0, asked.print(_issue_fields(self._there(asked.number), asked)), "")
 
     def _on_issue_list(self, asked: _Asked, _call: Call) -> Response:
-        if asked.get("--state", "open") != "open":
-            raise Unanswered(f"the fake GitHub lists the open issues alone: {asked.cmd}")
         found = self._open_issues()[: int(asked.get("--limit", 30))]
         return (0, json.dumps([_issue_fields(issue, asked) for issue in found]), "")
 
@@ -643,7 +657,6 @@ class FakeGitHub:
     # -- the repository --------------------------------------------------------
 
     def _on_label_list(self, asked: _Asked, _call: Call) -> Response:
-        asked.fields(("name",))
         search = asked.get("--search", "").lower()
         found = [name for name in self.labels if search in name.lower()]
         return (0, json.dumps(_named(found[: int(asked.get("--limit", 30))])), "")
@@ -659,16 +672,15 @@ class FakeGitHub:
 
     def _on_repo_view(self, asked: _Asked, _call: Call) -> Response:
         known = {"defaultBranchRef": {"name": self.default_branch}, "url": REPO_URL}
-        return (0, asked.print({name: known[name] for name in asked.fields(known)}), "")
+        return (0, asked.print({name: known[name] for name in asked.fields}), "")
 
     def _on_run_list(self, asked: _Asked, call: Call) -> Response:
         return self._show_run_list(asked, call, self.runs)
 
     def _show_run_list(self, asked: _Asked, _call: Call, runs: list[dict[str, Any]]) -> Response:
-        fields = asked.fields(RUN_FIELDS)
-        of = {"headSha": asked.get("--commit"), "headBranch": asked.get("--branch")}
-        found = [run for run in runs if all(given is None or run.get(key, given) == given for key, given in of.items())]
-        shown = [{name: run.get(name) for name in fields} for run in found]
+        commit = asked.get("--commit")
+        found = [run for run in runs if commit is None or run.get("headSha", commit) == commit]
+        shown = [{name: run.get(name) for name in asked.fields} for run in found]
         return (0, json.dumps(shown[: int(asked.get("--limit", 20))]), "")
 
     def _on_ls_remote(self, _asked: _Asked, _call: Call) -> Response:
@@ -704,7 +716,7 @@ class FakeGitHub:
         return pr.get(name, PULL_REQUEST[name])
 
     def _pr_fields(self, pr: dict[str, Any], asked: _Asked) -> dict[str, Any]:
-        return {name: self._shown(pr, name) for name in asked.fields(PULL_REQUEST)}
+        return {name: self._shown(pr, name) for name in asked.fields}
 
     def _current_branch(self, call: Call) -> str:
         if self.branch is not None:
@@ -724,8 +736,6 @@ class FakeGitHub:
 
     def _on_pr_list(self, asked: _Asked, _call: Call) -> Response:
         branch, wanted = asked.get("--head"), asked.get("--state", "open")
-        if branch is None:
-            raise Unanswered(f"the fake GitHub lists the pull requests of one branch: {asked.cmd}")
         found = [{"headRefName": branch, **pr} for pr in self.prs.get(branch, [])]
         shown = [self._pr_fields(pr, asked) for pr in found if wanted in ("all", pr["state"].lower())]
         return (0, json.dumps(shown), "")
@@ -762,8 +772,7 @@ class FakeGitHub:
     def _show_pr_checks(self, asked: _Asked, call: Call, checks: list[dict[str, Any]]) -> Response:
         if not checks:
             raise _Refused(f"no checks reported on the '{self._asked_pr(asked, call)['headRefName']}' branch")
-        fields = asked.fields(CHECK_FIELDS)
-        return (0, json.dumps([{name: check[name] for name in fields} for check in checks]), "")
+        return (0, json.dumps([{name: check[name] for name in asked.fields} for check in checks]), "")
 
     def _on_files(self, asked: _Asked, _call: Call) -> Response:
         """The list of the files, its first page, or every page with ``--paginate``."""
@@ -792,13 +801,13 @@ class FakeGitHub:
 
     def _on_pr_comment(self, asked: _Asked, call: Call) -> Response:
         pr = self._asked_pr(asked, call)
-        if asked.get("--body-file") != "-" or call.input is None:
+        if call.input is None:
             raise Unanswered(f"the fake GitHub reads the text of a comment on the standard input: {asked.cmd}")
         self._comment(pr.setdefault("comments", []), self._shown(pr, "url"), call.input)
         return (0, "", "")
 
     def _on_comment(self, asked: _Asked, call: Call) -> Response:
-        if asked.field("body") != "@-" or call.input is None:
+        if call.input is None:
             raise Unanswered(f"the fake GitHub reads the text of a comment on the standard input: {asked.cmd}")
         there = [comment for pr in self._every_pr() for comment in pr.get("comments", [])]
         there = [comment for comment in there if comment["url"].endswith(f"#issuecomment-{asked.number}")]
@@ -818,8 +827,6 @@ class FakeGitHub:
 
     def _on_pr_merge(self, asked: _Asked, call: Call) -> Response:
         pr, head = self._asked_pr(asked, call), asked.get("--match-head-commit")
-        if head is None or "--merge" not in asked.options:
-            raise Unanswered(f"a merge asks for --merge and --match-head-commit: {asked.cmd}")
         if pr["state"] == "MERGED":
             raise _Refused("GraphQL: Pull request is already merged (mergePullRequest)")
         if head != self._shown(pr, "headRefOid"):
@@ -847,8 +854,7 @@ def _named(names: list[str]) -> list[dict[str, str]]:
 
 
 def _issue_fields(issue: FakeIssue, asked: _Asked) -> dict[str, Any]:
-    fields = asked.fields(ISSUE_FIELDS)
-    return {name: _named(issue.labels) if name == "labels" else getattr(issue, name) for name in fields}
+    return {name: _named(issue.labels) if name == "labels" else getattr(issue, name) for name in asked.fields}
 
 
 def flag_of(cmd: list[str], prefix: str) -> str:

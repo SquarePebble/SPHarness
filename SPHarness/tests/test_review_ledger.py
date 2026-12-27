@@ -6129,6 +6129,8 @@ def _left_unread(led: Ledger, stopped: bool = False) -> list[str]:
         led.ok("cap", "--decision", "finish")
     _pushes(led)
     led.ok("finish")
+    for update in led.github.select("comment"):
+        assert update[3:] == ["-X", "PATCH", "-F", "body=@-", "--silent"], update
     return [line for line in led.comments[-1]["body"].splitlines() if line.startswith("Not reviewed")]
 
 

@@ -1870,7 +1870,7 @@ def test_a_directory_that_cannot_be_created_stops_the_setup(
     assert str(tmp_path / "file") in out["detail"]
 
 
-def _with_worktree_list(gh: Any, labels: list[str], listing: str):
+def _with_worktree_list(gh: FakeGitHub, listing: str):
     base = _fake_world(gh)
 
     def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -1905,7 +1905,7 @@ def test_a_kept_worktree_is_checked_in_its_own_directory(
     (kept / ".git").write_text("gitdir: elsewhere\n")  # a worktree
     calls: list[list[str]] = []
     _worktree_setup(monkeypatch, main, calls=calls, settings=True)
-    _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, _TASK, _listing(main, kept)))
+    _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, _listing(main, kept)))
     assert calls[-1][-2:] == [str(tmp_path / "old"), SAMPLE_BASE]
     assert json.loads(capsys.readouterr().out)["worktree_path"] == str(kept)
 
@@ -2091,7 +2091,7 @@ def test_existing_worktree_wins_over_the_settings(
     _worktree_setup(monkeypatch, main, calls=calls, settings=True)
     listing = _listed_elsewhere(main, old, listed_name)
     try:
-        _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, _TASK, listing))
+        _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, listing))
     finally:
         if state == "unreadable":
             (old / listed_name).chmod(0o755)

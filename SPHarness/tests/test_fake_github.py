@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._fake_github import FakeGitHub, Program, Unanswered
+from SPHarness.tests._fake_github import OWNER_REPO, FakeGitHub, Program, Unanswered
 
 UNKNOWN = [
     pytest.param(["issue", "transfer", "7"], id="a-command"),
@@ -24,6 +24,13 @@ UNKNOWN = [
     pytest.param(["api", "repos/{owner}/{repo}/releases"], id="a-path"),
     pytest.param(["issue", "close", "7", "--reason", "duplicate"], id="a-value"),
     pytest.param(["issue", "view", "--json", "labels"], id="no-number"),
+    # Whatever GitHub holds: here, no pull request.
+    pytest.param(["pr", "list", "--head", "x", "--json", "number,milestone"], id="a-field-of-nothing"),
+    pytest.param(["pr", "list", "--head", "x"], id="no-field"),
+    pytest.param(["pr", "checks", "9", "--json", "milestone"], id="a-field-of-a-refusal"),
+    pytest.param(["pr", "merge", "9", "--merge"], id="a-merge-of-any-commit"),
+    # `-f` sends the text as it is: the comment would be "@-".
+    pytest.param(["api", f"{OWNER_REPO}comments/1", "-X", "PATCH", "-f", "body=@-"], id="a-raw-field"),
 ]
 
 
