@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "ed6921888d7c2a9910e4f3d96743824d3f5c4cb7",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/_fake_github.py:725",
+      "title": "An unknown `--json` field, or no `--json` at all, passes silently when the fake has nothing to show",
+      "note": "Raised to must-fix: AC-3 is not met. The fields are only checked while an item is rendered (lines 621, 730) or after a refusal (lines 757, 763-765), so an unknown field passes whenever GitHub is empty, a common state in the tests. Fix: check the fields before the state, the refusals or the scripted answers are read, and add an empty-state case to `UNKNOWN`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_fake_github.py:730",
+      "reproduces_when": "a script runs `gh pr list --head <branch> --json bogus` while the branch has no pull request (or `gh issue list --json bogus` with no open issue): the fake answers `[]` with exit 0, in the process as in the program; `gh pr checks 9 --json bogus` on a pull request with no checks answers the ordinary 'no checks reported'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/_fake_github.py:801",
+      "title": "[AC 2] The flag that updates the review comment (`-F body=@-`) is no longer checked",
+      "note": "AC-2 is not met: the old stand-in asserted the exact arguments `-X PATCH -F body=@- --silent`, and neither the fake nor `test_review_ledger.py` checks them now. Fix: assert the recorded command in the tests that update the comment, or have the fake accept `body=@-` under `-F` alone.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_fake_github.py:258",
+      "reproduces_when": "`review_ledger._post_summary` (review_ledger.py:2879) sends `-f body=@-` instead of `-F body=@-`: GitHub would store the literal `@-`, while the fake accepts both flags and `finish` still answers `updated`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_epic_docs.py:35",
+      "title": "The same `utils.run` stand-in (`gh` to the fake GitHub, `git` to the real runner) is written three more times",
+      "note": "Duplicates: `State.run` (test_epic_state.py:44) cannot take their place. It is a method tied to its epic's `State`, and it lacks what the others need: `before_push`, the time of each call, the confinement to the temporary directory, and running the other commands for real. What they share is a one-line test on `cmd[0]`, and D4 of the story keeps each stand-in for its `git` part.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/tests/test_epic_docs.py:47",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_setup_task.py:1873",
+      "title": "`_with_worktree_list(gh, labels, listing)` no longer uses its parameter `labels`",
+      "note": "Leftover: `_fake_world(gh, labels)` became `_fake_world(gh)`, the only reader of `labels` in this helper; `_main` now sets the issue's labels (line 725). Remove the parameter, and the `_TASK` that the two callers pass to it (lines 1908 and 2094).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_setup_task.py:1874",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/_fake_github.py:669",
+      "title": "The rewritten fake holds capabilities that no test uses",
+      "note": "Leftover: no test gives a run a `headBranch` (lines 293, 669), none sets `concurrent_edit_on` (lines 47, 306, 588), and none reads `Call.stdin` (line 160; the `.stdin` of test_context.py is its own recorder's). Choice: remove the three, still accepting the option `--branch`, which release.py sends, and correct the story to match: D8, which says that only two switches had no user, and the Design line that lists `stdin` among what is recorded. Set aside: keeping `concurrent_edit_on` and `stdin` because the story's text names or covers them.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_fake_github.py:669",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
