@@ -17,6 +17,7 @@ import contextlib
 import json
 import os
 import re
+import stat
 import subprocess
 import tempfile
 from collections.abc import Callable, Sequence
@@ -154,27 +155,43 @@ def read_object(path: Path, empty: dict[str, Any], valid: Callable[[dict[str, An
     return found
 
 
-def atomic_write(path: Path, text: str, *, tmp_dir: Path | None = None) -> None:
+def private_mode(path: Path) -> int:
+    """The mode to write ``path`` with, a settings file that may hold a token: its own when it exists, else its
+    owner's alone."""
+    try:
+        return stat.S_IMODE(path.stat().st_mode)
+    except FileNotFoundError:
+        return 0o600
+
+
+def atomic_write(path: Path, text: str, *, tmp_dir: Path | None = None, mode: int | None = None) -> None:
     """Write ``text`` to ``path`` as UTF-8 at once: a temporary file, then ``os.replace``; parents created.
 
-    The temporary file is a sibling of ``path``, or in ``tmp_dir``, a
-    directory of the same filesystem, when a file left there by a crash
-    must never be taken for one of ``path``'s directory. The file gets the
-    mode a plain ``open`` gives (``0o666`` less the umask), not the
-    ``0o600`` of a temporary file. Raises ``OSError``, or ``ValueError`` for
-    a text UTF-8 cannot encode (a lone surrogate); the temporary file never
-    outlives the call.
+    The one way a script of the harness writes a state file
+    (``SPHarness/docs/harness-files.md``, "Writing a file").
+
+    The temporary file, ``<name of path>.<random>.tmp``, is a sibling of
+    ``path``, or in ``tmp_dir``, a directory of the same filesystem, when a
+    file left there by a crash must never be taken for one of ``path``'s
+    directory. The file gets ``mode``, by default the one a plain ``open``
+    gives (``0o666`` less the umask); on a disk that refuses to set it, it
+    keeps the ``0o600`` of a temporary file. Raises ``OSError``, or
+    ``ValueError`` for a text UTF-8 cannot encode (a lone surrogate); the
+    temporary file never outlives the call.
     """
     tmp: Path | None = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_name = tempfile.mkstemp(dir=str(tmp_dir or path.parent), suffix=".tmp")
+        fd, tmp_name = tempfile.mkstemp(dir=str(tmp_dir or path.parent), prefix=f"{path.name}.", suffix=".tmp")
         tmp = Path(tmp_name)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
-        umask = os.umask(0)
-        os.umask(umask)
-        os.chmod(tmp, 0o666 & ~umask)
+        if mode is None:
+            umask = os.umask(0)
+            os.umask(umask)
+            mode = 0o666 & ~umask
+        with contextlib.suppress(OSError):
+            os.chmod(tmp, mode)
         os.replace(tmp, path)
     finally:
         # The cleanup never masks the error in flight: missing_ok for a replaced temp, suppress for a directory

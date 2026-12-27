@@ -1,0 +1,260 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "4198e958114799bd64dcaac034ceb3555664a111",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "91fe871058d9fc037cd828f363ca412249c1bf4c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-005": "duplicate",
+        "F-004": "duplicate"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_phase.py:841",
+      "title": "[discuss] Altitude: `take_over` calls `in_the_way` with `new=True` without having looked for an open session of the same phase, so it can start a second one",
+      "note": "Deeper fix: SPHarness/scripts/launchers/claude.py:1727, `in_the_way` with `new` returns before it looks at the sessions open in the worktree. Its docstring reserves `new` for a caller that has already looked for a session of the phase; `build_payload` does, `take_over` does not. The behaviour is older than this PR, but D7 covers only sessions of unknown phase, D8 only a hand-off, and C-5 does not mention the case. To decide: what does a take-over do when a session of the same phase is already open in the worktree? (1) Refuse with `a session is open`, before it stops anything: with `new`, `in_the_way` still holds back on a session whose phase is the same, and C-5 gets that case. (2) Answer that the phase is already running and point to that session, as a launch does (D8). (3) Leave it as today, and a second session can start.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1727",
+      "reproduces_when": "a first --take-over X stops the turn, then `claude --bg` passes its 60 s limit without printing the id although the session started (taken_over stays null, nothing recorded); --resume X answers \"take it over again\" (run_phase.py:759); the second --take-over X lists that open session of the phase, ignores it because of new=True, and launches another one on the same conversation",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: refuse with \"a session is open\", before anything is stopped: with new, in_the_way still holds back on an open session of the same phase, and C-5 gets that case"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1731"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/harness-files.md:77",
+      "title": "The page says `test_state_files.py` fails on any other writer, but the test only refuses `write_text` and `write_bytes`",
+      "note": "The test looks for the attributes `write_text` and `write_bytes` only, which is what D2 and AC-2 ask of it. The page is what is wrong: it should say that the test fails on those two calls, not on any other writer.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_state_files.py:14",
+      "reproduces_when": "a script writes a state file with `open(path, \"w\")` and `json.dump`; the agent that writes or reviews it runs the test that the page names, it passes, and the agent takes the write as safe",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/harness-files.md:77"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/leading-a-phase.md:63",
+      "title": "[AC 8] [Contract C-5] Two pages say a take-over refuses beside \"a run of the task that works\", without excepting the run being taken over",
+      "note": "Raised to must-fix: AC-8 asks that the pages say C-5, which says \"another run of the task\". SPHarness/docs/leading-a-phase.md:63-66 and SPHarness/docs/sessions.md:58-59 leave out \"another\", and contradict \"even in the middle of a turn\" (leading-a-phase.md:107). The code and the docstring of run_phase.py are right: only the two pages change.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/leading-a-phase.md:65",
+      "reproduces_when": "the user asks to take over a phase whose turn still works, and the leader reads that a take-over refuses beside a run of the task that works",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/leading-a-phase.md:65"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/run_phase.py:841",
+      "title": "[discuss] `take_over` — unhandled: the listing cannot be read (`listing()` returns `None`), and nothing says so",
+      "note": "Hypothetical: harm needs both a session of an earlier setup still open, which the setup already named with its `claude rm`, and a `claude agents` that fails at the very moment of the take-over. Going on with an unreadable listing is what C-1 (`entries or []`) and sessions.md:59-62 say; only a warning is missing.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1724",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-2)"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:1740",
+      "title": "`_launch_refusal` — the way out it names is not a command that runs",
+      "note": "Harmless: the short form fails at once with the missing arguments named, and nothing is stopped or lost. C-4 is met, since the way out is named, and leading-a-phase.md gives the whole command.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1757",
+      "reproduces_when": "a launch is refused beside a current run that works, and `run_phase.py --take-over <id>` is run as the message shows it: exit 2, \"bad arguments\", since --work-dir and --issue are required (run_phase.py:911-912)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-correctness-hunter (C-1)"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

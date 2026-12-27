@@ -170,6 +170,7 @@ from launchers import sessions  # type: ignore[import-not-found]
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
     PrReadError,
+    atomic_write,
     git_in,
     output_json,
     prs_of,
@@ -1040,7 +1041,7 @@ def _save_wait_state(task: Task, state: dict[str, Any]) -> None:
     path = _wait_state_file(task)
     if path is not None:
         with contextlib.suppress(OSError):
-            path.write_text(json.dumps(state), encoding="utf-8")
+            atomic_write(path, json.dumps(state))
 
 
 def waiting(

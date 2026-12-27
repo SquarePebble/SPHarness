@@ -25,8 +25,8 @@ here:
   (never in CI).
 
 No project file imports this module, and it imports none. Standard library only, with its siblings
-``project_settings``, ``task_base``, ``task_names``, ``targets`` and
-``utils``: CI runs it on a bare interpreter.
+``project_settings``, ``task_base``, ``task_names``, ``targets`` and ``utils``: CI
+runs it on a bare interpreter.
 """
 
 from __future__ import annotations
@@ -190,9 +190,9 @@ def _read_labels(issue: int, branch: str) -> list[str] | None:
     ok, _missing, _message = targets.validate_declaration(labels)
     if ok and not is_ci():
         try:
-            LABEL_CACHE_FILE.write_text(
+            utils.atomic_write(
+                LABEL_CACHE_FILE,
                 json.dumps({"issue": issue, "branch": branch, "labels": labels, "time": time.time()}),
-                encoding="utf-8",
             )
         except OSError:
             pass

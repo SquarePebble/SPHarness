@@ -564,8 +564,9 @@ def test_a_rollback_below_this_command_runs_from_the_main_checkouts_harness(move
     assert "Rolls the harness back" in synced["summary"]
     # The session runs this script again with no question: its rights, kept where git ignores them.
     assert synced["kept_rights"] == OWN_RIGHTS
-    local = json.loads((work / ".claude" / "settings.local.json").read_text(encoding="utf-8"))
-    assert local["permissions"]["allow"] == OWN_RIGHTS
+    kept_in = work / ".claude" / "settings.local.json"
+    assert json.loads(kept_in.read_text(encoding="utf-8"))["permissions"]["allow"] == OWN_RIGHTS
+    assert kept_in.stat().st_mode & 0o777 == 0o600  # it may hold a token
     assert ".claude/settings.local.json" not in synced["files"]
 
     # Picked up again: the hand-off of the main checkout renders the move's agent, which the worktree's version lacks.

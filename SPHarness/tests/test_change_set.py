@@ -521,8 +521,9 @@ def test_ci_bypasses_the_cache(cs: Any) -> None:
 
 def test_a_cache_that_cannot_be_written_is_no_failure(cs: Any, tmp_path: Path) -> None:
     calls: list[list[str]] = []
+    (tmp_path / "file").write_text("no directory", encoding="utf-8")
     with (
-        patch.object(cs, "LABEL_CACHE_FILE", tmp_path / "missing" / "cache"),
+        patch.object(cs, "LABEL_CACHE_FILE", tmp_path / "file" / "cache"),
         patch.object(cs, "is_ci", return_value=False),
         _gh(cs, FACTORY_TASK, calls),
     ):

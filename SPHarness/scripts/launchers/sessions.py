@@ -72,7 +72,7 @@ from typing import Any
 
 import task_names  # type: ignore[import-not-found]
 
-from utils import git_common_dir  # type: ignore[import-not-found]
+from utils import atomic_write, git_common_dir  # type: ignore[import-not-found]
 
 SHORT_NAME_MAX = 40
 SESSIONS_DIR_ENV = "SPH_SESSIONS_DIR"
@@ -258,16 +258,11 @@ def locked(path: Path | None) -> Iterator[None]:
 
 
 def save(path: Path, record: dict[str, Any]) -> bool:
-    """Write ``record`` to ``path`` through a temporary sibling; ``False`` with a warning when it cannot be written."""
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    """Write ``record`` to ``path``, at once; ``False`` with a warning when it cannot be written."""
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-        os.replace(tmp, path)
+        atomic_write(path, json.dumps(record, indent=2) + "\n")
     except OSError as exc:
         print(f"warning: the session record {path} could not be written ({exc})", file=sys.stderr)
-        with contextlib.suppress(OSError):
-            tmp.unlink(missing_ok=True)
         return False
     return True
 
@@ -534,15 +529,10 @@ def _read_guard_file(path: Path) -> str | None:
 
 
 def _write_guard_file(path: Path, text: str) -> bool:
-    """Write ``text`` to ``path`` through a temporary sibling; ``False``, and no temporary left, when it cannot."""
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    """Write ``text`` to ``path``, at once; ``False`` when it cannot."""
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, path)
+        atomic_write(path, text)
     except OSError, ValueError:
-        with contextlib.suppress(OSError):
-            tmp.unlink(missing_ok=True)
         return False
     return True
 

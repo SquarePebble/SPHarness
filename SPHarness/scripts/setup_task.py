@@ -91,7 +91,10 @@ background (``launchers/claude.py``): running this script is the user's
 yes to it. On a worktree that was kept, a stopped session of the phase is
 resumed, as ``next_step.py --launch`` does; when the setup moved that
 worktree forward, the two commits are in the task's record until the next
-session resumed there is told. Its title ends with ``--short-name`` (else the name stored for
+session resumed there is told. Nothing starts while a run of the task works,
+one that it has just set aside included, or while a session that an earlier
+setup left is open: ``launch_error`` says which, and the way out. The session's
+title ends with ``--short-name`` (else the name stored for
 the task, else the issue title's first three words), which is stored for
 the later hand-offs. ``--no-worktree`` starts nothing. With ``--no-launch``,
 the setup is whole, the phase pinned, and no session starts: the session that

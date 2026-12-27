@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -167,13 +168,40 @@ def test_atomic_write_puts_its_temporary_file_where_it_is_told(tmp_path, monkeyp
     real = os.replace
 
     def replace(src, dst):
-        seen.append(Path(src).parent)
+        seen.append(Path(src))
         real(src, dst)
 
     monkeypatch.setattr(os, "replace", replace)
     atomic_write(target, "{}\n", tmp_dir=aside)
-    assert (seen, target.read_text(encoding="utf-8")) == ([aside], "{}\n")
+    [temporary] = seen
+    assert (temporary.parent, target.read_text(encoding="utf-8")) == (aside, "{}\n")
+    # The name that the ignore rules know, whatever the directory.
+    assert re.fullmatch(r"ledger\.json\..+\.tmp", temporary.name)
     assert list(aside.iterdir()) == []
+
+
+def test_atomic_write_gives_the_mode_asked_for(tmp_path):
+    """To a new file and to one that has another mode, whatever the umask."""
+    target = tmp_path / "out.json"
+    for mode in (0o600, 0o664):
+        atomic_write(target, "{}\n", mode=mode)
+        assert target.stat().st_mode & 0o777 == mode
+
+
+@pytest.mark.parametrize("mode", [None, 0o640])
+def test_atomic_write_leaves_the_file_private_when_its_mode_cannot_be_set(tmp_path, monkeypatch, mode):
+    """A disk that refuses ``chmod`` can still be written, and exposes nothing."""
+    import os
+
+    def refuse(*_args, **_kwargs):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(os, "chmod", refuse)
+    target = tmp_path / "out.json"
+    atomic_write(target, "{}\n", mode=mode)
+    assert target.read_text(encoding="utf-8") == "{}\n"
+    assert target.stat().st_mode & 0o777 == 0o600
+    assert list(tmp_path.iterdir()) == [target]
 
 
 def test_a_command_past_the_time_limit_is_killed() -> None:
