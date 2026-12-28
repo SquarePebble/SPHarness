@@ -71,6 +71,20 @@ The method's rule:
 - None of them measures coverage, so the pre-commit run measures no coverage of the
   changed product lines: the product's coverage is held by the full run, in CI,
   which holds `SPHarness/scripts` to its floor (`SPHarness/scripts/coverage.ini`).
+- **Where they run.** The test verbs start pytest by the harness's
+  `SPHarness/scripts/tests_place.py`: on the machine, or in a container that receives
+  the whole tree, as `SPH_TESTS_IN` says, else the setting `tests_in`
+  ([harness-tests.md](../../SPHarness/docs/harness-tests.md), "Where the tests run").
+  No brick of a project calls a script of the harness
+  ([quality-gate.md](../../SPHarness/docs/quality-gate.md), "The contract"); this one
+  does, since the harness is developed here.
+- **What stays on macOS.** `scripts/tests` keeps nothing there: what it would prove,
+  bash 3.2 above all, `verify.sh` proves by running at each commit. All the tests run on
+  macOS before each publication ([trial-and-release.md](trial-and-release.md), "The
+  release"), and on demand with `verify.py --full`.
+- The shared settings keep the two defaults, `tests_in` on `"machine"` and
+  `gate_runs_at_once` on 1. A Mac with Docker says `"docker"` and 2 in its
+  `.sph/settings.local.json`.
 - CI runs the harness's workflow, `sph-harness.yml`, and this project's,
   `checks.yml`, which runs `verify.sh check` and `verify.sh test-all`.
 

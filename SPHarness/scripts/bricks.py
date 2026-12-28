@@ -37,6 +37,7 @@ from pathlib import Path
 
 import change_set  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
+import processes  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 
 DIRECTORY = "scripts/project"
@@ -73,20 +74,28 @@ def run(
     variables: Mapping[str, str] | None = None,
     capture: bool = False,
     output: int | None = None,
+    group: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     """``bash <brick> <args>`` from the root of ``tree``, in its :func:`environment` with ``variables`` added.
 
     Its output is shown as it is, or captured (``capture``; undecodable
     bytes replaced), or written, stdout and stderr in the order they come,
-    to ``output``, an open descriptor. The exit code is the caller's to read: 0 passed, 1
+    to ``output``, an open descriptor. With ``group``, which never captures, it
+    leads a group of its own, to which the signals that ask this process to
+    stop are passed on (``processes.run_group``). The exit code is the caller's to read: 0 passed, 1
     failed, 2 could not run, any other failed. Raises ``OSError`` when
     ``bash`` cannot be started.
     """
     sys.stdout.flush()
+    cmd, env = ["bash", str(brick), *args], {**environment(tree), **(variables or {})}
+    if group:
+        merged = None if output is None else subprocess.STDOUT
+        done = processes.run_group(cmd, cwd=str(tree), env=env, stdout=output, stderr=merged)
+        return subprocess.CompletedProcess(cmd, done.returncode)
     return subprocess.run(
-        ["bash", str(brick), *args],
+        cmd,
         cwd=str(tree),
-        env={**environment(tree), **(variables or {})},
+        env=env,
         stdout=output if output is not None else (subprocess.PIPE if capture else None),
         stderr=subprocess.STDOUT if output is not None else (subprocess.PIPE if capture else None),
         encoding="utf-8",

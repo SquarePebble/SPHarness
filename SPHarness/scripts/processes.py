@@ -1,5 +1,8 @@
 """How a script of the pipeline starts a command: one function, for git first of all.
 
+A command that starts others, a part of the gate, is started by
+:func:`run_group`, which stops them all together.
+
 Every Python script starts git through :func:`run`, or through a function
 built on it: ``utils.run_git`` and ``utils.git_in``, or ``change_set.run``,
 which gives an exit code where this one raises
@@ -13,10 +16,123 @@ from __future__ import annotations
 
 import contextlib
 import os
+import signal
 import subprocess
-from collections.abc import Iterator
+import threading
+import time
+from collections.abc import Iterator, Mapping
+from pathlib import Path
 
 _limit_s: float | None = None
+
+# The signals that ask a run to stop.
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+# How long a group that was asked to stop has before it is killed, in seconds: more than ``docker rm --force`` takes,
+# less than the 5 seconds that the callers of ``verify.py`` give it.
+GRACE = 4.0
+
+
+class Stopped(BaseException):
+    """One of :data:`SIGNALS` asked the run to stop; ``code`` is the exit code that it calls for."""
+
+    def __init__(self, signum: int) -> None:
+        super().__init__(signal.Signals(signum).name)
+        self.code = 128 + signum
+
+
+@contextlib.contextmanager
+def _handling(handler: signal._HANDLER) -> Iterator[None]:
+    """``handler`` for :data:`SIGNALS` while the block runs; one that the caller ignores, as under ``nohup``, stays
+    ignored."""
+    before = {each: signal.getsignal(each) for each in SIGNALS}
+    taken = [each for each in SIGNALS if before[each] is not signal.SIG_IGN]
+    try:
+        for each in taken:
+            signal.signal(each, handler)
+        yield
+    finally:
+        for each in taken:
+            signal.signal(each, before[each])
+
+
+@contextlib.contextmanager
+def stoppable() -> Iterator[None]:
+    """While the block runs, a signal raises :class:`Stopped` in it: what it holds is given back before the end, which
+    the signals that follow do not cut."""
+
+    def stop(signum: int, _frame: object) -> None:
+        for each in SIGNALS:
+            signal.signal(each, signal.SIG_IGN)
+        raise Stopped(signum)
+
+    with _handling(stop):
+        yield
+
+
+def _group_ended(pid: int, within: float) -> bool:
+    """Wait for the end of the group that ``pid`` led, for ``within`` seconds at most: whether it has ended."""
+    end = time.monotonic() + within
+    while True:
+        try:
+            os.killpg(pid, 0)
+        except ProcessLookupError, PermissionError:  # macOS refuses a group whose last processes are zombies
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.02)
+
+
+def signal_group(pid: int, signum: int) -> None:
+    """Send ``signum`` to the group that ``pid`` leads, if there is one left."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(pid, signum)
+
+
+def run_group(
+    cmd: list[str],
+    *,
+    cwd: str | Path | None = None,
+    env: Mapping[str, str] | None = None,
+    stdout: int | None = None,
+    stderr: int | None = None,
+) -> subprocess.CompletedProcess[bytes]:
+    """Run ``cmd`` as the leader of a group of its own, and return once it has ended, whatever its exit code.
+
+    A signal of :data:`SIGNALS` that this process receives meanwhile is passed on to the whole group: a shell alone
+    would leave what it started running. The group has :data:`GRACE` seconds to end, then it is killed, and
+    :class:`Stopped` is raised. A ``SIGKILL`` of this process cannot be passed on: the group then goes on to its end.
+    To be called from the main thread, as every handler of signals is set. Raises ``OSError`` when ``cmd`` cannot be
+    started.
+    """
+    received: list[int] = []
+    process: subprocess.Popen[bytes] | None = None
+    timer: threading.Timer | None = None
+
+    def pass_on(signum: int, _frame: object) -> None:
+        nonlocal timer
+        received.append(signum)
+        if process is None:
+            return
+        signal_group(process.pid, signum)
+        if timer is None:
+            timer = threading.Timer(GRACE, signal_group, (process.pid, signal.SIGKILL))
+            timer.daemon = True
+            timer.start()
+
+    with _handling(pass_on):
+        process = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
+        for signum in received[:1]:  # it came while the process started
+            received.clear()
+            pass_on(signum, None)
+        code = process.wait()
+        if received:
+            # The leader may end before what it started.
+            if not _group_ended(process.pid, GRACE):
+                signal_group(process.pid, signal.SIGKILL)
+            if timer is not None:
+                timer.cancel()
+            raise Stopped(received[0])
+    return subprocess.CompletedProcess(cmd, code)
 
 
 @contextlib.contextmanager

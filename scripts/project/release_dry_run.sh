@@ -1,10 +1,11 @@
 #!/bin/bash
 # This project's dry run of its release step, for the harness (SPHarness/docs/project-scripts.md):
 #
-#   bash scripts/project/release_dry_run.sh <version>    says, in one line, that the release step will first try this
-#                                                        harness on the projects of the trial's list, and how many
+#   bash scripts/project/release_dry_run.sh <version>    says, in one line, that the release step will first run all
+#                                                        the tests on this machine, then try this harness on the
+#                                                        projects of the trial's list, and how many
 #
-# It changes nothing and runs no project. The work is scripts/release_trial.py's, on the harness's environment: it
+# It changes nothing, and runs no test and no project. The work is scripts/release_trial.py's, on the harness's environment: it
 # reads the list as the trial does, so that a list the trial would refuse refuses the dry run too.
 # Exit code: 0 the release step will run; 1 it would refuse (no project in the list, a list refused); 2 no version
 # given, or the harness's environment missing.

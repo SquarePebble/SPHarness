@@ -14,7 +14,8 @@ row, or before touching a release.
   of `verify.py`, for all its projects: a task's pre-commit run waits for it, and it
   waits for them.
 - **Every publication runs it on all the listed projects**: the release step,
-  `scripts/project/release.sh`, tries the harness it is about to publish, and a
+  `scripts/project/release.sh`, tries the harness it is about to publish, once all the
+  tests have passed on the machine, and a
   failure refuses the release, the version put back. A machine with no list cannot
   release; the release's dry run says how many projects will be tried, and refuses
   without a list.
@@ -87,11 +88,20 @@ row, or before touching a release.
 ## The release
 
 **Publishing** is this repository's release, `/sph-release` on the main checkout,
-as in any project. Its release step, `scripts/project/release.sh`, writes the
-version into `SPHarness/VERSION`, then tries that harness on every project of the
-trial's list (above); a failure, or no list, refuses the
-release, the version put back. Its dry-run brick,
-`scripts/project/release_dry_run.sh`, says it first, with the number of projects.
+as in any project. Its release step, `scripts/project/release.sh`:
+
+1. takes the machine's lock of heavy runs, alone, and holds it to its end. It waits
+   15 minutes for it at most, then refuses the release: the session gives the whole step
+   an hour, and a step cut off partway would be worse;
+2. runs all the tests on this machine, `verify.py --full`. Before a commit, most of them
+   may run in a Linux container, and CI is Linux: a defect of macOS alone, which the short
+   part run on macOS at each commit does not see, is found here, before a project
+   receives it. A failure refuses the release, with nothing written;
+3. writes the version into `SPHarness/VERSION`, then tries that harness on every project
+   of the trial's list (above); a failure refuses the release, the version put back.
+
+With no list, it refuses before it starts. Its dry-run brick,
+`scripts/project/release_dry_run.sh`, says all this first, with the number of projects.
 Once the step passes, `release.py` checks that `main` is still at the approved
 commit, here and on GitHub: a pull request merged during the trial refuses the
 release, and the version file is set aside in the stash. Then it commits the

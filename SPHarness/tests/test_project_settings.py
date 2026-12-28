@@ -251,6 +251,7 @@ def _case_insensitive(path: Path) -> bool:
         probe.rmdir()
 
 
+@pytest.mark.on_machine
 def test_paths_written_in_another_case(git_main: Path) -> None:
     """On a case-insensitive volume (macOS), the checks compare the directories, not their spelling."""
     if not _case_insensitive(git_main.parent):
@@ -671,10 +672,27 @@ def test_the_settings_of_an_epic(main: Path) -> None:
     assert read() == (1, False, "sessions")
 
 
+def test_how_many_runs_go_at_once(main: Path) -> None:
+    """And where their tests run: the local file of a machine wins over the shared one."""
+    ps = _ps()
+
+    def read() -> tuple[int, str]:
+        return ps.gate_runs_at_once(main), ps.tests_in(main)
+
+    assert read() == (1, "machine")
+    write_settings(main, {"gate_runs_at_once": 3, "tests_in": "docker"})
+    assert read() == (3, "docker")
+    write_settings(main, {"gate_runs_at_once": 2, "tests_in": "machine"}, "settings.local.json")
+    assert read() == (2, "machine")
+
+
 @pytest.mark.parametrize("name", ["settings.json", "settings.local.json"])
 @pytest.mark.parametrize(
     ("key", "value"),
     [
+        ("gate_runs_at_once", 0),
+        ("tests_in", "container"),
+        ("tests_in", True),
         ("epic_tasks_at_once", 0),
         ("epic_tasks_at_once", "3"),
         ("epic_tasks_at_once", 2.5),
@@ -687,7 +705,7 @@ def test_the_settings_of_an_epic(main: Path) -> None:
         ("epic_phases", True),
     ],
 )
-def test_a_bad_setting_of_an_epic_names_its_file(main: Path, name: str, key: str, value: object) -> None:
+def test_a_bad_setting_of_either_file_names_its_file(main: Path, name: str, key: str, value: object) -> None:
     ps = _ps()
     path = write_settings(main, {key: value}, name)
     with pytest.raises(ps.SettingsError) as caught:

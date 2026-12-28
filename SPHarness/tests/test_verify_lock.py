@@ -20,6 +20,9 @@ import pytest
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests.conftest import LockHolder
 
+# The lock is the system's own: macOS has another one than Linux.
+pytestmark = pytest.mark.on_machine
+
 HELD = "SPH_VERIFY_LOCK_HELD"
 # A run that waits for the lock, in a process of its own; it says when it started.
 WAITER = """\
@@ -102,6 +105,41 @@ def test_a_killed_holder_frees_the_lock(lock_holder: Callable[..., LockHolder]) 
     holder.kill()
     out, _ = waiter.communicate(timeout=60)
     assert (waiter.returncode, out) == (0, "started\n")
+
+
+def test_as_many_at_once_as_the_number(lock_holder: Callable[..., LockHolder]) -> None:
+    """With 2, two runs are at work and the third waits for one of them, which its line names."""
+    first, second = lock_holder("--commit", "/one", 2), lock_holder("--commit", "/two", 2)
+    third = lock_holder("--commit", "/three", 2, waits=True)
+    assert third.waiting.startswith(f"[verify] waiting for pid {first.pid} (verify.py --commit in /one) ")
+    assert third.waiting.endswith(": 2 heavy runs at a time on this machine\n")
+    assert third.still_waits()
+    second.release()
+    third.has_its_turn()
+
+
+@pytest.mark.parametrize("older", [False, True], ids=["this harness", "an older one"])
+def test_a_run_alone_has_its_turn(vl: Any, lock_holder: Callable[..., LockHolder], older: bool) -> None:
+    """A run of 1 is beside no other one, and those that share do not pass it while it waits. An older harness holds
+    ``verify.lock`` alone and knows no other file: it is alone too."""
+    if older:
+        with open(vl.lock_path(), "w", encoding="utf-8") as file:
+            vl.fcntl.flock(file, vl.fcntl.LOCK_EX)
+            later = lock_holder("--commit", "/two", 2, waits=True)
+            assert later.still_waits()
+        later.has_its_turn()
+        with open(vl.lock_path(), "a", encoding="utf-8") as file, pytest.raises(BlockingIOError):
+            vl.fcntl.flock(file, vl.fcntl.LOCK_EX | vl.fcntl.LOCK_NB)
+        return
+    first = lock_holder("--commit", "/one", 2)
+    alone = lock_holder("--full", "/alone", waits=True)
+    assert alone.waiting.startswith(f"[verify] waiting for pid {first.pid} ")
+    later = lock_holder("--commit", "/two", 2, waits=True)  # there is a place for it
+    first.release()
+    alone.has_its_turn()
+    assert later.still_waits()
+    alone.release()
+    later.has_its_turn()
 
 
 def test_a_child_of_the_holder_does_not_wait(

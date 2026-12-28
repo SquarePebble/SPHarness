@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import ast
 import os
+import signal
 import subprocess
 import sys
+import time
 from collections.abc import Iterable, Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -61,6 +64,41 @@ def test_the_smaller_time_limit_holds(processes: Any, given: float | None, aroun
             with processes.time_limit(around):
                 processes.run(SLEEP, timeout=given)
     assert raised.value.timeout == holds
+
+
+# --------------------------------------------------------------------------- #
+# A group, and the signals that stop it
+# --------------------------------------------------------------------------- #
+
+# A run whose part is a shell that starts another one, which writes that it is there and, when told to, ignores the
+# signal: `argv` is the directory of the scripts, a file and that word.
+_GROUP = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import processes
+processes.GRACE = 0.5
+inner = ("trap '' TERM; " if sys.argv[3] == "stubborn" else "") + 'echo $$ >"$0.new"; mv "$0.new" "$0"; sleep 60; :'
+try:
+    processes.run_group(["sh", "-c", 'sh -c "$1" "$0"; :', sys.argv[2], inner])
+except processes.Stopped as stopped:
+    print(stopped, stopped.code)
+"""
+
+
+@pytest.mark.parametrize("child", ["willing", "stubborn"])
+@pytest.mark.on_machine
+def test_a_signal_stops_the_whole_group(tmp_path: Path, child: str) -> None:
+    there = tmp_path / "there"
+    run = subprocess.Popen(
+        [*_python(_GROUP), str(HARNESS_SCRIPTS), str(there), child], stdout=subprocess.PIPE, text=True
+    )
+    while not there.exists():
+        assert run.poll() is None
+        time.sleep(0.02)
+    run.send_signal(signal.SIGTERM)
+    assert run.communicate(timeout=30)[0] == "SIGTERM 143\n"
+    left = subprocess.run(["ps", "-o", "stat=", "-p", there.read_text().strip()], capture_output=True, text=True)
+    assert left.stdout.strip()[:1] in ("", "Z")
 
 
 # --------------------------------------------------------------------------- #

@@ -494,6 +494,15 @@ def project_checks(root: Path) -> list[str]:
     return _relative(root, {path for path, tree in trees.items() if gate_helpers.declares_project_check(tree)})
 
 
+def machine_modules(root: Path) -> list[str]:
+    """The test modules that hold a test for the machine itself, sorted, relative to ``root``: one marked
+    ``on_machine``, or the project checks."""
+    trees = _read_tests(root).trees
+    marked = {path for path, tree in trees.items() if any(gate_helpers.is_on_machine(node) for node in ast.walk(tree))}
+    checks = {path for path, tree in trees.items() if gate_helpers.declares_project_check(tree)}
+    return _relative(root, marked | checks)
+
+
 def _relative(root: Path, files: set[Path]) -> list[str]:
     return sorted(f.relative_to(root).as_posix() for f in files if _is_test(f))
 

@@ -75,8 +75,20 @@ does not want to choose ignores them.
 A test may start the project's own gate: take the two variables out of
 the environment once read, but keep `SPH_VERIFY_LOCK_HELD`, which tells
 the gate that its parent holds the machine's lock: without it, the gate
-waits for its own parent ([quality-gate.md](quality-gate.md), "One heavy
-run at a time").
+waits for its own parent ([quality-gate.md](quality-gate.md), "The turns of
+the heavy runs").
+
+## Where the tests run: `SPH_TESTS_IN`
+
+`test`, `test-impacted` and `test-all` get `SPH_TESTS_IN` from `verify.py`: `machine`,
+or `docker` when the user chose a container for the tests that run before a commit
+([harness-tests.md](harness-tests.md), "Where the tests run") and Docker answers. It
+is always `machine` for `test-all`, and in a project that holds the harness as a
+submodule. A project that has no container for its tests ignores it.
+
+A signal that stops `verify.py` reaches `verify.sh` and all that it started, which then
+have 4 seconds to end. A container is no child of the script that started it: a script
+that starts one removes it when it is stopped.
 
 ## What the harness does around them
 

@@ -1,6 +1,6 @@
 """The release step, ``scripts/project/release.sh``, and its dry run, ``scripts/project/release_dry_run.sh``: the
-harness tried on every listed project before the version is published, the version put back when the trial does not
-pass.
+tests of this machine, then the harness tried on every listed project, before the version is published; the version put
+back when the trial does not pass.
 
 Every brick runs in the test's isolated environment, as ``Tree.start`` runs the trial: never through
 ``conftest.run``, whose ``HOME`` is the machine's, so that no trial of a test waits for the lock of the run that
@@ -9,11 +9,13 @@ started the tests.
 
 from __future__ import annotations
 
+import fcntl
 import signal
+import textwrap
 from pathlib import Path
 
 import pytest
-from _trial import WAITING_VERIFY, Tree, Trial, git, gone, kill_group, make_project, wait_for
+from _trial import LIGHT_TEST, WAITING_VERIFY, Tree, Trial, git, gone, kill_group, make_project, make_tree, wait_for
 
 from SPHarness.tests._sample import Sample
 
@@ -24,8 +26,19 @@ NAME = "repo"
 LIST_KEY = '"trial_projects"'
 
 
+@pytest.fixture
+def tree(tmp_path: Path, harness: Path) -> Tree:
+    """A tree whose harness has two tests: the release step runs them all."""
+    return make_tree(tmp_path / "tree", harness, light=True)
+
+
 def brick(tree: Tree, name: str, *args: str) -> Trial:
     return tree.run_command("bash", name, *args)
+
+
+def of_the_trial(result: Trial) -> list[str]:
+    """What the release step says once the tests of this machine passed."""
+    return result.lines[result.lines.index("[verify] PASS") + 1 :]
 
 
 def version(tree: Tree) -> bytes | None:
@@ -63,7 +76,7 @@ def test_a_trial_that_passes_lets_the_version_out(tree: Tree, project: Sample) -
     assert result.code == 0, result.out + result.err
     assert version(tree) == f"{NEW}\n".encode()
     assert changed(tree) == ["SPHarness/VERSION"]
-    [verdict, trial] = result.lines
+    [verdict, trial] = of_the_trial(result)
     assert verdict == f"{NAME}: ok"
     assert trial == f"trial: 1 of 1 projects passed — log: {tree.work / 'last.log'}"
 
@@ -79,7 +92,7 @@ def test_a_trial_that_fails_refuses_the_release(tree: Tree, project: Sample) -> 
     assert result.code == 1, result.out + result.err
     assert version(tree) == before
     assert "SPHarness/VERSION" not in changed(tree)
-    verdict, *failed, trial = result.lines
+    verdict, *failed, trial = of_the_trial(result)
     assert verdict == f"{NAME}: {len(failed)} failed"
     assert "  FAIL check_project — exit 1" in failed
     assert all(line.startswith("  FAIL ") for line in failed)
@@ -97,11 +110,11 @@ def test_a_failure_leaves_no_version_when_there_was_none(tree: Tree, project: Sa
 
     assert result.code == 1
     assert version(tree) is None
-    assert result.lines[0] == "moved: 1 failed"
-    assert result.lines[1].startswith("  FAIL worktree — ")
-    assert result.lines[2] == f"{NAME}: ok"
-    assert is_trial_line(result.lines[3], tree)
-    assert len(result.lines) == 4
+    moved_line, failed, verdict, trial = of_the_trial(result)
+    assert moved_line == "moved: 1 failed"
+    assert failed.startswith("  FAIL worktree — ")
+    assert verdict == f"{NAME}: ok"
+    assert is_trial_line(trial, tree)
 
 
 def test_a_trial_that_crashes_says_why(tree: Tree, project: Sample, tmp_path: Path) -> None:
@@ -114,10 +127,68 @@ def test_a_trial_that_crashes_says_why(tree: Tree, project: Sample, tmp_path: Pa
 
     assert result.code == 1, result.out + result.err
     assert version(tree) == before
-    error, trial = result.lines
+    error, trial = of_the_trial(result)
     assert error.startswith("error: ") and "sph-trial" in error, error
     assert is_trial_line(trial, tree)
     assert "Traceback" in (tree.work / "last.log").read_text(encoding="utf-8")
+
+
+def test_the_tests_of_this_machine_come_first(tree: Tree, project: Sample) -> None:
+    """One that fails refuses the release before the version is written, and no project is tried."""
+    before = with_version(tree)
+    seen = tree.root / "seen"
+    failing = f"""\
+        import pathlib
+
+        def test_light():
+            version = pathlib.Path({str(tree.harness / "VERSION")!r}).read_text()
+            pathlib.Path({str(seen)!r}).write_text(version)
+            raise AssertionError("a defect of this system")
+        """
+    (tree.harness / "tests" / LIGHT_TEST).write_text(textwrap.dedent(failing), encoding="utf-8")
+    tree.list_projects(project.main)
+
+    result = brick(tree, RELEASE, NEW)
+
+    assert result.code == 1, result.out + result.err
+    assert "[verify] FAIL (harness tests)" in result.lines
+    assert "a defect of this system" in result.out
+    assert seen.read_bytes() == version(tree) == before
+    assert not (tree.trial / "work").exists()
+
+
+def test_a_busy_machine_refuses_the_release(
+    tree: Tree, project: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = with_version(tree)
+    tree.change("../scripts/release_trial.py", "WAIT = 15 * 60.0", "WAIT = 1.0")
+    tree.list_projects(project.main)
+    lock = tmp_path / "machine.lock"
+    monkeypatch.setenv("SPH_VERIFY_LOCK", str(lock))
+    with open(lock, "w", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_SH)  # as a run that shares it
+        result = brick(tree, RELEASE, NEW)
+    assert result.code == 1
+    assert "[verify] gave up waiting for the lock" in result.err
+    assert result.out == ""
+    assert version(tree) == before
+
+
+def test_a_release_stopped_during_its_tests(
+    tree: Tree, project: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waiting = tmp_path / "waiting"
+    monkeypatch.setenv("SAMPLE_WAIT", str(waiting))
+    (tree.root / "scripts" / "project" / "verify.sh").write_text(WAITING_VERIFY, encoding="utf-8")
+    tree.list_projects(project.main)
+    process = tree.start_command("bash", RELEASE, NEW)
+    child = wait_for(waiting, process)
+    process.send_signal(signal.SIGTERM)
+    out, err = process.communicate(timeout=120)
+    assert process.returncode == 1, out + err
+    assert gone(child), "the project's tests still run"
+    assert version(tree) is None
+    assert not (tree.trial / "work").exists()
 
 
 @pytest.mark.parametrize("settings", [None, '{"trial_projects": []}', '{"trial_projects": ["a/relative/path"]}'])

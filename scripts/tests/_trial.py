@@ -20,6 +20,7 @@ import functools
 import importlib.util
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -217,10 +218,37 @@ def kill_group(pid: int) -> None:
         pass
 
 
-def make_tree(root: Path, harness: Path) -> Tree:
+# The two tests of a harness made light: its own, and its check of the project.
+LIGHT_TEST = "test_light.py"
+LIGHT_CHECK = "test_light_project.py"
+
+
+def _make_light(root: Path) -> None:
+    """Leave in the tree ``root`` what a green ``verify.py --full`` asks at the least: one test of the harness and one
+    project check, no floor of coverage, and a ``verify.sh`` that passes."""
+    tests = root / "SPHarness" / "tests"
+    for path in tests.iterdir():
+        if path.is_dir():
+            shutil.rmtree(path)
+        elif path.name.startswith("test_"):
+            path.unlink()
+    write_files(
+        tests,
+        {
+            LIGHT_TEST: "def test_light():\n    pass\n",
+            LIGHT_CHECK: "import pytest\n\npytestmark = pytest.mark.project_check\n\ndef test_check():\n    pass\n",
+        },
+    )
+    settings = root / "SPHarness" / "scripts" / "coverage.ini"
+    settings.write_text(re.sub(r"(?m)^floor = .*$", "floor = 0.00", settings.read_text(encoding="utf-8")), "utf-8")
+    write_files(root, {"scripts/project/verify.sh": "exit 0\n"})
+
+
+def make_tree(root: Path, harness: Path, *, light: bool = False) -> Tree:
     """A task tree ``root``: a git repository, one commit, that holds the command, the release step and a copy of
     ``harness`` at no published version, whether or not this repository has one; git ignores what a main checkout of
-    this repository has of its own."""
+    this repository has of its own. ``light``: its harness is left two tests, for the release step, which runs them
+    all."""
     root.mkdir(parents=True)
     gate_helpers.copy_harness(harness, root)
     (root / "SPHarness" / "VERSION").unlink(missing_ok=True)
@@ -228,7 +256,9 @@ def make_tree(root: Path, harness: Path) -> Tree:
     shutil.copy2(COMMAND, root / "scripts" / "try_harness.py")
     for name in RELEASE_FILES:
         shutil.copy2(COMMAND.parent / name, root / "scripts" / name)
-    ignored = (".trial/", "__pycache__/", ".sph/venv", ".sph/settings.local.json")
+    if light:
+        _make_light(root)
+    ignored = (".trial/", "__pycache__/", ".sph/venv", ".sph/settings.local.json", ".sph/verify/")
     (root / ".gitignore").write_text("".join(f"{line}\n" for line in ignored), encoding="utf-8")
     git(root, "init", "-q")
     git(root, "add", "-A")
