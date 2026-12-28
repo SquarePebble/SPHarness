@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "d2123cbaa4c45bd46a5c7305397f0d8d9f673362",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "26171435684475d5ff8f15ae86f6af4b8ffae307",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_loop/__init__.py:19",
+      "title": "[AC 1] The package's module map still describes the removed `show` command",
+      "note": "AC-1 is not met: this line still lists the command `show`, which C-4 removes, and it is none of the leftovers that AC-1 allows. Fix: end the line at ``- ``finish``: ``finish``.``",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_loop/__init__.py:19",
+      "reproduces_when": "An agent reads the package docstring to find how to print the ledger, then runs `review_ledger.py show --issue <N>`: the command is no longer in `_COMMANDS`, so it gets a usage error",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_loop/__init__.py:19"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/cleanup_worktree.py:121",
+      "title": "`_main_worktree_or_fallback` keeps a fallback for the command line that this diff deletes",
+      "note": "Leftover: a user is left. `remove_worktree` calls the function (cleanup_worktree.py:54), and `epic_docs._make` can reach the fallback: started from inside a half-made epic directory, it removes that directory (line 314), then calls `remove_worktree` again if making the new one fails (line 322). The finding itself names this path. Without the fallback, `remove_worktree` would answer differently there, while C-1 says it keeps its answers. The path is rare, and only the docstring's wording about a retry is dated.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/scripts/epic_docs.py:322",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

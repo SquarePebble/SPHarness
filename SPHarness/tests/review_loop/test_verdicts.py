@@ -94,19 +94,15 @@ def test_scenario_exempt_reviewers() -> None:
 
 
 @pytest.mark.parametrize(
-    ("reported", "graded", "action"),
-    [
-        ("must-fix", "should-fix", "demote"),
-        ("should-fix", "must-fix", "promote"),
-        ("should-fix", "should-fix", "keep"),
-    ],
+    ("reported", "graded"),
+    [("must-fix", "should-fix"), ("should-fix", "must-fix"), ("should-fix", "should-fix")],
 )
-def test_add_graded_is_the_stored_severity(led: Ledger, reported: str, graded: str, action: str) -> None:
-    """The verifier's ``graded`` is final, in both directions; ``severity_action`` is derived."""
+def test_add_graded_is_the_stored_severity(led: Ledger, reported: str, graded: str) -> None:
+    """The verifier's ``graded`` is final, in both directions; the reviewer's severity stays beside it."""
     led.start()
     led.add(_obj([_finding(severity=reported, graded=graded)]))
     f = led.finding("F-001")
-    assert (f["reported_severity"], f["severity"], f["severity_action"]) == (reported, graded, action)
+    assert (f["reported_severity"], f["severity"]) == (reported, graded)
 
 
 @pytest.mark.parametrize("needs_user", [True, None])

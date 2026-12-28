@@ -727,7 +727,7 @@ def _docs(tree: Tree) -> None:
     """A code doc covering a product file of the sample, whose paths the tree's settings give."""
     doc = tree.root / DOC
     doc.parent.mkdir(parents=True)
-    doc.write_text(f"---\ncovers:\n  - {SOURCE}\nlast_verified: 2026-12-01\n---\n# Foo\n", encoding="utf-8")
+    doc.write_text(f"---\ncovers:\n  - {SOURCE}\n---\n# Foo\n", encoding="utf-8")
     (tree.root / SOURCE).parent.mkdir(parents=True)
     (tree.root / SOURCE).write_text("# source\n", encoding="utf-8")
 
@@ -818,7 +818,7 @@ def test_a_stale_doc_stops_before_the_checks(
     assert vf.main(["--commit"]) == 1
     assert tree.calls() == []
     err = capsys.readouterr().err.splitlines()
-    assert f"[doc-drift] stale: {DOC} (sources: {SOURCE}; last_verified=2026-12-01)" in err
+    assert f"[doc-drift] stale: {DOC} (sources: {SOURCE})" in err
     assert f"[doc-drift]     Doc-OK: {DOC} — <why the doc stays true>" in err
     assert err[-2:] == ["[doc-drift] FAIL", "[verify] FAIL (doc drift; no test was run)"]
 

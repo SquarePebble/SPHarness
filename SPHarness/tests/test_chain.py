@@ -372,8 +372,6 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     assert chain.github.pr(PR)["comments"][0]["body"].startswith("Review loop: 1 round(s), 1 finding(s)")
 
     # The finish: the merge, main's own render and after-merge step, the clean-up.
-    ready = chain.json(work, "pr_ready.py", "--pr", str(PR), "--work-dir", str(work))
-    assert ready["status"] == "ready"
     done = chain.json(main, "finish_task.py", "--work-dir", str(work))
     assert done["status"] == "done", done
     assert not [line for line in done["message"].splitlines() if line.startswith("Warning")], done
@@ -588,7 +586,7 @@ def test_an_epic_and_its_tasks(installed: Chain, tmp_path: Path) -> None:
     chain.sample.git("add", "-A", cwd=work)
     chain.sample.git("commit", "-q", "-m", "hello", cwd=work)
     chain.json(work, "create_pr.py", "--title", "Say hello", "--summary", "- it", "--issue", str(first))
-    done = chain.json(main, "finish_task.py", "--work-dir", str(work), "--wait", "0")
+    done = chain.json(main, "finish_task.py", "--work-dir", str(work))
     assert done["status"] == "done", done
     assert statuses() == (["done", "ready"], 3)
 

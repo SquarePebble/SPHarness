@@ -153,9 +153,9 @@ are built by `SPHarness/scripts/task_names.py` from this value.
   directory a script works on that no longer exists — a `--work-dir` or
   `--root` that is gone, or a current directory that was removed — stops
   it the same way with `"error": "directory not found"`, whose detail
-  names the directory. Four scripts check their `--work-dir` first and
+  names the directory. Three scripts check their `--work-dir` first and
   keep their own message, exit 2 too: `run_phase.py` (`"error": "bad
-  arguments"`, "no such worktree: …"), `finish_task.py`, `abandon_task.py` and `pr_ready.py`
+  arguments"`, "no such worktree: …"), `finish_task.py` and `abandon_task.py`
   (`status` `error`, "… is not a git work tree"). The finish and the abandon stop with
   `directory not found` for a current directory that is gone.
 - **The main checkout** is the first worktree `git worktree list`
