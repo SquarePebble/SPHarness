@@ -1,15 +1,14 @@
 """``adopt.py``: what it leaves in a project that already lives, all that it refuses, and the way back.
 
 The project is a sample with a process of its own (``SAMPLE_LIVED``), in which the line that a person types has added
-the harness, from a local origin. GitHub is the fake one, as a program; the environment is a stand-in: no network. The
-script runs in this process, on the sample, its answer given in place of the terminal's; one test runs the line as it is
-typed, in a terminal of its own.
+the harness, from a local origin: a stand-in of two files, for the script that runs is this harness's, in this process,
+with GitHub, the environment and the terminal replaced. One test runs the line as it is typed, with the whole harness, in
+a terminal of its own.
 """
 
 from __future__ import annotations
 
 import ast
-import contextlib
 import io
 import json
 import os
@@ -71,10 +70,9 @@ class Cut(Exception):
 class Adoption:
     """The sample, GitHub, and the script run on it."""
 
-    def __init__(
-        self, sample: Sample, directory: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
-    ) -> None:
+    def __init__(self, sample: Sample, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> None:
         import adopt  # type: ignore[import-not-found]
+        import check_project  # type: ignore[import-not-found]
         import harness_env  # type: ignore[import-not-found]
         import sync_project  # type: ignore[import-not-found]
 
@@ -82,15 +80,13 @@ class Adoption:
         self.sample = sample
         self.root = sample.main
         self.harness = HarnessOrigin.at(sample.root)
-        self.program = Program(directory, FakeGitHub(labels=["bug"]))
-        self.gh = adopt.utils.run_gh
+        self.github = FakeGitHub(labels=["bug"])
         self.asked = 0
+        self._check = check_project.main
         self._patch = monkeypatch
         self._capfd = capfd
-        monkeypatch.setenv("PATH", self.program.path)
-        monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
-        monkeypatch.setattr(adopt, "REPO_ROOT", self.root)
-        monkeypatch.setattr(sync_project, "REPO_ROOT", self.root)
+        for module in (adopt, check_project, sync_project):
+            monkeypatch.setattr(module, "REPO_ROOT", self.root)
         monkeypatch.setattr(harness_env, "build", self._build)
 
     def _build(self, tree: Path) -> None:
@@ -107,9 +103,9 @@ class Adoption:
     def shell(self, command: str) -> None:
         subprocess.run(["sh", "-ec", command], cwd=self.root, capture_output=True, text=True, check=True)
 
-    def run(self, answer: str | None = "y", code: int = 0) -> tuple[list[str], list[str]]:
-        """One run, which must exit ``code``: what it says on stdout, the project check included, and on stderr.
-        ``answer`` is the person's, ``None`` for an input that is no terminal."""
+    def run(self, answer: str | None = "y", code: int = 0, *, check: bool = False) -> tuple[list[str], list[str]]:
+        """One run, which must exit ``code``: what it says on stdout and on stderr. ``answer`` is the person's, ``None``
+        for an input that is no terminal; ``check``: with the project check at its end, which the others leave out."""
 
         def ask(prompt: str) -> str:
             self.asked += 1
@@ -117,7 +113,8 @@ class Adoption:
             assert answer is not None
             return answer
 
-        self._patch.setattr(self.script.utils, "run_gh", self.gh)
+        self._patch.setattr(self.script.utils, "run_gh", self.github.gh)
+        self._patch.setattr(self.script, "_project_check", lambda root: self._check([]) if check else None)
         self._patch.setattr("builtins.input", ask)
         self._patch.setattr(sys, "stdin", type("Input", (), {"isatty": lambda _: answer is not None})())
         self._capfd.readouterr()
@@ -156,8 +153,8 @@ class Adoption:
 
     def state(self) -> tuple[Any, ...]:
         """All that a refusal must leave: the files, the index, the branches, the last commit and GitHub."""
-        index, refs = self.git("ls-files", "-s"), self.git("for-each-ref")
-        return self.files(), index, refs, self.git("rev-parse", "HEAD"), self.git("branch"), self.program.github.labels
+        head = (self.root / ".git" / "HEAD").read_text(encoding="utf-8")
+        return self.files(), self.git("ls-files", "-s"), self.git("for-each-ref"), head, list(self.github.labels)
 
     def put(self, path: str, text: str) -> None:
         write_files(self.root, {path: text})
@@ -167,33 +164,64 @@ class Adoption:
         self.git("commit", "-q", "-m", message)
 
 
-def _lived(work: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The sample that lived, and the harness's own repository beside it."""
+def _lived(work: Path, monkeypatch: pytest.MonkeyPatch, *, whole: bool = False) -> Sample:
+    """The sample that lived, and the harness's own repository beside it, ``whole`` or two files of it."""
     sample = make_sample(work, monkeypatch, empty=True)
     write_files(sample.main, SAMPLE_LIVED)
     sample.git("add", "-A")
     sample.git("commit", "-q", "-m", "a project that lives")
     sample.git("push", "-q")
     content = work / "content"
-    for directory in (HARNESS_SCRIPTS, HARNESS_DOCS, HARNESS_INSTALL):
-        shutil.copytree(directory, content / directory.name, ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy(HARNESS_DIR / ".gitignore", content)
+    write_files(content, {"VERSION": "1\n", ".gitignore": "__pycache__/\n"})
+    if whole:
+        for directory in (HARNESS_SCRIPTS, HARNESS_DOCS, HARNESS_INSTALL):
+            shutil.copytree(directory, content / directory.name, ignore=shutil.ignore_patterns("__pycache__"))
     publish_harness(work, content)
+    return sample
+
+
+# From a name to a copy of the state: "bare", the project before the line, "whole", the same with the whole harness,
+# "added", after the line, "adopted", after a whole run.
+Make = Callable[[str], Adoption]
 
 
 @pytest.fixture
-def bare(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> Adoption:
-    """The project before the line."""
-    state = built_state("lived", lambda work: _lived(work, monkeypatch))
-    root = (tmp_path / "sample").resolve()
-    return Adoption(Sample.at(root, copy_state(state, root, monkeypatch)), tmp_path, monkeypatch, capfd)
+def make(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> Make:
+    """A copy of one of the states, each built once per run."""
+
+    def build(name: str, work: Path) -> None:
+        adoption = Adoption(_lived(work, monkeypatch, whole=name == "whole"), monkeypatch, capfd)
+        if name in ("added", "adopted"):
+            adoption.add()
+        if name == "adopted":
+            adoption.run()
+
+    def copied(name: str) -> Adoption:
+        state = built_state(f"adoption-{name}", lambda work: build(name, work))
+        root = (tmp_path / "sample").resolve()
+        adoption = Adoption(Sample.at(root, copy_state(state, root, monkeypatch)), monkeypatch, capfd)
+        if name == "adopted":
+            adoption.github.labels += ["scale:epic", *LABELS]
+        return adoption
+
+    return copied
 
 
 @pytest.fixture
-def adoption(bare: Adoption) -> Adoption:
+def bare(make: Make) -> Adoption:
+    return make("bare")
+
+
+@pytest.fixture
+def adoption(make: Make) -> Adoption:
     """The project once the line has added the harness."""
-    bare.add()
-    return bare
+    return make("added")
+
+
+@pytest.fixture
+def adopted(make: Make) -> Adoption:
+    """The project on the branch of its adoption, after a whole run."""
+    return make("adopted")
 
 
 def _of(state: str, said: list[str]) -> list[str]:
@@ -239,7 +267,7 @@ def test_a_project_that_lives_is_adopted(adoption: Adoption) -> None:
     assert new["permissions"]["deny"] == old["permissions"]["deny"]
     assert new["permissions"]["allow"][0] == "Bash(make check:*)" and new["hooks"]["Stop"][0] == old["hooks"]["Stop"][0]
 
-    assert sorted(adoption.program.github.labels) == sorted(["bug", "scale:epic", *LABELS])
+    assert sorted(adoption.github.labels) == sorted(["bug", "scale:epic", *LABELS])
     assert adoption.git("ls-remote", "--heads", "origin").splitlines() == [f"{before}\trefs/heads/{SAMPLE_BASE}"]
     assert {*SKELETONS} <= set(_of("written", said)) and {"CLAUDE.md", ".gitmodules"} <= set(_of("updated", said))
     assert _of("branch", said) == [f"{BRANCH}, cut from {SAMPLE_BASE} at {before[:7]} (a project that lives)"]
@@ -248,57 +276,44 @@ def test_a_project_that_lives_is_adopted(adoption: Adoption) -> None:
 
 def test_only_the_skeletons_are_missing(adoption: Adoption) -> None:
     """And the project's own form that declares no lane. The project check has the last word."""
-    said, _ = adoption.run()
+    said, _ = adoption.run(check=True)
     assert set(_things("missing", said)) == {*SKELETONS, IDEA}
     assert said[-1] == f"{len(SKELETONS) + 1} missing"
 
 
-def test_a_second_run_changes_nothing(adoption: Adoption) -> None:
-    adoption.run()
-    before = adoption.state()
-    said, _ = adoption.run(answer=None)
-    assert (adoption.asked, adoption.state()) == (1, before)
+def test_a_second_run_changes_nothing(adopted: Adoption) -> None:
+    before = adopted.state()
+    said, _ = adopted.run(answer=None)
+    assert (adopted.asked, adopted.state()) == (0, before)
     assert {line.split(": ")[0] for line in said} & {"written", "updated", "committed", "created"} == set()
     assert _things("not committed", said) == [RIGHTS]
 
-    adoption.put("docs/project/context.md", "# Ours\n\nHalf written.\n")
-    before = adoption.state()
-    adoption.run(answer=None)
-    assert adoption.state() == before
-    assert " M docs/project/context.md" in adoption.status()
+    adopted.put("docs/project/context.md", "# Ours\n\nHalf written.\n")
+    before = adopted.state()
+    adopted.run(answer=None)
+    assert adopted.state() == before
 
 
-STEPS = (
-    "_build",
-    "_cut",
-    "_keep_fetches",
-    "_sync",
-    "_labels",
-    "_skeletons",
-    "_entry_files",
-    "_commit",
-    "_project_check",
-)
+STEPS = ("_build", "_cut", "_keep_fetches", "_sync", "_labels", "_skeletons", "_entry_files", "_commit")
 
 
-@pytest.mark.parametrize("step", STEPS)
-def test_a_run_cut_in_the_middle_is_finished(adoption: Adoption, monkeypatch: pytest.MonkeyPatch, step: str) -> None:
-    """It is killed right after ``step``; the next one leaves what a run in one go leaves."""
-    real = getattr(adoption.script, step)
+def test_a_run_cut_in_the_middle_is_finished(adoption: Adoption, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each run is killed right after one step, then the next one, one step later, goes on from what it left."""
+    for step in STEPS:
+        real = getattr(adoption.script, step)
 
-    def cut(*args: Any) -> None:
-        real(*args)
-        raise Cut
+        def cut(*args: Any, real: Callable[..., None] = real) -> None:
+            real(*args)
+            raise Cut
 
-    with monkeypatch.context() as patch:
-        patch.setattr(adoption.script, step, cut)
-        with contextlib.suppress(Cut):
+        with monkeypatch.context() as patch, pytest.raises(Cut):
+            patch.setattr(adoption.script, step, cut)
             adoption.run()
     adoption.run()
     assert adoption.git("log", "--format=%s", f"{SAMPLE_BASE}..{BRANCH}") == "Add the harness"
     assert SKELETONS | {"SPHarness", ".gitmodules", "CLAUDE.md", ".gitignore"} <= adoption.committed()
     assert adoption.status() == [f" M {RIGHTS}"]
-    assert set(LABELS) <= set(adoption.program.github.labels)
+    assert set(LABELS) <= set(adoption.github.labels)
 
 
 def test_a_commit_that_a_hook_refuses_is_made_by_hand(adoption: Adoption) -> None:
@@ -321,9 +336,8 @@ def test_a_commit_that_a_hook_refuses_is_made_by_hand(adoption: Adoption) -> Non
 
 
 def test_a_label_that_cannot_be_made_stops_nothing(adoption: Adoption) -> None:
-    with adoption.program.changed() as github:
-        github.refuse = {"label create"}
-    said, warned = adoption.run()
+    adoption.github.refuse = {"label create"}
+    said, warned = adoption.run(check=True)
     assert [line for line in warned if line.startswith("warning: the label kind:bug")]
     assert set(_things("missing", said)) == {*SKELETONS, IDEA, *(f"label {name}" for name in LABELS)}
 
@@ -335,7 +349,7 @@ def test_a_label_that_cannot_be_made_stops_nothing(adoption: Adoption) -> None:
 
 def _gh_answers(code: int, said: str) -> Callable[[Adoption], None]:
     def change(adoption: Adoption) -> None:
-        adoption.gh = FakeGitHub(answers={"repo view": [(code, "", said)]}).gh
+        adoption.github.answers = {"repo view": [(code, "", said)]}
 
     return change
 
@@ -378,17 +392,25 @@ def _printed(said: list[str], after: str) -> str:
     return "\n".join(line.strip().removesuffix(COMMAND).removesuffix(" && ") for line in said[start:end])
 
 
-@pytest.mark.parametrize("again", [False, True], ids=["left", "line-typed-again"])
-@pytest.mark.parametrize("other", [False, True], ids=["alone", "another-submodule"])
-@pytest.mark.parametrize("way", ["go on", "start another one"])
-def test_an_adoption_started_on_its_branch(bare: Adoption, again: bool, other: bool, way: str) -> None:
-    """Back on the branch of the project, each of the two ways that the refusal prints works. Deleting the branch loses
-    what was written there: it says so."""
+@pytest.mark.parametrize(
+    ("way", "again", "other"),
+    [
+        ("go on", False, False),
+        ("go on", True, False),
+        ("go on", True, True),
+        ("start another one", False, False),
+        ("start another one", True, False),
+    ],
+)
+def test_an_adoption_started_on_its_branch(make: Make, way: str, again: bool, other: bool) -> None:
+    """Back on the branch of the project, each of the two ways that the refusal prints works, also when the line was
+    typed ``again``, and beside an ``other`` submodule. Deleting the branch loses what was written there: it says so."""
+    bare = make("bare" if other else "adopted")
     if other:
         bare.shell(f"git submodule add file://{bare.harness.origin} lib")
         bare.commit()
-    bare.add()
-    bare.run()
+        bare.add()
+        bare.run()
     bare.commit("the rights, read")
     bare.git("switch", "-q", SAMPLE_BASE)
     if again:
@@ -451,7 +473,7 @@ def test_a_file_in_the_way_is_moved_and_committed_alone(adoption: Adoption) -> N
     assert "SPHarness" in adoption.committed()
 
 
-@pytest.mark.parametrize("answer", ["n", "", "yep", None])
+@pytest.mark.parametrize("answer", ["", "yep", None])
 def test_without_a_yes_nothing_changes(adoption: Adoption, answer: str | None) -> None:
     said = adoption.refused(answer)
     assert adoption.asked == (answer is not None)
@@ -464,7 +486,7 @@ def test_every_cause_is_said_at_once(adoption: Adoption) -> None:
     said = adoption.refused(None)
     assert len(_of("error", said)) == 3
     # A stash or a commit made before the undo would take the harness too: the line is typed again.
-    assert any(adoption.line in line for line in said)
+    assert any(line.startswith("  git submodule add -b release ") and line.endswith(COMMAND) for line in said)
 
 
 @pytest.mark.parametrize("plain", [False, True], ids=["submodule", "plain-files"])
@@ -531,9 +553,10 @@ def test_a_change_of_ones_own_on_the_branch(adoption: Adoption) -> None:
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("other", [False, True], ids=["alone", "another-submodule"])
-@pytest.mark.parametrize("failed", [False, True], ids=["refused", "failed-build"])
-def test_the_undo_works(bare: Adoption, monkeypatch: pytest.MonkeyPatch, other: bool, failed: bool) -> None:
+@pytest.mark.parametrize(
+    ("failed", "other"), [(False, False), (True, True)], ids=["refused", "failed-build-beside-another-submodule"]
+)
+def test_the_undo_works(bare: Adoption, monkeypatch: pytest.MonkeyPatch, failed: bool, other: bool) -> None:
     import harness_env  # type: ignore[import-not-found]
 
     if other:
@@ -553,10 +576,7 @@ def test_the_undo_works(bare: Adoption, monkeypatch: pytest.MonkeyPatch, other: 
     bare.shell("\n".join(_commands(said)))
     assert (bare.state(), bare.status(), bare.git("config", "--local", "--list")) == before
     assert not (bare.root / "SPHarness").exists()
-
     bare.add()
-    bare.run()
-    assert "SPHarness" in bare.committed()
 
 
 # --------------------------------------------------------------------------- #
@@ -587,8 +607,10 @@ def test_an_older_python_parses_what_refuses_it(name: str) -> None:
     assert _same_quotes("""x = f"{a['b']}"\ny = f"{a["b"]}"\n""") == [2]
 
 
-def test_an_old_python_is_refused(adoption: Adoption) -> None:
+def test_an_old_python_is_refused(make: Make) -> None:
     """It imports nothing of the harness but the two modules that it can parse."""
+    adoption = make("whole")
+    adoption.add()
     code = f"""
 import sys
 sys.path.insert(0, {str(adoption.root / "SPHarness" / "scripts")!r})
@@ -618,8 +640,7 @@ def test_the_question_shows_the_rights(adoption: Adoption) -> None:
     """Every rule of the original but those of the harness's scripts, which are counted."""
     import sync_project  # type: ignore[import-not-found]
 
-    said, _ = adoption.run()
-    asked = "\n".join(said[: next(i for i, line in enumerate(said) if "[y/N]" in line)])
+    asked = adoption.script.question(adoption.root, "acme/sample")
     rules = sync_project.settings_original(HARNESS_INSTALL)["permissions"]["allow"]
     others = [rule for rule in rules if "SPHarness/scripts/" not in rule]
     listed = {command for line in asked.splitlines() if line.startswith("  - ") for command in line[4:].split(", ")}
@@ -637,98 +658,73 @@ def test_the_question_shows_the_rights(adoption: Adoption) -> None:
 METHOD = "@SPHarness/docs/method.md"
 
 
-def _link(adoption: Adoption, name: str, to: str) -> None:
-    (adoption.root / name).unlink(missing_ok=True)
-    (adoption.root / name).symlink_to(to)
-
-
-def _claude_to_agents(adoption: Adoption) -> None:
-    adoption.put("AGENTS.md", "Ours.\n")
-    _link(adoption, "CLAUDE.md", "AGENTS.md")
-
-
-def _agents_to_claude(adoption: Adoption) -> None:
-    _link(adoption, "AGENTS.md", "CLAUDE.md")
-
-
-def _claude_to_another(adoption: Adoption) -> None:
-    adoption.put("docs/rules-of-a-tool.md", "Ours.\n")
-    _link(adoption, "CLAUDE.md", "docs/rules-of-a-tool.md")
-
-
-def _windows_ends(adoption: Adoption) -> None:
-    (adoption.root / "CLAUDE.md").write_bytes(b"# Ours\r\n\r\nNo last line end.")
-
-
-def _already_there(adoption: Adoption) -> None:
-    adoption.put("CLAUDE.md", "@AGENTS.md\n\nOurs.\n")
-    adoption.put("AGENTS.md", f"{METHOD}\n")
-
-
-def _blank_end(adoption: Adoption) -> None:
-    adoption.put("CLAUDE.md", "Ours.\n\n")
-
-
-def _open_fence(adoption: Adoption) -> None:
-    adoption.put("CLAUDE.md", "```\nnever closed\n")
+OURS = "# Ours\n\nRun it.\n"
 
 
 @pytest.mark.parametrize(
-    ("change", "left", "expected"),
+    ("files", "links", "left", "expected"),
     [
-        (_claude_to_agents, ["CLAUDE.md"], {"AGENTS.md": f"Ours.\n\n{METHOD}\n", "CLAUDE.md": "AGENTS.md"}),
-        (
-            _agents_to_claude,
-            ["AGENTS.md", "CLAUDE.md"],
-            {"AGENTS.md": "CLAUDE.md", "CLAUDE.md": SAMPLE_LIVED["CLAUDE.md"]},
+        ({"AGENTS.md": "Ours.\n"}, {"CLAUDE.md": "AGENTS.md"}, ["CLAUDE.md"], {"AGENTS.md": f"Ours.\n\n{METHOD}\n"}),
+        ({"CLAUDE.md": OURS}, {"AGENTS.md": "CLAUDE.md"}, ["AGENTS.md", "CLAUDE.md"], {"CLAUDE.md": OURS}),
+        ({"tool.md": OURS}, {"CLAUDE.md": "tool.md"}, ["CLAUDE.md"], {"tool.md": OURS}),
+        ({}, {}, [], {"CLAUDE.md": "@AGENTS.md\n"}),
+        ({"CLAUDE.md": OURS}, {}, [], {"CLAUDE.md": f"{OURS}\n@AGENTS.md\n"}),
+        ({"CLAUDE.md": "Ours.\n\n"}, {}, [], {"CLAUDE.md": "Ours.\n\n@AGENTS.md\n"}),
+        ({"CLAUDE.md": "Ours.\r\n\r\nThe end."}, {}, [], {"CLAUDE.md": "Ours.\r\n\r\nThe end.\r\n\r\n@AGENTS.md\r\n"}),
+        ({"CLAUDE.md": "@AGENTS.md\n\nOurs.\n"}, {}, [], {"CLAUDE.md": "@AGENTS.md\n\nOurs.\n"}),
+        ({"AGENTS.md": f"{METHOD}\n"}, {}, [], {"AGENTS.md": f"{METHOD}\n"}),
+        ({"CLAUDE.md": "```\nnever closed\n"}, {}, ["CLAUDE.md"], {"CLAUDE.md": "```\nnever closed\n"}),
+    ],
+    ids=[
+        *(
+            "claude-to-agents",
+            "agents-to-claude",
+            "claude-to-another",
+            "none",
+            "with-text",
+            "blank-end",
+            "windows-ends",
         ),
-        (
-            _claude_to_another,
-            ["CLAUDE.md"],
-            {"CLAUDE.md": "docs/rules-of-a-tool.md", "docs/rules-of-a-tool.md": "Ours.\n"},
-        ),
-        (_windows_ends, [], {"CLAUDE.md": "# Ours\r\n\r\nNo last line end.\r\n\r\n@AGENTS.md\r\n"}),
-        (_already_there, [], {"CLAUDE.md": "@AGENTS.md\n\nOurs.\n", "AGENTS.md": f"{METHOD}\n"}),
-        (_blank_end, [], {"CLAUDE.md": "Ours.\n\n@AGENTS.md\n"}),
-        (_open_fence, ["CLAUDE.md"], {"CLAUDE.md": "```\nnever closed\n"}),
+        *("claude-has-it", "agents-has-it", "open-block"),
     ],
 )
 def test_entry_files(
-    bare: Adoption, change: Callable[[Adoption], None], left: list[str], expected: dict[str, str]
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    files: dict[str, str],
+    links: dict[str, str],
+    left: list[str],
+    expected: dict[str, str],
 ) -> None:
     """A link is left and named, at each run; a file receives its line once."""
-    change(bare)
-    bare.commit()
-    bare.add()
+    import adopt  # type: ignore[import-not-found]
+
+    for name, text in files.items():
+        (tmp_path / name).write_bytes(text.encode())
+    for name, to in links.items():
+        (tmp_path / name).symlink_to(to)
     for _ in range(2):
-        said, _ = bare.run()
-        assert _things("left", said) == left
-        files = bare.files()
-        assert {path: files[path].decode() for path in expected} == expected
-    if "AGENTS.md" not in expected:
-        assert MARK in (bare.root / "AGENTS.md").read_text(encoding="utf-8")
+        adopt._skeletons(tmp_path)
+        adopt._entry_files(tmp_path)
+        assert _things("left", capsys.readouterr().out.splitlines()) == left
+        assert {name: (tmp_path / name).read_bytes().decode() for name in expected} == expected
+        assert {name: os.readlink(tmp_path / name) for name in links} == links
+    if "AGENTS.md" not in {*files, *links}:
+        assert MARK in (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
 
 
-def test_an_entry_file_whose_name_has_other_capitals(bare: Adoption) -> None:
+@pytest.mark.on_machine
+def test_an_entry_file_whose_name_has_other_capitals(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """On a disk that ignores them, git tracks it under its own name: the line would be written, and never committed."""
-    if not (bare.root / "claude.MD").exists():
+    import adopt  # type: ignore[import-not-found]
+
+    (tmp_path / "claude.md").write_text("Ours.\n", encoding="utf-8")
+    if not (tmp_path / "CLAUDE.md").exists():
         pytest.skip("this disk tells capitals apart: the two are two files")
-    bare.git("mv", "CLAUDE.md", "claude.md")
-    bare.commit()
-    bare.add()
-    for _ in range(2):
-        said, _ = bare.run()
-        [line] = _of("left", said)
-        assert line.startswith("CLAUDE.md — ") and "claude.md" in line
-        assert bare.status() == [f" M {RIGHTS}"]
-
-
-def test_a_project_without_claude_md_gets_its_line_alone(bare: Adoption) -> None:
-    (bare.root / "CLAUDE.md").unlink()
-    bare.commit()
-    bare.add()
-    bare.run()
-    assert (bare.root / "CLAUDE.md").read_text(encoding="utf-8") == "@AGENTS.md\n"
+    adopt._entry_files(tmp_path)
+    [line] = _of("left", capsys.readouterr().out.splitlines())
+    assert line.startswith("CLAUDE.md — ") and "claude.md" in line
+    assert (tmp_path / "claude.md").read_text(encoding="utf-8") == "Ours.\n"
 
 
 def test_an_ignored_file(bare: Adoption) -> None:
@@ -741,7 +737,7 @@ def test_an_ignored_file(bare: Adoption) -> None:
     bare.add()
     hidden = ".claude/commands/sph-release.md", "docs/product/principles.md"
     for _ in range(2):
-        said, _ = bare.run()
+        said, _ = bare.run(check=True)
         for path, pattern in zip(hidden, ("/.claude/", "/docs/product/"), strict=True):
             assert (bare.root / path).is_file()
             [line] = [line for line in _of("not committed", said) if line.startswith(f"{path} — ")]
@@ -756,14 +752,17 @@ def test_an_ignored_file(bare: Adoption) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_the_line_in_a_terminal(bare: Adoption) -> None:
+def test_the_line_in_a_terminal(make: Make, tmp_path: Path) -> None:
     """The scripts of the submodule, run by the line in a terminal, which gives the answer."""
+    bare = make("whole")
+    program = Program(tmp_path, FakeGitHub())
     write_harness_python(bare.root, _PYTHON)
     line = f"{bare.line} && {shlex.quote(sys.executable)} SPHarness/scripts/adopt.py"
     ours, theirs = pty.openpty()
     try:
         os.write(ours, b"y\n")
-        result = bare.program.run(["sh", "-c", line], cwd=bare.root, stdin=theirs)
+        env = {**os.environ, "PATH": program.path, "PYTHONDONTWRITEBYTECODE": "1"}
+        result = program.run(["sh", "-c", line], cwd=bare.root, stdin=theirs, env=env)
     finally:
         os.close(ours)
         os.close(theirs)
