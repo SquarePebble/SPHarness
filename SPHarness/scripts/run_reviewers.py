@@ -103,6 +103,7 @@ from typing import Any, NoReturn
 import api_mode  # type: ignore[import-not-found]
 import led_phase  # type: ignore[import-not-found]
 import models  # type: ignore[import-not-found]
+import processes  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import quota  # type: ignore[import-not-found]
 import review_ledger  # type: ignore[import-not-found]
@@ -170,8 +171,7 @@ class _Process:
         """Give the process ``grace`` seconds to end, then kill its group — the key's command is a child of it."""
         with contextlib.suppress(subprocess.TimeoutExpired):
             return self._popen.wait(timeout=grace)
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(self._popen.pid, signal.SIGKILL)
+        processes.signal_group(self._popen.pid, signal.SIGKILL)
         return self._popen.wait()
 
 

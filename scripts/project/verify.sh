@@ -10,6 +10,9 @@
 #
 # The harness's own tests, SPHarness/tests, are verify.py's: no verb runs them. scripts/impacted_tests.py says which
 # changes call for those of scripts/, and which are left to CI.
+# The tests run on this machine or in a container that receives the whole tree, as SPH_TESTS_IN says, else the setting
+# tests_in: SPHarness/scripts/tests_place.py runs them. No brick of a project calls a script of the harness: this
+# repository, which develops it, is the exception (docs/project/rules.md, "The quality gate").
 # On the harness's environment, built with: python3 SPHarness/scripts/harness_env.py --setup --lint
 # Exit code: 0 passed, 1 failed, 2 could not run.
 
@@ -74,7 +77,7 @@ PY
     fi
     # --ignore: a directory given that holds the harness, `.` included, never runs its tests. Whatever pytest's own
     # code (a module or a conftest it cannot import has its own), a failure is 1.
-    "$python" -m pytest --ignore=SPHarness -n auto "${paths[@]}" && exit 0
+    "$python" SPHarness/scripts/tests_place.py --tree -- --ignore=SPHarness -n auto "${paths[@]}" && exit 0
     echo "rerun: bash scripts/project/verify.sh test ${paths[*]}" >&2
     exit 1
 fi

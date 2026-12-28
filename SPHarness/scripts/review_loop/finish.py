@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import argparse
-import json
 import re
 from typing import Any
 
-import issue_links  # type: ignore[import-not-found]
+import pr_comment  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
 from . import vcs
@@ -86,16 +85,12 @@ _COMMENT_RE = re.compile(r"Review loop: \d+ round\(s\)")
 def _post_summary(ctx: _Ctx, body: str) -> str:
     """The one comment of the review on the pull request: posted, or updated in place when it no longer says what the
     ledger holds, after a new round or a decision that the user changed."""
-    comments = json.loads(vcs._gh(ctx, "pr", "view", "--json", "comments"))["comments"]
-    ours = [c for c in comments if _COMMENT_RE.match(str(c.get("body", "")))]
-    if not ours:
-        vcs._gh(ctx, "pr", "comment", "--body-file", "-", stdin=body)
-        return "posted"
-    if ours[-1]["body"].replace("\r\n", "\n").strip() == body.strip():
-        return "already there"
-    path = f"{issue_links.ISSUES}comments/{ours[-1]['url'].rpartition('-')[2]}"
-    vcs._gh(ctx, "api", path, "-X", "PATCH", "-F", "body=@-", "--silent", stdin=body)
-    return "updated"
+
+    def gh(*args: str, stdin: str | None = None) -> str:
+        return vcs._gh(ctx, *args, stdin=stdin)
+
+    done: str = pr_comment.keep_one(gh, body, _COMMENT_RE.match)
+    return done
 
 
 def cmd_finish(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:

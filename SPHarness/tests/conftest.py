@@ -21,12 +21,15 @@ import itertools
 import json
 import os
 import re
+import select
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -443,10 +446,49 @@ exit 1
 """
 
 
+_FAKE_DOCKER = f'''#!{sys.executable}
+"""The docker of the harness's tests: it answers nothing until a test gives it a directory, where it logs its calls and
+keeps a file for each container, from its start until it ends by itself or is removed."""
+import json, os, pathlib, sys, time
+
+where = os.environ.get("SPH_FAKE_DOCKER")
+if not where:
+    sys.exit("the harness's tests reach no Docker: this test needs the fixture fake_docker")
+where, args = pathlib.Path(where), sys.argv[1:]
+with open(where / "calls.jsonl", "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(args) + "\\n")
+says = json.loads((where / "says.json").read_text(encoding="utf-8"))
+if args[0] == "rm":
+    container = where / "containers" / args[-1]
+    if container.exists():
+        container.unlink()
+        print(args[-1])
+    sys.exit(0)
+given = sys.stdin.buffer.read() if args[0] in ("run", "build") else b""
+probe = args[0] == "run" and args[-2:] == ["true", "sh"]
+container = where / "containers" / args[args.index("--name") + 1] if args[0] == "run" else None
+if container:
+    container.touch()
+step = says.get("start" if probe else args[0], {{}})
+if not probe and args[0] in ("run", "build"):
+    (where / (args[0] + ".tar")).write_bytes(given)
+    (where / (args[0] + ".started")).touch()
+time.sleep(step.get("sleep", 0))
+if step.get("killed"):
+    os.kill(os.getpid(), 9)
+if container:
+    container.unlink(missing_ok=True)
+if "error" in step:
+    print(step["error"], file=sys.stderr)
+sys.exit(step.get("exit", 0))
+'''
+
+
 @pytest.fixture(scope="session")
 def _fake_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The directory of the fake ``claude`` and of the fake ``gh``, which a test's own comes before on ``PATH``."""
+    """The directory of the fake ``claude``, ``gh`` and ``docker``, which a test's own comes before on ``PATH``."""
     bin_dir = tmp_path_factory.mktemp("fake-bin")
+    write_step(bin_dir, "docker", _FAKE_DOCKER)
     write_step(bin_dir, "claude", _FAKE_CLAUDE)
     write_step(bin_dir, "gh", _FAKE_GH)
     return bin_dir
@@ -484,7 +526,7 @@ def _no_real_sessions(
     monkeypatch.setenv("SPH_SESSIONS_DIR", str(tmp_path_factory.mktemp("sph-sessions-dir")))
     # The conversations that Claude Code keeps: none of the developer's is read.
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path_factory.mktemp("claude-config-dir")))
-    for name in SESSION_VARIABLES:
+    for name in (*SESSION_VARIABLES, "SPH_FAKE_DOCKER", "SPH_TESTS_IN"):
         monkeypatch.delenv(name, raising=False)
     for name in ("SPH_FAKE_CLAUDE_LOG", "SPH_FAKE_CLAUDE_AGENTS", "SPH_FAKE_CLAUDE_RM_FAIL", "SPH_FAKE_CLAUDE_BG",
                  "SPH_FAKE_CLAUDE_RUNS"):  # fmt: skip
@@ -518,25 +560,42 @@ import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import verify_lock
-with verify_lock.turn(sys.argv[2], Path(sys.argv[3])):
+with verify_lock.turn(sys.argv[2], Path(sys.argv[3]), int(sys.argv[4])):
     print("held", flush=True)
     sys.stdin.read()
 """
 
 
 class LockHolder:
-    """Another run that holds the test's lock of the heavy runs, from its own process, until released or killed."""
+    """Another run that holds the test's lock of the heavy runs, among ``at_once``, from its own process, until released
+    or killed. One that ``waits`` is given back before it has its turn, once it has said that it waits."""
 
-    def __init__(self, mode: str, tree: str) -> None:
+    def __init__(self, mode: str, tree: str, at_once: int, waits: bool) -> None:
         self.process = subprocess.Popen(
-            [sys.executable, "-c", _LOCK_HOLDER, str(HARNESS_SCRIPTS), mode, tree],
+            [sys.executable, "-c", _LOCK_HOLDER, str(HARNESS_SCRIPTS), mode, tree, str(at_once)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
         )
+        self.pid = self.process.pid
+        self.waiting = ""
+        if waits:
+            assert self.process.stderr is not None
+            self.waiting = self.process.stderr.readline()
+            assert self.waiting, "the holder did not wait"
+        else:
+            self.has_its_turn()
+
+    def has_its_turn(self) -> None:
+        """Wait until the holder has the lock."""
         assert self.process.stdout is not None
         assert self.process.stdout.readline() == "held\n", "the holder could not take the lock"
-        self.pid = self.process.pid
+
+    def still_waits(self) -> bool:
+        """Whether the holder has not had its turn for longer than the time between two tries."""
+        assert self.process.stdout is not None
+        return not select.select([self.process.stdout], [], [], 1.5)[0]
 
     def release(self) -> None:
         """End the holder's turn: it frees the lock and exits."""
@@ -556,17 +615,60 @@ def lock_holder() -> Iterator[Callable[..., LockHolder]]:
     """Start a :class:`LockHolder` of the test's lock, named by its mode and tree; each is killed at the end."""
     holders: list[LockHolder] = []
 
-    def start(mode: str = "--full", tree: str = "/another/tree") -> LockHolder:
-        holders.append(LockHolder(mode, tree))
+    def start(
+        mode: str = "--full", tree: str = "/another/tree", at_once: int = 1, *, waits: bool = False
+    ) -> LockHolder:
+        holders.append(LockHolder(mode, tree, at_once, waits))
         return holders[-1]
 
     yield start
     for holder in holders:
         if holder.process.poll() is None:
             holder.kill()
-        for stream in (holder.process.stdin, holder.process.stdout):
+        for stream in (holder.process.stdin, holder.process.stdout, holder.process.stderr):
             if stream is not None:
                 stream.close()
+
+
+class FakeDocker:
+    """The fake ``docker`` of a test: a Docker that serves, with no image yet."""
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+        (directory / "containers").mkdir()
+        self.says(image={"exit": 1})
+
+    def says(self, **steps: dict[str, Any]) -> None:
+        """How it answers, by command, ``start`` being the container that is started for nothing: a time to ``sleep``,
+        then an ``error`` on stderr and an ``exit`` code, or ``killed``, the client alone; without them, it passes."""
+        (self.directory / "says.json").write_text(json.dumps(steps), encoding="utf-8")
+
+    def calls(self) -> list[list[str]]:
+        log = self.directory / "calls.jsonl"
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+
+    def runs(self) -> list[list[str]]:
+        """The calls that ran tests."""
+        return [call for call in self.calls() if call[0] == "run" and call[-2:] != ["true", "sh"]]
+
+    def started(self) -> bool:
+        """Whether a container that runs tests was started."""
+        return (self.directory / "run.started").exists()
+
+    def containers(self) -> list[str]:
+        return sorted(path.name for path in (self.directory / "containers").iterdir())
+
+    def given(self, command: str) -> list[str]:
+        """The names of the files that ``run`` or ``build`` last received, in the archive on its input."""
+        with tarfile.open(self.directory / f"{command}.tar") as archive:
+            return archive.getnames()
+
+
+@pytest.fixture
+def fake_docker(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> FakeDocker:
+    directory = tmp_path_factory.mktemp("fake-docker")
+    monkeypatch.setenv("SPH_FAKE_DOCKER", str(directory))
+    return FakeDocker(directory)
 
 
 class FakeClaude:

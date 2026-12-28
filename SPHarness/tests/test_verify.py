@@ -15,11 +15,13 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
 import time
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +30,7 @@ import pytest
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, SAMPLE_TESTS, Sample, write_files
 from SPHarness.tests.conftest import (
+    FakeDocker,
     LockHolder,
     harness_missing,
     write_brick,
@@ -114,6 +117,7 @@ class _Pytest:
         self.code = code
         self.checks = checks
         self.held: list[list[str]] = []
+        self.temporary: list[Path] = []
         self.total = total
         self.total_code = total_code
         self.calls: list[tuple[list[str], dict[str, Any]]] = []
@@ -123,6 +127,9 @@ class _Pytest:
         self.real = subprocess.run
 
     def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        # The temporary directory of a run has another name each time.
+        self.temporary += [Path(word.partition("=")[2]) for word in cmd if word.startswith("--basetemp=")]
+        cmd = [word for word in cmd if not word.startswith("--basetemp=")]
         if cmd[1:3] == ["-m", "coverage"]:
             self.calls.append((cmd, kwargs))
             return subprocess.CompletedProcess(cmd, self.total_code, stdout=self.total, stderr="no data")
@@ -134,6 +141,9 @@ class _Pytest:
             self.tree.record(verb="project checks" if checks else "harness")
             os.write(kwargs.get("stdout") or 1, self.says.encode())
             return subprocess.CompletedProcess(cmd, self.checks if checks else self.code)
+        if cmd[1].endswith("tests_place.py"):
+            self.calls.append((cmd, kwargs))
+            return subprocess.CompletedProcess(cmd, 0)
         if cmd[1] == "-m" and cmd[2] in ("ruff", "mypy"):
             if cmd[2] in self.missing:
                 return subprocess.CompletedProcess(cmd, 1, stdout="", stderr=f"No module named {cmd[2]}")
@@ -150,12 +160,23 @@ class _Pytest:
         return [cmd for cmd, _ in self.calls]
 
 
+def _fake(vf: Any, monkeypatch: pytest.MonkeyPatch, run: Callable[..., Any]) -> None:
+    """``run`` in place of ``subprocess.run``, and of the function that starts a part, but for the project's brick."""
+    real = vf.processes.run_group
+
+    def part(cmd: list[str], **kwargs: Any) -> Any:
+        return (real if cmd[0] == "bash" else run)(cmd, **kwargs)
+
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    monkeypatch.setattr(vf.processes, "run_group", part)
+
+
 @pytest.fixture
 def fake_pytest(vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch) -> _Pytest:
     """The harness's tests pass, with a figure at or above the floor."""
     _floor(tree)
     run = _Pytest(tree)
-    monkeypatch.setattr(vf.subprocess, "run", run)
+    _fake(vf, monkeypatch, run)
     return run
 
 
@@ -175,6 +196,10 @@ def _whole(mode: str) -> str:
     return f"[verify] whole output: .sph/verify/{mode}.log"
 
 
+HERE = "[verify] tests on this machine"
+# The variable by which pytest-xdist is given the number of its workers.
+WORKERS = "PYTEST_XDIST_AUTO_NUM_WORKERS"
+LOCK = "SPH_VERIFY_LOCK_HELD"
 RERUN = "[verify] rerun the failing tests: python SPHarness/scripts/verify.py --quick <paths>"
 # A change set that selects all of the harness's tests: they read a factory file that is not Python as text.
 ALL_HARNESS = "SPHarness/docs/x.md"
@@ -317,9 +342,11 @@ def _log(tree: Tree, mode: str) -> str:
 
 
 def _shown(capfd: pytest.CaptureFixture[str]) -> list[str]:
-    """The lines of stderr, without those of the lane check, of doc drift and of the base."""
+    """The lines of stderr, without those of the lane check, of doc drift and of the base, nor the one that says where the
+    tests run."""
     lines = capfd.readouterr().err.splitlines()
-    return [line for line in lines if not line.startswith(("[lane-check]", "[doc-drift]", "[base]"))]
+    left_out = ("[lane-check]", "[doc-drift]", "[base]", HERE)
+    return [line for line in lines if not line.startswith(left_out)]
 
 
 def test_a_part_that_passed_is_one_line_and_its_warnings(
@@ -361,7 +388,7 @@ def test_a_part_that_passed_is_one_line_and_its_warnings(
     ]
     _says(tree)
     assert vf.main(["--quick", "tests/a.py"]) == 0
-    assert capfd.readouterr() == ("", f"[verify] test: passed\n{_whole('quick')}\n[verify] PASS\n")
+    assert capfd.readouterr() == ("", f"{HERE}\n[verify] test: passed\n{_whole('quick')}\n[verify] PASS\n")
 
 
 @pytest.mark.parametrize(
@@ -407,7 +434,7 @@ def test_the_file_holds_the_whole_output_of_the_run_alone(
     _says(tree, ("check", "echo one; echo two >&2; echo three"), ("test-impacted", "echo four; exit 1"))
     assert vf.main(["--commit"]) == 1
     pytest_cmd = f"{_python(tree)} -m pytest SPHarness/tests {' '.join(SETTINGS)} --confcutdir=SPHarness/tests -n auto"
-    assert _log(tree, "commit").splitlines() == [
+    assert re.sub(r" --basetemp=\S+", "", _log(tree, "commit")).splitlines() == [
         f"$ bash {brick} check",
         *("one", "two", "three"),
         f"$ bash {brick} test-impacted",
@@ -515,7 +542,8 @@ def test_in_ci_everything_is_shown_and_no_file_is_written(
     assert out.splitlines()[:100] == [f"line {i}" for i in range(1, 101)]
     assert out.count("pytest says") == 2
     commands = [cmd for cmd in fake_pytest.cmds() if cmd[2] == "pytest"]
-    assert [line for line in out.splitlines() if " $ " in line] == [f"[harness] $ {' '.join(cmd)}" for cmd in commands]
+    shown = [re.sub(r" --basetemp=\S+", "", line) for line in out.splitlines() if " $ " in line]
+    assert shown == [f"[harness] $ {' '.join(cmd)}" for cmd in commands]
     assert "--no-cov-on-fail" not in commands[0]
     assert err.splitlines() == ["oops", RERUN, "[verify] FAIL (test-all)"]
     assert not (tree.root / ".sph" / "verify").exists()
@@ -569,6 +597,8 @@ def test_an_absent_after_merge_prints_nothing(vf: Any, tree: Tree, capfd: pytest
         ["--full", "--commit"],
         ["--commit", "--branch", "x"],
         ["--harness-tests", "SPHarness/tests/test_a.py"],
+        ["--full", "--tests-in", "docker"],
+        ["--commit", "--tests-in", "container"],
     ],
     ids=lambda argv: " ".join(argv) or "no-mode",
 )
@@ -678,6 +708,7 @@ def test_a_link_goes_where_it_leads(
     assert sides([given]) == (absolute(project), absolute(harness))
 
 
+@pytest.mark.on_machine
 def test_another_letter_case_is_the_same_path(sides: Any, tree: Tree) -> None:
     if not (tree.root / "spharness").exists():
         pytest.skip("a case-sensitive volume")
@@ -855,7 +886,7 @@ def test_the_bricks_get_the_merge_base_and_the_real_change_set(
     tree = Tree(sample_worktree)
     tree.brick(test_impacted=0)
     write_harness_python(sample_worktree)
-    monkeypatch.setattr(vf.subprocess, "run", _Pytest(tree))
+    _fake(vf, monkeypatch, _Pytest(tree))
     (sample_worktree / ".gitignore").write_text("calls.jsonl\n.sph/venv\n.sph/verify/\n")
     sample.git("add", ".gitignore", "scripts", cwd=sample_worktree)
     sample.git("commit", "-qm", "one", cwd=sample_worktree)
@@ -886,7 +917,7 @@ def test_the_checker_runs_on_the_trees_harness_interpreter(
         cmds.append(cmd)
         return subprocess.CompletedProcess(cmd, 0)
 
-    monkeypatch.setattr(vf.subprocess, "run", run)
+    _fake(vf, monkeypatch, run)
     monkeypatch.setattr(vf.change_set, "paths", lambda: ["a.py"])
     assert vf.main(["--doc-drift"]) == 0
     assert [cmd[0] for cmd in cmds] == [str(tree.root / ".sph" / "venv" / "bin" / "python")]
@@ -1066,7 +1097,7 @@ def test_the_second_run_is_the_project_checks_in_the_tree_whatever_the_first_gav
     _floor(tree)
     _marked(tree)
     run = _Pytest(tree, code, checks=checks)
-    monkeypatch.setattr(vf.subprocess, "run", run)
+    _fake(vf, monkeypatch, run)
     assert vf.main(["--harness-tests"]) == expected
     second, kwargs = run.calls[-1]
     assert second == [
@@ -1084,7 +1115,7 @@ def test_a_red_measured_run_keeps_its_code_and_checks_no_floor(
 ) -> None:
     _floor(tree)
     run = _Pytest(tree, 2)
-    monkeypatch.setattr(vf.subprocess, "run", run)
+    _fake(vf, monkeypatch, run)
     assert vf.main(["--harness-tests"]) == 2
     [(cmd, kwargs), (second, _)] = run.calls
     assert "project_check" in second
@@ -1102,7 +1133,7 @@ def test_a_red_measured_run_keeps_its_code_and_checks_no_floor(
         "--no-cov-on-fail",
     ]
     # The environment this process received, nothing of the project's added.
-    assert kwargs.get("env") is None
+    assert {**kwargs["env"], WORKERS: None, LOCK: None} == {**os.environ, WORKERS: None, LOCK: None}
     out = capsys.readouterr().out
     assert _copy_rerun(tree, kwargs["cwd"]) in out.splitlines()
     assert Path(kwargs["cwd"], FLOOR_FILE).is_file()  # kept, to rerun a test there
@@ -1131,7 +1162,7 @@ def test_a_green_measured_run_checks_the_floor(
     far. It is read in the copy, which a figure below the floor keeps."""
     _floor(tree, f"[run]\nsource = SPHarness/scripts\n\n[harness]\nfloor = {floor}\n")
     run = _Pytest(tree, total=f"{total}\n")
-    monkeypatch.setattr(vf.subprocess, "run", run)
+    _fake(vf, monkeypatch, run)
     assert vf.main(["--harness-tests"]) == code
     assert run.cmds()[1] == [
         _python(tree),
@@ -1160,7 +1191,7 @@ def test_an_unreadable_total_fails(
     total_code: int,
 ) -> None:
     _floor(tree)
-    monkeypatch.setattr(vf.subprocess, "run", _Pytest(tree, total=total, total_code=total_code))
+    _fake(vf, monkeypatch, _Pytest(tree, total=total, total_code=total_code))
     assert vf.main(["--harness-tests"]) == 1
     out = capsys.readouterr().out
     assert "\n[harness] FAIL (the coverage total of SPHarness/scripts could not be read: " in out
@@ -1187,7 +1218,7 @@ def test_a_bad_floor_exits_2_before_any_run(
     if text is not None:
         _floor(tree, text)
     run = _Pytest(tree)
-    monkeypatch.setattr(vf.subprocess, "run", run)
+    _fake(vf, monkeypatch, run)
     assert vf.main(["--harness-tests"]) == 2
     assert run.calls == []
     err = capsys.readouterr().err
@@ -1202,7 +1233,7 @@ def test_harness_tests_without_the_harness_environment_exit_2(
     (tree.root / ".sph" / "venv" / "bin" / "python").unlink()
     _floor(tree)
     run = _Pytest(tree)
-    monkeypatch.setattr(vf.subprocess, "run", run)
+    _fake(vf, monkeypatch, run)
     assert vf.main(["--harness-tests"]) == 2
     assert run.calls == []
     assert capsys.readouterr().err == f"{harness_missing(tree.root)}\n"
@@ -1287,7 +1318,7 @@ def test_the_harness_checks_with_a_bad_floor_exit_2(
 
 
 # --------------------------------------------------------------------------- #
-# One heavy run at a time: the machine's lock
+# The turns of the heavy runs: the machine's lock
 # --------------------------------------------------------------------------- #
 
 # Each heavy run, all passing, the moment its wait ended marked `released`: after its checks, before its first test.
@@ -1368,7 +1399,7 @@ def test_the_pre_commit_run_holds_the_lock_through_both_test_parts(
             busy.append(_busy(path))
         return fake_pytest(cmd, **kwargs)
 
-    monkeypatch.setattr(vf.subprocess, "run", run)
+    _fake(vf, monkeypatch, run)
     assert vf.main(["--commit"]) == 0
     assert (tree.root / "held.txt").read_text(encoding="utf-8") == f"check unset\ntest-impacted {path}\n"
     assert busy == [True]
@@ -1489,9 +1520,355 @@ def test_the_limit_never_stops_tests_already_started(
             time.sleep(0.5)
         return fake_pytest(cmd, **kwargs)
 
-    monkeypatch.setattr(vf.subprocess, "run", slow)
+    _fake(vf, monkeypatch, slow)
     assert vf.main(["--commit"]) == 0
     assert tree.order() == WAITED["--commit"]
+
+
+# --------------------------------------------------------------------------- #
+# Where the tests run
+# --------------------------------------------------------------------------- #
+
+IN_DOCKER = "[verify] tests in Docker"
+MACHINE_PART = "[verify] tests of this machine: passed"
+
+
+@pytest.fixture
+def docker_tree(tree: Tree, fake_docker: FakeDocker) -> Tree:
+    """``tree``, a main checkout whose own settings say ``docker``, and a brick that writes the place it is handed."""
+    subprocess.run(["git", "init", "-q", str(tree.root)], check=True)
+    write_settings(tree.root, {"tests_in": "docker"}, "settings.local.json")
+    write_brick(tree.root, "verify.sh", 'echo "$1 ${SPH_TESTS_IN-unset}" >>places.txt')
+    return tree
+
+
+def _places(tree: Tree) -> list[str]:
+    return (tree.root / "places.txt").read_text(encoding="utf-8").splitlines()
+
+
+@pytest.mark.parametrize("mode", ["--full", "--harness-tests", "--harness-checks"])
+def test_the_full_modes_never_use_docker(
+    vf: Any,
+    docker_tree: Tree,
+    fake_pytest: _Pytest,
+    fake_docker: FakeDocker,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    mode: str,
+) -> None:
+    """Whatever the setting, and what the caller was handed: the project's tests are told so."""
+    monkeypatch.setenv("SPH_TESTS_IN", "docker")
+    assert vf.main([mode]) == 0
+    assert fake_docker.calls() == []
+    assert [cmd[2] for cmd in fake_pytest.cmds() if cmd[2] == "pytest"] == ["pytest", "pytest"]
+    if mode == "--full":
+        assert "test-all machine" in _places(docker_tree)
+
+
+@pytest.mark.parametrize("mode", [["--commit"], ["--quick", "tests/a.py", "SPHarness/tests/test_h.py"]])
+@pytest.mark.parametrize("asked", [True, False])
+def test_the_place_is_said_once_and_handed_to_both_sides(
+    vf: Any,
+    docker_tree: Tree,
+    fake_pytest: _Pytest,
+    capfd: pytest.CaptureFixture[str],
+    mode: list[str],
+    asked: bool,
+) -> None:
+    """The option wins over the setting, for its run."""
+    assert vf.main([*mode, *(["--tests-in", "machine"] if asked else [])]) == 0
+    where, line = ("machine", HERE) if asked else ("docker", IN_DOCKER)
+    assert _places(docker_tree)[-1].split()[1] == where
+    [cmd] = fake_pytest.cmds()
+    assert (cmd[2:3] == ["pytest"]) is asked
+    if not asked:
+        assert cmd[1:3] == [str(HARNESS_SCRIPTS / "tests_place.py"), "--"]
+        assert fake_pytest.calls[0][1]["env"]["SPH_TESTS_IN"] == "docker"
+    lines = capfd.readouterr().err.splitlines()
+    assert [each for each in lines if each in (HERE, IN_DOCKER)] == [line]
+
+
+def test_without_docker_the_tests_run_here_and_the_warning_is_repeated(
+    vf: Any, docker_tree: Tree, fake_pytest: _Pytest, fake_docker: FakeDocker, capfd: pytest.CaptureFixture[str]
+) -> None:
+    fake_docker.says(version={"exit": 1, "error": "no daemon"})
+    assert vf.main(["--commit"]) == 0
+    assert _places(docker_tree) == ["check unset", "test-impacted machine"]
+    assert [cmd[2] for cmd in fake_pytest.cmds()] == ["pytest"]
+    lines = capfd.readouterr().err.splitlines()
+    warning = "[verify] warning: the tests run on this machine, not in Docker: Docker does not answer (no daemon)"
+    assert lines.count(warning) == 2
+    assert lines[lines.index(warning) + 1] == HERE
+    assert lines[-3:] == [_whole("commit"), warning, "[verify] PASS"]
+
+
+def test_the_part_of_this_machine(
+    vf: Any,
+    docker_tree: Tree,
+    fake_pytest: _Pytest,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """In Docker, the tests marked ``on_machine`` and the project checks of the same modules run here too; a run whose
+    modules hold none, or that names other tests of them, has no such part."""
+    _marked(docker_tree)
+    module = "SPHarness/tests/sub/test_m.py"
+    write_step(docker_tree.root, module, "import pytest\n\n@pytest.mark.on_machine\ndef test_m():\n    pass\n")
+    expression = ["-m", "on_machine or project_check"]
+
+    def here() -> list[list[str]]:
+        """What each run on this machine was given, up to the settings."""
+        given = [cmd[3 : cmd.index("-c")] for cmd in fake_pytest.cmds() if cmd[1:3] == ["-m", "pytest"]]
+        fake_pytest.calls.clear()
+        return given
+
+    assert vf.main(["--commit"]) == 0
+    # The container takes them too: the same modules, with no choice among their tests.
+    in_docker = ["--", "SPHarness/tests", *SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto"]
+    assert [cmd[2:] for cmd in fake_pytest.cmds() if cmd[1].endswith("tests_place.py")] == [in_docker]
+    assert here() == [[MARKED[0], module, MARKED[1], *expression]]
+    assert MACHINE_PART in capfd.readouterr().err.splitlines()
+
+    assert vf.main(["--quick", f"{module}::test_m", "SPHarness/tests/test_c.py"]) == 0
+    assert here() == [[f"{module}::test_m", *expression]]
+
+    fake_pytest.code = fake_pytest.checks = 5  # pytest's code when it is left with no test
+    capfd.readouterr()
+    assert vf.main(["--quick", f"{module}::test_other"]) == 0
+    assert vf.main(["--quick", "SPHarness/tests/test_c.py"]) == 0
+    assert "tests of this machine" not in capfd.readouterr().err
+
+    fake_pytest.code = fake_pytest.checks = 1
+    assert vf.main(["--quick", module]) == 1
+    assert _last(capfd) == ["[verify] FAIL (tests of this machine)"]
+
+
+def test_the_time_of_the_harness_tests_is_kept(
+    vf: Any,
+    tree: Tree,
+    fake_pytest: _Pytest,
+    fake_docker: FakeDocker,
+    lock: Any,
+    lock_holder: Callable[..., LockHolder],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """In the main checkout, by a green pre-commit run of all of them: its two parts, without the wait for its turn."""
+    main = tmp_path / "main"
+    write_settings(main, {"tests_in": "docker", "gate_runs_at_once": 2}, "settings.local.json")
+    monkeypatch.setattr(vf.tests_place, "main_checkout", lambda tree: main)
+    subprocess.run(["git", "init", "-q", "-b", SAMPLE_NAMES.branch(7), str(tree.root)], check=True)
+    _marked(tree)
+    later = [0.0]  # what the runs and the waits of this test last, in seconds
+    clock = vf.monotonic
+    monkeypatch.setattr(vf, "monotonic", lambda: clock() + later[0])
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        later[0] += {"tests_place.py": 100, "pytest": 20}.get(Path(cmd[1]).name if len(cmd[1]) > 2 else cmd[2], 0)
+        return fake_pytest(cmd, **kwargs)
+
+    _fake(vf, monkeypatch, run)
+    file = main / ".sph" / "verify" / "times.jsonl"
+
+    def kept() -> list[dict[str, Any]]:
+        return [json.loads(line) for line in file.read_text(encoding="utf-8").splitlines()] if file.exists() else []
+
+    def last() -> dict[str, Any]:
+        return {name: value for name, value in kept()[-1].items() if name != "at"}
+
+    # The wait for a run that is alone, then the time of both parts.
+    holder = lock_holder()
+
+    def release(seconds: float) -> None:
+        later[0] += 1000
+        holder.release()
+
+    monkeypatch.setattr(lock, "sleep", release)
+    assert vf.main(["--commit"]) == 0
+    assert last() == {"branch": SAMPLE_NAMES.branch(7), "where": "docker", "alone": True, "seconds": 120}
+    assert datetime.fromisoformat(kept()[0]["at"]).utcoffset() == timedelta(0)
+
+    other = lock_holder("--commit", "/another/tree", 2)
+    assert vf.main(["--commit"]) == 0
+    assert last()["alone"] is False
+    other.release()
+    fake_docker.says(version={"exit": 1, "error": "no daemon"})
+    assert vf.main(["--commit"]) == 0
+    assert last() == {"branch": SAMPLE_NAMES.branch(7), "where": "machine", "alone": True, "seconds": 20}
+    assert len(kept()) == 3
+
+    # A red run, one of a few modules, one where the harness is a submodule, one in CI.
+    fake_pytest.code = 1
+    assert vf.main(["--commit"]) == 1
+    fake_pytest.code = 0
+    select = vf.harness_select
+    with monkeypatch.context() as patch:
+        patch.setattr(select, "select", lambda paths, root: select.Selection(select.MODULES, [MARKED[0]], "why"))
+        assert vf.main(["--commit"]) == 0
+    with monkeypatch.context() as patch:
+        patch.setattr(vf.harness_submodule, "is_submodule", lambda root: True)
+        assert vf.main(["--commit"]) == 0
+    with monkeypatch.context() as patch:
+        patch.setenv("CI", "true")
+        assert vf.main(["--commit"]) == 0
+    assert len(kept()) == 3
+
+    file.unlink()
+    file.mkdir()
+    capfd.readouterr()
+    assert vf.main(["--commit"]) == 0
+    assert _last(capfd) == ["[verify] PASS"]
+
+
+@pytest.mark.parametrize("key", ["tests_in", "gate_runs_at_once"])
+def test_a_setting_that_cannot_be_used_stops_before_anything(
+    vf: Any, docker_tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], key: str
+) -> None:
+    write_settings(docker_tree.root, {key: "many"}, "settings.local.json")
+    assert vf.main(["--commit"]) == 2
+    assert not (docker_tree.root / "places.txt").exists()
+    assert f".sph/settings.local.json: {key} must be " in capfd.readouterr().err
+
+
+def test_the_setting_gives_the_number_of_runs_at_once(
+    vf: Any,
+    docker_tree: Tree,
+    fake_pytest: _Pytest,
+    lock: Any,
+    lock_holder: Callable[..., LockHolder],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write_settings(docker_tree.root, {"gate_runs_at_once": 2}, "settings.local.json")
+    lock_holder("--commit", "/another/tree", 2)
+    monkeypatch.setattr(lock, "sleep", lambda seconds: pytest.fail("the run waited for the lock"))
+    assert vf.main(["--commit"]) == 0
+
+
+def test_the_temporary_directory_of_a_run(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """Its own: it goes with a green run, what nobody may write in it included, and stays after a red one, which names
+    it."""
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        done = fake_pytest(cmd, **kwargs)
+        closed = fake_pytest.temporary[-1] / "a" / "b"
+        closed.mkdir(parents=True)
+        (closed / "file").touch()
+        closed.chmod(0o500)
+        closed.parent.chmod(0)
+        return done
+
+    _fake(vf, monkeypatch, run)
+    quick = ["--quick", "SPHarness/tests/test_h.py"]
+    fake_pytest.code = 1
+    assert vf.main(quick) == 1
+    [red] = fake_pytest.temporary
+    assert red.is_dir()
+    assert f"[harness] the temporary files of this run are in {red}" in capfd.readouterr().out.splitlines()
+    fake_pytest.code = 0
+    assert vf.main(quick) == 0
+    green = fake_pytest.temporary[-1]
+    assert red.is_dir() and green != red and not green.exists()
+    assert str(green) not in capfd.readouterr().out
+    (red / "a").chmod(0o700)  # pytest deletes the directory of this test
+
+
+def test_a_run_that_is_stopped_leaves_no_temporary_file(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """Nor the copy of the harness that a full run makes; what a test closed goes too, soon after the run."""
+    copies: list[Path] = []
+
+    def run(cmd: list[str], **kwargs: Any) -> Any:
+        if cmd[1:3] != ["-m", "pytest"]:
+            return fake_pytest(cmd, **kwargs)
+        fake_pytest(cmd, **kwargs)
+        copies.append(Path(kwargs["cwd"]))
+        closed = fake_pytest.temporary[-1] / "a"
+        closed.mkdir()
+        (closed / "file").touch()
+        closed.chmod(0o500)
+        raise vf.processes.Stopped(signal.SIGTERM)
+
+    _fake(vf, monkeypatch, run)
+    assert vf.main(["--harness-tests"]) == 143
+    [copy], [temporary] = copies, fake_pytest.temporary
+    assert copy != tree.root
+    end = time.monotonic() + 20
+    while copy.exists() or temporary.exists():
+        assert time.monotonic() < end, (copy.exists(), temporary.exists())
+        time.sleep(0.05)
+    assert _last(capfd) == ["[verify] stopped by SIGTERM"]
+
+
+@pytest.mark.parametrize("prefix", ["sph-tests-", "sph-harness-alone-"])
+def test_a_run_that_is_stopped_while_it_deletes_leaves_nothing(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prefix: str
+) -> None:
+    """The deletion that follows a green run takes seconds for a large directory."""
+    real = shutil.rmtree
+    stopped: list[Path] = []
+
+    def rmtree(path: Any, **kwargs: Any) -> None:
+        if Path(path).name.startswith(prefix) and not stopped:
+            stopped.append(Path(path))
+            raise vf.processes.Stopped(signal.SIGINT)
+        real(path, **kwargs)
+
+    monkeypatch.setattr(vf.shutil, "rmtree", rmtree)
+    assert vf.main(["--harness-tests"]) == 130
+    assert stopped[0].name.startswith(prefix)
+    end = time.monotonic() + 20
+    while left := [*tmp_path.glob("sph-tests-*"), *tmp_path.glob("sph-harness-alone-*")]:
+        assert time.monotonic() < end, left
+        time.sleep(0.05)
+
+
+@pytest.mark.parametrize(
+    ("side", "how"),
+    [
+        ("harness", signal.SIGINT),
+        ("harness", signal.SIGTERM),
+        ("harness", signal.SIGHUP),
+        ("brick", signal.SIGINT),
+        ("brick", signal.SIGTERM),
+        ("harness", 0),
+        ("harness", 1),
+    ],
+)
+def test_no_container_is_left(
+    small_harness: Path, fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch, side: str, how: int
+) -> None:
+    """After a pre-commit run that was stopped by a signal, which reaches the container through the project's shell
+    too, or that ended, green or red."""
+    for name in ("CI", "GITHUB_ACTIONS"):
+        monkeypatch.delenv(name, raising=False)
+    tree = Tree(small_harness)
+    subprocess.run(["git", "init", "-q", str(tree.root)], check=True)
+    # What the container receives is read, and a test that reads the templates is on a list: they are ignored here.
+    (tree.root / ".gitignore").write_text("agent_templates/\n", encoding="utf-8")
+    write_harness_python(tree.root)
+    write_settings(tree.root, {**SAMPLE_SETTINGS, "tests_in": "docker"})
+    own = '.sph/venv/bin/python SPHarness/scripts/tests_place.py --tree -- tests; code=$?; echo "$code"; exit "$code"'
+    _says(tree, ("test-impacted", own if side == "brick" else "exit 0"))
+    signalled = isinstance(how, signal.Signals)
+    fake_docker.says(run={"sleep": 60} if signalled else {"exit": how})
+    run = subprocess.Popen(
+        [sys.executable, "SPHarness/scripts/verify.py", "--commit"], cwd=tree.root, stderr=subprocess.PIPE, text=True
+    )
+    if signalled:
+        while not fake_docker.started():
+            assert run.poll() is None, run.communicate()
+            time.sleep(0.05)
+        assert len(fake_docker.containers()) == 1
+        run.send_signal(how)
+    _, err = run.communicate(timeout=60)
+    assert run.returncode == (128 + how if signalled else how), err
+    assert fake_docker.containers() == []
+    if signalled:
+        assert err.splitlines()[-1] == f"[verify] stopped by {signal.Signals(how).name}"
 
 
 # --------------------------------------------------------------------------- #

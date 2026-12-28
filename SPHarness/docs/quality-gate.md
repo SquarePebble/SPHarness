@@ -33,7 +33,9 @@ harness's own checks and the project's bricks, the scripts of
 | `--harness-tests` | all the harness's tests in a copy of `SPHarness/` alone, measured and held to their coverage floor, then the project checks in the tree | CI's `SPH Harness tests` job; a project's release |
 | `--harness-checks` | ruff and mypy on `SPHarness/`, then `--harness-tests` ([harness-tests.md](harness-tests.md), "The harness's own checks") | the release workflow of the harness's own repository; whoever works on the harness |
 
-Which runs take turns, on the machine's lock: "One heavy run at a time", below.
+Which runs take turns, on the machine's lock: "The turns of the heavy runs", below.
+Where the tests of `--quick` and `--commit` run, on the machine or in Docker:
+[harness-tests.md](harness-tests.md), "Where the tests run".
 
 A path of `--quick` inside `SPHarness/tests` is the harness's. A directory
 that holds it goes to the harness, and also to the project unless it is
@@ -58,7 +60,9 @@ harness imports one of the project's
 answer in a few lines, so that nobody cuts them with a pipe, which would hide
 the exit code. A *part* is a command of the project, or a run of the harness's
 tests or tools; the two runs of `--full`, `--harness-tests` and
-`--harness-checks` are the parts `harness tests` and `project checks`. Once a
+`--harness-checks` are the parts `harness tests` and `project checks`; when the
+tests of `--quick` or `--commit` run in Docker, the part `harness tests` is
+followed by `tests of this machine`. Once a
 part has ended, on stderr:
 
 - **it passed** — `[verify] <part>: passed — <the last line it printed>`.
@@ -87,14 +91,34 @@ through another program (`exec > >(tee log)`) is whole, and a program left
 running delays its part by that second only.
 
 The lines of `verify.py` itself — the lane check, doc drift, the wait for the
-lock, which of the harness's tests run and why, the coverage figure, how to
+lock, where the tests run, the temporary directory of a red run, which of the harness's tests run and why, the coverage figure, how to
 rerun — are shown as they come. The run ends on these lines, each when there is
 one: `[verify] whole output: .sph/verify/<mode>.log`, once a part has run; the
-warning of a run without the lock; the rerun line; the verdict.
+warnings of a run without the lock, or without the Docker that it was to use; the
+rerun line; the verdict.
+
+**A run that is stopped**, by Ctrl-C or by a signal that asks it to end
+(`SIGINT`, `SIGTERM`, `SIGHUP`), passes the signal on to the part that runs and to all that this part
+started, waits 4 seconds at most for their end, then kills what is left. Its last line
+is `[verify] stopped by <signal>`, and it exits with 128 and the signal's number.
+The temporary files of the harness's tests are deleted, those of a red run alone being
+kept: a run that was stopped has no result to read. The deletion may go on for a few
+seconds after the last line.
+A `SIGKILL` cannot be passed on: a part then goes on to its own end.
 
 **In CI** (`CI` or `GITHUB_ACTIONS` is set to a true value), all the output is
 shown as it comes and no file is written: the job's log is the only place where
 it is read.
+
+**The times.** A green `--commit` that ran all of the harness's tests adds one JSON
+line to `.sph/verify/times.jsonl` of the main checkout, which stays when the worktree
+goes: `at`, its end, in UTC; `branch`; `where`, `docker` or `machine`, where the tests
+really ran; `alone`, whether no other heavy run of the machine had a turn when they
+started nor when they ended; `seconds`, what they took, the part `tests of this
+machine` included and the wait for a turn left out. Two times are compared only when
+both runs were alone, in the same place. Nothing is kept in CI, in a project that holds
+the harness as a submodule, nor in a tree with no main checkout. A line that cannot be
+written changes neither the verdict nor the exit code.
 
 ### The verdict
 
@@ -106,7 +130,7 @@ Of `--quick`, `--commit`, `--full` and `--harness-checks`:
 - The last line, on stderr, is `[verify] PASS` or
   `[verify] FAIL (<what failed>)`: each of `lane check`, `doc drift`,
   `check`, `test`, `test-impacted`, `test-all`, `lint`, `format`, `types`,
-  `harness tests` and `lock` (a wait that gave up) that did not pass, followed by ` could not run` when
+  `harness tests`, `tests of this machine` and `lock` (a wait that gave up) that did not pass, followed by ` could not run` when
   it could not. A run that stopped early adds `; no test was run`.
 - When a project's test run failed, the line before says how to rerun:
   `python SPHarness/scripts/verify.py --quick <paths>`.
@@ -114,12 +138,24 @@ Of `--quick`, `--commit`, `--full` and `--harness-checks`:
   something could not run and nothing failed. The harness's tests could
   not run only without the harness's environment or with a floor that
   cannot be read; any other red run is a failure.
+- Settings that cannot be used, a wrong `tests_in` or `gate_runs_at_once` among them,
+  stop the run before anything starts: one `error:` line, exit 2.
 
-## One heavy run at a time
+## The turns of the heavy runs
 
-Every test run starts one worker per core: two at once overload the
-machine. So the heavy runs of `verify.py` take turns, on one lock per
+Every test run starts about as many workers as there are cores: too many runs at once
+overload the machine. So the heavy runs of `verify.py` take turns, on one lock per
 machine (`SPHarness/scripts/verify_lock.py`).
+
+- **How many at once.** One, unless the setting `gate_runs_at_once` says more
+  ([settings.md](settings.md), "`tests_in` and `gate_runs_at_once`"). The number counts every heavy run, wherever
+  its tests go. The lock is shared by all the projects of the machine, and each
+  run brings the number of its own project: a run whose number is 1 is always
+  alone; where two numbers above 1 meet, the higher holds. A trial of the
+  harness on real projects, and a release that takes the lock, are alone.
+- **In turn.** Those that share the lock do not pass a run that waits to be
+  alone. A project whose harness is older than this setting is alone once it
+  holds the lock, but the others may pass it while it waits.
 
 - **Which runs, and when.** Each takes the lock once, just before its
   first test, and holds it to its verdict: `--commit` and `--full` once their
@@ -133,15 +169,18 @@ machine (`SPHarness/scripts/verify_lock.py`).
   one per user account, the same for every project of the machine. The
   variable `SPH_VERIFY_LOCK`, set and not empty, names another file, a
   leading `~` being the home; a relative path, which would give each
-  worktree its own lock, is no lock (the warning below). The
+  worktree its own lock, is no lock (the warning below). Beside it,
+  `verify.lock.next` is held by the run whose turn is next,
+  `verify.lock.alone` by those that wait to be alone, and
+  `verify.lock.1`, `.2`, … by the runs that share. The
   lock is the operating system's (`flock`): the kernel frees it when its
   holder ends, killed included, so no lock is ever left behind.
-- **Waiting.** While it holds the lock, a run writes in the file who it
-  is: its pid, its mode and its tree. A run that finds the lock held
+- **Waiting.** While it holds the lock, a run writes who it
+  is: its pid, its mode and its tree. A run that finds no turn free
   prints one line on stderr,
-  `[verify] waiting for <the holder> to free the lock <file>: …`
+  `[verify] waiting for <a holder> to free the lock <file>: …`
   (`an unknown run` when the file cannot be read), and starts as soon as
-  it is free. One that finds it free says nothing.
+  its turn comes. It names one holder, even when several share. One that finds a turn free says nothing.
 - **Giving up.** A run that has waited 45 minutes stops waiting:
   `[verify] gave up waiting for the lock <file>: busy for <time>, now held by <the holder>`
   (the lock may have changed hands during the wait),

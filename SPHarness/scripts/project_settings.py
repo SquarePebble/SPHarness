@@ -55,6 +55,12 @@ key the pipeline does not know is ignored. These keys are read:
   that leads an epic tells its user to start it afresh, or ``false``;
   read by :func:`epic_context_limit` from either file, the local one
   first.
+- ``tests_in``: where the tests run before a commit, ``"machine"`` or
+  ``"docker"``; read by :func:`tests_in` from either file, the local one
+  first.
+- ``gate_runs_at_once``: how many heavy runs of the gate go at once on the
+  machine; read by :func:`gate_runs_at_once` from either file, the local
+  one first.
 
 Where a directory is in git lives here too, and ``utils.py`` re-exports
 it: its main checkout (:func:`main_checkout_of`), its git directory
@@ -83,6 +89,8 @@ DEFAULT_WORKTREES_DIR = "../{project}-worktrees"
 DEFAULT_EPIC_TASKS_AT_ONCE = 3
 EPIC_PHASES = ("sessions", "processes")
 DEFAULT_EPIC_CONTEXT_LIMIT = 400_000
+TESTS_PLACES = ("machine", "docker")
+DEFAULT_GATE_RUNS_AT_ONCE = 1
 # The smallest size of a conversation that a setting may name. Claude Code takes no smaller one: it ignores it without a
 # word; and a session that leads an epic is about there before any work.
 MIN_CONTEXT_LIMIT = 100_000
@@ -308,13 +316,23 @@ def reviewer_api_key_helper(main: str | Path) -> str | None:
 
 def epic_tasks_at_once(main: str | Path) -> int:
     """How many tasks of an epic run at once, 1 or more; raises what :func:`_either` raises."""
+    return _count(main, "epic_tasks_at_once", DEFAULT_EPIC_TASKS_AT_ONCE)
+
+
+def gate_runs_at_once(main: str | Path) -> int:
+    """How many heavy runs of the gate go at once on the machine, 1 or more; raises what :func:`_either` raises."""
+    return _count(main, "gate_runs_at_once", DEFAULT_GATE_RUNS_AT_ONCE)
+
+
+def _count(main: str | Path, key: str, default: int) -> int:
+    """The whole number from 1 that ``key`` gives; raises what :func:`_either` raises."""
 
     def problem(value: object) -> str | None:
         if isinstance(value, int) and not isinstance(value, bool) and value >= 1:
             return None
-        return f"epic_tasks_at_once must be a whole number from 1, not {json.dumps(value)}"
+        return f"{key} must be a whole number from 1, not {json.dumps(value)}"
 
-    return int(_either(main, "epic_tasks_at_once", DEFAULT_EPIC_TASKS_AT_ONCE, problem))
+    return int(_either(main, key, default, problem))
 
 
 def epic_stronger_model(main: str | Path) -> bool:
@@ -332,13 +350,24 @@ def epic_stronger_model(main: str | Path) -> bool:
 def epic_phases(main: str | Path) -> str:
     """How the phases of an epic run, one of :data:`EPIC_PHASES`, the first by default; raises what :func:`_either`
     raises."""
+    return _one_of(main, "epic_phases", EPIC_PHASES)
+
+
+def tests_in(main: str | Path) -> str:
+    """Where the tests run before a commit, one of :data:`TESTS_PLACES`, the first by default; raises what
+    :func:`_either` raises."""
+    return _one_of(main, "tests_in", TESTS_PLACES)
+
+
+def _one_of(main: str | Path, key: str, values: tuple[str, ...]) -> str:
+    """The one of ``values`` that ``key`` gives, the first by default; raises what :func:`_either` raises."""
 
     def problem(value: object) -> str | None:
-        if value in EPIC_PHASES:
+        if value in values:
             return None
-        return f"epic_phases must be {' or '.join(json.dumps(one) for one in EPIC_PHASES)}, not {json.dumps(value)}"
+        return f"{key} must be {' or '.join(json.dumps(one) for one in values)}, not {json.dumps(value)}"
 
-    return str(_either(main, "epic_phases", EPIC_PHASES[0], problem))
+    return str(_either(main, key, values[0], problem))
 
 
 def phase_context_limit(main: str | Path) -> int | None:

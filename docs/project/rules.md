@@ -71,6 +71,20 @@ The method's rule:
 - None of them measures coverage, so the pre-commit run measures no coverage of the
   changed product lines: the product's coverage is held by the full run, in CI,
   which holds `SPHarness/scripts` to its floor (`SPHarness/scripts/coverage.ini`).
+- **Where they run.** The test verbs start pytest by the harness's
+  `SPHarness/scripts/tests_place.py`: on the machine, or in a container that receives
+  the whole tree, as `SPH_TESTS_IN` says, else the setting `tests_in`
+  ([harness-tests.md](../../SPHarness/docs/harness-tests.md), "Where the tests run").
+  No brick of a project calls a script of the harness
+  ([quality-gate.md](../../SPHarness/docs/quality-gate.md), "The contract"); this one
+  does, since the harness is developed here.
+- **What stays on macOS.** `scripts/tests` keeps nothing there: what it would prove,
+  bash 3.2 above all, `verify.sh` proves by running at each commit. All the tests run on
+  macOS before each publication ([trial-and-release.md](trial-and-release.md), "The
+  release"), and on demand with `verify.py --full`.
+- The shared settings keep the two defaults, `tests_in` on `"machine"` and
+  `gate_runs_at_once` on 1. A Mac with Docker says `"docker"` and 2 in its
+  `.sph/settings.local.json`.
 - CI runs the harness's workflow, `sph-harness.yml`, and this project's,
   `checks.yml`, which runs `verify.sh check` and `verify.sh test-all`.
 
@@ -81,3 +95,19 @@ The method's rule:
 
 - The harness's docs are its pages, `SPHarness/docs/`: a change of behaviour updates
   the page that describes it, in the same task.
+
+## Pull requests
+
+The method's rule:
+[SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "Pull requests".
+
+- **The time of the harness's tests is shown before each merge.** Right before the
+  question "Finish the task?", in a led phase too, run
+  `python scripts/tests_time.py --pr <N>`, and put the text that it prints in the
+  question itself, whole. It writes the same text on the pull request, in one comment
+  that it keeps up to date. It waits for nothing, and nothing fails because of the
+  time. When the command fails, say in the question that the time is not known, and ask
+  it all the same.
+- When the text says that the tests have grown heavy, add no question: the user starts
+  a clean-up when they want one. The references are in the tool, `REFERENCE`, changed
+  by hand by a task that makes the tests lighter.

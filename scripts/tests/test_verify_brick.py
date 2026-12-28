@@ -1,7 +1,8 @@
 """The test verbs of ``scripts/project/verify.sh``: this repository's tests, never the harness's.
 
 They run in a copy of the brick, beside a harness whose one test fails and a test of the project that passes: the
-brick run on this repository would run this very file again.
+brick run on this repository would run this very file again. The copy is in no repository, so its tests always run on
+this machine.
 """
 
 from __future__ import annotations
@@ -18,15 +19,21 @@ IMPACTED = "scripts/impacted_tests.py"
 
 
 @pytest.fixture(name="tree")
-def tree_fixture(tmp_path: Path) -> Path:
+def tree_fixture(tmp_path: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+    # A red run keeps its temporary directory: here, in the space of the test.
+    monkeypatch.setitem(ENV, "TMPDIR", str(tmp_path_factory.mktemp("temp")))
     (tmp_path / "scripts" / "project").mkdir(parents=True)
     shutil.copy(ROOT / BRICK, tmp_path / BRICK)
     shutil.copy(ROOT / IMPACTED, tmp_path / IMPACTED)
+    # The script that runs the tests, and its siblings.
+    (tmp_path / "SPHarness" / "scripts").mkdir(parents=True)
+    for script in (ROOT / "SPHarness" / "scripts").glob("*.py"):
+        shutil.copy(script, tmp_path / "SPHarness" / "scripts")
     (tmp_path / ".sph").mkdir()
     (tmp_path / ".sph" / "venv").symlink_to((ROOT / ".sph" / "venv").resolve())
     (tmp_path / "scripts" / "tests").mkdir()
     (tmp_path / "scripts" / "tests" / "test_project.py").write_text("def test_project():\n    pass\n", encoding="utf-8")
-    (tmp_path / "SPHarness" / "tests").mkdir(parents=True)
+    (tmp_path / "SPHarness" / "tests").mkdir()
     (tmp_path / "SPHarness" / "tests" / "test_harness.py").write_text(
         "def test_harness():\n    raise AssertionError('the harness test ran')\n", encoding="utf-8"
     )
@@ -84,7 +91,6 @@ def using_tree_fixture(tree: Path) -> Path:
         "SPHarness/scripts/behind_started.py": "",
         "SPHarness/scripts/unused.py": "",
     }
-    (tree / "SPHarness" / "scripts").mkdir()
     for path, text in files.items():
         (tree / path).write_text(text, encoding="utf-8")
     return tree

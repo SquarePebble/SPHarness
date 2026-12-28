@@ -147,6 +147,8 @@ def test_missing_settings(project: Checked) -> None:
         ({"epic_phases": "process"}, ["epic_phases must be"]),
         ({"phase_context_limit": "600k"}, ["phase_context_limit must be"]),
         ({"epic_context_limit": True}, ["epic_context_limit must be"]),
+        ({"tests_in": "container"}, ["tests_in must be"]),
+        ({"gate_runs_at_once": 0}, ["gate_runs_at_once must be"]),
     ],
 )
 def test_each_bad_setting_is_said(project: Checked, changes: dict[str, Any], errors: list[str]) -> None:

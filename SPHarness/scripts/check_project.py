@@ -143,6 +143,8 @@ def _settings(root: Path) -> list[Line]:
     read(project_settings.epic_phases, root)
     read(project_settings.phase_context_limit, root)
     read(project_settings.epic_context_limit, root)
+    read(project_settings.tests_in, root)
+    read(project_settings.gate_runs_at_once, root)
     if names is None:
         read(project_settings.base_branch, root)
         read(project_settings.project_terms, root)
