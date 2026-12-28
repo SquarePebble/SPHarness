@@ -4,7 +4,7 @@ One table: each marker, then every agent, page and script that writes it or read
 are free to change. A script's side is what the script parses or writes, never its text, where a comment would do.
 
 The script that holds the review ledger reads ``Principle:``, ``[discuss]`` and ``orchestrator's answer:``:
-``SPHarness/tests/test_review_ledger.py`` proves what it does with them. A sentence that the user alone reads is no
+the tests of ``SPHarness/tests/review_loop/`` prove what it does with them. A sentence that the user alone reads is no
 marker.
 """
 
@@ -25,9 +25,9 @@ import check_doc_drift  # type: ignore[import-not-found]  # isort: skip
 import led_phase  # type: ignore[import-not-found]  # isort: skip
 import plan_review  # type: ignore[import-not-found]  # isort: skip
 import release  # type: ignore[import-not-found]  # isort: skip
-import review_ledger  # type: ignore[import-not-found]  # isort: skip
 import run_phase  # type: ignore[import-not-found]  # isort: skip
 from launchers import claude, phases, sessions  # type: ignore[import-not-found]  # isort: skip
+from review_loop import changes  # type: ignore[import-not-found]  # isort: skip
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
 IMPLEMENTERS = ("sph-implement-task", "sph-implement-setup-task")
@@ -147,7 +147,7 @@ MARKERS = (
         "Test-rework:",
         PLANNERS,
         (REVIEW_PAGE,),
-        (lambda it: review_ledger._REWORK_RE.search(f"# A story\n\n{it} a reason\n") is not None,),
+        (lambda it: changes._REWORK_RE.search(f"# A story\n\n{it} a reason\n") is not None,),
     ),
     Marker(
         "Verified by:",

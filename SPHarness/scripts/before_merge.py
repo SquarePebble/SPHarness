@@ -25,7 +25,7 @@ JSON:
 - ``base``: ``{"branch", "files", "shared"}``: the pull request's base; how many
   files it changed since the branch left it; those of them, outside
   ``docs/epics/``, that the pull request changes too;
-- ``review``: where its review stands, ``review_ledger.review_state``:
+- ``review``: where its review stands, ``review_loop.followups.review_state``:
   ``{"clean", "rounds", "findings", "fixed", "skipped", "left", "unreviewed",
   "why"}``. ``unreviewed``, code that no round read, is told to the user, and is
   no reason in ``why``: a loop closed by a decision and a factory task end that
@@ -47,10 +47,10 @@ from typing import Any
 import epic_docs  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import pr_ready  # type: ignore[import-not-found]
-import review_ledger  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from epic_docs import Failure  # type: ignore[import-not-found]
+from review_loop import followups, store  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
@@ -118,8 +118,8 @@ def check(issue: int, names: task_names.TaskNames, main: Path, setting: str) -> 
     ready = _ready(pr["number"], work, issue, setting, names)
     base = _base(pr["baseRefName"], pr["headRefOid"], work)
     try:
-        review = review_ledger.review_state(work, issue, pr["headRefOid"])
-    except review_ledger.LedgerError as exc:
+        review = followups.review_state(work, issue, pr["headRefOid"])
+    except store.LedgerError as exc:
         detail = str(exc.payload.get("detail") or exc.payload.get("path") or exc)
         raise Failure(f"the review ledger could not be read: {exc}", detail) from None
     why = []
