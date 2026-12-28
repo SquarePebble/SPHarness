@@ -20,6 +20,7 @@ Everything else is read on demand:
 | [epics.md](epics.md) | the task's parent is an epic (`context.py` gives its `epic`) |
 | [create-epic.md](create-epic.md) | an idea or a task is too large for one task, or an epic's documents change |
 | [lead-epic.md](lead-epic.md) | you received `/sph-epic`: you lead an epic |
+| [principles-interview.md](principles-interview.md) | a plan comes to change `docs/product/principles.md`, its story holds the line `Interview: next step <n>`, or that page is written for the first time |
 | [harness-files.md](harness-files.md) | you plan, change or review a file of `SPHarness/` |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [led-phase.md](led-phase.md) | a message holds a line of the orchestrator, `[orchestrator]` or `[orchestrator: ask the user]` |
@@ -79,7 +80,12 @@ Everything else is read on demand:
   review ledger instead. Nothing else allows a breach, a decision or a
   contract of the story included. Removing, weakening or reordering a
   principle is a breach of it, which a row with its old title covers;
-  adding one is not. One reviewer answers
+  adding one is not. An exception added under a principle that exists
+  weakens it; one written with a new principle does not. A new principle
+  put between two others reorders nothing. In a reordering, the row names
+  the principle that the user moved, not those that it passed. How the page
+  is written and revised with the user:
+  [principles-interview.md](principles-interview.md). One reviewer answers
   for the principles in each review, and the others do not report on
   them ([adversarial-review.md](adversarial-review.md), "The
   principles"). A decision on how the product works goes to that page

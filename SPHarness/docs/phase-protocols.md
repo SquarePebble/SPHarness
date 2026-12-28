@@ -170,7 +170,12 @@ The planner drives a loop the user steers:
   acceptance; write the story once it converges. Check the size when the
   plan's shape is known and whenever the scope grows; a task too large
   becomes an epic, or adds tasks to its epic, on the user's yes
-  ([create-epic.md](create-epic.md), "A task that proves too large"). Stop and ask first
+  ([create-epic.md](create-epic.md), "A task that proves too large"). A plan
+  that comes to change `docs/product/principles.md` goes through the interview
+  on the principles, whole when they are the subject of the task (set up by
+  `/sph-principles`), short otherwise: its story then holds the agreed text word
+  for word and an `Impact list`, and the review opens once the user said yes
+  to the text ([principles-interview.md](principles-interview.md)). Stop and ask first
   when the task has an open blocker or unknown links.
 - **REVIEW** (by itself, once the story is stable and no discussion is
   in progress; or on the user's "review") — the plan reviewers

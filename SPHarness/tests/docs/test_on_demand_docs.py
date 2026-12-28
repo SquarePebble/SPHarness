@@ -26,6 +26,7 @@ SIDE_FILES = (
     f"{DOCS}/implement-cases.md",
     f"{DOCS}/issue-links.md",
     f"{DOCS}/led-phase.md",
+    f"{DOCS}/principles-interview.md",
 )
 # The page that a command names, and no agent: the session that received the command follows it.
 LEAD_EPIC = f"{DOCS}/lead-epic.md"

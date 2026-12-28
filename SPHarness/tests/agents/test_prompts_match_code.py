@@ -363,6 +363,16 @@ def test_flags_the_commands_pass_to_the_scripts_exist() -> None:
     assert unknown_flags(commands()) == []
 
 
+def test_the_command_of_the_principles_declares_a_lane_and_cites_a_step_that_exists() -> None:
+    """Its labels are the lane, which nobody is asked; the answer of the setup is read as the setup agent reads it."""
+    text = commands()["commands/sph-principles.md"]
+    [labels] = re.findall(r'--labels "([^"]+)"', text)
+    assert targets.parse_axes(labels.split(","))["lane"] == "feature-product"
+    step = "4. Read the result"
+    assert f'`.claude/agents/sph-setup-task.md`, "{step}"' in collapsed(text)
+    assert f"\n## {step}\n" in (agents_dir() / "sph-setup-task.md").read_text(encoding="utf-8")
+
+
 def test_no_command_hands_off_the_finish() -> None:
     """The finish runs as a sub-agent."""
     assert finish_handoffs(commands()) == []

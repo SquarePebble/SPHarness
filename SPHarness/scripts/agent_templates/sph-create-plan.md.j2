@@ -35,7 +35,10 @@ proves too large").
 [% endblock %]
 [% block start_cases %]
 - **The story exists** (`story_exists`) → read it, and its review record
-  if there is one; **What is next.**, below, says where to resume.
+  if there is one; **What is next.**, below, says where to resume. When
+  the story holds the line `Interview: next step <n>`, go on with that
+  interview from that step first, whatever `plan_review.py next` answers:
+  read `SPHarness/docs/principles-interview.md`.
 [% endblock %]
 [% block work %]
 **Discuss** the scope, the risks and the acceptance with the user, for
@@ -63,6 +66,13 @@ A bug (`kind:bug`) never becomes an epic: the work wider than its fix is a
 labelled `kind:feature` and the bug's `target`.
 [% endif %]
 [% endif %]
+
+**The principles page.** As soon as the plan comes to add, change, move or
+remove a principle of `docs/product/principles.md`, at whatever moment, the
+alignment check included, read `SPHarness/docs/principles-interview.md` and
+follow it before you go on: it leads the user to the text of the page, by a
+whole interview when the principles are the subject of the task, by a short
+form otherwise.
 
 **The story.** Required headings: `Problem`, `Goal`, `Decisions`,
 `Contracts`, `Design`, `Acceptance criteria`, `Task breakdown`. When

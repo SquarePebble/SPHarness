@@ -141,13 +141,15 @@ the manual line in a terminal). This case was not tested.
    for its alignment check asks, unless the request says to skip the
    alignment: go on with
    `claude --agent sph-<phase>` in the worktree. Use such a command only where
-   the hand-off is not available. Six commands run inline instead, in the main
+   the hand-off is not available. Seven commands run inline instead, in the main
    session: `/sph-setup-task`, because setup asks one question first;
    `/sph-release`, because the push needs the user's approval in the session
    that runs it; `/sph-update-harness`, which may ask about a rollback or
    an open move before it sets its task up, and then starts the move's
    session; `/sph-epic`, because the session that holds the discussion
    writes the epic, then leads it ([lead-epic.md](lead-epic.md));
+   `/sph-principles`, which only sets up a task, whose plan leads the
+   interview ([principles-interview.md](principles-interview.md));
    `/sph-abandon-task`, which asks before it destroys anything; and
    `/sph-what-next`, a read-only list with no agent.
 4. **Desktop app, through the pin** — "GUI launch surface" below.

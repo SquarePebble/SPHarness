@@ -45,6 +45,7 @@ VERIFIER, MERGER = "sph-review-finding-verifier", "sph-review-runner"
 LED_PAGE, LEADING_PAGE, LEAD_PAGE = "led-phase.md", "leading-a-phase.md", "lead-epic.md"
 REVIEW_PAGE = "adversarial-review.md"
 RULES_PAGE, PHASES_PAGE = "rules.md", "phase-protocols.md"
+INTERVIEW_PAGE = "principles-interview.md"
 
 Script = Callable[[str], bool]
 
@@ -132,7 +133,13 @@ MARKERS = (
     Marker("My view:", (), (LEADING_PAGE, LEAD_PAGE)),
     # What a story and its review record hold.
     Marker("(planner's call)", (*PLANNERS, "sph-plan-scope-guardian")),
-    Marker("Principle accepted:", tuple(principles_readers(None)), (RULES_PAGE, REVIEW_PAGE, PHASES_PAGE)),
+    Marker(
+        "Principle accepted:",
+        tuple(principles_readers(None)),
+        (RULES_PAGE, REVIEW_PAGE, PHASES_PAGE, INTERVIEW_PAGE),
+    ),
+    Marker("Impact list", ("sph-plan-dev-proxy",), (INTERVIEW_PAGE, REVIEW_PAGE)),
+    Marker("Interview: next step", ("sph-create-plan",), (INTERVIEW_PAGE,)),
     Marker(
         "story_hash:", (), (REVIEW_PAGE,), (lambda it: plan_review._HASH.fullmatch(f"{it} {'0' * 40}") is not None,)
     ),
