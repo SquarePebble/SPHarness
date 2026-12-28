@@ -90,6 +90,14 @@ lock, the rerun line, the verdict. A file that cannot be made: exit 2, before
 anything starts. In CI (``change_set.is_ci``), whose log is the only place
 where the output is read, all of it is shown as it comes, and there is no file.
 
+**The times.** A green ``--commit`` that ran all of the harness's tests adds one
+JSON line to ``.sph/verify/times.jsonl`` of the main checkout: ``at``, its end, in
+UTC; ``branch``; ``where``, ``docker`` or ``machine``, where the tests really ran;
+``alone``, whether no other heavy run had a turn when they started nor when they
+ended; ``seconds``, what they took, their part on this machine included and the wait
+for a turn left out. Not in CI, nor where ``SPHarness/`` is a submodule, nor
+with no main checkout. A line that cannot be written changes nothing else.
+
 **Where the tests run** (``tests_place.py``). The tests of ``--quick`` and
 ``--commit`` run on this machine or in a Docker container: ``--tests-in``, else
 the setting ``tests_in``; the three other runs of the tests, on this machine
@@ -166,6 +174,7 @@ import argparse
 import configparser
 import contextlib
 import fcntl
+import json
 import os
 import re
 import select
@@ -177,6 +186,7 @@ import tempfile
 import termios
 import threading
 from collections.abc import Callable, Iterator, Mapping
+from datetime import UTC, datetime
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from pathlib import Path
 from time import monotonic
@@ -238,6 +248,8 @@ PROJECT_RERUN = "rerun the failing tests: python SPHarness/scripts/verify.py --q
 
 # The files that hold the whole output of the last run of each mode, in the checked tree.
 LOGS = ".sph/verify"
+# What the harness's tests took at each pre-commit run that ran them all, in the main checkout.
+TIMES = f"{LOGS}/times.jsonl"
 # What is shown of a part: the last lines of one that did not pass, the lines of one that passed that hold a warning.
 SHOWN_LINES = 40
 SHOWN_WARNINGS = 10
@@ -443,19 +455,19 @@ class _Run:
 
 
 @contextlib.contextmanager
-def _turn(run: _Run, mode: str) -> Iterator[bool]:
-    """The machine's lock for the tests of ``run`` (``verify_lock``): True once taken, or when the run goes on
-    without it; False when the wait gave up, recorded as the part ``lock`` that could not run."""
+def _turn(run: _Run, mode: str) -> Iterator[verify_lock.Turn | None]:
+    """The machine's lock for the tests of ``run`` (``verify_lock``): its turn once taken, or when the run goes on
+    without it; ``None`` when the wait gave up, recorded as the part ``lock`` that could not run."""
     try:
         with verify_lock.turn(mode, REPO_ROOT, run.choices.at_once) as turn:
             if turn.warning:
                 run.warnings.append(turn.warning)
-            yield True
+            yield turn
             return
     except verify_lock.GaveUp:
         pass
     run.part("lock", NOT_RUN)
-    yield False
+    yield None
 
 
 def _settle(run: _Run) -> str:
@@ -557,16 +569,40 @@ def commit(output: _Output, choices: _Choices) -> int:
         )
         if not checked:
             return run.verdict(stopped=True)
-        with _turn(run, "--commit") as turned:
-            if not turned:
+        with _turn(run, "--commit") as turn:
+            if turn is None:
                 return run.verdict(stopped=True)
             where = _settle(run)
             handed = {**variables, tests_place.VARIABLE: where}
             run.part("test-impacted", _project(output, "test-impacted", variables=handed))
             selected = _selected(paths)
+            alone, start = turn.alone(), monotonic()
             if selected:
                 _harness_parts(run, where, selected)
-            return run.verdict()
+            seconds, alone = monotonic() - start, alone and turn.alone()
+            code = run.verdict()
+            if code == PASSED and selected == [HARNESS_TESTS]:
+                _remember(where, alone, seconds)
+            return code
+
+
+def _remember(where: str, alone: bool, seconds: float) -> None:
+    """Add to :data:`TIMES` what all of the harness's tests took."""
+    main = tests_place.main_checkout(REPO_ROOT)
+    if main is None or change_set.is_ci():
+        return
+    time = {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "branch": change_set.run(["git", "branch", "--show-current"]).stdout.strip(),
+        "where": where,
+        "alone": alone,
+        "seconds": round(seconds),
+    }
+    with contextlib.suppress(OSError):
+        path = main / TIMES
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as file:  # one write: two runs may end together
+            file.write(json.dumps(time) + "\n")
 
 
 def full(output: _Output, choices: _Choices) -> int:
@@ -575,8 +611,8 @@ def full(output: _Output, choices: _Choices) -> int:
     run = _Run(output, choices)
     if not run.part("check", _project(output, "check")):
         return run.verdict(stopped=True)
-    with _turn(run, "--full") as turned:
-        if not turned:
+    with _turn(run, "--full") as turn:
+        if turn is None:
             return run.verdict(stopped=True)
         here = {tests_place.VARIABLE: tests_place.MACHINE}
         run.part("test-all", _project(output, "test-all", variables=here))
@@ -926,8 +962,8 @@ def _harness_checks_tests(run: _Run, python: str) -> int:
         print(exc, file=sys.stderr)
         run.part(HARNESS_PART, NOT_RUN)
         return run.verdict()
-    with _turn(run, "--harness-checks") as turned:
-        if not turned:
+    with _turn(run, "--harness-checks") as turn:
+        if turn is None:
             return run.verdict(stopped=True)
         run.part(HARNESS_PART, FAILED if _all_harness_tests(run.output, python, floor) else PASSED)
         return run.verdict()

@@ -56,9 +56,15 @@ class GaveUp(Exception):
 
 @dataclass(frozen=True)
 class Turn:
-    """A run's turn: ``warning``, the line printed when it goes on without the lock, else ``None``."""
+    """A run's turn: ``warning``, the line printed when it goes on without the lock, else ``None``; ``files``, the lock
+    that it holds, if it does."""
 
     warning: str | None = None
+    files: _Files | None = None
+
+    def alone(self) -> bool:
+        """Whether no other run has a turn now. Without a lock of its own, a run cannot tell: False."""
+        return self.files is not None and next(self.files.others(), None) is None
 
 
 def lock_path() -> Path:
@@ -113,13 +119,14 @@ class _Files:
             self.door = self._open(path.with_name(f"{path.name}.next"))
             self.mark = self._open(path.with_name(f"{path.name}.alone"))
             places = range(1, at_once + 1) if self.shared else ()
-            self.places = [self._open(path.with_name(f"{path.name}.{number}")) for number in places]
+            self.places = {place: self._open(place) for place in (path.with_name(f"{path.name}.{n}") for n in places)}
         except OSError:
             self.close()
             raise
         self.at_door = False
-        # The files in which this run says who it is.
+        # The files in which this run says who it is, and its place among those that share.
         self.mine: list[int] = []
+        self.place: Path | None = None
 
     def _open(self, path: Path) -> int:
         self.fds.append(os.open(path, os.O_RDWR | os.O_CREAT, 0o644))
@@ -159,10 +166,10 @@ class _Files:
                 return True
             return False
         if _lock(self.main, fcntl.LOCK_SH):
-            for place in self.places:
-                if _lock(place):
+            for place, fd in self.places.items():
+                if _lock(fd):
                     # In the main file too, for an older harness, which reads that one alone.
-                    self.mine = [place, self.main]
+                    self.mine, self.place = [fd, self.main], place
                     return True
             fcntl.flock(self.main, fcntl.LOCK_UN)
         return False
@@ -174,13 +181,18 @@ class _Files:
             return self._sharer() or _written(self.main)
         return _written(self.main)
 
-    def _sharer(self) -> str | None:
-        """What one of the runs that share the lock wrote in its place; ``None`` when none is there."""
+    def others(self) -> Iterator[str]:
+        """What each of the other runs that share the lock wrote in its place."""
         for place in sorted(self.path.parent.glob(f"{self.path.name}.[0-9]*")):
+            if place == self.place:
+                continue
             with contextlib.suppress(OSError), open(place, "rb") as file:
-                if not _lock(file.fileno()) and (line := _written(file.fileno())) != UNKNOWN:
-                    return line
-        return None
+                if not _lock(file.fileno()):
+                    yield _written(file.fileno())
+
+    def _sharer(self) -> str | None:
+        """What one of the other runs that share the lock wrote in its place; ``None`` when none is there."""
+        return next((line for line in self.others() if line != UNKNOWN), None)
 
     def sign(self, line: str) -> None:
         for fd in self.mine:
@@ -250,7 +262,7 @@ def turn(mode: str, tree: Path, at_once: int = 1, limit: float | None = None) ->
         previous = os.environ.get(HELD_VARIABLE)
         os.environ[HELD_VARIABLE] = str(path)
         try:
-            yield Turn()
+            yield Turn(files=files)
         finally:
             if previous is None:
                 os.environ.pop(HELD_VARIABLE, None)

@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "1c8c9cb591ce6e195b428b2b2ece5a673182c79c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "d029b053e4e386c96ea45eeeef4d87086f814822",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-004": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "scripts/tests_time.py:161",
+      "title": "A read that failed is shown as \"no time yet for this task; none before\": the text states something false about times that were never read",
+      "note": "Confirmed: the defaults of `Place` (lines 82 and 88) are printed as facts after a read that failed. Not a must-fix: the line \"Could not be read: …\" is still there, so AC-3 is met to the letter, and the next run of the tool corrects the text. The fix: a bullet says \"could not be read\" unless a read succeeded and found nothing, and the task's own time and those of the merged tasks are read separately. `test_what_is_missing_is_said` asserts the wrong words today and changes too.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/tests_time.py:162",
+      "reproduces_when": "`gh run view <id> --json jobs` fails once (network error, rate limit) on the task's own green run: `on_github` stops before the merged tasks are read, and the bullet says \"no time yet for this task; none before\" although GitHub has both. In the same way, a failed `gh pr view` leaves the branch empty, so both bullets say \"no time yet for this task\", and a failed `gh pr list` makes both say \"none before\".",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/tests_time.py:90"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/verify.py:596",
+      "title": "Hypothetical: `_remember` on a detached HEAD writes `\"branch\": \"\"`, which `tests_time.py` could take for the task's own line",
+      "note": "Hypothetical: it needs a full green `--commit` on a detached HEAD, and later a `gh pr view` that fails in the very call that reads the times.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "nice-to-have",
+      "where": "docs/project/rules.md:105",
+      "title": "The time text inside \"Finish the task?\" changes between runs, so in a led phase the epic ledger no longer recognises the question asked again",
+      "note": "Real, but harmless, so lowered: `SPHarness/docs/lead-epic.md:226` already tells the orchestrator what to do with a question that the ledger holds in other words (carry over the rewording, the view and an answer not sent yet, then withdraw the older entry). Nothing is lost, and nothing merges without the user's yes. If it is fixed, one sentence in `docs/project/rules.md` is enough: a question asked again while the first still waits repeats the text it had. Moving the text out of the question would go against AC-6.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/phases.py:334",
+      "reproduces_when": "In an epic, a led implement phase asks \"Finish the task?\" while CI still runs. CI turns green, then the phase asks again while the first question still waits (it was resumed, or it passes on a remark of the user's). The GitHub line of the text has changed, `same_question` is false, and the ledger adds a second open entry.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "scripts/tests_time.py:57",
+      "title": "[AC 5] The references are not set, and the comment is not on the pull request",
+      "note": "Raised to must-fix because AC-5 is not met yet and, with no reference, the warning that the story is for can never show. It is a step left to do, not a deviation: step 4 of the story's task breakdown plans it before the finish. To close it: merge the base in, set the GitHub reference and the Docker one as step 4 says (none for Docker if no run of this task was alone since that merge), then, once a run of this task is green on GitHub, run `python scripts/tests_time.py --pr 206` and compare the comment with GitHub's page and the last line of `times.jsonl`.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/tests_time.py:57",
+      "reproduces_when": "The pull request is merged as it is at this commit: `REFERENCE` is empty, so `Place.heavy()` returns `None` for every task (line 95), and the sentence \"The tests have grown heavy\" can never appear.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/tests_time.py:57"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

@@ -21,6 +21,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -1640,6 +1641,84 @@ def test_the_part_of_this_machine(
     fake_pytest.code = fake_pytest.checks = 1
     assert vf.main(["--quick", module]) == 1
     assert _last(capfd) == ["[verify] FAIL (tests of this machine)"]
+
+
+def test_the_time_of_the_harness_tests_is_kept(
+    vf: Any,
+    tree: Tree,
+    fake_pytest: _Pytest,
+    fake_docker: FakeDocker,
+    lock: Any,
+    lock_holder: Callable[..., LockHolder],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """In the main checkout, by a green pre-commit run of all of them: its two parts, without the wait for its turn."""
+    main = tmp_path / "main"
+    write_settings(main, {"tests_in": "docker", "gate_runs_at_once": 2}, "settings.local.json")
+    monkeypatch.setattr(vf.tests_place, "main_checkout", lambda tree: main)
+    subprocess.run(["git", "init", "-q", "-b", SAMPLE_NAMES.branch(7), str(tree.root)], check=True)
+    _marked(tree)
+    later = [0.0]  # what the runs and the waits of this test last, in seconds
+    clock = vf.monotonic
+    monkeypatch.setattr(vf, "monotonic", lambda: clock() + later[0])
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        later[0] += {"tests_place.py": 100, "pytest": 20}.get(Path(cmd[1]).name if len(cmd[1]) > 2 else cmd[2], 0)
+        return fake_pytest(cmd, **kwargs)
+
+    _fake(vf, monkeypatch, run)
+    file = main / ".sph" / "verify" / "times.jsonl"
+
+    def kept() -> list[dict[str, Any]]:
+        return [json.loads(line) for line in file.read_text(encoding="utf-8").splitlines()] if file.exists() else []
+
+    def last() -> dict[str, Any]:
+        return {name: value for name, value in kept()[-1].items() if name != "at"}
+
+    # The wait for a run that is alone, then the time of both parts.
+    holder = lock_holder()
+
+    def release(seconds: float) -> None:
+        later[0] += 1000
+        holder.release()
+
+    monkeypatch.setattr(lock, "sleep", release)
+    assert vf.main(["--commit"]) == 0
+    assert last() == {"branch": SAMPLE_NAMES.branch(7), "where": "docker", "alone": True, "seconds": 120}
+    assert datetime.fromisoformat(kept()[0]["at"]).utcoffset() == timedelta(0)
+
+    other = lock_holder("--commit", "/another/tree", 2)
+    assert vf.main(["--commit"]) == 0
+    assert last()["alone"] is False
+    other.release()
+    fake_docker.says(version={"exit": 1, "error": "no daemon"})
+    assert vf.main(["--commit"]) == 0
+    assert last() == {"branch": SAMPLE_NAMES.branch(7), "where": "machine", "alone": True, "seconds": 20}
+    assert len(kept()) == 3
+
+    # A red run, one of a few modules, one where the harness is a submodule, one in CI.
+    fake_pytest.code = 1
+    assert vf.main(["--commit"]) == 1
+    fake_pytest.code = 0
+    select = vf.harness_select
+    with monkeypatch.context() as patch:
+        patch.setattr(select, "select", lambda paths, root: select.Selection(select.MODULES, [MARKED[0]], "why"))
+        assert vf.main(["--commit"]) == 0
+    with monkeypatch.context() as patch:
+        patch.setattr(vf.harness_submodule, "is_submodule", lambda root: True)
+        assert vf.main(["--commit"]) == 0
+    with monkeypatch.context() as patch:
+        patch.setenv("CI", "true")
+        assert vf.main(["--commit"]) == 0
+    assert len(kept()) == 3
+
+    file.unlink()
+    file.mkdir()
+    capfd.readouterr()
+    assert vf.main(["--commit"]) == 0
+    assert _last(capfd) == ["[verify] PASS"]
 
 
 @pytest.mark.parametrize("key", ["tests_in", "gate_runs_at_once"])

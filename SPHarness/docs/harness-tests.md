@@ -285,6 +285,27 @@ empty repository that holds this harness and nothing else: `check_project.py`
 says what is missing, the sync runs, the test writes what it asks for,
 then a task goes from setup to finish.
 
+## A light test
+
+Each test is paid at every run, before every commit and on every pull request. What
+makes one slow is the programs that it starts, git first of all, and its waits; what it
+computes costs next to nothing.
+
+- **Test a rule on the function that decides it**, called in the process: its cases
+  cost nothing there. One test of the whole command then proves that the command calls
+  it, not one for each case.
+- **Build a state once, and copy it**: a repository, a story or a ledger that several
+  tests start from is made by `built_state` and copied by `copy_state` ("The sample
+  project", above), never made again by the same commands in each test.
+- **Nothing waits for real**: the clock and the pause of the code are replaced, and a
+  test that needs another process waits for what it says, not for a time.
+- **A program is started for what only a program shows**: its exit code, its output, its
+  signals, what git itself does. The refusals of an action that cannot be undone stay
+  on the real command ([rules.md](rules.md), "Tests").
+
+What all the tests take is kept at each pre-commit run that runs them all
+([quality-gate.md](quality-gate.md), "What a run says").
+
 ## Where the tests run
 
 The tests that run before a commit, those of `--commit` and `--quick`, run on the
