@@ -1,7 +1,7 @@
 [% extends "_planner.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
 [% set planner = "diagnosis" %]
-[% set next_phase = "{{NEXT_PHASE}}" %]
+[% set next_phase = implement_phases["product"] %]
 [% set roster = "sph-diag-root-cause-skeptic,sph-diag-fix-minimalist" %]
 [% block frontmatter %]
 name: sph-diagnose-task
@@ -35,13 +35,15 @@ record.
 [% if lane and lane != "bug-product" %]
 **Lane.** This task's lane is `[[ lane ]]`, and this phase is for
 `bug-product` only: its story would overwrite a plan. Tell the user to
-run `claude --agent sph-create-plan` instead, and stop.
+run `claude --agent sph-[[ first_phases[lane] ]]` instead, and stop.
 
 [% elif not lane %]
 **Lane.** No lane was rendered: take `lane` from the same JSON.
 `bug-product` → go on. Another lane → this phase's story would overwrite
-a plan: tell the user to run `claude --agent sph-create-plan` instead,
-and stop. Empty → go on, and tell the user that the issue needs its
+a plan: tell the user to run `claude --agent sph-<phase>` instead, and
+stop, `<phase>` being, by lane,
+[[ m.first_phase_by_lane(false) ]].
+Empty → go on, and tell the user that the issue needs its
 `kind:bug` and `target:product` labels before the fix phase
 (`gh issue edit [[ task_issue ]] --add-label ...`).
 
@@ -112,13 +114,13 @@ tests, or the other proof with its `Fallback accepted:` line) and
 
 One of three, confirmed by the user:
 
-1. **Fix**, the normal case → `NEXT_PHASE` is `implement-task`. Write
+1. **Fix**, the normal case → the next phase is `[[ next_phase ]]`. Write
    the story now if it does not exist: the fix phase works from it.
 2. **Superseded** — the Iceberg issue replaces this bug.
 3. **No defect, or cannot diagnose** — works as intended, a duplicate,
    or the evidence is exhausted.
 
-`implement-task` is the only next phase: exits 2 and 3 start no
+`[[ next_phase ]]` is the only next phase: exits 2 and 3 start no
 session, they abandon the task ("Commit and hand off"). Read
 `SPHarness/docs/planner-issues.md`, "Leaving a bug without a fix",
 first: what to post or close, the commit.

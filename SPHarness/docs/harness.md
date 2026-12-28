@@ -26,6 +26,11 @@ The hand-off runs
 python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> [--launch [--led] [--fresh | --resume <id>]]
 ```
 
+A plan or an implementation phase that is not of the task's lane is refused
+first ([overview.md](overview.md), "The phases of each lane"): exit 1, `not a
+phase of the lane`, with nothing rendered, pinned or started. When the labels
+cannot be read or declare no lane, nothing is refused.
+
 It re-renders the worktree's agents and pins the next phase for the
 desktop app (below). With `--launch` — the user's go — it then starts
 the session; `setup_task.py` does the same after the setup, except with

@@ -147,6 +147,7 @@ import task_names  # type: ignore[import-not-found]
 from harness_submodule import GitError, answer  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
+    VERSION_FORM,
     GhFailed,
     IssueReadError,
     atomic_write,
@@ -165,7 +166,7 @@ NAME = harness_submodule.NAME
 PHASE = "update-harness"
 LABELS = ["kind:feature", "target:factory"]
 LINE = "Harness version:"
-TAG = re.compile(r"release-v(\d{4})\.(\d{2})\.(\d{2})\.(\d+)")
+TAG = re.compile(rf"release-v{VERSION_FORM}")
 # The line of an issue's body that names the version a move goes to: a move's issue holds it, and no other issue. A
 # body edited on GitHub's page ends its lines with "\r\n".
 _LINE_RE = re.compile(rf"^{re.escape(LINE)}[ \t]*(\S+)[ \t\r]*$", re.MULTILINE)

@@ -319,6 +319,41 @@ def test_the_cli_sets_up_the_tree_it_belongs_to(he: Any, monkeypatch: pytest.Mon
     assert {tree / "SPHarness" / "scripts" for tree, _ in seen} == {HARNESS_SCRIPTS}
 
 
+def test_the_link_of_a_new_worktree(
+    he: Any, fakes: Fakes, sample: Sample, sample_worktree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """To the main checkout's environment, once there is one; what the worktree already holds stays, and nothing is
+    built."""
+    link, main_venv = sample_worktree / ".sph" / "venv", sample.main / ".sph" / "venv"
+    assert he.main(["--link", str(sample_worktree)]) == 0
+    assert not os.path.lexists(link)
+    main_venv.mkdir(parents=True)
+    assert he.main(["--link", str(sample_worktree)]) == 0
+    assert link.is_symlink() and link.resolve() == main_venv.resolve()
+    link.unlink()
+    link.symlink_to(sample.root / "elsewhere")
+    assert he.main(["--link", str(sample_worktree)]) == he.main(["--link", str(sample.main)]) == 0
+    assert os.readlink(link) == str(sample.root / "elsewhere") and not main_venv.is_symlink()
+    assert fakes.calls == []
+
+
+@pytest.mark.parametrize("case", ["no-main-checkout", "in-the-way"])
+def test_a_link_that_cannot_be_made_is_said(
+    he: Any, sample: Sample, sample_worktree: Path, tmp_path: Path, case: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (sample.main / ".sph" / "venv").mkdir(parents=True)
+    tree = tmp_path / "alone" if case == "no-main-checkout" else sample_worktree
+    if case == "in-the-way":
+        shutil.rmtree(tree / ".sph")
+        (tree / ".sph").write_text("a file\n", encoding="utf-8")
+    else:
+        tree.mkdir()
+    assert he.main(["--link", str(tree)]) == 1
+    out, err = capsys.readouterr()
+    [line] = err.splitlines()
+    assert out == "" and line.startswith("error: ") and str(tree) in line
+
+
 def test_the_cli_needs_a_mode(he: Any) -> None:
     with pytest.raises(SystemExit) as caught:
         he.main(["--lint"])

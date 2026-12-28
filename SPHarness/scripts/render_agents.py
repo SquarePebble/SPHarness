@@ -66,7 +66,13 @@ import project_settings  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
-from launchers.phases import PHASE_TO_AGENT, PHASE_WORD  # type: ignore[import-not-found]
+from launchers.phases import (  # type: ignore[import-not-found]
+    LANE_PHASES,
+    PHASE_TO_AGENT,
+    PHASE_WORD,
+    first_phase,
+    implement_phase,
+)
 
 from utils import atomic_write, run_git  # type: ignore[import-not-found]
 
@@ -311,6 +317,9 @@ def build_render_context(
         # The word of a phase in session titles and setup's question.
         # A template indexes it with a phase name written in the template.
         "phase_words": dict(PHASE_WORD),
+        # The phases of the lanes, which no template writes by itself.
+        "first_phases": {each: first_phase(each) for each in LANE_PHASES},
+        "implement_phases": {each: implement_phase(each) for each in targets.TARGETS},
     }
 
 

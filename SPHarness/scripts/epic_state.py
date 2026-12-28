@@ -110,12 +110,10 @@ running task would look ready). 1 and 2 print ``{"error", "detail"}``.
 
 from __future__ import annotations
 
-import argparse
 import contextlib
 import fcntl
 import os
 import shlex
-import subprocess
 import sys
 import time
 from collections.abc import Iterator, Sequence
@@ -141,7 +139,6 @@ from launchers.phases import PHASE_WORD  # type: ignore[import-not-found]
 from utils import (  # type: ignore[import-not-found]
     get_main_worktree,
     last_line,
-    output_json,
     run_git,
     worktrees,
 )
@@ -636,36 +633,20 @@ def _named(whole: dict[str, Any], numbers: list[int]) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 
-class _Parser(argparse.ArgumentParser):
-    def error(self, message: str) -> Any:  # type: ignore[override]
-        raise Failure("bad arguments", message)
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = _Parser(description="Where an epic stands: its tasks, what is ready, what runs, what waits.")
+@epic_docs.answers()
+def main(argv: Sequence[str] | None = None) -> dict[str, Any]:
+    parser = epic_docs.Parser(description="Where an epic stands: its tasks, what is ready, what runs, what waits.")
     parser.add_argument("--issue", type=issue_links.positive, required=True, help="The epic's issue")
     form = parser.add_mutually_exclusive_group()
     form.add_argument(
         "--task", type=issue_links.positive, action="append", help="Give this task alone, whole; may be repeated"
     )
     form.add_argument("--full", action="store_true", help="Give every task whole")
-    try:
-        args = parser.parse_args(argv)
-        result = state(args.issue, task_names.require_names(), get_main_worktree())
-        if args.task:
-            result = _named(result, args.task)
-        elif not args.full:
-            result = short(result)
-    except Failure as failure:
-        output_json({"error": failure.error, "detail": failure.detail})
-        return failure.code
-    except project_settings.SettingsError as exc:
-        raise task_names.stop(exc) from None
-    except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
-        output_json({"error": "git or gh could not be run", "detail": str(exc) or repr(exc)})
-        return 2
-    output_json(result)
-    return 0
+    args = parser.parse_args(argv)
+    whole = state(args.issue, task_names.require_names(), get_main_worktree())
+    if args.task:
+        return _named(whole, args.task)
+    return whole if args.full else short(whole)
 
 
 if __name__ == "__main__":

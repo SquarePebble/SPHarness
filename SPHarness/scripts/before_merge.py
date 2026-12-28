@@ -39,8 +39,6 @@ failed. 1 and 2 print ``{"error", "detail"}``.
 
 from __future__ import annotations
 
-import argparse
-import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -58,7 +56,6 @@ from utils import (  # type: ignore[import-not-found]
     IssueReadError,
     PrReadError,
     get_main_worktree,
-    output_json,
     prs_of,
     worktrees,
 )
@@ -150,26 +147,13 @@ def check(issue: int, names: task_names.TaskNames, main: Path, setting: str) -> 
 # --------------------------------------------------------------------------- #
 
 
-class _Parser(argparse.ArgumentParser):
-    def error(self, message: str) -> Any:  # type: ignore[override]
-        raise Failure("bad arguments", message)
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = _Parser(description="Whether the pull request of a task can be merged as it stands, and why not.")
+@epic_docs.answers()
+def main(argv: Sequence[str] | None = None) -> dict[str, Any]:
+    parser = epic_docs.Parser(description="Whether the pull request of a task can be merged as it stands, and why not.")
     parser.add_argument("--issue", type=issue_links.positive, required=True, help="The task's issue")
-    try:
-        args = parser.parse_args(argv)
-        names, main_dir = task_names.require_names(), get_main_worktree()
-        result = check(args.issue, names, main_dir, task_base.require_setting(main_dir, names))
-    except Failure as failure:
-        output_json({"error": failure.error, "detail": failure.detail})
-        return int(failure.code)
-    except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
-        output_json({"error": "git or gh could not be run", "detail": str(exc) or repr(exc)})
-        return 2
-    output_json(result)
-    return 0
+    args = parser.parse_args(argv)
+    names, main_dir = task_names.require_names(), get_main_worktree()
+    return check(args.issue, names, main_dir, task_base.require_setting(main_dir, names))
 
 
 if __name__ == "__main__":

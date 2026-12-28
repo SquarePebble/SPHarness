@@ -1,11 +1,12 @@
 #!/bin/bash
 # Creates a git worktree for parallel story/bugfix development.
 #
-# Usage: bash SPHarness/scripts/worktree-setup.sh <branch> <worktrees_dir> <base>
+# Usage: bash SPHarness/scripts/worktree-setup.sh <branch> <worktrees_dir> <base> <main_dir> <python>
 # Result: <worktrees_dir>/<branch>/ on the branch <branch>, ready for development
 #
 # <branch> is the task branch, built by the caller (setup_task.py, from
-# SPHarness/scripts/task_names.py): the script does not know how a task is named.
+# SPHarness/scripts/task_names.py): the script does not know how a task is named, and
+# checks only that it is a plain directory name, since it removes <worktrees_dir>/<branch>.
 #
 # <worktrees_dir> is an absolute path, created with its parents when missing:
 # the directory the project settings give. The script does not read
@@ -16,6 +17,12 @@
 # origin/<base>. The caller (setup_task.py) has checked that it exists on
 # origin, and has just fetched origin; the script only checks that it is a
 # branch name, and fetches <branch> alone, when it lacks its commits.
+#
+# <main_dir> is the main checkout and <python> the interpreter that runs setup_task.py,
+# both absolute paths. What the harness is in a tree, and where the harness's
+# environment goes, is asked of the two modules beside this script, harness_submodule.py
+# and harness_env.py, which need no package. An answer that is none of their words, a
+# crash included, stops the setup.
 #
 # When the setup succeeds, the worktree holds every commit that origin's <branch>
 # has: a branch that origin alone has is taken from there, one that is behind is
@@ -47,9 +54,8 @@
 # too, and kept whatever happens: a setup was killed, or its branch merged the
 # commit that replaces a plain directory by the submodule. The caches of Python
 # that this directory left are removed first; anything else there stops the
-# setup, with nothing removed. Then the script links the worktree's .sph/venv to
-# the main checkout's when that exists (SPHarness/scripts/harness_env.py holds
-# the rule), then runs the project's brick, the main checkout's
+# setup, with nothing removed. Then the worktree's .sph/venv is linked to
+# the main checkout's when that exists, then the script runs the project's brick, the main checkout's
 # scripts/project/worktree.sh, when there is one
 # (SPHarness/docs/project-scripts.md): what else a worktree takes from the main
 # checkout is the project's. The brick gets this script's environment, which
@@ -101,11 +107,21 @@ _sph_visible_content() {
     { find "$1" -mindepth 1 -maxdepth 1 "${args[@]}" -print 2>/dev/null || [ $? -eq 141 ]; } | head -5
 }
 
-# Whether the output of `git ls-files -s` or `git ls-tree` read on stdin records
-# SPHarness as a submodule; the same question as SPHarness/scripts/harness_submodule.py
-# asks. The whole input is read: an early exit would kill git by SIGPIPE.
+# Whether the index of the tree <1>, or its commit <2>, records SPHarness as a submodule:
+# `yes` or `no`, as SPHarness/scripts/harness_submodule.py says it; it fails on any other
+# answer, which is never taken for one of the two.
 _sph_records_submodule() {
-    awk '$1 == "160000" && $NF == "SPHarness" { found = 1 } END { exit !found }'
+    local answer
+    if answer="$("$PYTHON" "${SCRIPTS}/harness_submodule.py" recorded "$@")"; then
+        case "$answer" in
+            yes | no)
+                echo "$answer"
+                return 0
+                ;;
+        esac
+    fi
+    echo "Error: whether SPHarness/ is a submodule in $1 could not be read (${PYTHON} ${SCRIPTS}/harness_submodule.py recorded): fix what is said above, then run the setup again" >&2
+    return 1
 }
 
 # Remove the worktree that this run created, whatever it holds; its branch is kept.
@@ -118,7 +134,7 @@ _sph_drop_worktree() {
     fi
 }
 
-# The harness's files in the worktree, when it is a submodule: its own copy, at
+# The harness's files in the worktree, where it is a submodule: its own copy, at
 # the commit the index records, downloaded from its origin. On a failure, the
 # worktree that this run created is removed: it is of no use. With `keep`, it is
 # left: another run created it, and it may hold work. What follows `keep` goes
@@ -126,9 +142,6 @@ _sph_drop_worktree() {
 # The address of a submodule is kept in the repository's configuration, which no
 # update changes; the script does not either, since the user may have set it.
 _sph_fill_harness() {
-    if ! git -C "$WORKTREE_DIR" ls-files -s -- SPHarness | _sph_records_submodule; then
-        return 0
-    fi
     if ! git -C "$WORKTREE_DIR" submodule update --init "${@:2}" SPHarness >&2; then
         [ "${1:-}" = "keep" ] || _sph_drop_worktree
         echo "Error: SPHarness/ could not be filled in ${WORKTREE_DIR} (git submodule update --init SPHarness): fix what git says above (when the address of the harness changed in .gitmodules: git submodule sync SPHarness, in the main checkout, once that one has the new .gitmodules), then run the setup again" >&2
@@ -138,31 +151,26 @@ _sph_fill_harness() {
 
 # The same in a worktree already set up, when its submodule is not filled.
 # Without a `.git` there, it may hold what the plain directory left, and git fills
-# no directory that holds something. What Python alone wrote goes, the `.pyc` files
-# of the `__pycache__` directories and the directories then empty, as in
-# SPHarness/scripts/harness_submodule.py; with anything else, nothing is removed.
+# no directory that holds something: SPHarness/scripts/harness_submodule.py removes what
+# Python alone wrote there; with anything else, it removes nothing.
 _sph_refill_harness() {
-    local harness="${WORKTREE_DIR}/SPHarness" caches='.*/__pycache__/[^/]*\.pyc' others
-    if ! git -C "$WORKTREE_DIR" ls-files -s -- SPHarness | _sph_records_submodule; then
-        return 0
-    fi
+    local harness="${WORKTREE_DIR}/SPHarness" recorded answer
+    recorded="$(_sph_records_submodule "$WORKTREE_DIR")" || exit 1
+    [ "$recorded" = "yes" ] || return 0
     if [ -e "${harness}/.git" ]; then
         # Only an interrupted fill leaves no script there. Its HEAD may already be
         # at the recorded commit, and git then writes no file unless it is forced.
         [ -e "${harness}/scripts" ] || _sph_fill_harness keep --force
         return 0
     fi
-    if [ -d "$harness" ]; then
-        # 141: `head` closed the pipe early, as in _sph_visible_content.
-        if ! others="$({ (cd "$harness" && find . ! -type d ! -regex "$caches" -print) || [ $? -eq 141 ]; } | head -6)"; then
-            echo "Error: could not list the content of ${harness}: nothing was removed." >&2
-            exit 1
-        fi
-        if [ -n "$others" ]; then
+    answer="$("$PYTHON" "${SCRIPTS}/harness_submodule.py" empty "$WORKTREE_DIR")" || answer="failed"
+    case "$answer" in
+        emptied) ;;
+        held$'\n'*)
             {
                 echo "Error: SPHarness/ is now a submodule, and git cannot fill it in ${WORKTREE_DIR}, where it holds:"
-                # Five are named; the sixth says that they are not all.
-                echo "$others" | sed -e '6s|.*|  and more|' -e 's|^\./|  |'
+                # Five are named.
+                echo "$answer" | awk 'NR > 1 && NR < 7 { print "  " $0 } NR == 7 { print "  and more" }'
                 if [ -e "${MOVE_UNFINISHED:-}" ]; then
                     # The worktree goes back to the directory, which that command would delete.
                     echo "Nothing was removed: move these files out of SPHarness/, then run the setup again."
@@ -172,10 +180,12 @@ _sph_refill_harness() {
                 fi
             } >&2
             exit 1
-        fi
-        # What cannot be removed is said by find, then stops git below.
-        find "$harness" -mindepth 1 \( -type d -o -regex "$caches" \) -delete || true
-    fi
+            ;;
+        *)
+            echo "Error: what the plain directory left in ${harness} could not be removed (${PYTHON} ${SCRIPTS}/harness_submodule.py empty): fix what is said above, then run the setup again" >&2
+            exit 1
+            ;;
+    esac
     _sph_fill_harness keep
 }
 
@@ -468,10 +478,11 @@ _sph_say_strayed_submodules() {
 
 # Undo a move that could not be finished: to the commit that the worktree had, <1>.
 _sph_move_back() {
-    local harness="${WORKTREE_DIR}/SPHarness"
+    local harness="${WORKTREE_DIR}/SPHarness" recorded="yes"
+    [ ! -f "${harness}/.git" ] || recorded="$(_sph_records_submodule "$WORKTREE_DIR" "$1")" || exit 1
     # The harness was a plain directory, and this run cloned the submodule in its place,
     # where nothing else was left: git puts the directory back only without it.
-    if [ -f "${harness}/.git" ] && ! git -C "$WORKTREE_DIR" ls-tree "$1" -- SPHarness | _sph_records_submodule; then
+    if [ "$recorded" = "no" ]; then
         rm -rf "$harness"
         mkdir "$harness"
     fi
@@ -738,18 +749,21 @@ _sph_recorded_commits() {
     [ -z "$2" ] || _sph_in "$1" ls-tree -r "$2" 2>/dev/null | awk '$2 == "commit" { print $3 }' || true
 }
 
-USAGE="Usage: $0 <branch> <worktrees_dir> <base>"
-if [ $# -ne 3 ]; then
+USAGE="Usage: $0 <branch> <worktrees_dir> <base> <main_dir> <python>"
+if [ $# -ne 5 ]; then
     echo "$USAGE" >&2
     exit 1
 fi
 
-# The branch is a task branch: a prefix (a letter, then letters and
-# digits), an underscore and the issue number. Anything else is refused.
-if ! [[ "$1" =~ ^[A-Za-z][A-Za-z0-9]*_[0-9]+$ ]]; then
-    echo "$USAGE" >&2
-    exit 1
-fi
+# The branch names the worktree's directory, which this script removes to build it
+# again: a name that could lead out of the worktrees directory is refused.
+case "$1" in
+    "" | */* | .* | -*)
+        echo "$USAGE" >&2
+        echo "Error: '$1' is not a plain directory name" >&2
+        exit 1
+        ;;
+esac
 BRANCH="$1"
 
 # The base is a branch name, printed back by git as it is given.
@@ -760,18 +774,20 @@ if [ -z "$3" ] || [ "$(git check-ref-format --branch "$3" 2>/dev/null || true)" 
 fi
 BASE="$3"
 
-# The directory is resolved by the caller.
-case "$2" in
-    /*) ;;
-    *)
-        echo "Error: the worktrees directory must be an absolute path, got '$2'" >&2
-        exit 1
-        ;;
-esac
+# The three paths are resolved by the caller.
+for given in "$2" "$4" "$5"; do
+    case "$given" in
+        /*) ;;
+        *)
+            echo "Error: the worktrees directory, the main checkout and the Python must be absolute paths, got '${given}'" >&2
+            exit 1
+            ;;
+    esac
+done
 WORKTREES_DIR="$2"
-
-# Resolve main worktree reliably (works even if run from inside a worktree)
-MAIN_DIR="$(git worktree list --porcelain | head -1 | sed 's/^worktree //')"
+MAIN_DIR="$4"
+PYTHON="$5"
+SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 
 mkdir -p "$WORKTREES_DIR"
 # Use the verbatim form for `git worktree add` — git records this exact
@@ -840,7 +856,12 @@ if [ -f "${WORKTREE_DIR}/.git" ]; then
         fi
         # Git manages no moved worktree that holds a submodule: the repair
         # relinks the worktree alone, and git then fails inside.
-        if git -C "$MAIN_DIR" ls-tree "$(_sph_in "$MOVED_FROM" rev-parse --verify --quiet HEAD)" -- SPHarness | _sph_records_submodule \
+        MOVED_HARNESS="no"
+        # One on a branch with no commit records nothing.
+        if MOVED_HEAD="$(_sph_in "$MOVED_FROM" rev-parse --verify --quiet HEAD)"; then
+            MOVED_HARNESS="$(_sph_records_submodule "$MAIN_DIR" "$MOVED_HEAD")" || exit 1
+        fi
+        if [ "$MOVED_HARNESS" = "yes" ] \
             || { [ "$MOVED_ON_BRANCH" = "no" ] && ! git -C "$WORKTREE_DIR" status --porcelain >/dev/null 2>&1; }; then
             OLD_PLACE="${OLD_PLACE%/.git}"
             MOVE_BACK="mv $(printf '%q' "$WORKTREE_DIR") $(printf '%q' "$OLD_PLACE")"
@@ -1254,18 +1275,19 @@ else
     git -C "$MAIN_DIR" worktree add "$WORKTREE_DIR" -b "$BRANCH" "origin/${BASE}"
 fi
 
-_sph_fill_harness
+if ! HARNESS_RECORDED="$(_sph_records_submodule "$WORKTREE_DIR")"; then
+    _sph_drop_worktree
+    exit 1
+fi
+[ "$HARNESS_RECORDED" = "no" ] || _sph_fill_harness
 
 # One harness environment per repository, the main checkout's
 # .sph/venv; a new or rebuilt worktree gets a link to it, before the project's
 # brick. setup_task.py builds it before it calls this script.
-HARNESS_VENV="${MAIN_DIR}/.sph/venv"
-if [ -d "$HARNESS_VENV" ]; then
-    if [ ! -e "${WORKTREE_DIR}/.sph/venv" ] && [ ! -L "${WORKTREE_DIR}/.sph/venv" ]; then
-        mkdir -p "${WORKTREE_DIR}/.sph"
-        ln -s "$HARNESS_VENV" "${WORKTREE_DIR}/.sph/venv"
-        echo "Linked the harness's environment: ${WORKTREE_DIR}/.sph/venv -> ${HARNESS_VENV}" >&2
-    fi
+if ! "$PYTHON" "${SCRIPTS}/harness_env.py" --link "$WORKTREE_DIR" >&2; then
+    _sph_drop_worktree
+    echo "Error: the harness's environment could not be linked in ${WORKTREE_DIR} (${PYTHON} ${SCRIPTS}/harness_env.py --link): fix what is said above, then run the setup again" >&2
+    exit 1
 fi
 
 # The project's own brick, when the main checkout has one. It runs

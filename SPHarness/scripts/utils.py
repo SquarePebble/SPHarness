@@ -206,6 +206,10 @@ def table_cell(text: str) -> str:
     return text.replace("\\", "\\\\").replace("|", "\\|")
 
 
+# The form of a version, ``YYYY.MM.DD.N``, a group for each number; a tag puts its prefix before it.
+VERSION_FORM = r"(\d{4})\.(\d{2})\.(\d{2})\.(\d+)"
+
+
 # ---------------------------------------------------------------------------
 # Reading an issue
 # ---------------------------------------------------------------------------
@@ -224,19 +228,31 @@ class IssueReadError(Exception):
         self.detail = detail
 
 
-def read_issue(issue: int, fields: str = "labels", *, stdin: int | None = None) -> dict:
-    """``gh issue view <issue> --json <fields>``, the one reader of an issue's labels.
+def read_issue(
+    issue: int,
+    fields: str = "labels",
+    *,
+    stdin: int | None = None,
+    cwd: str | None = None,
+    timeout: float | None = None,
+) -> dict:
+    """``gh issue view <issue> --json <fields>``, the one reader of an issue's fields when its links are not needed
+    (``SPHarness/docs/harness-files.md``, "Reading an issue").
 
     ``fields`` is ``gh``'s comma list. ``labels`` comes back as a list of
     names and ``number`` as GitHub sends it; any other field is a string.
     A field GitHub answers ``null`` is its empty value (``[]``, ``""``).
-    Raises :class:`IssueReadError` when ``gh`` cannot be run, on a non-zero
+    Raises :class:`IssueReadError` when ``gh`` cannot be run, when it does not
+    answer within ``timeout`` seconds, on a non-zero
     exit, an answer that is
-    not a JSON object, a missing ``number`` or a malformed label. ``stdin`` is
+    not a JSON object, a missing ``number`` or a malformed label. ``stdin``,
+    ``cwd``, the directory whose repository is asked, and ``timeout`` are
     forwarded to :func:`run`.
     """
     try:
-        result = run_gh(["issue", "view", str(issue), "--json", fields], check=False, stdin=stdin)
+        result = run_gh(
+            ["issue", "view", str(issue), "--json", fields], check=False, stdin=stdin, cwd=cwd, timeout=timeout
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         raise IssueReadError(f"Failed to fetch issue #{issue}", str(exc) or repr(exc)) from exc
     if result.returncode != 0:

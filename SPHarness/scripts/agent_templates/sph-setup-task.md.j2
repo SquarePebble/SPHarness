@@ -76,8 +76,7 @@ guess costs a whole session.
 Ask one question with the question tool (in text in a session without
 it): **"Set up as `<kind>` · `<target>`, sessions named "`<short name>`",
 and start the `<phase word>` session?"** — the phase word is
-`[[ phase_words["diagnose-task"] ]]` for `bug` · `product` and
-`[[ phase_words["create-plan"] ]]` otherwise. Options `Set it up` ·
+[[ m.first_phase_by_lane(true) ]]. Options `Set it up` ·
 `Change something`. With `--no-worktree` leave the session out of the
 question: no session is started. When the request gives `--base
 <branch>`, add "on base `<base>`" after the lane: "Set up as `<kind>` ·
@@ -133,8 +132,8 @@ Give the command a timeout of 300000 ms: it starts the next session.
   session. A non-null `launch_error` is an error (**Waiting for the
   user.**, point 4): `Try again` starts the session with
   `python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir "<worktree>" --issue <N> --launch`,
-  `<phase>` being `diagnose-task` for `bug` · `product` and `create-plan`
-  otherwise, with a timeout of 300000 ms — when `message` says the session may
+  `<phase>` being `agent` of the script's answer without its `sph-`, with a
+  timeout of 300000 ms — when `message` says the session may
   have started anyway, first look for it with `claude agents`, and start
   nothing when it runs; `Stop here` ends the setup, the command to start
   it by hand in `message`.

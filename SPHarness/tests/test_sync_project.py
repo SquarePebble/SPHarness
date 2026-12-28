@@ -84,7 +84,9 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
 
 
 def _original_settings() -> dict[str, Any]:
-    return json.loads((HARNESS_INSTALL / "claude-settings.json").read_text(encoding="utf-8"))
+    import sync_project  # type: ignore[import-not-found]
+
+    return sync_project.settings_original(HARNESS_INSTALL)
 
 
 # --------------------------------------------------------------------------- #
@@ -314,7 +316,7 @@ def test_a_rule_the_harness_no_longer_has_goes_when_it_names_a_script(project: P
     """A general one stays: it may be the project's too."""
     project.sync()
     original = project.install / "claude-settings.json"
-    data = _original_settings()
+    data = json.loads(original.read_text(encoding="utf-8"))
     dropped = ["Bash(gh api:*)", "Bash(python SPHarness/scripts/verify.py:*)"]
     data["permissions"]["allow"] = [rule for rule in data["permissions"]["allow"] if rule not in dropped]
     original.write_text(json.dumps(data), encoding="utf-8")

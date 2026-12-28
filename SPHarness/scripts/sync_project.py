@@ -301,9 +301,19 @@ def _merged_env(current: dict[str, Any], original: dict[str, str]) -> dict[str, 
     return merged
 
 
+def settings_original(install: Path) -> dict[str, Any]:
+    """The original of the settings as a project receives it: the command of a hook is written once there, under a name
+    in ``hook_commands``, and each hook gives that name."""
+    original: dict[str, Any] = json.loads(_original(install, "claude-settings.json"))
+    commands = original.pop("hook_commands")
+    for hook in (hook for groups in original["hooks"].values() for group in groups for hook in group["hooks"]):
+        hook["command"] = commands[hook["command"]]
+    return original
+
+
 def _settings(root: Path, install: Path) -> Change | None:
     """The harness's part of the settings; every other key, value and entry keeps its place."""
-    original = json.loads(_original(install, "claude-settings.json"))
+    original = settings_original(install)
     text = _read(root, SETTINGS)
     try:
         data = {} if text is None else json.loads(text.removeprefix("\ufeff"))

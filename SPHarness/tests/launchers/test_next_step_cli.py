@@ -282,6 +282,62 @@ def test_handoff_passes_render_context_lane(monkeypatch: pytest.MonkeyPatch, tmp
     assert seen["lane"] == "bug-factory"
 
 
+_OF_LANE = {
+    "feature-product": {"create-plan", "implement-task"},
+    "feature-factory": {"create-plan", "implement-setup-task"},
+    "bug-product": {"diagnose-task", "implement-task"},
+    "bug-factory": {"create-plan", "implement-setup-task"},
+}
+_LANE_PHASES = ("create-plan", "diagnose-task", "implement-task", "implement-setup-task")
+
+
+@pytest.mark.parametrize("phase", [*_LANE_PHASES, "/implement-setup-task", "update-harness", "finish-task"])
+@pytest.mark.parametrize("lane", [*_OF_LANE, None])
+def test_a_phase_of_another_lane_is_refused(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, lane: str | None, phase: str
+) -> None:
+    """Exit 1, with nothing rendered, pinned or started; a phase of no lane never is, nor any when no lane is known."""
+    import next_step
+    import render_agents
+
+    done: list[str] = []
+
+    def build_payload(*_args: object, **_kwargs: object) -> dict:
+        done.append("pinned")
+        return {"message": "y"}
+
+    context = {"facts_state": "bound", "issue": 42, "lane": lane}
+    monkeypatch.setattr(render_agents, "build_render_context", lambda *a, **k: context)
+    monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: done.append("rendered"))
+    monkeypatch.setattr(next_step.claude_launcher, "build_payload", build_payload)
+    monkeypatch.setattr(sys, "argv", [*_handoff_argv(str(tmp_path), phase), "--launch"])
+    with pytest.raises(SystemExit) as exc:
+        next_step.main()
+    out = json.loads(capsys.readouterr().out)
+    bare = phase.removeprefix("/")
+    if lane is None or bare not in _LANE_PHASES or bare in _OF_LANE[lane]:
+        assert (exc.value.code, done) == (0, ["rendered", "pinned"])
+        return
+    assert (exc.value.code, done) == (1, [])
+    assert (list(out), out["error"]) == (["error", "detail"], "not a phase of the lane")
+    assert all(named in out["detail"] for named in (lane, *_OF_LANE[lane]))
+
+
+def test_the_lane_of_another_task_refuses_nothing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The worktree is on the branch of issue 41, whose labels say nothing of issue 42."""
+    import next_step
+    import render_agents
+
+    context = {"facts_state": "bound", "issue": 41, "lane": "bug-product"}
+    monkeypatch.setattr(render_agents, "build_render_context", lambda *a, **k: context)
+    monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
+    monkeypatch.setattr(next_step.claude_launcher, "build_payload", _capturing_build_payload({}))
+    monkeypatch.setattr(sys, "argv", _handoff_argv(str(tmp_path)))
+    with pytest.raises(SystemExit) as exc:
+        next_step.main()
+    assert exc.value.code == 0
+
+
 def test_a_led_launch_is_passed_to_the_launcher(work_dir: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """``--led`` and ``--model`` reach ``build_payload``; without ``--launch`` they mean nothing, and are refused."""
     import next_step

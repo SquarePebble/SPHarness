@@ -2204,21 +2204,31 @@ def test_start_round_roster_flag_overrides_the_lane(led: Ledger, mod: ModuleType
 def test_start_round_fails_when_the_lane_cannot_be_read(led: Ledger, mod: ModuleType, labels: list[str] | None) -> None:
     """Unreadable labels, or labels that declare no lane, never fall back to a default roster."""
 
-    def read_links(issue: int) -> dict[str, Any]:
-        if labels is None:
-            raise mod.issue_links.LinkError("gh api graphql exited 1")
-        return {"labels": labels}
-
-    led.monkeypatch.setattr(mod, "_task_axes", led.real["_task_axes"])
-    led.monkeypatch.setattr(mod.issue_links, "read_links", read_links)
+    _labels_on_github(led, labels or [], refuse=set() if labels else {"issue view"})
     err = led.fail("start-round")
-    assert "label" in err["error"]
+    assert "label" in err["error"] and err["detail" if labels is None else "labels"]
     assert not led.path.exists()  # no round was opened
 
 
-def test_task_axes_reads_the_lane_from_the_labels(mod: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(mod.issue_links, "read_links", lambda issue: {"labels": ["kind:bug", "target:product", "x"]})
-    assert mod._task_axes(7) == {"kind": "bug", "target": "product", "lane": "bug-product"}
+def test_a_round_opens_when_the_token_cannot_see_a_blocker(led: Ledger) -> None:
+    """The lane needs the labels alone: a link that GitHub hides, which fails the query of the links, stops nothing."""
+    github = _labels_on_github(led, ["kind:bug", "target:product", "x"], hidden={8})
+    assert led.start()["roster"] == [_EDGE, _CORRECT, _FIT, _REGRESSION]
+    assert led.data()["lane"] == "bug-product"
+    assert github.select("read") == []
+
+
+def _labels_on_github(led: Ledger, labels: list[str], **switches: Any) -> FakeGitHub:
+    """The task's labels are read for real, on a GitHub where the task waits for issue 8."""
+    import utils
+
+    github = FakeGitHub(**switches)
+    github.add(8)
+    github.add(ISSUE, labels=labels, blocked_by=[8])
+    real = utils.run
+    led.monkeypatch.setattr(led.mod, "_task_axes", led.real["_task_axes"])
+    led.monkeypatch.setattr(utils, "run", lambda cmd, **kw: github(cmd, **kw) if cmd[0] == "gh" else real(cmd, **kw))
+    return github
 
 
 def _whole_pr(merge_base: str, head: str) -> str:
@@ -5873,6 +5883,50 @@ def _lines(count: int) -> str:
     return "".join(f"line {i}\n" for i in range(count))
 
 
+_ORDINARY = _finding(severity="should-fix")
+
+
+@pytest.mark.parametrize(
+    ("path", "test"),
+    [
+        ("src/test/java/Menu.java", True),
+        ("Tests/menu.py", True),
+        ("web/__tests__/menu.js", True),
+        ("spec/menu.rb", True),
+        ("SPECS/menu.rb", True),
+        ("MenuTests/Menu.swift", True),
+        ("src/conftest.py", True),
+        ("test_menu.py", True),
+        ("src/menu_test.go", True),
+        ("src/menu.test.ts", True),
+        ("src/menu.spec.ts", True),
+        ("src/MenuTest.java", True),
+        ("src/MenuTests.cs", True),
+        ("tests", False),
+        ("src/contests/menu.py", False),
+        ("src/latest.py", False),
+        ("src/latest/menu.py", False),
+        ("src/testing.py", False),
+        ("src/specification/menu.py", False),
+        ("src/menu.py", False),
+    ],
+)
+def test_a_changed_path_is_a_test_by_its_name(mod: ModuleType, path: str, test: bool) -> None:
+    assert mod._is_test(path) is test
+
+
+def test_a_line_of_the_story_that_quotes_the_marker_declares_no_rework(led: Ledger, mod: ModuleType) -> None:
+    ctx = mod._Ctx(led.repo, ISSUE, PROTECTED)
+    for text, declared in (
+        ("Test-rework: why\n", True),
+        ("text\nTest-rework: why\n", True),
+        ("- the line `Test-rework: <why>`\n", False),
+        ("Test-rework:\nwhy\n", False),
+    ):
+        _commit(led.repo, STORY_REL, text)
+        assert mod._reworks_tests(ctx, _head(led.repo), SAMPLE_BASE) is declared, text
+
+
 def _accepted_in_round_2(led: Ledger, finding: dict[str, Any]) -> None:
     """Round 2 accepts ``finding``, whatever it asks."""
     _empty_rounds(led, 1)
@@ -5883,23 +5937,38 @@ def _accepted_in_round_2(led: Ledger, finding: dict[str, Any]) -> None:
 
 
 @pytest.mark.parametrize(
-    ("finding", "added", "mode", "reason"),
+    ("finding", "code", "tests", "rework", "mode", "reason"),
     [
-        (_finding(severity="should-fix"), 100, "check", "ordinary fixes"),
-        (_finding(severity="should-fix"), 101, "delta", "large fixes"),
-        (_finding(), 1, "delta", None),
-        (_grave(), 1, "delta", None),
+        (_ORDINARY, 100, 500, None, "check", "ordinary fixes"),
+        (_ORDINARY, 101, 0, None, "delta", "large fixes"),
+        (_ORDINARY, 50, 50, "the story says so", "check", "ordinary fixes"),
+        (_ORDINARY, 50, 51, "the story says so", "delta", "large fixes"),
+        (_ORDINARY, 0, 101, "the pull request holds nothing else", "delta", "large fixes"),
+        (_ORDINARY, 0, 101, None, "check", "ordinary fixes"),
+        (_ORDINARY, 0, 101, "git cannot say", "delta", "large fixes"),
+        (_finding(), 0, 1, None, "delta", None),
+        (_grave(), 0, 1, None, "delta", None),
+        (_finding(), 0, 1, "the story says so", "delta", None),
+        (_finding(), 0, 1, "the pull request holds nothing else", "delta", None),
     ],
-    ids=["ordinary", "large", "must-fix", "grave-if-true"],
 )
 def test_a_late_round_has_reviewers_after_a_serious_or_a_large_fix(
-    led: Ledger, finding: dict[str, Any], added: int, mode: str, reason: str | None
+    led: Ledger, finding: dict[str, Any], code: int, tests: int, rework: str | None, mode: str, reason: str | None
 ) -> None:
-    """The size of a fix is the code it adds and removes, tests included and texts left out."""
+    """The size of a fix is the code it adds and removes, texts left out, and tests too but in a rework of tests. The
+    pull request changes ``a.py`` before the fix, but where it holds nothing else than tests and texts."""
     _accepted_in_round_2(led, finding)
-    _commit(led.repo, "SPHarness/tests/test_new.py", _lines(added - 1 if added > 1 else added))
-    if added > 1:
-        _commit(led.repo, "b.py", "one\n")
+    if rework == "the story says so":
+        _commit(led.repo, STORY_REL, "# A story\n\nTest-rework: the tests of the menu go in one file\n")
+    elif rework == "the pull request holds nothing else":
+        fork = _head(led.repo)
+        led.monkeypatch.setattr(led.mod, "_merge_base", lambda ctx, head, branch: fork)
+    elif rework == "git cannot say":
+        led.monkeypatch.setattr(led.mod, "_merge_base", lambda ctx, head, branch: "0" * 40)
+    if tests:
+        _commit(led.repo, "src/tests/test_new.py", _lines(tests))
+    if code:
+        _commit(led.repo, "b.py", _lines(code))
     _commit(led.repo, _DOC, _lines(300))
     assert led.next()["action"] == "review"
     out = led.start()

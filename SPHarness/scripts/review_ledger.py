@@ -49,7 +49,8 @@ about, and a fix that the user chose and that a check finds missing,
 whatever its severity: it is made again without asking, but for a new
 question on it. From round 3 on too, reviewers read a fix only when it is
 a serious one (a ``must-fix``, or a finding that is grave if true and that
-the user has fixed) or a large one (``LARGE_FIX_LINES``); any other fix, one
+the user has fixed) or a large one (``LARGE_FIX_LINES``; the lines of tests
+count in a rework of tests alone, :func:`_reworks_tests`); any other fix, one
 that touches no code included, opens a ``check`` round — the verifier alone,
 no reviewer. The round cap is extended only while a fix is waiting.
 
@@ -106,6 +107,7 @@ import sys
 import traceback
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -117,7 +119,7 @@ import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
-from utils import atomic_write  # type: ignore[import-not-found]
+from utils import IssueReadError, atomic_write, read_issue  # type: ignore[import-not-found]
 
 VERSION = 1
 DIFF_CAP = 200
@@ -128,7 +130,7 @@ RELATION_KINDS = ("NEW", "DUPLICATE", "REOPENS", "FLIP-FLOP")
 CHECK_STATUSES = ("RESOLVED", "STILL-PRESENT")
 AUTO = "auto"
 MAX_REVIEW_ROUNDS = 4
-# From round 3 on, a fix of ordinary findings that changes more lines of code than this has reviewers.
+# From round 3 on, a fix of ordinary findings that changes more lines of code than this, tests left out, has reviewers.
 LARGE_FIX_LINES = 100
 # The last round of a factory task: round 1, then the check of its must-fix fixes.
 FACTORY_ROUNDS = 2
@@ -364,9 +366,9 @@ def _sync(ctx: _Ctx) -> str:
 def _task_axes(issue: int) -> dict[str, str]:
     """The task's ``kind``, ``target`` and ``lane``, from its issue's labels; exit 1 when they cannot be read."""
     try:
-        labels = issue_links.read_links(issue)["labels"]
-    except _GH_ERRORS as exc:
-        raise LedgerError(1, f"the labels of issue #{issue} could not be read", detail=str(exc) or repr(exc)) from exc
+        labels = read_issue(issue)["labels"]
+    except IssueReadError as exc:
+        raise LedgerError(1, f"the labels of issue #{issue} could not be read", detail=str(exc)) from exc
     axes = targets.parse_axes(labels)
     if not axes["lane"]:
         _fail(f"issue #{issue} does not declare its lane: one kind:* and one target:* label", labels=labels)
@@ -419,6 +421,20 @@ def _is_text(path: str) -> bool:
     return path not in CODE_UNDER_TEXT and path.startswith(TEXT_PREFIXES)
 
 
+# A test is known by its path, by the names that are usual in any language: one of its directories, or its file.
+_TEST_DIRECTORIES = frozenset({"test", "tests", "__tests__", "spec", "specs"})
+_TEST_FILES = ("conftest.py", "test_*", "*_test.*", "*.test.*", "*.spec.*", "*Test.*", "*Tests.*")
+# The line of a story whose task reworks tests, which its planner writes.
+_REWORK_RE = re.compile(r"^Test-rework:[ \t]*\S", re.MULTILINE)
+
+
+def _is_test(path: str) -> bool:
+    *directories, name = path.split("/")
+    return any(each.lower() in _TEST_DIRECTORIES or each.endswith("Tests") for each in directories) or any(
+        fnmatchcase(name, pattern) for pattern in _TEST_FILES
+    )
+
+
 @dataclass(frozen=True)
 class _Own:
     """What the task itself changed since the last reviewed head (:func:`_own_changes`)."""
@@ -428,8 +444,9 @@ class _Own:
     # Whether something changed; ``None`` when git cannot even compare the two commits.
     differs: bool | None
     paths: tuple[str, ...] = ()
-    # The lines added and removed in the files that are code.
+    # The lines added and removed in the files that are code, those of the tests apart.
     code_lines: int = 0
+    test_lines: int = 0
     # The base was merged.
     merged: bool = False
     # Code was solved by hand in such a merge.
@@ -500,7 +517,8 @@ def _own_changes(ctx: _Ctx, base: str, head: str, base_branch: str | None) -> _O
         args(),
         differs=bool(counts or by_hand),
         paths=tuple(sorted(by_hand.union(path for path, _lines in counts))),
-        code_lines=sum(lines for path, lines in counts if not _is_text(path)),
+        code_lines=sum(lines for path, lines in counts if not _is_text(path) and not _is_test(path)),
+        test_lines=sum(lines for path, lines in counts if not _is_text(path) and _is_test(path)),
         merged=bool(merges),
         solved=any(not _is_text(path) for path in by_hand),
     )
@@ -541,6 +559,23 @@ def _since_last_round(ctx: _Ctx, data: dict[str, Any], head: str) -> _Own:
     """What the task changed since the head of the last round."""
     last = data["rounds"][-1]
     return _own_changes(ctx, last["head"], head, last.get("base_branch"))
+
+
+def _reworks_tests(ctx: _Ctx, head: str, base_branch: str | None) -> bool:
+    """Whether the task reworks tests, whose lines then count as code: its story says so, or all the code that its pull
+    request changes up to ``head`` is tests. ``base_branch``: the PR's base, as the last round recorded it. True when
+    git cannot give the paths of the pull request."""
+    if _REWORK_RE.search(_story(ctx)):
+        return True
+    try:
+        merge_base = _merge_base(ctx, head, base_branch or _pr_base(ctx))
+    except LedgerError:
+        return True
+    changed = _git(ctx.root, *_diff_args(ctx, merge_base, head, "--name-only", "--no-renames", "-z"))
+    if changed.returncode != 0:
+        return True
+    code = [path for path in changed.stdout.split("\0") if path and not _is_text(path)]
+    return bool(code) and all(_is_test(path) for path in code)
 
 
 def open_round(root: Path, issue: int) -> dict[str, Any] | None:
@@ -720,12 +755,15 @@ def _is_serious(f: dict[str, Any]) -> bool:
     )
 
 
-def _round_mode(data: dict[str, Any], own: _Own, flags: set[str]) -> tuple[str, str | None] | None:
+def _round_mode(
+    data: dict[str, Any], own: _Own, flags: set[str], reworks_tests: Callable[[], bool]
+) -> tuple[str, str | None] | None:
     """The mode of the round after the last one, and why; ``None`` when there is nothing to review.
 
     From round 3 on, reviewers read a fix only where they find something: after a serious fix, or a large one, or beside a
     conflict with the base solved by hand in code. The verifier alone checks the others, in a ``check`` round. Once a
-    round is clean, a round reads the task's own code.
+    round is clean, a round reads the task's own code. ``reworks_tests`` (:func:`_reworks_tests`) is asked only when the
+    lines of the tests decide.
     """
     accepted = [f for f in data["findings"] if f["state"] == "accepted"]
     declared = "fixed without a commit" if "fixed-no-commit" in flags else None
@@ -749,7 +787,8 @@ def _round_mode(data: dict[str, Any], own: _Own, flags: set[str]) -> tuple[str, 
         return "delta", declared
     if own.solved:
         return "delta", declared or "a conflict solved by hand"
-    if own.code_lines > LARGE_FIX_LINES:
+    with_tests = own.code_lines + own.test_lines
+    if own.code_lines > LARGE_FIX_LINES or (with_tests > LARGE_FIX_LINES and reworks_tests()):
         return "delta", declared or "large fixes"
     return "check", declared or "ordinary fixes"
 
@@ -881,7 +920,7 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     if own is None:
         return new_round(1, "full", None, None)
     last = rounds[-1]
-    chosen = _round_mode(data, own, flags)
+    chosen = _round_mode(data, own, flags, lambda: _reworks_tests(ctx, head, last.get("base_branch")))
     if chosen is None:
         return {
             "status": "no-change",

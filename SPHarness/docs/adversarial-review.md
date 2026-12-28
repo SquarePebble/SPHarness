@@ -461,9 +461,18 @@ loop" below.
   and that the user chose to fix, its fix made again included. *Code*: every
   path but text, which is `docs/` and `SPHarness/docs/` (except
   `SPHarness/docs/method.md`) and `SPHarness/scripts/agent_templates/`; the
-  tests are code. The lines added and the lines removed both count. A fix
-  that left no commit is declared with `--fixed-no-commit`, and follows the
+  tests are code. The lines added and the lines removed both count, but for
+  those of the tests: they count in the 100 lines only when the task reworks
+  tests. A fix that left no commit is declared with `--fixed-no-commit`, and follows the
   table; after round 1, the round is full all the same.
+- **A test is known by its path**: one of its directories is `test`, `tests`,
+  `__tests__`, `spec` or `specs`, in any case, or ends in `Tests`; or its file is
+  `conftest.py`, `test_*`, `*_test.*`, `*.test.*`, `*.spec.*`, `*Test.*` or
+  `*Tests.*`.
+- **A task reworks tests** when its story has the line `Test-rework: <why>`, at
+  the start of a line, which its planner writes; or when all the code that its
+  pull request changes is tests, up to the head of the round. When git cannot
+  give the paths of the pull request, the lines of the tests count too.
 - **A `check` round** has no reviewer: the verifier alone checks the
   accepted findings. It counts toward the cap, and a fix that did not land
   reopens its finding.

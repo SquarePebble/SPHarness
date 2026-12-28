@@ -117,6 +117,11 @@ nor declared:
   state, and the doc in the fix plan's list of files;
 [% endif %]
 - it is not concerned → the line `Doc-OK: <doc path> — <reason>`.
+
+**A rework of tests.** When the task is to rework tests, beside other code
+or not, the story holds the line `Test-rework: <why>`, at the start of a
+line. The code review leaves the lines of tests out when it asks whether a
+fix is large enough to be read by its reviewers again: this line counts them.
 [% endif %]
 
 **What is next.** A script keeps the review record,

@@ -186,7 +186,8 @@ the project's environment is the project's.
   (`SPHarness/scripts/harness_env.py`, the one module that builds the path);
   no setting names another. One environment per repository: the main
   checkout's `.sph/venv` is a directory, a worktree's a link to it, which
-  `SPHarness/scripts/worktree-setup.sh` makes in every new worktree before the
+  `SPHarness/scripts/worktree-setup.sh` makes in every new worktree, by
+  `harness_env.py --link <worktree>`, before the
   project's brick ([project-scripts.md](project-scripts.md)). Git ignores
   `.sph/venv`.
 - **The setup** — `python3 SPHarness/scripts/harness_env.py --setup` builds the

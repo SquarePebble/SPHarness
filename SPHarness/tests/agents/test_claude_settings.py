@@ -1,13 +1,12 @@
 """What the harness puts in a project's ``.claude/settings.json``: the agents run their scripts without a prompt.
 
-The original is read, ``SPHarness/install/claude-settings.json``;
+The original is read, ``SPHarness/install/claude-settings.json``, as ``sync_project.py`` gives it;
 ``check_project.py`` says whether a project holds it.
 """
 
 from __future__ import annotations
 
 import fnmatch
-import json
 import os
 import re
 import subprocess
@@ -50,7 +49,10 @@ SCRIPTS = (
 
 
 def _settings() -> dict:
-    return json.loads((HARNESS_INSTALL / "claude-settings.json").read_text(encoding="utf-8"))
+    """As a project receives them."""
+    import sync_project  # type: ignore[import-not-found]
+
+    return sync_project.settings_original(HARNESS_INSTALL)
 
 
 def _allow() -> list[str]:

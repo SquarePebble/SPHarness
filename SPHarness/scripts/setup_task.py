@@ -13,9 +13,12 @@ The issue is an existing one, a new one (``--new``: the body is read
 from ``--body-file``, the labels must declare the lane), or the one
 ``what_next.py`` picks (``--auto``). The next phase follows the lane:
 ``diagnose-task`` for ``bug-product``, ``create-plan`` for every other
-lane, unless ``--next-cmd`` names one.
+lane (``launchers/phases.py``), unless ``--next-cmd`` names one.
 
-An unknown ``--next-cmd`` is refused before any ``gh`` or git call.
+An unknown ``--next-cmd`` is refused before any ``gh`` or git call; a plan or
+an implementation phase that is not of the task's lane, as soon as the lane
+is known: before ``--new`` files the issue, and before the blockers of an
+existing one are checked.
 With a worktree, the project settings (``.sph/settings.json``) are
 read and the worktrees directory checked next, before any issue, branch
 or worktree is created. The project's prefix is read from the
@@ -116,7 +119,7 @@ not be read: no blocker was checked) and the launcher's keys:
 exit 0), ``run``.
 
 Exit codes: 0 = done; 1 = a failure (a JSON ``error``, ``--account credits``
-with no key command set, ``no key``, and an incomplete lane declaration included, with its ``missing`` axes; once ``--new`` has
+with no key command set, ``no key``, a ``--next-cmd`` of another lane, ``not a phase of the lane``, and an incomplete lane declaration included, with its ``missing`` axes; once ``--new`` has
 filed its issue, every failure also carries ``filed_issue``, its number,
 for a rerun on that issue instead of filing another); 2 = bad
 arguments, an unknown ``--next-cmd`` included, or project settings (``bad project settings``, ``worktrees
@@ -161,7 +164,10 @@ import what_next  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
+    NOT_OF_LANE,
     UnknownPhaseError,
+    first_phase,
+    not_of_lane,
     phase_name,
     resolve_agent_for_next_cmd,
 )
@@ -247,9 +253,16 @@ def check_declaration(issue: int, title: str, labels: list[str]) -> None:
         sys.exit(1)
 
 
-def next_phase(lane: str | None) -> str:
-    """The phase after setup: the bug × product lane diagnoses first."""
-    return "/diagnose-task" if lane == "bug-product" else "/create-plan"
+def _lane(labels: list[str]) -> str | None:
+    return targets.parse_axes(labels)["lane"] or None
+
+
+def check_next_cmd(next_cmd: str | None, labels: list[str]) -> None:
+    """Exit 1 when ``--next-cmd`` names a phase of another lane than the one that ``labels`` declare."""
+    refused = not_of_lane(next_cmd, _lane(labels)) if next_cmd is not None else None
+    if refused is not None:
+        output_json({"error": NOT_OF_LANE, "detail": refused})
+        sys.exit(1)
 
 
 def blocker_message(kind: str, issue: int, blockers: list[dict]) -> str:
@@ -381,18 +394,14 @@ def check_creatable(directory: Path) -> None:
 def pick_auto() -> tuple[int, str]:
     """The issue ``what_next.py`` picks, and why; exit 3 when there is none."""
     try:
-        issues = issue_links.read_open_issues()
-    except _LINK_ERRORS as exc:
+        result = what_next.ready()
+    except what_next.READ_ERRORS as exc:
         output_json({"error": "the open issues could not be read", "detail": str(exc) or repr(exc)})
         sys.exit(1)
-    in_progress, warning = what_next.in_progress_branches()
-    result = what_next.rank(issues, in_progress, None, what_next._now())
-    if warning:
-        result["warnings"].append(warning)
     pick = result["pick"]
     if pick is None:
-        table = what_next.render_table(result, None)
-        output_json({"stop": "nothing_to_start", "message": f"{table}\n\nNothing unblocked to start automatically."})
+        message = f"{result['table']}\n\nNothing unblocked to start automatically."
+        output_json({"stop": "nothing_to_start", "message": message})
         sys.exit(3)
     why = next(entry["why"] for entry in result["unblocked"] if entry["number"] == pick)
     return pick, why
@@ -862,6 +871,7 @@ def main() -> None:
             check_creatable(worktrees)
         given = args.labels.split(",")
         body = read_new(args.body_file, [name for name in given if not task_base.is_base_label(name)])
+        check_next_cmd(args.next_cmd, given)
         # The base exists on origin and its label in the repository before the issue is filed.
         base = args.base or setting
         check_on_origin(main_dir, base)
@@ -890,11 +900,12 @@ def main() -> None:
     if found is None:
         found = read_existing(issue)
         check_declaration(issue, found.title, found.labels)
+        check_next_cmd(args.next_cmd, found.labels)
         if found.links is not None and not args.despite_blockers:
             check_links(issue, found.links, rerun_despite_blockers(args, issue))
     labels, links_warning = found.labels, found.links_warning
-    lane = targets.parse_axes(labels)["lane"] or None
-    next_cmd = args.next_cmd or next_phase(lane)
+    lane = _lane(labels)
+    next_cmd = args.next_cmd or first_phase(lane)
 
     if main_dir is None:
         # A branch-only setup of an existing issue: after the lane and blocker checks, before git fetch.
@@ -939,7 +950,8 @@ def main() -> None:
         worktree_absent = not _holds_git(work)
         setup_script = main_dir / "SPHarness" / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
-            ["bash", str(setup_script), branch, str(work.parent), base],
+            # The script may remove the worktree by whose link this one runs.
+            ["bash", str(setup_script), branch, str(work.parent), base, str(main_dir), harness_env.running(main_dir)],
             capture_output=True,
             text=True,
             cwd=str(main_dir),

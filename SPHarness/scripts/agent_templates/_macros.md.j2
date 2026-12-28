@@ -18,6 +18,15 @@ lane follows the default flow, the one this prompt describes. An empty
 user. [[ "This phase can go on without them." if tail == "readonly" else "The quality gate fails until they are set; its message gives the\ncommands, and the lane is the user's choice." ]]
 [%- endif -%]
 [%- endmacro -%]
+{#- The first phase of each lane, one line per lane: `word` true gives the
+    word that session titles use for it. -#}
+[%- macro first_phase_by_lane(word) -%]
+[%- for lane, phase in first_phases.items() -%]
+`[[ phase_words[phase] if word else phase ]]` for `[[ lane | replace("-", "` · `") ]]`
+[%- if not loop.last %],
+[% endif -%]
+[%- endfor -%]
+[%- endmacro -%]
 {#- The hand-off of a planner to an implement phase. Call it as
     `[% call m.handoff("<next_cmd>") %]` with the banner lines as the body.
     No question: the alignment check is the user's go, so
