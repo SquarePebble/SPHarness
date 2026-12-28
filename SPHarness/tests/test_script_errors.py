@@ -19,15 +19,13 @@ BAD = {
     "fetch_issue": ["--issue", "x"],
     "create_pr": ["--title", "T", "--summary", "S", "--issue", "x"],
     # These give every outcome in one form of their own.
-    "finish_task": ["--work-dir", "{work}", "--wait", "-1"],
+    "finish_task": ["--work-dir", "{work}", "--merged-pr", "nobody"],
     "abandon_task": ["--issue", "x"],
-    "pr_ready": ["--work-dir", "{work}", "--pr", "0"],
     "close_session": ["--issue", "42", "--all"],
 }
 OWN_FORM = {
     "finish_task": {"status": "error"},
     "abandon_task": {"status": "error"},
-    "pr_ready": {"status": "error"},
     "close_session": {"closed": False},
 }
 

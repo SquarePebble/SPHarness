@@ -512,9 +512,8 @@ loop" below.
 
 `start-round` records the task's lane in the ledger (`"lane"`) when it
 opens round 1, from the issue's labels; `next-round`, `triage` and `cap`
-read it there. A ledger without a lane — one started before, or a
-roster chosen by hand with `--bug-product` / `--no-bug-product` —
-follows the product rules. A factory lane (`feature-factory`,
+read it there. A ledger without a lane, one started before, follows the
+product rules. A factory lane (`feature-factory`,
 `bug-factory`):
 
 - **Round 1** is a full review, triaged as in any lane (round ≤ 2).
@@ -569,8 +568,7 @@ follows the product rules. A factory lane (`feature-factory`,
 
 `start-round` picks the roster from the round's mode and number and the
 task's lane — the one the ledger recorded, else the issue's labels; it
-fails when they cannot be read. `--bug-product` / `--no-bug-product`
-choose the column by hand.
+fails when they cannot be read.
 
 | Round | Roster | `bug-product` lane |
 |---|---|---|

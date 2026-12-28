@@ -22,7 +22,6 @@ from .store import _note
 
 _RETARGET = (
     "reported_severity",
-    "severity_action",
     "severity",
     "where",
     "verdict",
@@ -33,12 +32,6 @@ _RETARGET = (
     "grave_if_true",
     "settled",
 )
-
-
-def _severity_action(el: dict[str, Any]) -> str:
-    """``keep`` / ``demote`` / ``promote`` — derived by comparing ``graded`` to the reported severity."""
-    delta = _SEV_RANK[_effective(el)] - _SEV_RANK[el["severity"]]
-    return "keep" if delta == 0 else ("promote" if delta > 0 else "demote")
 
 
 def _id_num(fid: str) -> int:
@@ -119,7 +112,6 @@ def _retarget(live: dict[str, Any], el: dict[str, Any]) -> str:
     live.update(
         {
             "reported_severity": el["severity"],
-            "severity_action": _severity_action(el),
             "severity": _effective(el),
             "where": el["where"],
             "verdict": el["verdict"],
@@ -214,7 +206,6 @@ def _reconcile(
                 "round": n,
                 "source": el["source"],
                 "reported_severity": el["severity"],
-                "severity_action": _severity_action(el),
                 "severity": _effective(el),
                 "where": el["where"],
                 "title": el["title"],

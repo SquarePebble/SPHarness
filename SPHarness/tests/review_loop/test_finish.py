@@ -1,6 +1,8 @@
-"""``finish`` ends the loop, ``show`` prints the ledger."""
+"""``finish`` ends the loop, and its comment holds the ledger's table; what the verifier is told of each decision."""
 
 from __future__ import annotations
+
+from typing import Any
 
 from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._sample import SAMPLE_NAMES
@@ -26,33 +28,30 @@ from SPHarness.tests.review_loop._ledger import (
     _story,
 )
 
-from review_loop import vcs  # type: ignore[import-not-found]  # isort: skip
+from review_loop import store, vcs  # type: ignore[import-not-found]  # isort: skip
+from review_loop.finish import _md  # type: ignore[import-not-found]  # isort: skip
+
+
+def _with_file_changes(led: Ledger, head: str) -> dict[str, Any]:
+    """The ledger as the verifier gets it in a round on ``head``."""
+    return vcs._with_file_changes(store._Ctx(led.repo, ISSUE, protected=frozenset()), led.data(), head)
 
 
 # ---------------------------------------------------------------------------
-# show
+# The table of the comment, and what changed since each decision
 # ---------------------------------------------------------------------------
 
 
-def test_show_json_whole_ledger(led: Ledger) -> None:
-    assert led.ok("show") == {"version": 1, "rounds": [], "findings": []}
-    led.load(FIX_PENDING)
-    out = led.ok("show", "--format", "json")
-    assert out == led.data()
-    assert "file_changed" not in out["findings"][0]
-
-
-def test_show_md_table(led: Ledger) -> None:
+def test_the_table_of_the_comment(led: Ledger) -> None:
     led.round(_obj([_finding(title="pipe | inside")]), {"F-001": ("rejected", "user")})
-    out = led.ok("show", "--format", "md")
-    lines = out.strip().splitlines()
+    lines = _md(led.data()).splitlines()
     assert lines[0] == "| ID | Round | Source | Sev | Where | Title | State | By | Relation |"
     assert lines[2] == (
         "| F-001 | 1 | sph-review-edge-case-hunter | must-fix | a.py:1 | pipe \\| inside | rejected | user |  |"
     )
 
 
-def test_show_head_file_changed_true_false_null(led: Ledger) -> None:
+def test_file_changed_true_false_null(led: Ledger) -> None:
     _commit(led.repo, "b.py", "b\n")
     led.round(
         _obj(
@@ -71,7 +70,7 @@ def test_show_head_file_changed_true_false_null(led: Ledger) -> None:
         },
     )
     head = _commit(led.repo, "a.py", "changed\n")
-    out = led.ok("show", "--head", head)
+    out = _with_file_changes(led, head)
     by_id = {f["id"]: f for f in out["findings"]}
     assert by_id["F-001"]["file_changed"] is True
     assert "+changed" in out["diffs"][by_id["F-001"]["diff_since_decision"]]
@@ -80,12 +79,12 @@ def test_show_head_file_changed_true_false_null(led: Ledger) -> None:
     assert (by_id["F-004"]["file_changed"], by_id["F-004"]["diff_since_decision"]) == (None, None)
 
 
-def test_show_head_git_error_is_null(led: Ledger) -> None:
+def test_git_error_is_null(led: Ledger) -> None:
     led.load(FIX_PENDING)
     data = led.data()
     data["rounds"][0]["head"] = "0" * 40
     led.write(data)
-    out = led.ok("show", "--head", _head(led.repo))
+    out = _with_file_changes(led, _head(led.repo))
     assert out["findings"][0]["file_changed"] is None
 
 
@@ -97,7 +96,7 @@ def test_the_diffs_since_a_decision_are_given_once_and_to_the_rejected_alone(led
     kept = [_finding("C-3", where="a.py:3", title="to fix")]
     decisions = {"F-002": ("rejected", "user"), "F-003": ("rejected", "user"), "F-004": ("accepted", None)}
     led.round(_obj([*rejected, *kept], [_check("F-001")]), decisions)
-    out = led.ok("show", "--head", _commit(led.repo, "a.py", "changed\n"))
+    out = _with_file_changes(led, _commit(led.repo, "a.py", "changed\n"))
     resolved, first, second, accepted = out["findings"]
     assert first["diff_since_decision"] == second["diff_since_decision"] == "a.py@2"
     assert list(out["diffs"]) == ["a.py@2"] and "+changed" in out["diffs"]["a.py@2"]
@@ -105,17 +104,17 @@ def test_the_diffs_since_a_decision_are_given_once_and_to_the_rejected_alone(led
         assert (f["state"], f["file_changed"]) == (state, True) and "diff_since_decision" not in f
 
 
-def test_show_head_skips_undecided(led: Ledger) -> None:
+def test_skips_undecided(led: Ledger) -> None:
     led.start()
     led.add(_obj([_asked()]))
-    out = led.ok("show", "--head", _head(led.repo))
+    out = _with_file_changes(led, _head(led.repo))
     assert "file_changed" not in out["findings"][0]
 
 
-def test_show_diff_since_decision_is_capped(led: Ledger) -> None:
+def test_diff_since_decision_is_capped(led: Ledger) -> None:
     led.round(_obj([_finding()]), {"F-001": ("rejected", "user")})
     head = _commit(led.repo, "a.py", "".join(f"line {i}\n" for i in range(500)))
-    lines = led.ok("show", "--head", head)["diffs"]["a.py@1"].splitlines()
+    lines = _with_file_changes(led, head)["diffs"]["a.py@1"].splitlines()
     assert len(lines) == vcs.DIFF_CAP
     assert lines[-1].startswith("... [truncated: ")
 

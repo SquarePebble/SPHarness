@@ -1,4 +1,4 @@
-"""``finish`` and ``show``: the comment on the pull request, and the ledger printed."""
+"""``finish``: the end of the loop, and the comment on the pull request."""
 
 from __future__ import annotations
 
@@ -146,12 +146,3 @@ def _md(data: dict[str, Any]) -> str:
         ]
         rows.append("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
     return "\n".join(rows)
-
-
-def cmd_show(ctx: _Ctx, args: argparse.Namespace) -> Any:
-    data = load(ctx.path)
-    if args.format == "md":
-        return _md(data)
-    if args.head:
-        return vcs._with_file_changes(ctx, data, vcs._commit_sha(ctx, args.head))
-    return data

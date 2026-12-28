@@ -152,7 +152,7 @@ def _require_started(
 
 
 def _commit_sha(ctx: _Ctx, rev: str) -> str:
-    """Full SHA of ``rev`` — exit 1 on an unknown commit (never passed raw to git diff)."""
+    """Full SHA of ``rev`` — exit 1 on an unknown commit."""
     proc = _git(ctx.root, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{rev}^{{commit}}")
     if proc.returncode != 0:
         _fail("unknown commit", head=rev)

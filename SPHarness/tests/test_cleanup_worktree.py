@@ -1,6 +1,6 @@
 """Tests for ``SPHarness/scripts/cleanup_worktree.py`` — the worktree removal.
 
-The script un-registers and deletes a task's linked worktree, and never
+It un-registers and deletes a task's linked worktree, and never
 touches its branch. Ownership is proven against the main worktree's
 registration before anything is removed: the main checkout, a
 subdirectory, an unrelated clone or an unprovable path is refused. The
@@ -10,18 +10,14 @@ the worktree itself) may be gone.
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, make_sample
 
-SCRIPT = HARNESS_SCRIPTS / "cleanup_worktree.py"
 BRANCH = SAMPLE_NAMES.branch(77)
 
 
@@ -43,74 +39,32 @@ def _branches(main: Path) -> list[str]:
     return _git(main, "branch", "--format=%(refname:short)").split()
 
 
-def _run_main(monkeypatch: pytest.MonkeyPatch, capsys, argv: list[str]) -> dict:
+def _refused(work: Path) -> str:
+    """The removal of ``work``, which fails: its error."""
     import cleanup_worktree
 
-    monkeypatch.setattr("sys.argv", ["cleanup_worktree.py", *argv])
-    cleanup_worktree.main()
-    return json.loads(capsys.readouterr().out)
+    error = cleanup_worktree.remove_worktree(work)
+    assert error is not None
+    return str(error)
 
 
-def _refused(monkeypatch: pytest.MonkeyPatch, capsys, work: Path) -> tuple[int, dict]:
-    """The removal of ``work``, which fails: its exit code and its error."""
-    with pytest.raises(SystemExit) as stopped:
-        _run_main(monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force"])
-    out = json.loads(capsys.readouterr().out)
-    assert list(out) == ["error", "detail"]
-    return int(stopped.value.code or 0), out
+@pytest.mark.parametrize("inside", [False, True], ids=["from-the-main-checkout", "from-inside-the-worktree"])
+def test_removal_keeps_the_branch(main_and_worktree, monkeypatch, inside: bool) -> None:
+    """Process cwd == work_dir too: the main worktree is resolved before removal."""
+    import cleanup_worktree
 
-
-def test_removal_keeps_the_branch(main_and_worktree, monkeypatch, capsys) -> None:
-    """The removal's JSON, key for key; the branch stays."""
     main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    out = _run_main(monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force"])
-    assert out == {
-        "status": "removed",
-        "worktree_path": str(work),
-        "worktree_remove_error": None,
-        "branch_deleted": False,
-        "branch_delete_error": None,
-        "branch_absent": False,
-        "message": "Worktree SMP_77 fully cleaned up.",
-    }
+    monkeypatch.chdir(work if inside else main)
+    assert cleanup_worktree.remove_worktree(work) is None
     assert not work.exists()
+    assert str(work) not in _git(main, "worktree", "list", "--porcelain")
     assert BRANCH in _branches(main)
-
-
-def test_launched_from_inside_the_worktree_still_removes_it(main_and_worktree) -> None:
-    """Process cwd == work_dir: the main worktree is resolved before removal."""
-    main, work = main_and_worktree
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--work-dir", str(work), "--issue", "77", "--force"],
-        cwd=work,
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr
-    out = json.loads(result.stdout)
-    assert out["status"] == "removed", out
-    assert out["message"] == f"Worktree {BRANCH} fully cleaned up."
-    assert not work.exists()
-    assert BRANCH in _branches(main)
-
-
-@pytest.mark.real_task_names
-def test_dir_gone_errors(main_and_worktree, monkeypatch, capsys) -> None:
-    """A missing dir is a bad argument: the stop of every script, exit 2."""
-    import shutil
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-    shutil.rmtree(work)
-    code, out = _refused(monkeypatch, capsys, work)
-    assert (code, out["error"]) == (2, "directory not found") and str(work) in out["detail"]
 
 
 # --- Never rmtree the main checkout or an unregistered path ------------------
 
 
-def test_refuses_an_unrelated_clone(main_and_worktree, monkeypatch, capsys) -> None:
+def test_refuses_an_unrelated_clone(main_and_worktree, monkeypatch) -> None:
     """An unrelated clone that happens to be on the task branch is not registered in this
     repo's worktree list — refuse."""
     main, work = main_and_worktree
@@ -122,8 +76,7 @@ def test_refuses_an_unrelated_clone(main_and_worktree, monkeypatch, capsys) -> N
     _git(other, "commit", "-q", "-m", "init")
     _git(other, "checkout", "-q", "-b", BRANCH)
     monkeypatch.chdir(main)  # the process runs from THIS repo's main checkout
-    code, out = _refused(monkeypatch, capsys, other)
-    assert code == 1 and "not a registered linked worktree" in out["detail"]
+    assert "not a registered linked worktree" in _refused(other)
     assert other.exists()
 
 
@@ -237,7 +190,7 @@ def test_registered_branch_resolves_symlinked_paths(main_and_worktree, tmp_path)
 # --- A leftover dir from a partially failed remove is retryable --------------
 
 
-def test_leftover_dir_after_failed_remove_is_cleaned_on_retry(main_and_worktree, monkeypatch, capsys) -> None:
+def test_leftover_dir_after_failed_remove_is_cleaned_on_retry(main_and_worktree, monkeypatch) -> None:
     """A partially failed ``git worktree remove`` can drop the
     registration (and its admin dir) yet leave the worktree directory — with its
     ``.git`` file — behind. A re-run recognises that leftover via its ``.git``
@@ -272,12 +225,11 @@ def test_leftover_dir_after_failed_remove_is_cleaned_on_retry(main_and_worktree,
     assert cleanup_worktree._registered_branch(main, work)[0] == "absent"
     assert not admin.exists()
     # The re-run proves the leftover is ours and removes it (no git worktree remove).
-    out = _run_main(monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force"])
-    assert out["status"] == "removed", out
+    assert cleanup_worktree.remove_worktree(work) is None
     assert not work.exists()
 
 
-def test_absent_leftover_with_foreign_gitdir_is_refused(main_and_worktree, monkeypatch, capsys) -> None:
+def test_absent_leftover_with_foreign_gitdir_is_refused(main_and_worktree, monkeypatch) -> None:
     """An 'absent' dir whose ``.git`` gitdir points into another repo is
     not ours — refuse and leave it (and its contents) intact."""
     import cleanup_worktree
@@ -301,7 +253,7 @@ def test_absent_leftover_with_foreign_gitdir_is_refused(main_and_worktree, monke
 # --- A plain-``mv``'d worktree keeps a live admin dir → refuse ---------------
 
 
-def test_mvd_worktree_with_live_admin_dir_is_refused(main_and_worktree, monkeypatch, capsys) -> None:
+def test_mvd_worktree_with_live_admin_dir_is_refused(main_and_worktree, monkeypatch) -> None:
     """A worktree relocated with plain ``mv`` (not ``git worktree move``)
     keeps a *live* admin dir registered under its old path. Its new path looks
     unregistered ('absent') and its ``.git`` gitdir still resolves under this
@@ -315,7 +267,7 @@ def test_mvd_worktree_with_live_admin_dir_is_refused(main_and_worktree, monkeypa
     work.rename(moved)  # plain mv: <common>/worktrees/SMP_77 admin dir stays live
     # sanity: the moved path is unregistered, its .git still points into our repo
     assert cleanup_worktree_module()._registered_branch(main, moved)[0] == "absent"
-    assert _refused(monkeypatch, capsys, moved)[0] == 1
+    assert "not a registered linked worktree" in _refused(moved)
     assert moved.exists() and (moved / "wip.txt").read_text() == "precious\n"
 
 
@@ -428,30 +380,3 @@ def test_remove_worktree_reports_a_git_remove_failure_with_dir_present(main_and_
     assert error is not None
     assert "cannot remove" in error and "rmtree failed" in error
     assert work.exists()
-
-
-# --- The task path: rmtree succeeded but remove_worktree flagged an error ----
-
-
-def test_removal_error_with_dir_gone_reports_removed_task_path(main_and_worktree, monkeypatch, capsys) -> None:
-    """When remove_worktree reports an error but the dir is actually
-    gone, prune the stale registration and report ``removed`` with the error
-    noted."""
-    import shutil
-
-    import cleanup_worktree
-
-    main, work = main_and_worktree
-    monkeypatch.chdir(main)
-
-    def fake_remove(wd):
-        shutil.rmtree(wd)  # the dir really is gone, registration left stale
-        return "git worktree remove hiccup"
-
-    monkeypatch.setattr(cleanup_worktree, "remove_worktree", fake_remove)
-    out = _run_main(monkeypatch, capsys, ["--work-dir", str(work), "--issue", "77", "--force"])
-    assert out["status"] == "removed"
-    assert out["worktree_remove_error"] == "git worktree remove hiccup"
-    # the stale registration was pruned
-    listing = _git(main, "worktree", "list", "--porcelain")
-    assert str(work) not in listing

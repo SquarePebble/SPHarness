@@ -38,7 +38,6 @@ SCRIPTS = (
     "issue_links.py",
     "led_phase.py",
     "plan_review.py",
-    "pr_ready.py",
     "review_ledger.py",
     "run_phase.py",
     "run_reviewers.py",

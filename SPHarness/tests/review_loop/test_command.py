@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._sample import SAMPLE_BASE
-from SPHarness.tests.review_loop._ledger import ISSUE, LEDGER_REL, Ledger, _commit, _git, _head, _obj
+from SPHarness.tests.review_loop._ledger import AXES, ISSUE, LEDGER_REL, Ledger, _commit, _git, _head, _obj
 
 from review_loop import vcs  # type: ignore[import-not-found]  # isort: skip
 
@@ -23,7 +23,7 @@ from review_loop import vcs  # type: ignore[import-not-found]  # isort: skip
 def test_corrupt_ledger_invalid_json_exits_2(led: Ledger) -> None:
     led.path.parent.mkdir(parents=True)
     led.path.write_text("{not json", encoding="utf-8")
-    assert "corrupt" in led.fail("show", code=2)["error"]
+    assert "corrupt" in led.fail("next-round", code=2)["error"]
 
 
 @pytest.mark.parametrize(
@@ -35,7 +35,7 @@ def test_corrupt_ledger_bad_version_or_shape_exits_2(led: Ledger, data: Any) -> 
     led.fail("close-round", code=2)
 
 
-@pytest.mark.parametrize("argv", [[], ["show", "--issue", "x"]])
+@pytest.mark.parametrize("argv", [[], ["next-round", "--issue", "x"]])
 def test_argparse_errors_exit_1_with_json(mod: ModuleType, argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
     assert mod.main(argv) == 1
     assert json.loads(capsys.readouterr().out)["error"].startswith("usage:")
@@ -44,7 +44,7 @@ def test_argparse_errors_exit_1_with_json(mod: ModuleType, argv: list[str], caps
 def test_not_a_repo_exits_1(mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     plain = tmp_path / "plain"
     plain.mkdir()
-    assert mod.main(["show", "--issue", "1", "--root", str(plain)]) == 1
+    assert mod.main(["next-round", "--issue", "1", "--root", str(plain)]) == 1
     assert json.loads(capsys.readouterr().out)["error"] == "not a git repo"
 
 
@@ -55,13 +55,14 @@ def test_root_defaults_to_cwd_repo_and_is_normalised(
     sub.mkdir()
     monkeypatch.chdir(sub)
     monkeypatch.setattr(vcs, "_sync", lambda ctx: _head(_repo))
+    monkeypatch.setattr(vcs, "_task_axes", lambda issue: dict(AXES))
     monkeypatch.setattr(vcs, "_pr_base", lambda ctx: SAMPLE_BASE)
     monkeypatch.setattr(vcs, "_merge_base", lambda ctx, head, branch: head)
-    assert mod.main(["start-round", "--issue", str(ISSUE), "--no-bug-product"]) == 0
+    assert mod.main(["start-round", "--issue", str(ISSUE)]) == 0
     assert (_repo / LEDGER_REL).exists()
     capsys.readouterr()
-    assert mod.main(["show", "--issue", str(ISSUE), "--root", str(sub)]) == 0
-    assert json.loads(capsys.readouterr().out)["rounds"][0]["n"] == 1
+    assert mod.main(["next-round", "--issue", str(ISSUE), "--root", str(sub)]) == 0
+    assert json.loads(capsys.readouterr().out)["round"] == 1
 
 
 # ---------------------------------------------------------------------------

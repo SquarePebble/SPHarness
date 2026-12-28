@@ -258,17 +258,14 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         _refuse_a_factory_round(data)
 
     def new_round(n: int, mode: str, base: str | None, reason: str | None) -> dict[str, Any]:
-        # Without a flag the roster follows the task's lane: the one the ledger recorded,
-        # else the issue's labels — recorded when they open round 1.
-        bug_product = args.bug_product
-        if bug_product is None and isinstance(data.get("lane"), str):
-            bug_product = data["lane"] == "bug-product"
-        elif bug_product is None and mode != "check":
+        # The roster follows the task's lane: the one the ledger recorded, else the issue's
+        # labels — recorded when they open round 1. A check round has no reviewer to choose.
+        lane = data.get("lane")
+        if not isinstance(lane, str) and mode != "check":
             lane = vcs._task_axes(ctx.issue)["lane"]
-            bug_product = lane == "bug-product"
             if n == 1:
                 data["lane"] = lane
-        roster = _roster(bool(bug_product), mode, n)
+        roster = _roster(lane == "bug-product", mode, n)
         rnd = {
             "n": n,
             "head": head,
