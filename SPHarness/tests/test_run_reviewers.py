@@ -23,7 +23,7 @@ import pytest
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import Sample
 from SPHarness.tests.conftest import FakeClaude, write_settings
-from SPHarness.tests.test_review_ledger import _finding
+from SPHarness.tests.review_loop._ledger import _finding
 
 A, B = "sph-review-edge-case-hunter", "sph-review-fit-auditor"
 LIGHT, FAST = "sph-plan-delta-auditor", "sph-finish-task"
@@ -897,18 +897,18 @@ class Rounds(Reviews):
     """The same worktree, on the branch of a task whose review the real ledger keeps; only the network is away."""
 
     def __init__(self, reviews: Reviews, monkeypatch: pytest.MonkeyPatch) -> None:
-        import review_ledger  # type: ignore[import-not-found]
+        from review_loop import vcs  # type: ignore[import-not-found]
 
         self.__dict__.update(reviews.__dict__)
         self.git("checkout", "-q", "-b", "SMP_7")
         self.commit(".gitignore", ".claude/\n.sph/\n")
         self.commit("a.py", "one\n")
         base = self.git("rev-parse", "HEAD~1")
-        monkeypatch.setattr(review_ledger, "_sync", lambda ctx: self.git("rev-parse", "HEAD"))
-        monkeypatch.setattr(review_ledger, "_merge_base", lambda ctx, head, branch: base)
-        monkeypatch.setattr(review_ledger, "_gh", lambda ctx, *args, stdin=None: "trunk\n")
+        monkeypatch.setattr(vcs, "_sync", lambda ctx: self.git("rev-parse", "HEAD"))
+        monkeypatch.setattr(vcs, "_merge_base", lambda ctx, head, branch: base)
+        monkeypatch.setattr(vcs, "_gh", lambda ctx, *args, stdin=None: "trunk\n")
         axes = {"kind": "feature", "target": "product", "lane": "feature-product"}
-        monkeypatch.setattr(review_ledger, "_task_axes", lambda issue: dict(axes))
+        monkeypatch.setattr(vcs, "_task_axes", lambda issue: dict(axes))
 
     def git(self, *args: str) -> str:
         return subprocess.run(["git", *args], cwd=self.work, capture_output=True, text=True, check=True).stdout.strip()
@@ -1283,10 +1283,10 @@ def test_a_failure_outside_leaves_the_round_open(
     rounds: Rounds, monkeypatch: pytest.MonkeyPatch, roster: list[str]
 ) -> None:
     """The merge is not at fault: the helper is not asked for another, and the answer says how to go on."""
-    import review_ledger  # type: ignore[import-not-found]
+    from review_loop import vcs  # type: ignore[import-not-found]
 
     with monkeypatch.context() as patch:
-        patch.setattr(review_ledger, "_merge_base", lambda ctx, head, branch: "0" * 40)
+        patch.setattr(vcs, "_merge_base", lambda ctx, head, branch: "0" * 40)
         answer = rounds.round(
             *(word for agent in ROSTER if agent not in roster for word in ("--without", agent)), code=1
         )

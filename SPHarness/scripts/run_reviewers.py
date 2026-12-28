@@ -109,6 +109,7 @@ import review_ledger  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import claude_cli, pin  # type: ignore[import-not-found]
+from review_loop import recording, rounds, store  # type: ignore[import-not-found]
 
 import utils  # type: ignore[import-not-found]
 
@@ -121,7 +122,7 @@ TRIES = 2
 REPLACED = "its prompt was replaced while it ran: the review was opened again, and this report is not of it"
 
 HELPER = "sph-review-runner"
-VERIFIER = review_ledger.VERIFIER
+VERIFIER = recording.VERIFIER
 
 # A report in the last words of a reviewer that handed none back: its heading, or that it found nothing.
 _REPORT = re.compile(r"^[ \t]*No findings\b|^### .*\bfindings\b", re.MULTILINE | re.IGNORECASE)
@@ -406,7 +407,7 @@ class _Reviewers:
             todo = f"its report is there: `{job.report}`" if job.error is None else f"start it: `{job.prompt}`"
             lines.append(f"- `{job.agent}` — {todo}")
         lines += ["", f"Merge the findings: {'yes' if merge else 'no'}.", *(["", note] if note else [])]
-        path = review_ledger.prompt_file(self._folder, HELPER)
+        path = store.prompt_file(self._folder, HELPER)
         utils.atomic_write(path, "\n".join(lines) + "\n")
         return path
 
@@ -647,7 +648,7 @@ class _Round:
         return {"message": self._reviewers.message, **{key: value for key, value in said.items() if value}}
 
     def _recorded(self, flags: list[str], without: list[str]) -> dict[str, Any]:
-        rnd = None if flags else review_ledger.open_round(self._work, self._issue)
+        rnd = None if flags else rounds.open_round(self._work, self._issue)
         if rnd is None:
             rnd = self._ledger("start-round", *flags)
             if rnd["status"] != "new":
@@ -662,14 +663,14 @@ class _Round:
         return self._verify(verifier, jobs)
 
     def _job(self, agent: str) -> _Job:
-        prompt, report = (file(self._folder, agent) for file in (review_ledger.prompt_file, review_ledger.report_file))
+        prompt, report = (file(self._folder, agent) for file in (store.prompt_file, store.report_file))
         job = _Job(agent, prompt, report)
         if agent != VERIFIER and self._has_report(agent):
             job.error = None
         return job
 
     def _has_report(self, agent: str) -> bool:
-        return bool(review_ledger.report_file(self._folder, agent).is_file())
+        return bool(store.report_file(self._folder, agent).is_file())
 
     # -- the steps -----------------------------------------------------------
 
@@ -889,7 +890,7 @@ def _jobs(runs: list[list[str]], work: Path, folder: Path) -> list[_Job]:
             prompt.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             raise ValueError(f"{agent}: its prompt file cannot be read: {given} ({exc})") from None
-        jobs.append(_Job(agent, prompt, review_ledger.report_file(folder, agent), asked=_which_file(prompt)))
+        jobs.append(_Job(agent, prompt, store.report_file(folder, agent), asked=_which_file(prompt)))
     return jobs
 
 
@@ -929,7 +930,7 @@ def main(argv: list[str] | None = None) -> int:
     assert main_checkout is not None and common is not None  # require_names found the repository
     protected = task_base.protected(task_base.require_setting(main_checkout, names))
     jobs: list[_Job] = []
-    folder = review_ledger.review_folder(work, args.issue)
+    folder = store.review_folder(work, args.issue)
     try:
         if args.round or len(args.run) > 1:
             _rendered(work, HELPER)

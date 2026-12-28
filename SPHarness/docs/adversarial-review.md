@@ -406,7 +406,9 @@ hold `Bash` carry the rule (`no_test_run` in
 
 The implement agent conducts the review of its own PR; it never reviews
 the code and never judges a finding. What is deterministic is a
-subcommand of `SPHarness/scripts/review_ledger.py`; what needs judgment stays
+subcommand of `SPHarness/scripts/review_ledger.py`, whose code is in the
+package `SPHarness/scripts/review_loop/`, one module per step of the
+loop, listed in its `__init__.py`; what needs judgment stays
 with the agent — merging the reviewers' findings, fixing, wording the
 follow-up issues, talking to the user. The procedure is the macro
 `review_loop()` of `SPHarness/scripts/agent_templates/_macros.md.j2`, and its

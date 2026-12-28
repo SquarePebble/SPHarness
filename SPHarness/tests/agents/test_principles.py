@@ -13,7 +13,7 @@ import pytest
 from SPHarness.tests.agents._rendered import agents_for, holders, plan_roster, section
 from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS, principles_readers
 
-import review_ledger  # type: ignore[import-not-found]  # isort: skip
+from review_loop import rounds  # type: ignore[import-not-found]  # isort: skip
 
 RULE = "**A breach of a principle.**"
 # The part of the one reviewer that answers for them.
@@ -58,7 +58,7 @@ def test_a_code_reviewer_answers_for_the_principles_in_every_round(bug_product: 
     """The correctness hunter from round 2 on, nobody in a ``check`` round. In round 1 it runs beside the fit auditor,
     and its prompt leaves the principles to that one."""
     agents = _render(None)
-    holders = {stem for stem in review_ledger._roster(bug_product, mode, n) if PART in agents[stem]}
+    holders = {stem for stem in rounds._roster(bug_product, mode, n) if PART in agents[stem]}
     assert holders == (set() if mode == "check" else {FIT, HUNTER} if n == 1 else {HUNTER})
 
 
