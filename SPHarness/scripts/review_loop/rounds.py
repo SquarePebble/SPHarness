@@ -46,7 +46,7 @@ def _roster(bug_product: bool, mode: str, n: int) -> list[str]:
     """The reviewers of round ``n``; the bug × product lane has its own.
 
     The fit auditor runs in round 1 only: its findings are should-fix by
-    design, fixed in round 1.
+    design, fixed in round 1, but for a heavy test, which nobody has to fix.
     """
     hunters = ["sph-review-edge-case-hunter", "sph-review-correctness-hunter"]
     if mode == "check":

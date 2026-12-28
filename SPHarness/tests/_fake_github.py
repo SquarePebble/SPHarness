@@ -16,7 +16,7 @@ What it answers, each with the name of its family (:meth:`FakeGitHub.select`):
   branches; ``queue``, a pull request and its merge queue;
 - ``gh api``: ``id``, ``body``, ``patch``, ``post`` (the two links), ``delete`` (a "blocked by" link), ``comment`` (a
   comment replaced by its number), ``files`` (of a pull request, one page of ``page_size`` without ``--paginate``);
-- ``gh issue view | list | create | edit | close``, ``gh label list | create``, ``gh repo view``, ``gh run list``,
+- ``gh issue view | list | create | edit | close``, ``gh label list | create``, ``gh repo view``, ``gh run list | view``,
   ``gh pr list | view | checks | create | comment | close | merge``: the family is the two words, but for ``create`` (an
   issue) and ``pr_list``;
 - ``ls_remote``, ``git ls-remote --heads origin …``, answered from ``branches``.
@@ -102,9 +102,13 @@ PULL_REQUEST: dict[str, Any] = {
     "headRepositoryOwner": {"login": "acme"},
     "comments": [],
     "files": [],
+    "mergedAt": None,
 }
 ISSUE_FIELDS = ("number", "title", "body", "state", "stateReason", "labels", "url")
-RUN_FIELDS = ("name", "workflowName", "status", "conclusion", "databaseId", "workflowDatabaseId", "event", "url")
+RUN_FIELDS = (
+    *("name", "workflowName", "status", "conclusion", "databaseId", "workflowDatabaseId", "event", "url"),
+    *("headBranch", "headSha"),
+)
 CHECK_FIELDS = ("name", "state", "bucket", "link")
 # The fields that the `--json` of each command may ask: it asks at least one.
 _FIELDS = {
@@ -113,6 +117,7 @@ _FIELDS = {
     "label list": ("name",),
     "repo view": ("defaultBranchRef", "url"),
     "run list": RUN_FIELDS,
+    "run view": ("jobs",),
     "pr list": PULL_REQUEST,
     "pr view": PULL_REQUEST,
     "pr checks": CHECK_FIELDS,
@@ -129,8 +134,9 @@ _OPTIONS = {
     "label list": ("--search --limit --json", ""),
     "label create": ("--color --description", ""),
     "repo view": ("--json --jq", ""),
-    "run list": ("--commit --branch --limit --json", ""),
-    "pr list": ("--head --state --json", ""),
+    "run list": ("--commit --branch --workflow --status --limit --json", ""),
+    "run view": ("--json", ""),
+    "pr list": ("--head --state --limit --json", ""),
     "pr view": ("--json --jq", ""),
     "pr checks": ("--json", ""),
     "pr create": ("--title --body --base --head", ""),
@@ -141,7 +147,6 @@ _OPTIONS = {
 # The options that the scripts always give, by family, with their one value when it matters.
 _ALWAYS: dict[str, dict[str, str | None]] = {
     "issue list": {"--state": "open"},
-    "pr_list": {"--head": None},
     "pr comment": {"--body-file": "-"},  # the text is on the standard input
     "comment": {"-F": "body=@-"},  # the same: `-f` would send "@-" itself
     "pr merge": {"--merge": None, "--match-head-commit": None},
@@ -683,10 +688,21 @@ class FakeGitHub:
         return self._show_run_list(asked, call, self.runs)
 
     def _show_run_list(self, asked: _Asked, _call: Call, runs: list[dict[str, Any]]) -> Response:
-        commit = asked.get("--commit")
-        found = [run for run in runs if commit is None or run.get("headSha", commit) == commit]
+        # A run counts for what it does not say.
+        wanted = {
+            "headSha": asked.get("--commit"),
+            "headBranch": asked.get("--branch"),
+            "conclusion": asked.get("--status"),
+        }
+        found = [run for run in runs if all(run.get(name, value) == value for name, value in wanted.items() if value)]
         shown = [{name: run.get(name) for name in asked.fields} for run in found]
         return (0, json.dumps(shown[: int(asked.get("--limit", 20))]), "")
+
+    def _on_run_view(self, asked: _Asked, _call: Call) -> Response:
+        found = next((run for run in self.runs if run.get("databaseId") == asked.number), None)
+        if found is None:
+            raise _Refused(f"failed to get run: HTTP 404: Not Found (run {asked.number})")
+        return (0, asked.print({"jobs": found.get("jobs", [])}), "")
 
     def _on_ls_remote(self, _asked: _Asked, _call: Call) -> Response:
         lines = [f"{index:040x}\trefs/heads/{name}\n" for index, name in enumerate(self.branches, 1)]
@@ -740,10 +756,11 @@ class FakeGitHub:
         return self.pr(self.prs[branch][0]["number"])
 
     def _on_pr_list(self, asked: _Asked, _call: Call) -> Response:
-        branch, wanted = asked.get("--head"), asked.get("--state", "open")
-        found = [{"headRefName": branch, **pr} for pr in self.prs.get(branch, [])]
+        head, wanted = asked.get("--head"), asked.get("--state", "open")
+        branches = self.prs if head is None else [head]
+        found = [{"headRefName": branch, **pr} for branch in branches for pr in self.prs.get(branch, [])]
         shown = [self._pr_fields(pr, asked) for pr in found if wanted in ("all", pr["state"].lower())]
-        return (0, json.dumps(shown), "")
+        return (0, json.dumps(shown[: int(asked.get("--limit", 30))]), "")
 
     def _branches_asked(self, asked: _Asked) -> list[tuple[str, str]]:
         """The alias and the branch of each part of the query ``prs``."""

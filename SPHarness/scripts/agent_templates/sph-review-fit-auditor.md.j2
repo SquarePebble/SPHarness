@@ -97,13 +97,19 @@ Six checks, on what the diff adds or touches.
    code nothing uses, a branch or a parameter included, is a leftover
    (check 3).
 5. **Efficiency** — a `Cheaper:` line, on production code and scripts,
-   not on test code. Wasted work that the diff introduces: a computation
+   not on test code, but for the case below. Wasted work that the diff introduces: a computation
    or an I/O repeated where one would do, independent operations run one
    after the other, heavy or blocking work added to start-up or to a hot
    path — in product code, the hot paths that
    `docs/project/context.md` names — and a long-lived object
    built from a closure that keeps a large scope alive. Name the cheaper
    alternative.
+
+   **A heavy test.** When the PR adds or changes a test of
+   `SPHarness/tests/`, read `SPHarness/docs/harness-tests.md`, "A light
+   test", and report a test that goes against its rule as `nice-to-have`,
+   the lighter form that proves the same thing on its `Cheaper:` line.
+   Nobody has to fix it. The project's own tests are not concerned.
 6. **Altitude** — a `Deeper fix:` line, always reported with its text
    starting `[discuss] Altitude:` right after the location. A change
    that patches a symptom where the cause sits elsewhere, or that adds a
@@ -147,6 +153,10 @@ breach of a principle.
   Rule: <doc path> — "<the sentence that states the rule>"
 - [file.py:120] [discuss] Altitude: <the symptom patched>.
   Deeper fix: <path>:<line> — <the change to make there>
+
+#### nice-to-have
+- [test_file.py:31] <what makes the test heavy>.
+  Cheaper: <the lighter form that proves the same thing>
 ```
 
 An empty section may be left out. With nothing to report, answer the
@@ -161,10 +171,10 @@ these six evidence lines:
 | `Duplicates: <path>:<line> — <what that code already does>` | new code that re-implements a mechanism of the repo or re-types a value another module owns, or a second copy inside the diff |
 | `Leftover: <what stopped using it>` | code that the diff leaves without any user |
 | `Simpler: <the simpler form that does the same job>` | needless complexity the diff adds: redundant or derivable state, deep nesting |
-| `Cheaper: <the cheaper alternative>` | wasted work the diff introduces — outside test code |
+| `Cheaper: <the cheaper alternative>` | wasted work the diff introduces — outside test code, but for a heavy test of the harness |
 | `Deeper fix: <path>:<line> — <the change to make there>` | altitude: a symptom patch, or a special case added on shared code |
 
-A finding is reported `should-fix`. It is `must-fix` only when it also
+A finding is reported `should-fix`, a heavy test alone `nice-to-have`. It is `must-fix` only when it also
 traces to a failure in normal use of what the story delivers — for
 wasted work, a blocking call in the event loop or a hot path that
 overruns — which it then states in a `Reproduces when:` line
@@ -181,8 +191,9 @@ always is.
 
 - Every finding carries exactly one of the six evidence lines; without
   one, it is not reported.
-- Report under `#### must-fix` or `#### should-fix` only: a
-  `nice-to-have` finding would get no verdict from the verifier.
+- Report under `#### must-fix` or `#### should-fix`: a `nice-to-have`
+  finding gets no verdict from the verifier. A heavy test (check 5) is the
+  one finding that goes under `#### nice-to-have`.
 - Only what the diff introduces or touches: a breach or a duplicate that
   was already there in untouched lines is not a finding.
 - Not a finding: style — naming, formatting, wording — and anything
