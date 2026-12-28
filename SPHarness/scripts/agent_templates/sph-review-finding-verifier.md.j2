@@ -81,7 +81,9 @@ the worktree.
    - a reported `nice-to-have` gets `verdict: null`, `evidence: null` —
      unless its text describes a concrete runtime scenario that you
      verify; only then give it a verdict, its `reproduces_when`, and
-     grade it by the grid.
+     grade it by the grid. A heavy test that `sph-review-fit-auditor`
+     reports `nice-to-have`, on a `Cheaper:` line, never gets one: it stays
+     `nice-to-have`.
    - a finding whose only content is an approach that a line of the
      story's `Progress notes` ruled out is `REFUTED`, with the `file:line`
      of that note as `evidence`, unless the code disproves the note's

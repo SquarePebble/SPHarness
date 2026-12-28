@@ -110,6 +110,16 @@ A `SIGKILL` cannot be passed on: a part then goes on to its own end.
 shown as it comes and no file is written: the job's log is the only place where
 it is read.
 
+**The times.** A green `--commit` that ran all of the harness's tests adds one JSON
+line to `.sph/verify/times.jsonl` of the main checkout, which stays when the worktree
+goes: `at`, its end, in UTC; `branch`; `where`, `docker` or `machine`, where the tests
+really ran; `alone`, whether no other heavy run of the machine had a turn when they
+started nor when they ended; `seconds`, what they took, the part `tests of this
+machine` included and the wait for a turn left out. Two times are compared only when
+both runs were alone, in the same place. Nothing is kept in CI, in a project that holds
+the harness as a submodule, nor in a tree with no main checkout. A line that cannot be
+written changes neither the verdict nor the exit code.
+
 ### The verdict
 
 Of `--quick`, `--commit`, `--full` and `--harness-checks`:

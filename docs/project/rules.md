@@ -95,3 +95,19 @@ The method's rule:
 
 - The harness's docs are its pages, `SPHarness/docs/`: a change of behaviour updates
   the page that describes it, in the same task.
+
+## Pull requests
+
+The method's rule:
+[SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "Pull requests".
+
+- **The time of the harness's tests is shown before each merge.** Right before the
+  question "Finish the task?", in a led phase too, run
+  `python scripts/tests_time.py --pr <N>`, and put the text that it prints in the
+  question itself, whole. It writes the same text on the pull request, in one comment
+  that it keeps up to date. It waits for nothing, and nothing fails because of the
+  time. When the command fails, say in the question that the time is not known, and ask
+  it all the same.
+- When the text says that the tests have grown heavy, add no question: the user starts
+  a clean-up when they want one. The references are in the tool, `REFERENCE`, changed
+  by hand by a task that makes the tests lighter.
