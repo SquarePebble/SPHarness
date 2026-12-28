@@ -431,37 +431,38 @@ CHANGES_THE_PAGE = PLAN.replace("- Exit 0.\n", "- `docs/product/principles.md`: 
 
 
 @pytest.mark.parametrize(
-    ("story", "roster", "reader"),
+    ("story", "changes"),
     [
-        (CHANGES_THE_PAGE, (PLANNER, GUARDIAN, PROXY), PROXY),
-        (CHANGES_THE_PAGE, (PLANNER, GUARDIAN), PLANNER),  # a factory task's
-        (PLAN + "\n## Impact list\n\nA table.\n", (PLANNER, GUARDIAN, PROXY), PROXY),
-        (PLAN, (PLANNER, GUARDIAN, PROXY), None),
-        (DIAGNOSIS + "\n`docs/product/principles.md`\n", ("sph-diag-fix-minimalist",), None),
+        (CHANGES_THE_PAGE, True),
+        (PLAN + "\n## Impact list\n\nA table.\n", True),
+        (PLAN, False),
+        (PLAN.replace("A cache.", "As `docs/product/principles.md` asks."), False),
     ],
+    ids=["its contracts", "its impact list", "neither", "named elsewhere"],
 )
+def test_a_plan_that_changes_the_page_of_the_principles_is_known(story: str, changes: bool) -> None:
+    import plan_review  # type: ignore[import-not-found]
+
+    assert plan_review._changes_the_principles(story) is changes
+
+
 def test_the_reviewer_of_the_principles_gets_the_open_issues_when_the_plan_changes_the_page(
-    review: Review, monkeypatch: pytest.MonkeyPatch, story: str, roster: tuple[str, ...], reader: str | None
+    review: Review, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """It has no tool that reads an issue. Every open issue is there, a long body cut, but for the task's own."""
+    """It has no tool that reads an issue. Every open issue is there, a long body cut, but for the task's own; which
+    reviewer it is, by lane, is in ``agents/test_principles.py``."""
     import plan_review  # type: ignore[import-not-found]
 
     listed = [{"number": number, "title": f"Title {number}", "body": "é" * 5000} for number in (ISSUE, 8, 9)]
-    asked: list[list[str]] = []
-
-    def gh(args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
-        asked.append(args)
-        return subprocess.CompletedProcess(args, 0, json.dumps(listed), "")
-
-    monkeypatch.setattr(plan_review.utils, "run_gh", gh)
-    review.story = story
-    review("round", "--reviewers", ",".join(roster))
-    assert [agent for agent in roster if "Title 8" in review.prompt(agent)] == ([reader] if reader else [])
-    assert len(asked) == (reader is not None)
-    if reader:
-        prompt = review.prompt(reader)
-        assert "#8" in prompt and "#9" in prompt and "Title 7" not in prompt
-        assert "é" * 5000 not in prompt
+    monkeypatch.setattr(
+        plan_review.utils, "run_gh", lambda args, **_: subprocess.CompletedProcess(args, 0, json.dumps(listed), "")
+    )
+    review.story = CHANGES_THE_PAGE
+    review("round", "--reviewers", f"{PLANNER},{GUARDIAN},{PROXY}")
+    prompt = review.prompt(PROXY)
+    assert "#8 — Title 8" in prompt and "#9 — Title 9" in prompt and "Title 7" not in prompt
+    assert "é" * 5000 not in prompt
+    assert not [agent for agent in (PLANNER, GUARDIAN) if "Title 8" in review.prompt(agent)]
 
 
 def test_open_issues_that_cannot_be_read_open_no_round(review: Review, monkeypatch: pytest.MonkeyPatch) -> None:
