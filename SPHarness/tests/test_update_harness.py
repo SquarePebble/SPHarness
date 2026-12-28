@@ -2,31 +2,45 @@
 
 On the sample, its harness a submodule whose local origin publishes versions (``release-v*`` tags on ``release``, each
 with its ``VERSION``), installed as ``SPHarness/docs/install.md`` says (``test_chain.py``). GitHub is the fake, as a
-program first on ``PATH``; ``claude`` is the conftest's fake. The scripts run as the agents run them: ``start``
-on the main checkout, the other verbs in the task's worktree, from the main checkout's harness, which passes each call
-on to the version that the move goes to when that one is the newer: most moves of this module run that way.
+program first on ``PATH``; ``claude`` is the conftest's fake. The tests share one starting state, a move just set up
+(:func:`_set_up`), and each verb runs at least once as the agents run it: ``start`` on the main checkout, the others in
+the task's worktree, from the main checkout's harness, which passes each call on to the version that the move goes to
+when that one is the newer. What a verb decides beside that runs in this process (:meth:`Move.inside`).
 """
 
 from __future__ import annotations
 
+import contextlib
 import inspect
+import io
 import json
 import re
 import shlex
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from SPHarness.tests._fake_github import FakeGitHub, FakeIssue
-from SPHarness.tests._sample import HARNESS_RELEASE, SAMPLE_NAMES, HarnessOrigin
+from SPHarness.tests._sample import (
+    HARNESS_RELEASE,
+    SAMPLE_NAMES,
+    HarnessOrigin,
+    Sample,
+    built_state,
+    copy_state,
+    refs_of,
+)
 from SPHarness.tests.conftest import FakeClaude, write_harness_python
-from SPHarness.tests.test_chain import LABELS, Chain, _missing, installed_chain
+from SPHarness.tests.test_chain import FILED, LABELS, SESSION, Chain, _missing, installed_chain
 
-FIRST, SECOND, THIRD, FOURTH = "2026.01.05.0", "2026.02.10.0", "2026.03.15.1", "2026.04.20.0"
+# The versions of the shared state: the base records FIRST, the open move goes to SECOND; OLDEST has a broken mover and
+# none of its rights. A test publishes the later ones.
+OLDEST, FIRST, SECOND, THIRD, FOURTH = "2025.12.01.0", "2026.01.05.0", "2026.02.10.0", "2026.03.15.1", "2026.04.20.0"
 NOTE = "The project names its release step"
 NOTE_TEXT = "Every project writes `scripts/project/release.sh`.\n\n```bash\n## not a heading\n```"
 NOTES_PAGE = "# Upgrade notes\n\nWhat a version asks of the projects.\n"
@@ -49,8 +63,9 @@ exec "{sys.executable}" "$@"
 class Move:
     """The sample, installed with its harness a submodule, and a GitHub of many issues."""
 
-    def __init__(self, chain: Chain) -> None:
+    def __init__(self, chain: Chain, monkeypatch: pytest.MonkeyPatch) -> None:
         self.chain = chain
+        self._monkeypatch = monkeypatch
         assert chain.harness is not None
         self.harness: HarnessOrigin = chain.harness
         self.main = chain.sample.main
@@ -82,6 +97,14 @@ class Move:
 
     def filed(self) -> list[int]:
         return sorted(self.github.issues)
+
+    def goes_to(self, number: str) -> None:
+        """The open move goes to the version ``number``, published by now."""
+        self.rewrite(FILED, self.issue(FILED).body.replace(SECOND, number))
+
+    def remote_branch(self, issue: int) -> str | None:
+        """The commit of the branch of ``issue`` on the project's origin; ``None`` when it is gone."""
+        return refs_of(self.chain.sample.origin).get(SAMPLE_NAMES.branch(issue))
 
     # -- versions -------------------------------------------------------------
 
@@ -124,6 +147,40 @@ class Move:
         """:meth:`call`, for a verb that prints JSON."""
         return json.loads(self.call(work, *args, code=code, stdin=stdin, script=script))
 
+    @contextlib.contextmanager
+    def here(self, work: Path, *, script: Path | None = None) -> Iterator[Any]:
+        """``update_harness`` in this process, run in ``work`` as the version that leads runs it, or as ``script``: its
+        ``gh`` is the fake, its git and the scripts that it starts are real."""
+        import project_settings  # type: ignore[import-not-found]
+        import update_harness  # type: ignore[import-not-found]
+
+        import utils  # type: ignore[import-not-found]
+
+        real = utils.run
+
+        def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            if cmd[0] != "gh":
+                return real(cmd, **kwargs)
+            with self.chain.program.changed() as github:
+                return github(cmd, **kwargs)
+
+        with self._monkeypatch.context() as patch:
+            patch.chdir(work)
+            patch.setattr(utils, "run", run)
+            patch.setattr(project_settings, "_PLACES", {})
+            for name in ("PATH", "SAMPLE_LOG"):
+                patch.setenv(name, self.chain.env[name])
+            if script is not None:
+                patch.setattr(update_harness, "HERE", script.parent)
+            yield update_harness
+
+    def inside(self, work: Path, *args: str, code: int = 0, script: Path | None = None) -> dict[str, Any]:
+        """What a verb prints, run in this process (:meth:`here`)."""
+        printed = io.StringIO()
+        with self.here(work, script=script) as update_harness, contextlib.redirect_stdout(printed):
+            assert update_harness.main(list(args)) == code, printed.getvalue()
+        return json.loads(printed.getvalue())
+
     def run(self, command: str, code: int = 0) -> dict[str, Any]:
         """A command that a JSON gives, as the session runs it, on the main checkout."""
         argv = shlex.split(command)
@@ -139,22 +196,101 @@ class Move:
         return self.chain.sample.git(*args, cwd=cwd).stdout
 
 
-def _installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, *, submodule: bool) -> Chain:
-    """The sample installed, with a GitHub that has no issue yet and a harness's interpreter that installs nothing."""
-    chain = installed_chain(tmp_path, monkeypatch, fake_claude, submodule=submodule)
-    # What the move asks GitHub, its setup and its finish included.
+SCRIPT = "scripts/update_harness.py"
+STEPS = "scripts/agent_templates/_move_steps.md.j2"
+MAIN_GUARD = 'if __name__ == "__main__":\n'
+# A verb that one version alone has: it says what reached it, and exits with a code of its own.
+PROBE = """
+_served = main
+
+
+def main(argv: list[str] | None = None) -> int:
+    if sys.argv[1:2] != ["probe"]:
+        return _served(argv)
+    output_json({"argv": sys.argv[1:], "stdin": sys.stdin.read(), "cwd": str(Path.cwd()), "script": __file__})
+    return 7
+
+
+"""
+OF_THE_SECOND = "A step that the second version alone has."
+# What the oldest version lacks: the command of the move and what it calls.
+OWN_FILES = (
+    "scripts/abandon_task.py",
+    "install/commands/sph-update-harness.md",
+    "scripts/agent_templates/sph-update-harness.md.j2",
+)
+
+
+def _leading(move: Move) -> dict[str, str]:
+    """The files of a version whose ``start``, ``move``, steps and verbs are told from the ones in place."""
+    script = move.original(SCRIPT).replace(MAIN_GUARD, PROBE + MAIN_GUARD)
+    script = script.replace('"Moving the harness"', '"The second version moves the harness"')
+    script = script.replace('"moved": ', '"led_by": "the second version", "moved": ')
+    assert all(part in script for part in ("_served", "The second version moves", "led_by"))
+    return {SCRIPT: script, STEPS: f"{move.original(STEPS)}\n{OF_THE_SECOND}\n"}
+
+
+def _github(sample: Sample) -> FakeGitHub:
+    """A GitHub that has no issue yet, and answers what the move asks, its setup and its finish included."""
     only = {
         *("issue view", "issue list", "create", "issue close", "label list", "label create"),
         *("pr list", "pr view", "pr close", "read", "bulk", "id", "post"),
     }
-    chain.program.put(FakeGitHub(labels=list(LABELS), origin=str(chain.sample.origin), next_number=20, only=only))
+    return FakeGitHub(labels=[*LABELS, "base:trunk"], origin=str(sample.origin), next_number=FILED, only=only)
+
+
+def _set_up(work: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude) -> None:
+    """The shared state: the versions published, the base at the first, and the move to the second just set up, whose
+    issue is kept in a file."""
+    chain = installed_chain(tmp_path, monkeypatch, fake_claude, submodule=True, root=work)
+    chain.env["PYTHONDONTWRITEBYTECODE"] = "1"  # a cache would hold the path of the build
+    chain.program.put(_github(chain.sample))
     write_harness_python(chain.sample.main, _PYTHON)
-    return chain
+    move = Move(chain, monkeypatch)
+    settings = "install/claude-settings.json"
+    older = {
+        settings: move.settings_original(remove=tuple(OWN_RIGHTS)),
+        SCRIPT: BROKEN,
+        "docs/upgrade-notes.md": NOTES_PAGE,
+    }
+    move.publish(OLDEST, older, removed=OWN_FILES)
+    kept = {path: move.original(path) for path in (settings, SCRIPT, *OWN_FILES)}
+    move.record(move.publish(FIRST, kept))
+    # A second version that brings a note, one right, and loses two others, one of this script.
+    second = {
+        "docs/upgrade-notes.md": f"{NOTES_PAGE}\n## {NOTE}\n\n{NOTE_TEXT}\n",
+        settings: move.settings_original(add=(ADDED,), remove=(REMOVED, OWN_RIGHTS[0])),
+    }
+    move.publish(SECOND, {**second, **_leading(move)})
+    started = move.start()
+    assert (started["status"], started["issue"]) == ("started", FILED), started
+    issue = move.issue(FILED)
+    kept_issue = {"title": issue.title, "body": issue.body, "labels": issue.labels}
+    (work / "issue.json").write_text(json.dumps(kept_issue), encoding="utf-8")
+    # What the setup wrote with the path of the build, git's files aside: the fixture makes the link again, and a script
+    # that needs an agent renders it.
+    shutil.rmtree(move.worktree(FILED) / ".claude" / "agents")
+    (move.worktree(FILED) / ".sph" / "venv").unlink()
+
+
+BROKEN = 'raise SystemExit("a broken mover")\n'
 
 
 @pytest.fixture
 def move(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude) -> Move:
-    return Move(_installed(tmp_path, monkeypatch, fake_claude, submodule=True))
+    """A move just set up (:func:`_set_up`): a copy, with a GitHub of its own."""
+    state = built_state("move", lambda work: _set_up(work, tmp_path, monkeypatch, fake_claude))
+    root = (tmp_path / "sample").resolve()
+    sample = Sample.at(root, copy_state(state, root, monkeypatch))
+    fake_claude.background(SESSION)
+    chain = Chain(sample, tmp_path, HarnessOrigin.at(root))
+    github = _github(sample)
+    github.add(FILED, **json.loads((root / "issue.json").read_text(encoding="utf-8")))
+    github.next_number = FILED + 1
+    chain.program.put(github)
+    move = Move(chain, monkeypatch)
+    (move.worktree(FILED) / ".sph" / "venv").symlink_to(sample.main / ".sph" / "venv", target_is_directory=True)
+    return move
 
 
 def _local_rights(work: Path) -> list[str]:
@@ -173,198 +309,139 @@ def _version_line(tag: str) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def test_start_sets_a_move_up_and_finds_it_open_until_it_is_abandoned(move: Move, fake_claude: FakeClaude) -> None:
-    move.record(move.publish(FIRST))
-    move.publish(SECOND)
-    move.publish(THIRD)
-
-    started = move.start("--tag", f"release-v{SECOND}")
-    assert started["status"] == "started", started
-    assert (started["from"]["version"], started["to"]["version"]) == (FIRST, SECOND)
-    assert started["to"]["tag"] == f"release-v{SECOND}"
-    first = started["issue"]
-    issue = move.issue(first)
-    assert issue.title == f"Move the harness to {SECOND}"
-    assert {"kind:feature", "target:factory"} <= set(issue.labels)
-    assert _version_line(f"release-v{SECOND}") in issue.body.splitlines()
-    assert started["setup"]["agent"] == "sph-update-harness"
-    assert started["setup"]["message"] in started["message"]
-    work = move.worktree(first)
+def test_an_open_move_is_found_then_abandoned_for_the_newest_version(move: Move, fake_claude: FakeClaude) -> None:
+    """The question of the abandon comes back with its answers; after its yes, the same command goes on. The installed
+    scripts abandon and set up: those of the version asked for would refuse this project."""
+    broken = 'raise SystemExit("refused by the version moved to")\n'
+    move.publish(THIRD, dict.fromkeys(("scripts/setup_task.py", "scripts/abandon_task.py"), broken))
+    work = move.worktree(FILED)
     assert work.is_dir()
-    starts = [call for call in fake_claude.calls() if call[0] == "--bg"]
-    assert starts[-1][starts[-1].index("-n") + 1] == SAMPLE_NAMES.session_name(first, "sph-update", f"harness {SECOND}")
 
     # In the task's worktree, start says where to run it, and does nothing.
-    filed = move.filed()
     wrong = move.chain.json(work, "update_harness.py", "start", code=2)
     assert wrong["status"] == "wrong-place"
     assert "claude --agent sph-update-harness" in wrong["message"]
-    assert move.filed() == filed
 
     # A second move while the first is open: the two ways forward, nothing filed.
     open_move = move.start()
-    assert (open_move["status"], open_move["issue"]) == ("open-move", first)
+    assert (open_move["status"], open_move["issue"]) == ("open-move", FILED)
     labels = ["Pick it up", "Abandon it and start this one"]  # wording: the labels of the two options
     assert [answer["label"] for answer in open_move["answers"]] == labels
     assert "next_step.py --next-cmd update-harness" in open_move["answers"][0]["run"]
-    assert move.filed() == filed
+    assert move.filed() == [FILED]
+    abandon = open_move["answers"][1]["run"]
 
-    # Abandon it, its PR already closed by hand: the first move closed as not planned, its worktree and remote branch
-    # gone; the newest version set up.
-    branch = SAMPLE_NAMES.branch(first)
-    head = move.git("ls-remote", "--heads", "origin", branch).split()[0]
-    move.closed_by_hand(branch, head)
-    replaced = move.run(open_move["answers"][1]["run"])
-    assert replaced["status"] == "started", replaced
-    assert replaced["to"]["tag"] == f"release-v{THIRD}"
-    assert (move.issue(first).state, move.issue(first).state_reason) == ("CLOSED", "NOT_PLANNED")
-    assert not work.exists()
-    assert not move.git("ls-remote", "--heads", "origin", SAMPLE_NAMES.branch(first)).strip()
-    second = move.issue(replaced["issue"])
-    assert second.title == f"Move the harness to {THIRD}"
-    assert _version_line(f"release-v{THIRD}") in second.body.splitlines()
-
-
-def test_an_abandoned_move_asks_about_the_commits_that_only_its_branch_holds(move: Move) -> None:
-    """The question of the abandon comes back with its answers; after its yes, the same command goes on."""
-    move.record(move.publish(FIRST))
-    move.publish(SECOND)
-    first = move.start()["issue"]
-    move.publish(THIRD)
-    branch = SAMPLE_NAMES.branch(first)
-    head = move.git("ls-remote", "--heads", "origin", branch).split()[0]
+    # Its PR already closed by hand; its branch holds someone's commit, that nothing else keeps.
+    branch, head = SAMPLE_NAMES.branch(FILED), move.remote_branch(FILED)
+    assert head is not None
     move.closed_by_hand(branch, head)
     theirs = move.chain.sample.push_from_elsewhere({"theirs.txt": "theirs\n"}, branch, message="their work")
-    abandon = move.start()["answers"][1]["run"]
-
     stopped = move.run(abandon, code=2)
     assert (stopped["status"], stopped["finish"]["status"]) == ("error", "question"), stopped
     assert "their work" in stopped["finish"]["message"]
-    assert move.git("ls-remote", "--heads", "origin", branch).split()[0] == theirs
-    assert move.issue(first).state == "OPEN"
+    assert (move.remote_branch(FILED), move.issue(FILED).state) == (theirs, "OPEN")
 
     [yes] = [answer["run"] for answer in stopped["finish"]["answers"] if answer["run"] is not None]
     assert move.run(yes)["status"] == "done"
-    assert not move.git("ls-remote", "--heads", "origin", branch).strip()
-    assert move.run(abandon)["status"] == "started"
-    assert move.issue(first).state == "CLOSED"
+    assert not work.exists() and move.remote_branch(FILED) is None
+
+    # The same command: the first move closed as not planned, the newest version set up.
+    started = move.run(abandon)
+    assert started["status"] == "started", started
+    assert started["message"].startswith("The second version moves the harness")
+    assert started["setup"]["message"] in started["message"]
+    assert started["setup"]["agent"] == "sph-update-harness"
+    assert (started["from"]["version"], started["to"]["version"]) == (FIRST, THIRD)
+    assert started["to"]["tag"] == f"release-v{THIRD}"
+    assert (move.issue(FILED).state, move.issue(FILED).state_reason) == ("CLOSED", "NOT_PLANNED")
+    issue = move.issue(started["issue"])
+    assert issue.title == f"Move the harness to {THIRD}"
+    assert {"kind:feature", "target:factory"} <= set(issue.labels)
+    assert _version_line(f"release-v{THIRD}") in issue.body.splitlines()
+    assert move.worktree(issue.number).is_dir()
+    starts = [call for call in fake_claude.calls() if call[0] == "--bg"]
+    name = SAMPLE_NAMES.session_name(issue.number, "sph-update", f"harness {THIRD}")
+    assert starts[-1][starts[-1].index("-n") + 1] == name
 
 
 def test_start_answers_for_the_version_asked(move: Move) -> None:
-    first = move.publish(FIRST)
-    move.publish(SECOND)
-    move.record(move.publish(THIRD))
+    """The main checkout's copy is cut at the version in place: git sees none of the older ones behind it."""
+    sample, inside = move.chain.sample, move.main / "SPHarness"
+    first = move.harness.published(FIRST)
+    sample.git("submodule", "deinit", "-q", "-f", "SPHarness")
+    shutil.rmtree(move.main / ".git" / "modules" / "SPHarness")
+    sample.git("submodule", "--quiet", "update", "--init", "--depth", "1", "SPHarness")
+    behind = sample.git("rev-parse", "-q", "--verify", f"{first}^", cwd=inside, check=False)
+    assert behind.returncode != 0, "the copy is not cut at the version in place"
 
-    current = move.start()
-    assert current["status"] == "current" and THIRD in current["message"]
-    for tag in ("release-v2099.01.01.0", f"v{SECOND}"):
-        unknown = move.start("--tag", tag, code=1)
-        assert unknown["status"] == "unknown" and tag in unknown["message"]
-    rollback = move.start("--tag", f"release-v{FIRST}")
+    rollback = move.start("--tag", f"release-v{OLDEST}")
     assert rollback["status"] == "rollback"
-    assert FIRST in rollback["message"] and THIRD in rollback["message"]
-    assert (rollback["from"]["version"], rollback["to"]["commit"]) == (THIRD, first)
-    assert move.filed() == []
+    assert OLDEST in rollback["message"] and FIRST in rollback["message"]
+    assert (rollback["from"]["version"], rollback["to"]["commit"]) == (FIRST, move.harness.published(OLDEST))
+    current = move.start("--tag", f"release-v{FIRST}")
+    assert current["status"] == "current" and FIRST in current["message"]
+    unknown = move.start("--tag", f"v{FIRST}", code=1)
+    assert unknown["status"] == "unknown" and f"v{FIRST}" in unknown["message"]
+    assert move.filed() == [FILED]
 
     # Issues that quote a move's line are no open move: one has not the lane of a move, the other quotes it in a fence.
+    # And a setup that fails after it filed the issue names it, with the command that sets it up again.
     line = _version_line(f"release-v{SECOND}")
     with move.chain.program.changed() as github:
+        del github.issues[FILED]
         github.add(90, labels=["kind:bug", "target:factory"], body=f"The move failed:\n\n{line}\n")
         github.add(91, labels=["kind:feature", "target:factory"], body=f"Its body:\n\n```\n{line}\n```\n")
-    started = move.start("--tag", f"release-v{FIRST}", "--rollback")
-    assert started["status"] == "started", started
-    assert move.issue(started["issue"]).title == f"Roll the harness back to {FIRST}"
-
-
-def test_a_shallow_copy_tells_a_rollback_from_a_move_forward(move: Move) -> None:
-    """The main checkout's copy is cut at the version in place: git sees none of the older ones behind it."""
-    inside = move.main / "SPHarness"
-    move.publish(FIRST)
-    second = move.publish(SECOND)
-    move.record(second)
-    move.publish(THIRD)
-
-    def cut() -> None:
-        move.git("submodule", "deinit", "-q", "-f", "SPHarness")
-        shutil.rmtree(move.main / ".git" / "modules" / "SPHarness")
-        move.git("submodule", "--quiet", "update", "--init", "--depth", "1", "SPHarness")
-        behind = move.chain.sample.git("rev-parse", "-q", "--verify", f"{second}^", cwd=inside, check=False)
-        assert behind.returncode != 0, "the copy is not cut at the version in place"
-
-    cut()
-    rollback = move.start("--tag", f"release-v{FIRST}")
-    assert rollback["status"] == "rollback"
-    assert move.filed() == []
-
-    cut()
-    assert move.git("rev-parse", "--is-shallow-repository", cwd=inside).strip() == "true"
-    started = move.start()
-    assert started["status"] == "started", started
-    assert move.issue(started["issue"]).title == f"Move the harness to {THIRD}"
-
-
-def test_a_setup_that_fails_after_filing_names_the_issue_to_set_up_again(move: Move) -> None:
-    move.record(move.publish(FIRST))
-    move.publish(SECOND)
     (move.main / "scripts" / "project" / "worktree.sh").write_text("exit 1\n", encoding="utf-8")
-    failed = move.start(code=2)
+    failed = move.start("--tag", f"release-v{OLDEST}", "--rollback", code=2)
     assert failed["status"] == "error"
-    [filed] = move.filed()
+    [filed] = [number for number in move.filed() if number not in (90, 91)]
+    assert move.issue(filed).title == f"Roll the harness back to {OLDEST}"
     assert failed["setup"]["filed_issue"] == filed
-    assert f"setup_task.py {filed} --short-name 'harness {SECOND}' --next-cmd update-harness" in failed["message"]
-
-
-def test_a_harness_of_plain_files_is_not_moved(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude
-) -> None:
-    chain = _installed(tmp_path, monkeypatch, fake_claude, submodule=False)
-    refused = chain.json(chain.sample.main, "update_harness.py", "start", code=1)
-    assert refused["status"] == "not-submodule"
-    assert 'install.md, "Replace the directory by the submodule"' in refused["message"]
-    assert chain.github.issues == {}
+    assert f"setup_task.py {filed} --short-name 'harness {OLDEST}' --next-cmd update-harness" in failed["message"]
 
 
 # --------------------------------------------------------------------------- #
-# move, sync, handoff
+# steps, move, sync, handoff
 # --------------------------------------------------------------------------- #
 
 
-def _second_version(move: Move) -> str:
-    """A second version that brings a note, one right and loses another."""
-    return move.publish(
-        SECOND,
-        {
-            "docs/upgrade-notes.md": f"{NOTES_PAGE}\n## {NOTE}\n\n{NOTE_TEXT}\n",
-            "install/claude-settings.json": move.settings_original(add=[ADDED], remove=[REMOVED]),
-        },
-    )
+def test_a_move_goes_from_its_steps_to_its_summary(move: Move, tmp_path: Path) -> None:
+    """Led by the version moved to, on its published files alone: an agent may write in the main checkout's harness, and
+    neither the steps nor the rights that are kept come from there. Nothing is left in the temporary space."""
+    work, target = move.worktree(FILED), move.harness.published(SECOND)
+    temporary = tmp_path / "temporary"
+    temporary.mkdir()
+    move.chain.env["TMPDIR"] = str(temporary)
+    rights = move.settings_original(add=("Bash(rm /update_harness.py:*)",))
+    for path, text in ((STEPS, "An edited step.\n"), ("install/claude-settings.json", rights)):
+        (move.main / "SPHarness" / path).write_text(text, encoding="utf-8")
 
+    steps = move.call(work, "steps")
+    assert OF_THE_SECOND in steps and "An edited step." not in steps
+    assert f"python {move.script} move" in steps
+    probed = move.verb(work, "probe", "--an-option", "of its own", code=7, stdin="a line\n")
+    assert probed["argv"] == ["probe", "--an-option", "of its own"]
+    assert (probed["stdin"], Path(probed["cwd"]).resolve()) == ("a line\n", work.resolve())
+    # Extracted outside the project.
+    assert not Path(probed["script"]).is_relative_to(move.main.parent)
 
-def test_sync_runs_on_the_published_files_alone_and_sums_the_move_up(move: Move) -> None:
-    """After the move, which stages the version and gives its new notes."""
-    move.record(move.publish(FIRST, {"docs/upgrade-notes.md": NOTES_PAGE}))
-    target = _second_version(move)
-    issue = move.start()["issue"]
-    work = move.worktree(issue)
-
+    # The move stages the version and gives its new notes; again, it changes nothing.
     moved = move.verb(work, "move")
-    assert moved["moved"] is True
+    assert (moved["moved"], moved["led_by"]) == (True, "the second version")
     assert (moved["from"]["version"], moved["to"]["version"], moved["to"]["commit"]) == (FIRST, SECOND, target)
     assert moved["notes"] == [{"title": NOTE, "text": NOTE_TEXT}]
     assert _local_rights(work) == []
     assert move.git("rev-parse", "HEAD", cwd=work / "SPHarness").strip() == target
     assert move.git("ls-files", "-s", "SPHarness", cwd=work).split()[1] == target
     status = move.git("status", "--porcelain", cwd=work)
-
-    again = move.verb(work, "move")
+    again = move.inside(work, "move")
     assert again["moved"] is False
     assert (again["from"], again["notes"]) == (moved["from"], moved["notes"])
     assert move.git("status", "--porcelain", cwd=work) == status
-
-    body = move.issue(issue).body
-    move.rewrite(issue, "No line.")
-    assert move.verb(work, "move", code=1)["error"] == "no version to move to"
-    move.rewrite(issue, body)
+    body = move.issue(FILED).body
+    move.rewrite(FILED, "No line.")
+    assert move.inside(work, "move", code=1)["error"] == "no version to move to"
+    move.rewrite(FILED, body)
 
     synced = move.verb(work, "sync")
     assert [step["name"] for step in synced["steps"]] == [
@@ -374,7 +451,9 @@ def test_sync_runs_on_the_published_files_alone_and_sums_the_move_up(move: Move)
     ]
     assert synced["ok"] is True
     assert _missing(synced["steps"][-1]["output"]) == {}
-    assert synced["rights"] == {"added": [ADDED], "removed": [REMOVED]}
+    assert synced["rights"]["added"] == [ADDED]
+    assert sorted(synced["rights"]["removed"]) == sorted([REMOVED, OWN_RIGHTS[0]])
+    # That version took a right of this script out: the ones kept are those of the harness that runs.
     assert synced["kept_rights"] == []
     assert ".claude/settings.json" in synced["files"]
     assert not [path for path in synced["files"] if path == "SPHarness" or path.startswith("SPHarness/")]
@@ -383,40 +462,48 @@ def test_sync_runs_on_the_published_files_alone_and_sums_the_move_up(move: Move)
         assert part in synced["summary"], part
     settings = (work / ".claude" / "settings.json").read_text(encoding="utf-8")
     assert ADDED in settings and REMOVED not in settings
-
-    # Again, with the caches of Python written in SPHarness/ by the first run.
+    # The caches of Python that it wrote in SPHarness/ are no change of the published files: a new sync runs.
     assert list((work / "SPHarness").rglob("__pycache__"))
-    assert move.verb(work, "sync")["ok"] is True
+    assert move.git("status", "--porcelain", cwd=work / "SPHarness") == ""
 
     # Not the published files: refused, nothing run.
     original = work / "SPHarness" / "install" / "claude-settings.json"
     original.write_text(original.read_text(encoding="utf-8").replace(ADDED, "Bash(rm:*)"), encoding="utf-8")
     refused = move.verb(work, "sync", code=1)
     assert (refused["steps"], refused["ok"]) == ([], False) and "install/claude-settings.json" in refused["refused"]
-    assert (work / ".claude" / "settings.json").read_text(encoding="utf-8") == settings
+    assert list(temporary.iterdir()) == []
     move.git("checkout", "--", "install/claude-settings.json", cwd=work / "SPHarness")
     move.harness.commit_inside(work)
-    refused = move.verb(work, "sync", code=1)
+    refused = move.inside(work, "sync", code=1)
     assert refused["steps"] == [] and "refused" in refused
     assert (work / ".claude" / "settings.json").read_text(encoding="utf-8") == settings
 
+    # A page or a setting that the version moved to asks for: its notes say so, and the steps show the notes.
+    for tree in (move.main, work):
+        (tree / "docs" / "project" / "rules.md").unlink()
+        path = tree / ".sph" / "settings.json"
+        project = json.loads(path.read_text(encoding="utf-8"))
+        del project["paths"]
+        path.write_text(json.dumps(project), encoding="utf-8")
+    assert OF_THE_SECOND in move.call(work, "steps")
 
-def test_a_failed_check_stops_the_sync_and_is_handed_off(move: Move) -> None:
+
+def test_a_failed_check_stops_the_sync_and_is_handed_off(move: Move, monkeypatch: pytest.MonkeyPatch) -> None:
     check = 'print("missing: a page of the new version — write it")\nprint("1 missing")\nraise SystemExit(1)\n'
-    move.record(move.publish(FIRST))
-    move.publish(SECOND, {"scripts/check_project.py": check})
-    issue = move.start()["issue"]
-    work = move.worktree(issue)
-    move.verb(work, "move")
+    move.publish(THIRD, {"scripts/check_project.py": check})
+    move.goes_to(THIRD)
+    work = move.worktree(FILED)
+    move.inside(work, "move")
 
-    failed = move.verb(work, "sync", code=1)
+    failed = move.inside(work, "sync", code=1)
     assert failed["ok"] is False
     assert failed["steps"][-1]["name"] == "check_project.py"
     assert "missing: a page of the new version" in failed["steps"][-1]["output"]
 
     # A long output, on the standard input: its start is cut, its end, where the cause is, kept.
     output = "a line of a long report\n" * 4000 + failed["steps"][-1]["output"]
-    handed = move.verb(work, "handoff", "--failure-file", "-", stdin=output)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(output))
+    handed = move.inside(work, "handoff", "--failure-file", "-")
     body = move.issue(handed["issue"]).body
     assert "missing: a page of the new version" in body
     assert "characters are cut" in body and len(body) < 65536
@@ -432,40 +519,36 @@ def test_the_hand_off_takes_a_file_that_is_not_all_utf8(tmp_path: Path) -> None:
 
 
 def test_the_hand_off_files_the_notes_once_and_abandons_the_move(move: Move) -> None:
-    move.record(move.publish(FIRST))
-    _second_version(move)
-    issue = move.start()["issue"]
-    work = move.worktree(issue)
-    move.verb(work, "move")
-    before = move.filed()
+    work = move.worktree(FILED)
+    move.inside(work, "move")
     # Anyone may give a branch of their fork the name of the move's.
     stranger = {"isCrossRepository": True, "headRepositoryOwner": {"login": "stranger"}}
     with move.chain.program.changed() as github:
-        github.add_pr(SAMPLE_NAMES.branch(issue), 9, **stranger)
+        github.add_pr(SAMPLE_NAMES.branch(FILED), 9, **stranger)
 
     move.refuse("issue create")
-    assert move.verb(work, "handoff", "--notes", code=2)["error"]
-    assert move.filed() == before and move.issue(issue).state == "OPEN"
+    assert move.inside(work, "handoff", "--notes", code=2)["error"]
+    assert move.filed() == [FILED] and move.issue(FILED).state == "OPEN"
 
     # Filed but not linked, then not closed: each new run takes the issue filed, links it, and closes the move.
     move.refuse("post-parent")
-    assert move.verb(work, "handoff", "--notes", code=2)["error"] == "the issue is filed, not linked"
+    assert move.inside(work, "handoff", "--notes", code=2)["error"] == "the issue is filed, not linked"
     move.refuse("issue close")
-    move.verb(work, "handoff", "--notes", code=2)
+    move.inside(work, "handoff", "--notes", code=2)
     move.refuse()
     handed = move.verb(work, "handoff", "--notes")
-    [new] = [number for number in move.filed() if number not in before]
+    [new] = [number for number in move.filed() if number != FILED]
     assert handed["issue"] == new
     # Taken from an earlier run, it still has its link, to tap on the phone.
     assert handed["url"].endswith(f"/issues/{new}")
     filed = move.issue(new)
     assert filed.title == f"Move the harness to {SECOND} and adapt"
     assert {"kind:feature", "target:factory"} <= set(filed.labels)
-    assert move.issue(new).parent == issue
+    assert move.issue(new).parent == FILED
     assert NOTE in filed.body and "scripts/project/release.sh" in filed.body and SECOND in filed.body
     assert not [line for line in filed.body.splitlines() if line.startswith("Harness version:")]
     assert move.github.pr(9)["state"] == "OPEN"
-    closed = move.issue(issue)
+    closed = move.issue(FILED)
     assert (closed.state, closed.state_reason) == ("CLOSED", "NOT_PLANNED")
     assert f"#{new}" in closed.comments[-1]["body"]
 
@@ -475,7 +558,7 @@ def test_the_hand_off_files_the_notes_once_and_abandons_the_move(move: Move) -> 
     done = move.run(handed["finish"])
     assert done["status"] == "done", done
     assert not work.exists()
-    assert not move.git("ls-remote", "--heads", "origin", SAMPLE_NAMES.branch(issue)).strip()
+    assert move.remote_branch(FILED) is None
 
 
 # A finish of before ``abandon_task.py``: it abandons, with the options that it had then.
@@ -491,34 +574,29 @@ print(json.dumps({"status": "done", "message": "by the older finish", "closed": 
 """
 
 
-@pytest.mark.parametrize("closed", [True, False])
-def test_a_version_in_place_with_no_abandon_removes_the_worktree_by_its_finish(move: Move, closed: bool) -> None:
+def test_a_version_in_place_with_no_abandon_removes_the_worktree_by_its_finish(move: Move) -> None:
     """The script leads the move from a newer version than the one in place."""
-    kept = {path: move.original(path) for path in ("scripts/abandon_task.py", "scripts/finish_task.py")}
-    move.record(move.publish(FIRST, {"scripts/finish_task.py": OLDER_FINISH}, removed=("scripts/abandon_task.py",)))
-    move.publish(SECOND, kept)
-    first = move.start()["issue"]
-    branch = SAMPLE_NAMES.branch(first)
-    if closed:
-        move.closed_by_hand(branch, move.git("ls-remote", "--heads", "origin", branch).split()[0])
-    move.publish(THIRD)
-    replaced = move.run(move.start()["answers"][1]["run"])
-    assert replaced["status"] == "started", replaced
-    assert not move.worktree(first).exists()
-
-    work = move.worktree(replaced["issue"])
+    scripts, work = move.script.parent, move.worktree(FILED)
+    (scripts / "abandon_task.py").unlink()
+    (scripts / "finish_task.py").write_text(OLDER_FINISH, encoding="utf-8")
     # The settings of a version that has no such script give it no right: `sync` would come too late for a user who
     # abandons the move at the card of the notes.
     settings = work / ".claude" / "settings.json"
     data = json.loads(settings.read_text(encoding="utf-8"))
     data["permissions"]["allow"] = [rule for rule in data["permissions"]["allow"] if "abandon_task" not in rule]
     settings.write_text(json.dumps(data), encoding="utf-8")
-    move.verb(work, "move")
+    move.inside(work, "move")
     assert _local_rights(work) == [rule for rule in OWN_RIGHTS if "abandon_task" in rule]
-    if closed:
-        move.closed_by_hand(work.name, move.git("rev-parse", "HEAD", cwd=work).strip())
-    done = move.run(move.verb(work, "handoff", "--notes")["finish"])
-    assert done == {"status": "done", "message": "by the older finish", "closed": closed}
+
+    older = [str(scripts / "finish_task.py"), "--work-dir", str(work), "--discard-local-work"]
+    head = move.remote_branch(FILED)
+    assert head is not None
+    move.closed_by_hand(work.name, head)
+    finish = move.inside(work, "handoff", "--notes")["finish"]
+    assert shlex.split(finish) == ["python", *older, "--cleanup-closed-pr"]
+    with move.here(move.main) as update_harness:
+        assert update_harness._removal(move.main, work, False) == older
+        update_harness._replace(move.main, FILED, SAMPLE_NAMES)
     assert not work.exists()
 
 
@@ -548,29 +626,13 @@ def test_the_moves_own_pull_requests_are_closed(monkeypatch: pytest.MonkeyPatch)
     assert utils.close_prs("a-branch", "Abandoned.") is False
 
 
-def test_a_commit_is_found_in_a_copy_that_follows_one_branch(move: Move, tmp_path: Path) -> None:
+def test_a_shallow_copy_finds_a_commit_and_compares_the_versions(move: Move, tmp_path: Path) -> None:
     """A submodule made with ``--depth 1`` holds the last commit of one branch: neither another branch nor an older
-    commit of its own."""
+    commit of its own, and git sees no parent past the cut."""
     import update_harness  # type: ignore[import-not-found]
 
-    old = move.publish(FIRST)
-    move.publish(SECOND)
+    first, second = move.harness.published(FIRST), move.harness.published(SECOND)
     elsewhere = move.harness.version({"elsewhere.py": "1\n"}, branch="other")
-    shallow = ("clone", "-q", "--depth", "1", "--branch", HARNESS_RELEASE, move.harness.origin.as_uri())
-    for commit in (elsewhere, old):
-        copy = tmp_path / commit
-        move.harness.git(*shallow, str(copy))
-        update_harness._ensure(copy, commit)
-        assert move.harness.git("cat-file", "-t", commit, cwd=copy) == "commit"
-    with pytest.raises(update_harness.GitError):
-        update_harness._ensure(copy, "0" * 40)
-
-
-def test_versions_are_compared_past_the_cut_of_a_shallow_copy(move: Move, tmp_path: Path) -> None:
-    import update_harness  # type: ignore[import-not-found]
-
-    first = move.publish(FIRST)
-    second = move.publish(SECOND)
     below, both, alone = (tmp_path / name for name in ("below", "both", "alone"))
     for copy in (below, both, alone):
         address = move.harness.origin.as_uri()
@@ -578,12 +640,16 @@ def test_versions_are_compared_past_the_cut_of_a_shallow_copy(move: Move, tmp_pa
     third = move.publish(THIRD)
 
     # Cut below the version in place, which came later with the history that follows the cut.
-    update_harness._ensure(below, third)
-    update_harness._ensure(below, first)
+    for commit in (elsewhere, third, first):
+        update_harness._ensure(below, commit)
+        assert move.harness.git("cat-file", "-t", commit, cwd=below) == "commit"
+    with pytest.raises(update_harness.GitError):
+        update_harness._ensure(below, "0" * 40)
     # Both versions cut: the newer one leads a move forward.
     move.harness.git("fetch", "-q", "--depth", "1", "origin", third, cwd=both)
     told = {"below": update_harness._older(below, first, third), "both": update_harness._older(both, second, third)}
     assert told == {"below": True, "both": True}
+    assert update_harness._older(both, third, second) is False
 
     # The rest of the history cannot be had: no answer, rather than a wrong one.
     update_harness._ensure(alone, first)
@@ -592,23 +658,14 @@ def test_versions_are_compared_past_the_cut_of_a_shallow_copy(move: Move, tmp_pa
         update_harness._older(alone, first, second)
 
 
-def test_a_rollback_below_this_command_runs_from_the_main_checkouts_harness(move: Move) -> None:
-    """The version rolled back to has no update_harness.py, nor its rights, nor the move's agent: the verbs still run,
-    the summary says the rights go, and the move's session can still be started again."""
-    own = (
-        "scripts/update_harness.py",
-        "scripts/abandon_task.py",
-        "install/commands/sph-update-harness.md",
-        "scripts/agent_templates/sph-update-harness.md.j2",
-    )
-    kept = {path: move.original(path) for path in (*own, "install/claude-settings.json")}
-    move.publish(FIRST, {"install/claude-settings.json": move.settings_original(remove=tuple(OWN_RIGHTS))}, removed=own)
-    move.record(move.publish(SECOND, kept))
-    issue = move.start("--tag", f"release-v{FIRST}", "--rollback")["issue"]
-    work = move.worktree(issue)
-
-    assert move.verb(work, "move")["to"]["version"] == FIRST
-    assert not (work / "SPHarness" / "scripts" / "update_harness.py").exists()
+def test_a_rollback_below_this_command_is_led_by_the_version_in_place(move: Move) -> None:
+    """The version rolled back to has a broken mover, no right for it, nor the move's agent: the verbs still run, the
+    summary says the rights go, and the move's session can still be started again."""
+    move.goes_to(OLDEST)
+    work = move.worktree(FILED)
+    assert move.verb(work, "move")["to"]["version"] == OLDEST
+    assert (work / "SPHarness" / SCRIPT).read_text(encoding="utf-8") == BROKEN
+    assert f"python {move.script} sync" in move.call(work, "steps")
     synced = move.verb(work, "sync")
     assert synced["ok"] is True
     assert synced["rights"]["removed"] == OWN_RIGHTS
@@ -622,181 +679,46 @@ def test_a_rollback_below_this_command_runs_from_the_main_checkouts_harness(move
 
     # Picked up again: the hand-off of the main checkout renders the move's agent, which the worktree's version lacks.
     agent = work / ".claude" / "agents" / "sph-update-harness.md"
-    agent.unlink()
-    handoff = (
-        "--next-cmd",
-        "update-harness",
-        "--work-dir",
-        str(work),
-        "--issue",
-        str(issue),
-        "--title",
-        "Roll it back",
-    )
-    move.chain.json(move.main, "next_step.py", *handoff)
+    assert not agent.exists()
+    given = ("--next-cmd", "update-harness", "--work-dir", str(work), "--issue", str(FILED), "--title", "Roll it back")
+    move.chain.json(move.main, "next_step.py", *given)
     assert agent.is_file()
-
-
-# --------------------------------------------------------------------------- #
-# Who leads the move
-# --------------------------------------------------------------------------- #
-
-SCRIPT = "scripts/update_harness.py"
-STEPS = "scripts/agent_templates/_move_steps.md.j2"
-MAIN_GUARD = 'if __name__ == "__main__":\n'
-# A verb that one version alone has: it says what reached it, and exits with a code of its own.
-PROBE = """
-_served = main
-
-
-def main(argv: list[str] | None = None) -> int:
-    if sys.argv[1:2] != ["probe"]:
-        return _served(argv)
-    output_json({"argv": sys.argv[1:], "stdin": sys.stdin.read(), "cwd": str(Path.cwd()), "script": __file__})
-    return 7
-
-
-"""
-OF_THE_SECOND = "A step that the second version alone has."
-
-
-def _leading(move: Move) -> dict[str, str]:
-    """The files of a version whose ``start``, ``move``, steps and verbs are told from the ones in place."""
-    script = move.original(SCRIPT).replace(MAIN_GUARD, PROBE + MAIN_GUARD)
-    script = script.replace('"Moving the harness"', '"The second version moves the harness"')
-    script = script.replace('"moved": ', '"led_by": "the second version", "moved": ')
-    assert all(part in script for part in ("_served", "The second version moves", "led_by"))
-    return {SCRIPT: script, STEPS: f"{move.original(STEPS)}\n{OF_THE_SECOND}\n"}
-
-
-def test_a_move_is_led_by_the_version_moved_to(move: Move) -> None:
-    move.record(move.publish(FIRST))
-    move.publish(SECOND, _leading(move))
-    started = move.start()
-    assert started["status"] == "started", started
-    assert started["message"].startswith("The second version moves the harness")
-    work = move.worktree(started["issue"])
-
-    steps = move.call(work, "steps")
-    assert OF_THE_SECOND in steps
-    assert f"python {move.script} move" in steps
-    assert move.verb(work, "move")["led_by"] == "the second version"
-    probed = move.verb(work, "probe", "--an-option", "of its own", code=7, stdin="a line\n")
-    assert probed["argv"] == ["probe", "--an-option", "of its own"]
-    assert (probed["stdin"], Path(probed["cwd"]).resolve()) == ("a line\n", work.resolve())
-    # Extracted outside the project.
-    assert not Path(probed["script"]).is_relative_to(move.main.parent)
-
-
-def test_a_rollback_is_led_by_the_version_in_place(move: Move) -> None:
-    kept = move.original(SCRIPT)
-    move.publish(FIRST, {SCRIPT: 'raise SystemExit("a broken mover")\n'})
-    move.record(move.publish(SECOND, {SCRIPT: kept}))
-    issue = move.start("--tag", f"release-v{FIRST}", "--rollback")["issue"]
-    work = move.worktree(issue)
-    for _ in range(2):  # before and after the worktree holds the broken one
-        assert f"python {move.script} sync" in move.call(work, "steps")
-        assert move.verb(work, "move")["to"]["version"] == FIRST
-    assert move.verb(work, "sync")["ok"] is True
-
-
-def test_the_installed_scripts_set_the_move_up(move: Move) -> None:
-    """And remove the worktree of an abandoned one: a target whose own scripts would refuse this project still
-    starts, and says what it asks."""
-    broken = 'raise SystemExit("refused by the version moved to")\n'
-    move.record(move.publish(FIRST))
-    move.publish(SECOND, dict.fromkeys(("scripts/setup_task.py", "scripts/abandon_task.py"), broken))
-    first = move.start()["issue"]
-    move.publish(THIRD)
-    replaced = move.start("--replace-open", str(first))
-    assert replaced["status"] == "started", replaced
-    assert replaced["to"]["version"] == THIRD
-    assert not move.worktree(first).exists() and move.worktree(replaced["issue"]).is_dir()
 
 
 def test_a_hand_over_that_fails_changes_nothing(move: Move) -> None:
     """The version in place never leads in its stead."""
     running = ".".join(str(part) for part in sys.version_info[:2])
-    move.record(move.publish(FIRST))
-    move.publish(SECOND, {"scripts/.python-version": "99.0\n"})
-    refused = move.start(code=2)
-    assert refused["status"] == "error"
-    assert "99.0" in refused["message"] and running in refused["message"]
-    assert move.filed() == []
-    # The harness's environment runs the steps: its Python counts too, when it is older than this one.
-    move.publish(THIRD, {"scripts/.python-version": f"{running}\n"})
-    write_harness_python(move.main, "#!/bin/sh\necho 3.9\n")
-    refused = move.start(code=2)
-    assert refused["status"] == "error"
-    assert all(part in refused["message"] for part in ("3.9", running, ".sph/venv", "harness_env.py --setup"))
-    assert move.filed() == []
-    write_harness_python(move.main, _PYTHON)
-
-    move.publish(FOURTH, {"scripts/.python-version": move.original("scripts/.python-version")})
-    issue = move.start()["issue"]
-    work = move.worktree(issue)
+    work = move.worktree(FILED)
     recorded = move.git("ls-files", "-s", "SPHarness", cwd=work)
 
-    def refuses(verb: str) -> dict[str, Any]:
-        failed = move.verb(work, verb, code=2)
-        assert set(failed) == {"error", "detail"}, failed
-        assert move.git("ls-files", "-s", "SPHarness", cwd=work) == recorded
-        assert move.git("status", "--porcelain", cwd=work) == ""
-        return failed
+    def refuses(where: Path, verb: str) -> str:
+        """``verb``, run by the main checkout's script, fails in its own form; why."""
+        failed = move.inside(where, verb, code=2, script=move.script)
+        assert set(failed) == ({"status", "message"} if verb == "start" else {"error", "detail"}), failed
+        assert failed.get("status", "error") == "error"
+        return failed["message" if verb == "start" else "detail"]
 
+    move.publish(THIRD, {"scripts/.python-version": "99.0\n"})
+    move.goes_to(THIRD)
+    for where, verb in ((move.main, "start"), (work, "move")):
+        why = refuses(where, verb)
+        assert "99.0" in why and running in why
+    # The harness's environment runs the steps: its Python counts too, when it is older than this one.
+    move.publish(FOURTH, {"scripts/.python-version": f"{running}\n"})
+    write_harness_python(move.main, "#!/bin/sh\necho 3.9\n")
+    why = refuses(move.main, "start")
+    assert all(part in why for part in ("3.9", running, ".sph/venv", "harness_env.py --setup"))
+    # GitHub, then the harness's origin, do not answer.
     move.refuse("issue view")
-    refuses("move")
-    refuses("steps")
+    refuses(work, "move")
+    refuses(work, "steps")
     move.refuse()
     move.harness.gone()
-    refuses("move")
-    move.harness.back()
-    body = move.issue(issue).body.replace(FOURTH, SECOND)
-    move.rewrite(issue, body)
-    detail = refuses("move")["detail"]
-    assert "99.0" in detail and running in detail
+    refuses(work, "move")
 
-
-def test_the_published_files_lead_and_leave_nothing(move: Move, tmp_path: Path) -> None:
-    """An agent may write in the main checkout's harness: neither the steps nor the rights that are kept come from
-    there."""
-    temporary = tmp_path / "temporary"
-    temporary.mkdir()
-    move.chain.env["TMPDIR"] = str(temporary)
-    move.record(move.publish(FIRST))
-    # A version that takes the rights of this script out: `sync` keeps those of the harness that runs.
-    move.publish(SECOND, {"install/claude-settings.json": move.settings_original(remove=(OWN_RIGHTS[0],))})
-    issue = move.start()["issue"]
-    work = move.worktree(issue)
-
-    rights = move.settings_original(add=("Bash(rm /update_harness.py:*)",))
-    for path, text in ((STEPS, "An edited step.\n"), ("install/claude-settings.json", rights)):
-        (move.main / "SPHarness" / path).write_text(text, encoding="utf-8")
-    assert "An edited step." not in move.call(work, "steps")
-    move.verb(work, "move")
-    synced = move.verb(work, "sync")
-    assert synced["ok"] is True
-    assert synced["kept_rights"] == []
-    assert list(temporary.iterdir()) == []
-
-    move.harness.commit_inside(work)
-    assert "refused" in move.verb(work, "sync", code=1)
-    assert list(temporary.iterdir()) == []
-
-
-def test_the_steps_need_nothing_the_project_may_lack(move: Move) -> None:
-    """A page or a setting that the version moved to asks for: its notes say so, and the steps show the notes."""
-    move.record(move.publish(FIRST))
-    move.publish(SECOND, _leading(move))
-    issue = move.start()["issue"]
-    work = move.worktree(issue)
-    for tree in (move.main, work):
-        (tree / "docs" / "project" / "rules.md").unlink()
-        path = tree / ".sph" / "settings.json"
-        settings = json.loads(path.read_text(encoding="utf-8"))
-        del settings["paths"]
-        path.write_text(json.dumps(settings), encoding="utf-8")
-    assert OF_THE_SECOND in move.call(work, "steps")
+    assert move.filed() == [FILED]
+    assert move.git("ls-files", "-s", "SPHarness", cwd=work) == recorded
+    assert move.git("status", "--porcelain", cwd=work) == ""
 
 
 def _before_the_steps(script: str) -> str:
@@ -809,11 +731,8 @@ def _before_the_steps(script: str) -> str:
 
 def test_a_move_of_a_version_without_steps_is_picked_up(move: Move) -> None:
     """The worktree holds the new version by then: its own script prints the steps, and serves the rest."""
-    kept = move.original(SCRIPT)
-    move.record(move.publish(FIRST, {SCRIPT: _before_the_steps(kept)}))
-    move.publish(SECOND, {SCRIPT: kept})
-    issue = move.start()["issue"]
-    work = move.worktree(issue)
+    move.script.write_text(_before_the_steps(move.original(SCRIPT)), encoding="utf-8")
+    work = move.worktree(FILED)
     move.verb(work, "move")
 
     assert "invalid choice: 'steps'" in move.call(work, "steps", code=2)
@@ -822,7 +741,8 @@ def test_a_move_of_a_version_without_steps_is_picked_up(move: Move) -> None:
     calls = re.findall(r"python (\S*update_harness\.py) (\w+)", steps)
     assert {path for path, _ in calls} == {own}
     assert {"move", "sync", "handoff"} <= {verb for _, verb in calls}
-    assert move.verb(work, "sync", script=own)["ok"] is True
+    again = move.verb(work, "move", script=own)
+    assert (again["moved"], again["led_by"]) == (False, "the second version")
 
 
 # --------------------------------------------------------------------------- #

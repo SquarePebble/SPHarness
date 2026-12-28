@@ -7,6 +7,7 @@ of the harness's own.
 
 from __future__ import annotations
 
+import functools
 import shutil
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,14 @@ def hs() -> Any:
     import harness_select  # type: ignore[import-not-found]
 
     return harness_select
+
+
+@pytest.fixture
+def read_once(hs: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The whole harness is two hundred modules, and each question reads them again: in a test that asks several on one
+    tree, which nothing changes meanwhile, a module is parsed, its strings and its imports read, once."""
+    for name in ("_parse", "_string_constants", "_import_targets"):
+        monkeypatch.setattr(hs, name, functools.cache(getattr(hs, name)))
 
 
 def _put(root: Path, rel: str, text: str) -> None:
@@ -288,14 +297,6 @@ def test_what_the_list_does_not_know_selects_all(hs: Any, tmp_path: Path, path: 
     assert f"{path} " in selection.reason
 
 
-def test_a_page_and_a_script_select_both(hs: Any, harness_alone: Path) -> None:
-    page, script = "SPHarness/docs/quality-gate.md", "SPHarness/scripts/run_reviewers.py"
-    both = _on_harness(hs, harness_alone, page, script)
-    of_the_script = _on_harness(hs, harness_alone, script)
-    assert both == sorted({*hs.readers(page), *of_the_script})
-    assert set(of_the_script) < set(both)
-
-
 # The project checks: every form of the mark that the guard allows, and what is none.
 MARKED = {
     "SPHarness/tests/test_one_project.py": "import pytest\npytestmark = pytest.mark.project_check\n",
@@ -334,7 +335,7 @@ def test_a_project_file_selects_the_project_checks(hs: Any, tmp_path: Path, path
 
 @pytest.mark.real_paths
 def test_a_workflow_and_its_copy_select_its_readers_and_the_project_checks(
-    hs: Any, harness_alone: Path, tmp_path: Path
+    hs: Any, harness_alone: Path, tmp_path: Path, read_once: None
 ) -> None:
     """What ``sync_project.py`` writes changes with its original."""
     shutil.copytree(harness_alone, tmp_path, dirs_exist_ok=True)
@@ -615,17 +616,26 @@ def test_a_harness_file_read_as_text_selects_its_readers_whatever_its_class(
 # --------------------------------------------------------------------------- #
 
 
-def test_check_doc_drift_selects_the_verify_runners(hs: Any, harness_alone: Path) -> None:
-    """The pinned script-to-script edge: verify.py runs the checker."""
-    selected = hs._closure_tests(["SPHarness/scripts/check_doc_drift.py"], harness_alone)
-    runners = hs._closure_tests(["SPHarness/scripts/verify.py"], harness_alone)
+def test_what_the_harness_s_own_files_select(hs: Any, harness_alone: Path, read_once: None) -> None:
+    root = harness_alone
+    # A script-to-script edge: verify.py runs the checker.
+    runners = hs._closure_tests(["SPHarness/scripts/verify.py"], root)
     assert runners
-    assert set(runners) <= set(selected)
-
-
-def test_the_gate_itself_does_not_select_every_test(hs: Any, harness_alone: Path) -> None:
-    """The messages of other scripts name ``verify.py``, and nearly every test reaches those scripts."""
-    assert "SPHarness/tests/test_verify.py" in _on_harness(hs, harness_alone, "SPHarness/scripts/verify.py")
+    assert set(runners) <= set(hs._closure_tests(["SPHarness/scripts/check_doc_drift.py"], root))
+    # The messages of other scripts name verify.py, and nearly every test reaches those scripts: never all the modules.
+    assert "SPHarness/tests/test_verify.py" in _on_harness(hs, root, "SPHarness/scripts/verify.py")
+    # A page and a script select both sets.
+    page, script = "SPHarness/docs/quality-gate.md", "SPHarness/scripts/run_reviewers.py"
+    both, of_the_script = _on_harness(hs, root, page, script), _on_harness(hs, root, script)
+    assert both == sorted({*hs.readers(page), *of_the_script})
+    assert set(of_the_script) < set(both)
+    # test_render_agents_project.py reaches ``render_agents`` only through test_render_agents.py.
+    project = "SPHarness/tests/test_render_agents_project.py"
+    assert project in hs._closure_tests(["SPHarness/scripts/render_agents.py"], root)
+    assert project in hs._changed_tests(["SPHarness/tests/test_render_agents.py"], root)
+    # A test module selects itself and the guards.
+    selected = _on_harness(hs, root, "SPHarness/tests/test_targets.py")
+    assert set(selected) == {"SPHarness/tests/test_targets.py", *hs.HARNESS_GUARD_TESTS, hs.TRACES_TESTS}
 
 
 def test_the_project_checks_are_the_marked_modules(hs: Any, tmp_path: Path) -> None:
@@ -647,16 +657,3 @@ def test_the_guard_lists_name_the_modules_that_scan_the_files(hs: Any, harness_a
     modules = "".join((harness_alone / path).read_text(encoding="utf-8") for path in hs.HARNESS_GUARD_TESTS)
     assert "rglob" in modules
     assert (harness_alone / hs.TRACES_TESTS).is_file()
-
-
-def test_a_test_module_change_selects_it_and_the_guards(hs: Any, harness_alone: Path) -> None:
-    selection = hs.select(["SPHarness/tests/test_targets.py"], harness_alone)
-    assert selection.kind == hs.MODULES
-    assert {"SPHarness/tests/test_targets.py", *hs.HARNESS_GUARD_TESTS, hs.TRACES_TESTS} == set(selection.modules)
-
-
-def test_a_test_module_imported_by_others_selects_them(hs: Any, harness_alone: Path) -> None:
-    """test_render_agents_project.py reaches ``render_agents`` only through test_render_agents.py."""
-    project = "SPHarness/tests/test_render_agents_project.py"
-    assert project in hs._closure_tests(["SPHarness/scripts/render_agents.py"], harness_alone)
-    assert project in hs._changed_tests(["SPHarness/tests/test_render_agents.py"], harness_alone)

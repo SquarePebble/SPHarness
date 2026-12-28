@@ -11,6 +11,8 @@ test's temporary directory:
   packages.
 - :func:`make_project`: a complete sample project (``SPHarness/tests/_sample.py``)
   with a local origin, the harness as a plain directory or as a submodule.
+  Both are built once per run and copied for each test; :func:`change_base`
+  gives a project's base other files.
 - ``gh`` is a fake first on ``PATH``: it answers the labels of the lanes.
 """
 
@@ -36,7 +38,10 @@ from SPHarness.tests._paths import HARNESS_DIR
 from SPHarness.tests._sample import (
     SAMPLE_BRICKS,
     SAMPLE_ENTRY_FILES,
+    SAMPLE_SETTINGS,
     Sample,
+    built_state,
+    copy_state,
     make_sample,
     make_submodule,
     write_files,
@@ -70,6 +75,21 @@ case "$1" in
     *) exit 2 ;;
 esac
 """
+
+# A worktree.sh that waits until it is stopped, unless $SAMPLE_WAIT is there: that path then holds the process id of the
+# child it waits for. It is the last step that sets a copy up: the copy is there, and no check has run.
+# It says so a little late: a signal that reaches the trial while it starts a step, before it waits for it, leaves that
+# step running, and the tests that use this brick are about a step at work.
+WAITING_BRICK = {
+    "scripts/project/worktree.sh": """\
+if [ ! -e "$SAMPLE_WAIT" ]; then
+    sleep 300 &
+    sleep 0.3
+    echo "$!" >"$SAMPLE_WAIT.tmp" && mv "$SAMPLE_WAIT.tmp" "$SAMPLE_WAIT"
+    wait
+fi
+"""
+}
 
 
 @functools.cache
@@ -198,7 +218,7 @@ def wait_for(path: Path, process: subprocess.Popen[str], timeout: float = 300) -
     while not path.exists():
         assert process.poll() is None, process.communicate()
         assert time.monotonic() < end, "the brick never started"
-        time.sleep(0.2)
+        time.sleep(0.02)
     return int(path.read_text(encoding="utf-8"))
 
 
@@ -209,7 +229,7 @@ def gone(pid: int, timeout: float = 20) -> bool:
             os.kill(pid, 0)
         except ProcessLookupError:
             return True
-        time.sleep(0.1)
+        time.sleep(0.02)
     return False
 
 
@@ -246,13 +266,21 @@ def _make_light(root: Path) -> None:
     write_files(root, {"scripts/project/verify.sh": "exit 0\n"})
 
 
-def make_tree(root: Path, harness: Path, *, light: bool = False) -> Tree:
-    """A task tree ``root``: a git repository, one commit, that holds the command, the release step and a copy of
-    ``harness`` at no published version, whether or not this repository has one; git ignores what a main checkout of
-    this repository has of its own. ``light``: its harness is left two tests, for the release step, which runs them
-    all, and its environment has the tools of the checks."""
-    root.mkdir(parents=True)
-    gate_helpers.copy_harness(harness, root)
+def make_tree(root: Path, *, light: bool = False) -> Tree:
+    """A task tree ``root``: a git repository, one commit, that holds the command, the release step and a copy of this
+    repository's ``SPHarness/`` at no published version, whether or not this repository has one; git ignores what a main
+    checkout of this repository has of its own. ``light``: its harness is left two tests, for the release step, which
+    runs them all, and its environment has the tools of the checks. A copy of the one built once per run, which holds no
+    path of its own."""
+    name = f"trial-tree-{'light' if light else 'whole'}"
+    state = built_state(name, lambda work: _build_tree(work / "tree", light))
+    shutil.copytree(state / "tree", root, symlinks=True)
+    return Tree(root)
+
+
+def _build_tree(root: Path, light: bool) -> None:
+    root.mkdir()
+    gate_helpers.copy_harness(HARNESS_DIR, root)
     (root / "SPHarness" / "VERSION").unlink(missing_ok=True)
     (root / "scripts" / "project").mkdir(parents=True)
     shutil.copy2(COMMAND, root / "scripts" / "try_harness.py")
@@ -266,18 +294,33 @@ def make_tree(root: Path, harness: Path, *, light: bool = False) -> Tree:
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "the tree")
     write_python(root, tools=light)
-    return Tree(root)
 
 
-def make_project(
-    root: Path, monkeypatch: pytest.MonkeyPatch, *, submodule: bool = False, files: dict[str, str] | None = None
-) -> Sample:
+def make_project(root: Path, monkeypatch: pytest.MonkeyPatch, *, submodule: bool = False) -> Sample:
     """A complete sample project under ``root``, its main checkout ``<root>/repo``: the harness of this repository in
-    ``SPHarness/``, what ``sync_project.py`` writes, the bricks, the entry files and ``files``; pushed to its origin. The
-    main checkout holds ``local.txt``, untracked, which its worktree brick copies."""
-    sample = make_sample(
-        root, monkeypatch, settings=SETTINGS, files={**SAMPLE_BRICKS, **SAMPLE_ENTRY_FILES, **(files or {})}
-    )
+    ``SPHarness/``, what ``sync_project.py`` writes, the bricks and the entry files; pushed to its origin. The main
+    checkout holds ``local.txt``, untracked, which its worktree brick copies."""
+
+    def build(work: Path) -> None:
+        if submodule:
+            make_submodule(work, make_project(work, monkeypatch).main)
+        else:
+            _build_project(work, monkeypatch)
+
+    state = built_state(f"trial-project-{'submodule' if submodule else 'directory'}", build)
+    root.mkdir(parents=True, exist_ok=True)
+    root = root.resolve()
+    return Sample.at(root, copy_state(state, root, monkeypatch), {**SAMPLE_SETTINGS, **SETTINGS})
+
+
+def change_base(project: Sample, files: dict[str, str]) -> None:
+    """The base of ``project`` takes ``files``, in its origin and in its main checkout."""
+    project.push_from_elsewhere(dict(files))
+    project.git("pull", "-q", "--ff-only")
+
+
+def _build_project(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    sample = make_sample(root, monkeypatch, settings=SETTINGS, files={**SAMPLE_BRICKS, **SAMPLE_ENTRY_FILES})
     gate_helpers.copy_harness(HARNESS_DIR, sample.main)
     subprocess.run(
         [sys.executable, "SPHarness/scripts/sync_project.py", "--files-only"],
@@ -288,7 +331,4 @@ def make_project(
     sample.git("add", "-A")
     sample.git("commit", "-q", "-m", "the harness")
     sample.git("push", "-q")
-    if submodule:
-        make_submodule(sample.root, sample.main)
     write_files(sample.main, {"local.txt": "only in the main checkout\n"})
-    return sample

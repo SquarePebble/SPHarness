@@ -11,29 +11,33 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from _trial import LABELS, Tree, gate_helpers, make_project, make_tree
+from _trial import LABELS, Tree, make_project, make_tree
 
-from SPHarness.tests._paths import HARNESS_DIR
-from SPHarness.tests._sample import Sample
+from SPHarness.tests._sample import Sample, run_directory, use_states
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# No global or system git settings (a signing key, hooks, another default branch), an identity of its own, and none of
-# the gate's variables: a test that starts a brick must not hand it the change set of the run that started the test.
-ENV = {
-    **{key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "SPH_"))},
-    "GIT_CONFIG_GLOBAL": os.devnull,
-    "GIT_CONFIG_NOSYSTEM": "1",
-    "GIT_AUTHOR_NAME": "Test",
-    "GIT_AUTHOR_EMAIL": "test@example.com",
-    "GIT_COMMITTER_NAME": "Test",
-    "GIT_COMMITTER_EMAIL": "test@example.com",
-}
+
+def environment() -> dict[str, str]:
+    """That of the test (:func:`_isolated`): a program started with it, a nested pytest first, finds nothing of the run
+    that started the test, neither its temporary space nor its workers. No global or system git settings (a signing key,
+    hooks, another default branch), an identity of its own, and none of the gate's variables: a test that starts a brick
+    must not hand it the change set of the run that started the test."""
+    return {
+        **{key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "SPH_"))},
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "Test",
+        "GIT_AUTHOR_EMAIL": "test@example.com",
+        "GIT_COMMITTER_NAME": "Test",
+        "GIT_COMMITTER_EMAIL": "test@example.com",
+    }
 
 
-def run(cwd: Path, *command: str) -> subprocess.CompletedProcess[str]:
-    """``command`` in ``cwd``, its output captured; never raises on its exit code."""
-    return subprocess.run(command, cwd=cwd, env=ENV, capture_output=True, text=True, check=False)
+def run(cwd: Path, *command: str, **variables: str) -> subprocess.CompletedProcess[str]:
+    """``command`` in ``cwd`` with ``variables`` set, its output captured; never raises on its exit code."""
+    env = {**environment(), **variables}
+    return subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, check=False)
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -43,17 +47,15 @@ def git(cwd: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
-@pytest.fixture(scope="session")
-def harness(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A copy of this repository's ``SPHarness/``, made once: the trees copy it."""
-    root = tmp_path_factory.mktemp("harness")
-    gate_helpers.copy_harness(HARNESS_DIR, root)
-    return root / HARNESS_DIR.name
+@pytest.fixture(scope="session", autouse=True)
+def _shared_states(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """The tree and the projects are built once per run, inside the first test that needs each (``_sample.py``)."""
+    use_states(run_directory(tmp_path_factory))
 
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """A fake ``gh`` first on ``PATH``, the bricks' log, one worker for a nested pytest, no change set handed down,
+    """A fake ``gh`` first on ``PATH``, the bricks' log, no worker for a nested pytest, no change set handed down,
     the machine's lock and temporary space of the test's own, and a temporary working directory."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -73,8 +75,9 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]
     temp.mkdir()
     monkeypatch.setenv("TMPDIR", str(temp))
     monkeypatch.setattr(tempfile, "tempdir", None)
-    # The trial's harness checks run pytest with -n auto inside these tests, which already share the cores.
-    monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", "1")
+    # The trial's harness checks and verify.sh run pytest with -n auto inside these tests, which already share the cores:
+    # it runs its tests itself.
+    monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", "0")
     # The machine's lock of heavy runs is the test's own, under its HOME: no trial of a test takes, or skips, the lock
     # of the run that started the tests.
     for name in ("SPH_BASE", "SPH_CHANGED_FILES", "SPH_VERIFY_LOCK", "SPH_VERIFY_LOCK_HELD", "VIRTUAL_ENV"):
@@ -89,8 +92,8 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]
 
 
 @pytest.fixture
-def tree(tmp_path: Path, harness: Path) -> Tree:
-    return make_tree(tmp_path / "tree", harness)
+def tree(tmp_path: Path) -> Tree:
+    return make_tree(tmp_path / "tree")
 
 
 @pytest.fixture

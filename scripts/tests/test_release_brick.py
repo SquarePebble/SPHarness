@@ -2,9 +2,7 @@
 tests of this machine, then the harness tried on every listed project, before the version is published; the version put
 back when the trial does not pass.
 
-Every brick runs in the test's isolated environment, as ``Tree.start`` runs the trial: never through
-``conftest.run``, whose ``HOME`` is the machine's, so that no trial of a test waits for the lock of the run that
-started the tests.
+Every brick runs in the test's isolated environment, as ``Tree.start`` runs the trial.
 """
 
 from __future__ import annotations
@@ -15,7 +13,19 @@ import textwrap
 from pathlib import Path
 
 import pytest
-from _trial import LIGHT_TEST, WAITING_VERIFY, Tree, Trial, git, gone, kill_group, make_project, make_tree, wait_for
+from _trial import (
+    LIGHT_TEST,
+    WAITING_BRICK,
+    WAITING_VERIFY,
+    Tree,
+    Trial,
+    change_base,
+    git,
+    gone,
+    kill_group,
+    make_tree,
+    wait_for,
+)
 
 from SPHarness.tests._sample import Sample
 
@@ -27,9 +37,9 @@ LIST_KEY = '"trial_projects"'
 
 
 @pytest.fixture
-def tree(tmp_path: Path, harness: Path) -> Tree:
+def tree(tmp_path: Path) -> Tree:
     """A tree whose harness has two tests: the release step runs them all."""
-    return make_tree(tmp_path / "tree", harness, light=True)
+    return make_tree(tmp_path / "tree", light=True)
 
 
 def brick(tree: Tree, name: str, *args: str) -> Trial:
@@ -81,40 +91,34 @@ def test_a_trial_that_passes_lets_the_version_out(tree: Tree, project: Sample) -
     assert trial == f"trial: 1 of 1 projects passed — log: {tree.work / 'last.log'}"
 
 
-def test_a_trial_that_fails_refuses_the_release(tree: Tree, project: Sample) -> None:
-    """The tried harness starts the project's verify.sh with a verb it knows: the project's checks fail."""
+def test_a_trial_that_fails_refuses_the_release(tree: Tree, project: Sample, tmp_path: Path) -> None:
+    """The tried harness starts the project's verify.sh with a verb it knows: the project's checks fail. A project that is
+    no longer there fails alone too, and the version is put back as it was, a file or none."""
+    moved = tmp_path / "moved"
+    moved.mkdir()
+    tree.list_projects(moved)
+    assert version(tree) is None
+    result = brick(tree, RELEASE, NEW)
+    assert result.code == 1, result.out + result.err
+    assert version(tree) is None
+
     before = with_version(tree)
     tree.change("scripts/check_project.py", 'UNKNOWN_VERB = "no-such-verb"', 'UNKNOWN_VERB = "check"')
-    tree.list_projects(project.main)
+    tree.list_projects(moved, project.main)
 
     result = brick(tree, RELEASE, NEW)
 
     assert result.code == 1, result.out + result.err
     assert version(tree) == before
     assert "SPHarness/VERSION" not in changed(tree)
-    verdict, *failed, trial = of_the_trial(result)
+    moved_line, moved_failed, verdict, *failed, trial = of_the_trial(result)
+    assert moved_line == "moved: 1 failed"
+    assert moved_failed.startswith("  FAIL worktree — ")
     assert verdict == f"{NAME}: {len(failed)} failed"
     assert "  FAIL check_project — exit 1" in failed
     assert all(line.startswith("  FAIL ") for line in failed)
     assert is_trial_line(trial, tree)
-    assert trial.startswith("trial: 0 of 1 projects passed")
-
-
-def test_a_failure_leaves_no_version_when_there_was_none(tree: Tree, project: Sample, tmp_path: Path) -> None:
-    moved = tmp_path / "moved"
-    moved.mkdir()
-    tree.list_projects(moved, project.main)
-    assert version(tree) is None
-
-    result = brick(tree, RELEASE, NEW)
-
-    assert result.code == 1
-    assert version(tree) is None
-    moved_line, failed, verdict, trial = of_the_trial(result)
-    assert moved_line == "moved: 1 failed"
-    assert failed.startswith("  FAIL worktree — ")
-    assert verdict == f"{NAME}: ok"
-    assert is_trial_line(trial, tree)
+    assert trial.startswith("trial: 0 of 2 projects passed")
 
 
 def test_a_trial_that_crashes_says_why(tree: Tree, project: Sample, tmp_path: Path) -> None:
@@ -209,8 +213,10 @@ def test_no_list_refuses_the_release(tree: Tree, settings: str | None) -> None:
     assert not (tree.trial / "work").exists()
 
 
-def test_a_stopped_release_puts_the_version_back(tree: Tree, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    project = make_project(tmp_path / "project", monkeypatch, files={"scripts/project/verify.sh": WAITING_VERIFY})
+def test_a_stopped_release_puts_the_version_back(
+    tree: Tree, project: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    change_base(project, WAITING_BRICK)
     waiting = tmp_path / "waiting"
     monkeypatch.setenv("SAMPLE_WAIT", str(waiting))
     before = with_version(tree)
@@ -228,7 +234,7 @@ def test_a_stopped_release_puts_the_version_back(tree: Tree, tmp_path: Path, mon
 
     assert process.returncode == 1, out + err
     assert version(tree) == before
-    assert stopped, "the project's tests still run"
+    assert stopped, "the project's step still runs"
     assert not (tree.copies / NAME).exists()
     assert "trial: interrupted by SIGTERM" in out
     # The trial is over: the tree's lock and the machine's are free, a new trial of the tree runs at once.

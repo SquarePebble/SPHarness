@@ -500,19 +500,14 @@ class HarnessOrigin:
         """Publish the version ``number`` (``YYYY.MM.DD.N``) as the harness's repository does: one commit on its
         release branch, ``files`` written over the last one and ``removed`` deleted, with its ``VERSION``, under the
         tag ``release-v<number>``; its commit."""
-        self.git("fetch", "-q", "origin")
-        self.git("checkout", "-q", "-B", HARNESS_RELEASE, f"origin/{HARNESS_RELEASE}")
-        write_files(self.clone, {**(files or {}), "VERSION": f"{number}\n"})
-        for path in removed:
-            self.git("rm", "-q", path)
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", f"Publish v{number}")
-        tag = f"release-v{number}"
-        self.git("tag", tag)
-        self.git("push", "-q", "origin", HARNESS_RELEASE, tag)
-        commit = self.git("rev-parse", "HEAD")
-        self.git("checkout", "-q", SAMPLE_BASE)
-        return commit
+        content = {**(files or {}), "VERSION": f"{number}\n", **dict.fromkeys(removed)}
+        programs = [path for path in content if os.access(self.clone / path, os.X_OK)]
+        tag, message = f"release-v{number}", f"Publish v{number}"
+        return commit_on(self.origin, HARNESS_RELEASE, content, message=message, tag=tag, programs=programs)
+
+    def published(self, number: str) -> str:
+        """The commit of the version ``number``, published before."""
+        return refs_of(self.origin, "refs/tags")[f"release-v{number}"]
 
     def commit_inside(self, tree: Path) -> str:
         """Make a commit in the submodule of ``tree``, which nobody publishes; the commit."""

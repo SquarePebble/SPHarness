@@ -34,6 +34,26 @@ ENVIRONMENT = "the harness's environment (.sph/venv)"
 STATES = ("ok", "missing", "skipped", "note")
 
 
+# What a program that reads nothing but its arguments and a brick answered in this process: the bricks and the base are
+# the same in nearly every project of the module.
+_ANSWERS: dict[tuple[str, ...], subprocess.CompletedProcess[str]] = {}
+
+
+def _asked_once(real: Callable[..., Any]) -> Callable[..., Any]:
+    """``subprocess.run``, which asks ``bash`` about the same text of a brick, and git about the same name, once."""
+
+    def run(cmd: list[str], *args: Any, **kwargs: Any) -> Any:
+        if cmd[0] != "bash" and cmd[:2] != ["git", "check-ref-format"]:
+            return real(cmd, *args, **kwargs)
+        # A brick is told by its name and its text, which bash's messages quote after the path of this test's project.
+        key = tuple(f"{Path(a).name}:{Path(a).read_text(encoding='utf-8')}" if a.endswith(".sh") else a for a in cmd)
+        if key not in _ANSWERS:
+            _ANSWERS[key] = real(cmd, *args, **kwargs)
+        return _ANSWERS[key]
+
+    return run
+
+
 class Checked:
     """A complete project, its labels on GitHub, and the script run on it."""
 
@@ -95,10 +115,12 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
         return checked.labels()
 
     monkeypatch.setattr(check_project.utils, "run_gh", run_gh)
+    monkeypatch.setattr(subprocess, "run", _asked_once(subprocess.run))
     return checked
 
 
 def test_a_complete_project_lacks_nothing_and_stays_as_it_was(project: Checked, tmp_path: Path) -> None:
+    _ANSWERS.clear()  # every brick is run here
     before = project.files()
     said = project.said()
     assert said["ok"] == [
@@ -518,28 +540,24 @@ def harness(project: Checked) -> HarnessOrigin:
     return make_submodule(project.sample.root, project.root)
 
 
-def test_a_submodule_at_another_commit_is_said_with_the_two_ways_out(project: Checked, harness: HarnessOrigin) -> None:
-    """After a merge of the base, the recorded commit moved and the files did not. The index is what counts: a task that
-    moves the harness stages it."""
+def test_what_is_wrong_with_a_submodule_is_said(project: Checked, harness: HarnessOrigin) -> None:
+    # After a merge of the base, the recorded commit moved and the files did not. The index is what counts: a task that
+    # moves the harness stages it.
     commit = harness.version({"tool.py": "2\n"})
     project.sample.git("update-index", "--cacheinfo", f"160000,{commit},SPHarness")
     ways = f"{AT_THE_COMMIT} — run: {UPDATE}, or git add SPHarness when this task moves the harness"
-    assert project.said()["missing"] == [ways]
+    fetched = ".gitmodules, no fetch of SPHarness/ with the project"
+    said = project.said()
+    assert said["missing"] == [ways] and fetched in said["ok"]
     project.sample.git("add", "SPHarness")
-    assert AT_THE_COMMIT in project.said()["ok"]
 
-
-def test_a_submodule_fetched_with_the_project_is_said(project: Checked, harness: HarnessOrigin) -> None:
-    """Without the line, a harness whose origin does not answer stops every fetch of the project."""
-    thing = ".gitmodules, no fetch of SPHarness/ with the project"
-    assert thing in project.said()["ok"]
+    # Without the line, a harness whose origin does not answer stops every fetch of the project.
     key = "submodule.SPHarness.fetchRecurseSubmodules"
     project.sample.git("config", "-f", ".gitmodules", "--unset", key)
+    said = project.said()
     command = f"git config -f .gitmodules {key} false"
-    assert project.said()["missing"] == [f"{thing} — run: {command}, then git add .gitmodules"]
+    assert said["missing"] == [f"{fetched} — run: {command}, then git add .gitmodules"] and AT_THE_COMMIT in said["ok"]
 
-
-def test_a_submodule_git_cannot_read_is_missing(project: Checked, harness: HarnessOrigin) -> None:
     project.put("SPHarness/.git", "gitdir: nowhere\n")
     [line] = [line for line in project.said()["missing"] if line.startswith(AT_THE_COMMIT)]
     assert "git rev-parse failed" in line
