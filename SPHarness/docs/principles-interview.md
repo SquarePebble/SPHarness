@@ -113,6 +113,10 @@ A table keeps it, one row for each kind:
 
 - The search finds every place of the kind, so that the list stays short and
   anyone can run it again. When no command can tell them, the row names each place.
+- It leaves out `docs/product/principles.md` and `docs/stories/`, which quote what is
+  searched: with them, it would never come back empty.
+- It holds no `|`, which would break the row of a table, here and in `Decisions`: write
+  `git grep -n -e '<one>' -e '<other>'`, not a pattern with an alternation.
 - A place that the user sets apart from its kind is named in the row, with what
   becomes of it.
 - A principle that nothing goes against has its row too: it says that the search
