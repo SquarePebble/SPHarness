@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "778d48443c1c9a45eaa146289350eef602d24cf1",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/harness.md:17",
+      "title": "harness.md says what is specific to Claude Code is only in two hook scripts and five launcher modules, but three other scripts start `claude` themselves",
+      "note": "The sentence, rewritten by this PR, contradicts the docstring of `launchers/__init__.py` (lines 11-13) and the last row of the story's drift table. Only `epic_session.py` writes its own command line; `run_phase.py` and `run_reviewers.py` start the processes with command lines built in the launcher modules. Fix: name the three scripts in that sentence.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_session.py:70",
+      "reproduces_when": "an agent adapts the launch to a changed `--bg`, `-n` or `--remote-control` flag, takes the place of the Claude Code part from the head of harness.md, and edits `phase_launch.py` only: `epic_session.py` builds its own command line and keeps the old flag",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/abandon_task.py:72",
+      "title": "Merged `from launchers import (…)` statements keep leftover suppression comments on their inner names",
+      "note": "Simpler: one `# type: ignore[import-not-found]` (and, inside a function, one `# noqa: PLC0415`) on the `from launchers import (` line, bare names inside, as `from launchers.phases import (` does in the same files. To clean: 8 scripts (abandon_task, close_session, epic_session, finish_task, next_step, run_phase, session_guard, setup_task) and 17 imports of `SPHarness/tests/launchers/test_claude_launcher.py`, 16 of which have the comment on the inner names only: there it moves to the statement. No effect at run time.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/abandon_task.py:72",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/sweep.py:113",
+      "title": "[discuss] [AC 5] Three docstrings still repeat what the two pages say",
+      "note": "Raised to must-fix because AC-5 is not met as written; no behaviour is affected. Choice: cut the repeated part of the three docstrings (`_notice_line`, `is_current_session`, `_phase_over`) to a pointer to its page, and keep what only the code says, such as why Claude Code may take a report for a question. Set aside: accepting them under D6, which keeps in the code only \"what only the code says\", while sessions.md:287-290 and 338-341 and harness.md:86-88 already state these rules.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/sweep.py:113",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
