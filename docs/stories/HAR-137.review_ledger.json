@@ -43,6 +43,22 @@
         "F-002": "resolved",
         "F-003": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "d7cf08373b68f933fad56f066c309b9c470ba9d6",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {}
     }
   ],
   "findings": [
