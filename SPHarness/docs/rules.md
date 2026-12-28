@@ -72,7 +72,9 @@ Everything else is read on demand:
   is never named to an agent. The project organizes the rest of the two
   directories as it wants.
 - The principles are the numbered list of `docs/product/principles.md`,
-  each opening with its title in bold. Going against one is the user's
+  each opening with its title in bold. Their order counts: when no way
+  respects two of them, the first one wins, and following it is no breach
+  of the other. Going against one is the user's
   decision, never an agent's: an agent that sees it stops and asks, in a
   question that names the principle. The user's yes is one line in a row
   of the story's `Decisions`, `Principle accepted: <the principle's

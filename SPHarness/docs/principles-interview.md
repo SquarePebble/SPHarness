@@ -34,7 +34,7 @@ questions that correct a draft, and it holds only what is worth that stop.
 - `Forbids:` is always there. It says what stops an agent, concretely enough for
   a reviewer to quote it beside the line that breaks it.
 - `Except:` is there only when the principle has an exception.
-- The order counts: when two principles conflict, the first one wins.
+- The order counts: when no way respects two principles, the first one wins.
 - `## The spirit` is there only when the user has something to say in it. It is
   outside the list, so no review reports it.
 
