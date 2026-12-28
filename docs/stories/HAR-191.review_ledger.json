@@ -30,6 +30,38 @@
         "F-010": "new",
         "F-011": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "cd9532270a6eddc2faf65dd4e87be7769abe4fba",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved"
+      }
     }
   ],
   "findings": [
@@ -49,7 +81,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -64,6 +96,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/verify_lock.py:151"
         }
       ],
       "fixed_round": 1
@@ -84,7 +122,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -99,6 +137,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/tests_place.py:326"
         }
       ],
       "fixed_round": 1
@@ -119,7 +163,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -158,6 +202,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A. delete them, the copy of a full run included — the user's own words: \"Ok comme toi la A\""
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/tests_place.py:147"
         }
       ],
       "question": {
@@ -184,7 +234,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -199,6 +249,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/verify_lock.py:193"
         }
       ],
       "fixed_round": 1
@@ -219,7 +275,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -234,6 +290,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/tests_place.py:191"
         }
       ],
       "fixed_round": 1
@@ -254,7 +316,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -269,6 +331,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/project/release.sh:29"
         }
       ],
       "fixed_round": 1
@@ -289,7 +357,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -304,6 +372,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/try_harness.py:648"
         }
       ],
       "fixed_round": 1
@@ -324,7 +398,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -339,6 +413,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:306"
         }
       ],
       "fixed_round": 1
@@ -359,7 +439,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -374,6 +454,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/bricks.py:100"
         }
       ],
       "fixed_round": 1
@@ -394,7 +480,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -409,6 +495,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/harness_select.py:500"
         }
       ],
       "fixed_round": 1
@@ -429,7 +521,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -444,9 +536,117 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_verify.py:1626"
         }
       ],
       "fixed_round": 1
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/tests_place.py:147",
+      "title": "A run stopped while it deletes the temporary directory of a green run leaves that directory behind",
+      "note": "Raised to must-fix: AC-7 and D11 say that a stopped run leaves no temporary directory, and here one stays that no line names. The fix of F-003 covers a stop while pytest runs, not a stop during the deletion that follows a green run. Fix: do the green deletion inside the `deleted_when_stopped` block, here and in `_alone` (verify.py:822), with a test that stops the run during the deletion.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/tests_place.py:150",
+      "reproduces_when": "the tests run on the machine (`verify.py --full`, or `--commit` with tests_in at `machine`), a test part ends green, and Ctrl-C, SIGTERM or SIGHUP arrives while its `sph-tests-…` directory is being deleted, which takes seconds for a large one",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/tests_place.py:317",
+      "title": "`relative`: a project path typed in another letter case on macOS is not found in the Linux container",
+      "note": "Hypothetical: it needs a path typed by hand in the wrong letter case, with the tests in Docker; the run would then fail on a file not found, and nothing is lost. The function is at line 342, not 317.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/verify_lock.py:114",
+      "title": "[discuss] The lock uses a file that contract C-8 does not name",
+      "note": "Choice: the code stays, and C-8 gets the sentence that says what it does: a run that waits to be alone also holds `verify.lock.alone`, and those that share leave `verify.lock.next` to it. The code keeps C-8's promise that nobody passes such a run, this file is what fixed F-001, and quality-gate.md already names it. Set aside: keeping the order without a fourth kind of file, since `verify.lock.next` alone keeps no order among the runs that wait for it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify_lock.py:114",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
     }
   ],
   "lane": "feature-product"
