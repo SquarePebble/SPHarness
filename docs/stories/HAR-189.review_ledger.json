@@ -31,6 +31,38 @@
         "F-011": "new",
         "F-012": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "04fbfd4abf17f62590341bfba93fa6b36633e67b",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -51,7 +83,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -66,6 +98,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/abandon_task.py:491"
         }
       ]
     },
@@ -86,7 +124,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -101,6 +139,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-189.story.md:46"
         }
       ]
     },
@@ -121,7 +165,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -136,6 +180,18 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "accepted",
+          "note": "duplicate: sph-review-acceptance-auditor (C-2)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/abandon_task.py:382"
         }
       ]
     },
@@ -156,7 +212,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -171,6 +227,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/abandon_task.py:455"
         }
       ]
     },
@@ -191,7 +253,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -206,6 +268,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/abandon_task.py:362"
         }
       ]
     },
@@ -226,7 +294,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -241,6 +309,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:788"
         }
       ]
     },
@@ -261,7 +335,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -276,6 +350,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/abandon_task.py:303"
         }
       ]
     },
@@ -296,7 +376,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -311,6 +391,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:280"
         }
       ]
     },
@@ -331,7 +417,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -346,6 +432,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_abandon_task.py:90"
         }
       ]
     },
@@ -381,6 +473,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-5)"
         }
       ]
     },
@@ -448,6 +546,146 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/finish_task.py:386",
+      "title": "A bug whose issue was reopened after an earlier merged fix, then diagnosed with no fix, can no longer be abandoned: `abandon_task.py` answers `blocked`",
+      "note": "D10 makes the abandon the end of a diagnosis with no fix, and here it refuses: closed as completed, the issue makes the earlier merged PR look like this task's. Fix: the two cases of planner-issues.md close the issue with `--reason \"not planned\"`, which `_whose` already reads as earlier work.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:389",
+      "reproduces_when": "PR #1 of bug N is merged into the default branch, issue N is reopened and set up again from the base, the diagnosis ends with no fix and closes N with the command of planner-issues.md:67, which gives no --reason, then runs abandon_task.py",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/abandon_task.py:519",
+      "title": "`abandon` / `State.merged` — unhandled: a rerun after a failed step, when the branch has an earlier merged PR as well as the one just closed",
+      "note": "The abandon is allowed while #2 is open, then refused once #2 is closed, so the new run that C-6 promises cannot end it. It stays should-fix: it needs a second PR on a branch already merged, which the story does not describe. Choice: in abandon_task.py alone, a PR closed unmerged that is newer than the merged one is the task's, and the merged one is named as a fact. Set aside: changing `find_pr` itself, which would also change what the finish does with such a branch.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:430",
+      "reproduces_when": "PR #1 of the branch is merged on GitHub, work goes on on the same branch without restarting from the base, PR #2 is opened, and the abandon closes #2 then fails on a later step; or #2 was closed by hand before the abandon",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/abandon_task.py:165",
+      "title": "An open session that continues the conversation of a recorded run is skipped: it is neither stopped nor named, and the worktree is deleted under it",
+      "note": "`of_runs` holds the ended runs too, so a session that continues one is dropped from the question. A session made by a take-over keeps the run's id (run_phase.py:874), so it is missed too once resumed by hand under a new job id. Fix: skip only the runs whose process still works. It stays should-fix: it needs a conversation resumed by hand.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/abandon_task.py:162",
+      "reproduces_when": "a phase run by run_phase.py has ended, the user opens it again in the worktree with `claude --resume <session_id>`, and `/sph-abandon-task <N>` is run from the main checkout",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/update_harness.py:602",
+      "title": "`_replace` — unhandled: an open move with no worktree directory on this machine",
+      "note": "Real but harmless: the user has agreed to the abandon and nothing is lost. The move's branches stay, although the card says that it loses its branch, and nothing reports it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:603",
+      "reproduces_when": "the open move was set up on another computer, or its worktree directory was deleted by hand, and the user picks \"Abandon it and start this one\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
