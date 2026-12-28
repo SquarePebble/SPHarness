@@ -159,7 +159,8 @@ def read_phases(task: Task) -> Phases:
         for run in [*sessions.runs(record), *sessions.earlier_runs(record)]
         if sessions.run_works(run) and not claude_launcher.is_current_session(run["session_id"])
     ]
-    of_runs = {run["session_id"] for run in [*sessions.runs(record), *sessions.earlier_runs(record)]}
+    # A process that works is listed too. A run that has ended may have been opened again: that one is a session.
+    of_runs = {run["session_id"] for run in found.runs}
     for entry, _word in claude_launcher.sessions_beside(opened, str(task.work_dir), {"sessions": []}):
         short, name = entry.get("id"), entry.get("name")
         if short in known or entry.get("sessionId") in of_runs:
@@ -275,6 +276,19 @@ def _kept_by_prs(task: Task, prs: list[dict[str, Any]]) -> list[str]:
     return [*heads, *(pr["mergeCommit"]["oid"] for pr in prs if pr["mergeCommit"])]
 
 
+def _pr_of(task: Task, prs: list[dict[str, Any]], tip: str | None) -> tuple[dict[str, Any] | None, str]:
+    """``finish_task.find_pr``, but that a PR closed unmerged after the merged one is the task's: this run, or one before
+    that did not end, closed it, and the merged one was no reason to refuse while it was open."""
+    pr, note = finish_task.find_pr(task, prs, tip)
+    if pr is None or pr["state"] != "MERGED" or pr["asked"]:
+        return pr, note
+    newer = [each for each in prs if each["number"] > pr["number"]]
+    later, _ = finish_task.find_pr(task, newer, None)
+    if later is None:
+        return pr, note
+    return later, f"#{pr['number']}, merged before it, stays merged."
+
+
 def read(task: Task) -> State:
     """Everything that the abandon bears on; raises :class:`Stop` when any of it cannot be read."""
     try:
@@ -296,7 +310,7 @@ def read(task: Task) -> State:
         raise Stop(
             "error", f"task #{task.issue} has no worktree, no branch {task.branch} and no PR: nothing to abandon"
         )
-    pr, note = finish_task.find_pr(task, prs, local or remote)
+    pr, note = _pr_of(task, prs, local or remote)
     kept = _kept_by_prs(task, prs)
     commits = {
         **finish_task._beyond(task, origin, local, *kept),

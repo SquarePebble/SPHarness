@@ -63,12 +63,13 @@ diagnose after its review: its pull request, when it is open, is named in the
 question and closed unmerged.
 
 - **Superseded** — the Iceberg issue replaces this bug. Close this issue
-  with a comment that links the superseding one
-  (`gh issue close <N> --comment '<the comment>'`, a `'` in it written `'\''`). The superseding issue's body is
-  the durable record of the diagnosis.
+  as not planned, with a comment that links the superseding one
+  (`gh issue close <N> --reason 'not planned' --comment '<the comment>'`, a `'` in
+  it written `'\''`). The superseding issue's body is the durable record of the
+  diagnosis.
 - **No defect, or cannot diagnose** — works as intended, a duplicate, or
-  the evidence is exhausted. The user decides: close the issue, with the
-  rationale as its comment, or leave it open, awaiting evidence
+  the evidence is exhausted. The user decides: close the issue, by the same
+  command, with the rationale as its comment, or leave it open, awaiting evidence
   (`--keep-issue`, so that the question does not ask it again). Either
   way, first post the diagnosis so far as an issue comment: cleanup
   removes the worktree that holds the story.
@@ -77,6 +78,10 @@ question and closed unmerged.
 commit: the issue comment, or the superseding issue, is the record. The
 line printed before the abandon is then
 `✅ Diagnosis posted to the issue (no story file).`
+
+**Always as not planned.** Closed as completed, the issue would say that a pull
+request fixed it: when an earlier one of the same branch was merged, the abandon
+would take it for the task's, and refuse.
 
 ## Finalize before a review
 

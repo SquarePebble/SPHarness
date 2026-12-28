@@ -316,6 +316,17 @@ def test_a_phase_at_work_is_named_then_stopped(env: Env, capsys, fake_claude: Fa
     assert_cleaned(env)
 
 
+def test_a_run_that_was_opened_again_is_a_session_to_stop(env: Env, capsys, fake_claude: FakeClaude) -> None:
+    """Its process has ended, and the user resumed its conversation by hand in the worktree."""
+    _process(env, "5e21-run").kill()
+    entry = {"id": "eeee5555", "sessionId": "5e21-run", "kind": "background", "name": "by hand", "pid": 1}
+    fake_claude.agents([{**entry, "cwd": str(env.world.work)}])
+    asked = abandon(env, capsys)
+    assert "by hand (works now)" in asked["message"]
+    assert yes(env, capsys, asked)["status"] == "done"
+    assert "eeee5555" in env.removed
+
+
 def test_the_phase_that_runs_it_is_not_stopped(env: Env, capsys, monkeypatch) -> None:
     """A diagnosis run as a process abandons its own task."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "5e21-run")
@@ -352,6 +363,21 @@ def test_the_merged_pull_request_of_the_task_is_the_finishs(env: Env, capsys, fl
     out = abandon(env, capsys, *flags)
     assert (out["status"], out["pr"]) == ("blocked", PR) and "/sph-finish-task" in out["message"]
     assert_in_place(env)
+
+
+@pytest.mark.parametrize("state", ["OPEN", "CLOSED"])
+def test_a_pull_request_later_than_the_merged_one_is_the_tasks(env: Env, capsys, state: str) -> None:
+    """The branch went on after its merge. Once the abandon has closed the later one, a new run still ends it."""
+    env.gh.merge(PR)
+    env.world.commit("later.txt")
+    env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
+    later = env.gh.add_pr(BRANCH, PR + 1, baseRefName=SAMPLE_BASE, headRefOid=env.world.branch_head(), state=state)
+    asked = abandon(env, capsys)
+    assert (asked["status"], asked["pr"]) == ("question", PR + 1)
+    assert (f"#{PR}, merged before it" in asked["message"]) is (state == "CLOSED")
+    assert yes(env, capsys, asked)["status"] == "done"
+    assert (later["state"], env.pr["state"]) == ("CLOSED", "MERGED")
+    assert_cleaned(env)
 
 
 def test_a_merged_pull_request_that_nothing_attributes_is_named(tmp_path: Path, monkeypatch, capsys) -> None:
