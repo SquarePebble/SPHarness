@@ -10,7 +10,7 @@ Everything else is read on demand:
 | [phase-protocols.md](phase-protocols.md) | you need another phase's contract (inputs, outputs, hand-off) |
 | [lanes/bug-product.md](lanes/bug-product.md) | the task's lane is `bug-product` |
 | [lane-model.md](lane-model.md) | you must decide or question a task's `kind` or `target` |
-| [adversarial-review.md](adversarial-review.md) | you change the reviewers, their rosters, the review loop, `review_ledger.py` or `plan_review.py` |
+| [adversarial-review.md](adversarial-review.md) | you change the reviewers, their rosters, the review loop, `review_ledger.py` or its package `review_loop/`, or `plan_review.py` |
 | [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI; the project's gate has its own page, `docs/project/quality-gate.md`, when the project has one: `docs/project/rules.md` "The quality gate" links it |
 | [harness-tests.md](harness-tests.md) | you change the harness's tests, or one of them fails |
 | [planner-issues.md](planner-issues.md) | a planning session files or closes an issue, or finalizes a story no review has read |
