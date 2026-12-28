@@ -1,0 +1,412 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "e768e40ce7f5a6f10a6c4d9676722f4cd3af0e8c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/verify_lock.py:141",
+      "title": "`_Files.take` / `_wait` — unhandled: a run of value 1 that waits while another run already holds the door",
+      "note": "Raised to must-fix: C-8 (\"those that share do not pass one that waits to be alone\") and AC-5 are not met. The door has no order among the runs that poll it, so the promise holds only for the run that already has it. The code is to reach the contract, for example with a mark of the waiting run of value 1 that the sharing runs check before they take the door; weakening the contract is not a fix. The existing test covers only the case where the run alone reaches the door first.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify_lock.py:132",
+      "reproduces_when": "gate_runs_at_once is 2; A and B work, C (value 2) holds verify.lock.next, D (value 1: the release step, a trial) waits and only polls that file once a second; A ends, C enters and frees the door, E (value 2) locks the door before D's next poll, then takes B's place when B ends while D still waits",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/tests_place.py:345",
+      "title": "`_in_docker` — unhandled: a negative exit code",
+      "note": "Raised to should-fix: the container is taken as ended by itself and is not removed, against D9, until its 10-minute limit. It needs a client killed from outside, which the story does not claim to handle. Fix: `if 0 <= code < 125`. The line is 296, not 345.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/tests_place.py:296",
+      "reproduces_when": "the `docker run` client alone is killed by a signal during the tests (killall docker, the system short of memory) while the Docker engine goes on: Popen.wait() gives -9 or -15, which passes `code < 125`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/tests_place.py:151",
+      "title": "[discuss] `with_temporary_directory` — a run on the machine stopped by a signal leaves its temporary directory behind and never names it",
+      "note": "What becomes of the temporary directory of a run stopped by a signal? D11 and AC-7 speak only of a green run (removed) and a red one (kept and named). Options: (a) remove it, since nobody reads the files of a run they stopped, and nothing piles up; (b) keep it and name it, as for a red run. The same choice applies to the copy `sph-harness-alone-…` of `_alone` (verify.py:807), a behaviour older than this PR.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/tests_place.py:145",
+      "reproduces_when": "`verify.py --quick SPHarness/tests/test_verify.py --tests-in machine` stopped by Ctrl-C while pytest runs: Stopped goes through `run(...)`, so neither `_delete` nor `say` is reached",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: (a) remove it, the copy of a full run included — the user's decision of 28 December, \"tout faire pour revenir à moins de 3mn\": files left by earlier runs slow the tests down, and a stopped run has no result to read"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/verify_lock.py:192",
+      "title": "`_Files.erase` — a sharing run that ends before the others leaves its line in `verify.lock`, so an older harness is told it waits for a run that has already ended",
+      "note": "Only the message is wrong: the wait itself is right, and only an older harness reads that file alone. `erase()` clears the place (`self.mine[0]`) and leaves the main file. The fix must not erase the line of a run that signed verify.lock later and still works. The line is 170, not 192.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify_lock.py:170",
+      "reproduces_when": "gate_runs_at_once is 2; run A starts, run B starts and signs verify.lock over A, B ends while A works, then a project with an older harness runs `verify.py --commit`: it prints `waiting for pid <B>`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/tests_place.py:167",
+      "title": "On the machine, a Ctrl-C kills the project's pytest with `SIGKILL` at once, instead of leaving it the 4 seconds of grace that `processes.GRACE`, `quality-gate.md` and `project-scripts.md` promise",
+      "note": "project-scripts.md:89 promises 4 seconds to end to all that verify.sh started. The run is being stopped anyway and nothing is lost but pytest's teardown and summary: should-fix. For the fix, wait for pytest a bounded time in the same group, shorter than verify.py's 4 seconds; `run_group` here would put pytest in a group of its own, which verify.py's final kill would not reach.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/tests_place.py:167",
+      "reproduces_when": "tests_in is `machine`, `verify.py --commit` or `--full` is in the brick's test-impacted or test-all, and the user presses Ctrl-C: Stopped is raised inside subprocess.run, which kills its child on any exception",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "scripts/project/release.sh:25",
+      "title": "The release step now needs ruff and mypy, but its guard still checks only that the interpreter exists, and names `harness_env.py --setup` without `--lint`",
+      "note": "Choice: both scripts, release.sh and release_dry_run.sh, name `--setup --lint` and also check that ruff and mypy are there, as verify.sh does, with exit 2; the dry run's header already says that its exit 0 means the step will run. Set aside: correcting the message alone, which would still let the user approve a release that is then refused. Nothing is written in either case, so should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/project/release.sh:25",
+      "reproduces_when": "the main checkout's .sph/venv is missing and the user runs the printed `harness_env.py --setup`, or it was built without --lint: `release_dry_run.sh <version>` exits 0, then `release.sh <version>` is refused because verify.sh check finds no ruff",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/processes.py:35",
+      "title": "`SIGNALS`, `Stopped` and the handler of `stoppable()` re-implement what `scripts/try_harness.py` already has",
+      "note": "Duplicates: scripts/try_harness.py:133, :146 and :246 — `SIGNALS`, `Interrupted` and `_interrupted` are the same signals, exception, exit code and handler as those of processes.py:29-66; release_trial.py:171-183 uses the old copy through a private name. The one copy can only be in processes.py, since the harness is published without scripts/: try_harness.py and release_trial.py import it from there. `kill_group` (try_harness.py:235) is `processes.signal_group` with SIGKILL, and `stop` (line 225) does not suppress the PermissionError that macOS may raise.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/try_harness.py:146",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/processes.py:85",
+      "title": "`signal_group(pid, signum)` is, body for body, a function that `run_phase.py` already has",
+      "note": "Duplicates: SPHarness/scripts/run_phase.py:300 — `_signal(pid, number)` has the same body as `processes.signal_group`, and run_reviewers.py:173-174 holds it inline. Fix: both call `processes.signal_group`, a sibling module that they can import.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:300",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/bricks.py:99",
+      "title": "The `output` branches of the plain `subprocess.run` no longer have a production user",
+      "note": "Leftover: verify.py:486, the only caller that gives `output`, now always passes `group=True`, which returns earlier; release.py:190, check_project.py:240 and verify.py:603 never give it. Only test_bricks.py:124 still takes the path. Fix: drop `output` from the path without a group (bricks.py:99-100), and have that test pass `group=True`, the route that verify.py uses.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/bricks.py:99",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/verify.py:719",
+      "title": "`_of_this_machine` reads and parses every Python file of `SPHarness/tests` on every Docker run, including `--quick` on a single test",
+      "note": "Cheaper: give `harness_select.machine_modules` the paths of the run and parse only the test modules under them — one file for a file or a node id, the directory's modules for a directory. The result is the same, since verify.py:723 keeps only the modules under those paths. The cost was read in the code, not timed.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_select.py:500",
+      "reproduces_when": "tests_in is `docker` and `verify.py --quick SPHarness/tests/test_h.py` runs: every Python file of SPHarness/tests is parsed and walked to answer for one file",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_verify.py:1603",
+      "title": "[AC 6] The `on_machine` tests run on the machine and in the container: the container half is implemented but no test holds it",
+      "note": "The behaviour of AC-6 is right today (verify.py:730 passes no -m filter to the container), so it is not a must-fix. But the test that the criterion names drops the tests_place.py call, and line 1583 checks only its first words. Fix: in that test, assert that the call gets the selected paths and the settings, with no -m expression.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_verify.py:1619",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
