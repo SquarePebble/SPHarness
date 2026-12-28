@@ -888,7 +888,7 @@ def test_a_file_from_before_the_ledger_was_written_by_the_watch(watch: Watch) ->
     data = json.loads(watch.file.read_text(encoding="utf-8"))
     for task in data["seen"]["tasks"].values():
         del task["conversations"], task["last_phase"]
-    data["seen"]["tasks"]["10"]["session"]["message"] = watch.module.claude.last_turn("s-10").mark
+    data["seen"]["tasks"]["10"]["session"]["message"] = watch.module.transcripts.last_turn("s-10").mark
     watch.file.write_text(json.dumps(data), encoding="utf-8")
     assert watch.look() == [] and watch.ledger() == []
     watch.ends(REPORT)

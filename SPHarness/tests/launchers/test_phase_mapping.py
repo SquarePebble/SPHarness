@@ -1,7 +1,7 @@
 """Phase-name → agent-name mapping (single source of truth).
 
 Lives in ``SPHarness/scripts/launchers/phases.py`` and is imported by both
-``claude.py`` and ``next_step.py``. The mapping covers every phase the
+``phase_launch.py`` and ``next_step.py``. The mapping covers every phase the
 pipeline knows about; ``resolve_agent_for_next_cmd`` accepts either
 the slash form (``"/create-plan"``) or the bare phase name and raises
 ``ValueError`` for anything it does not know.

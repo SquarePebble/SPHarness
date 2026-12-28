@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from launchers import claude as launcher  # type: ignore[import-not-found]
+from launchers import claude_cli  # type: ignore[import-not-found]
 
 import utils  # type: ignore[import-not-found]
 
@@ -124,7 +124,7 @@ class Measure:
     five_hour_ends: datetime | None = None
 
     @classmethod
-    def of(cls, reading: launcher.Reading) -> Measure:
+    def of(cls, reading: claude_cli.Reading) -> Measure:
         at = now()
         day = (at - (reading.seven_day.resets_at - WEEK)) // timedelta(days=1) + 1
         ends = reading.five_hour.resets_at
@@ -172,15 +172,15 @@ class Use:
 
 def read() -> Use:
     """The use of the subscription, by ``/usage``, else by the probe run."""
-    text = launcher.quota_output(launcher.usage_argv(), USAGE_TIMEOUT_S)
-    found = launcher.read_usage(text)
+    text = claude_cli.quota_output(claude_cli.usage_argv(), USAGE_TIMEOUT_S)
+    found = claude_cli.read_usage(text)
     if found is not None:
         five_hour, week, day = found
-        elapsed = launcher.session_elapsed(text)
+        elapsed = claude_cli.session_elapsed(text)
         return Use(Measure(five_hour, week, day, None if elapsed is None else now() + FIVE_HOURS - elapsed))
     measure: Measure | None = None
-    for line in launcher.quota_output(launcher.probe_argv(), PROBE_TIMEOUT_S).splitlines():
-        event = launcher.read_event(line)
+    for line in claude_cli.quota_output(claude_cli.probe_argv(), PROBE_TIMEOUT_S).splitlines():
+        event = claude_cli.read_event(line)
         if event.reading is not None:
             measure = Measure.of(event.reading)
         if event.limit_reached or (event.result is not None and event.result.api_error_status == LIMIT_STATUS):

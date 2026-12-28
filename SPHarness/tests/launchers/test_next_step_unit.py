@@ -41,12 +41,12 @@ def test_next_step_catches_model_policy_error(
     import json
 
     import next_step  # type: ignore[import-not-found]
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     def _no_row(_lane: object, stem: str) -> str:
-        raise claude_launcher.models.ModelPolicyError(stem)
+        raise phase_launch.models.ModelPolicyError(stem)
 
-    monkeypatch.setattr(claude_launcher.models, "resolve", _no_row)
+    monkeypatch.setattr(phase_launch.models, "resolve", _no_row)
     _set_argv(monkeypatch)
     # Keep the render prelude's side effects inside tmp_path.
     argv = list(sys.argv)
@@ -84,7 +84,7 @@ def _sweep_returns(monkeypatch: pytest.MonkeyPatch, lines: list[str], seen: list
         seen.append(main_dir)
         return {"lines": lines, "listing_error": None}
 
-    monkeypatch.setattr(next_step.claude_launcher, "sweep", sweep)
+    monkeypatch.setattr(next_step.sweep, "sweep", sweep)
 
 
 def _main_with(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], work_dir: object) -> dict:
@@ -93,7 +93,7 @@ def _main_with(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[st
     import next_step  # type: ignore[import-not-found]
 
     monkeypatch.setattr(
-        next_step.claude_launcher, "build_payload", lambda *_a, **_k: {"launch_error": None, "message": "LAUNCH TEXT"}
+        next_step.phase_launch, "build_payload", lambda *_a, **_k: {"launch_error": None, "message": "LAUNCH TEXT"}
     )
     argv = [
         "next_step.py",
@@ -169,7 +169,7 @@ def test_a_sweep_that_cannot_list_does_not_fail_the_hand_off(
 
     fake_claude.agents("{not json")
     monkeypatch.setattr(
-        next_step.claude_launcher, "build_payload", lambda *_a, **_k: {"launch_error": None, "message": "LAUNCH TEXT"}
+        next_step.phase_launch, "build_payload", lambda *_a, **_k: {"launch_error": None, "message": "LAUNCH TEXT"}
     )
     argv = [
         "next_step.py",

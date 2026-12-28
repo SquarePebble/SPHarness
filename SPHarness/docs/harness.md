@@ -13,10 +13,20 @@ started — its resume, its record, its end — is in
   frontmatter. The commands, and the permissions and the hooks of
   `.claude/settings.json`, come from `SPHarness/install/`, through
   `sync_project.py` ([install.md](install.md)).
-- What is deterministic is a Python script with JSON output; what is
-  specific to Claude Code is in `SPHarness/scripts/launchers/claude.py` and in
-  the hook scripts `SPHarness/scripts/session_guard.py` and
-  `SPHarness/scripts/led_phase.py`; prompts keep only judgment.
+- What is deterministic is a Python script with JSON output; prompts keep only
+  judgment. What is specific to Claude Code is in the hook scripts
+  `SPHarness/scripts/session_guard.py` and `SPHarness/scripts/led_phase.py`,
+  and in five modules of `SPHarness/scripts/launchers/`:
+  - `pin.py`: the phase pin, and the rules that deny the agents the command of
+    the reviewers' API key;
+  - `claude_cli.py`: the `claude -p` runs and the short `claude` commands, what
+    they print, and which session a script runs in;
+  - `transcripts.py`: the conversations that Claude Code keeps, what they tell
+    and the mark that archives them;
+  - `phase_launch.py`: the launch and the resume of a phase, and what holds one
+    back;
+  - `sweep.py`: the sessions whose worktree is gone, and the notices of the
+    archived ones.
 
 ## The launch
 
@@ -34,8 +44,8 @@ cannot be read or declare no lane, nothing is refused.
 It re-renders the worktree's agents and pins the next phase for the
 desktop app (below). With `--launch` — the user's go — it then starts
 the session; `setup_task.py` does the same after the setup, except with
-`--no-worktree` or `--no-launch`. The session is started by `SPHarness/scripts/launchers/claude.py`
-with
+`--no-worktree` or `--no-launch`. The session is started by
+`SPHarness/scripts/launchers/phase_launch.py` with
 
 ```text
 claude --bg --agent sph-<phase> -n '<title>' --remote-control '<title>' 'Start the <phase> phase.'

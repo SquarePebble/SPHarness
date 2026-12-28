@@ -90,7 +90,7 @@ the command that removes it, a run with its session id, and whether its
 process still works.
 
 Once the worktree exists, the next phase's session is started in the
-background (``launchers/claude.py``): running this script is the user's
+background (``launchers/phase_launch.py``): running this script is the user's
 yes to it. On a worktree that was kept, a stopped session of the phase is
 resumed, as ``next_step.py --launch`` does; when the setup moved that
 worktree forward, the two commits are in the task's record until the next
@@ -161,8 +161,11 @@ import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
-from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-from launchers import sessions  # type: ignore[import-not-found]
+from launchers import (  # type: ignore[import-not-found]
+    phase_launch,
+    sessions,  # type: ignore[import-not-found]
+    sweep,
+)
 from launchers.phases import (  # type: ignore[import-not-found]
     NOT_OF_LANE,
     UnknownPhaseError,
@@ -926,7 +929,7 @@ def main() -> None:
         sys.exit(1)
     # Before the worktree: a session left by an earlier setup of this issue
     # is removed and set aside in the record, so it is not taken for this task's.
-    swept = claude_launcher.sweep_and_warn(main_dir)
+    swept = sweep.sweep_and_warn(main_dir)
 
     worktree_kept = False
     from_origin: list[str] = []
@@ -1027,7 +1030,7 @@ def main() -> None:
 
     # The lane feeds the pin's effortLevel. A branch-only setup starts no
     # session and prints no launch text.
-    launcher_payload = claude_launcher.build_payload(
+    launcher_payload = phase_launch.build_payload(
         work_dir,
         issue,
         title,

@@ -74,10 +74,10 @@ def test_a_phase_run_as_a_process_outwaits_the_reviewers() -> None:
     """The ceiling of the background waits of ``run_phase.py``'s processes is above the time limit of the reviewers'
     script."""
     import run_reviewers  # type: ignore[import-not-found]
-    from launchers import claude  # type: ignore[import-not-found]
+    from launchers import claude_cli  # type: ignore[import-not-found]
 
-    assert claude.PHASE_WAIT_ENV == "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
-    assert claude.PHASE_WAIT_MS > run_reviewers.DEADLINE_S * 1000
+    assert claude_cli.PHASE_WAIT_ENV == "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
+    assert claude_cli.PHASE_WAIT_MS > run_reviewers.DEADLINE_S * 1000
 
 
 # --- the citations of a section ---------------------------------------------

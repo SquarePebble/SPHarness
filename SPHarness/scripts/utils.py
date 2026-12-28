@@ -1,7 +1,7 @@
 """Shared utilities for the pipeline's scripts.
 
 Git, gh, story-file discovery and commit/PR plumbing. What is specific to
-Claude Code lives in :mod:`SPHarness.scripts.launchers.claude`.
+Claude Code lives in :mod:`SPHarness.scripts.launchers`.
 
 Exit codes of the scripts: 0 = success; 1 = the check failed, or the
 answer is "no"; 2 = usage or environment error (bad arguments, ``gh`` or
@@ -123,7 +123,7 @@ def is_worktree(work_dir: str | Path) -> bool:
     whichever repo the *ambient* cwd sits in, so even this repo's own main
     checkout answers ``True`` when called from elsewhere. Callers needing
     "is a worktree of this repo" must add their own check — see
-    ``launchers/claude.py::_is_linked_worktree``.
+    ``launchers/pin.py::_is_linked_worktree``.
     """
     try:
         return Path(work_dir).resolve() != get_main_worktree().resolve()

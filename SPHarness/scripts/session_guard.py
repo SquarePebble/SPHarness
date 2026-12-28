@@ -17,17 +17,17 @@ settings of its main checkout give, and the record of ``<N>``
 recorded at a ``/clear`` of that job (``guard/<id>.cleared``):
 ``/clear`` keeps the job and changes the session id. A ``claude`` started
 from the session's shell inherits the job but not the id, and registered
-none: it is not the session (``launchers.claude.is_guarded_session``).
+none: it is not the session (``launchers.claude_cli.is_guarded_session``).
 On ``SessionStart`` with ``source: clear``, the session is the one whose
 ``id`` is the name of ``$CLAUDE_JOB_DIR`` and whose recorded process
 (``guard/<id>.pid``) is ``CLAUDE_PID``: a ``/clear`` keeps the process, a
-nested ``claude`` has its own (``launchers.claude.is_clearing_session``).
+nested ``claude`` has its own (``launchers.claude_cli.is_clearing_session``).
 Then:
 
 - every hook of the session records its ``CLAUDE_PID`` in
   ``guard/<id>.pid`` when it changed;
 - every hook marks the session's conversation archived when it is not
-  (``launchers.claude.archive_conversation``): the desktop app would list
+  (``launchers.transcripts.archive_conversation``): the desktop app would list
   it beside the session's named entry. It ends no Remote Control, so it is
   no archive of the session. The first hook of a new session comes before
   the launcher records it, and a resume, or a message sent to the session,
@@ -97,8 +97,11 @@ def main() -> int:
         return 0
 
     # Only for a task's session, past the cheap checks.
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]  # noqa: PLC0415
-    from launchers import sessions  # type: ignore[import-not-found]  # noqa: PLC0415
+    from launchers import (  # type: ignore[import-not-found]  # noqa: PLC0415
+        claude_cli,
+        sessions,  # type: ignore[import-not-found]  # noqa: PLC0415
+        transcripts,
+    )
 
     # Read without the lock: the launcher replaces the file atomically.
     path = sessions.record_path(project, issue)
@@ -108,7 +111,7 @@ def main() -> int:
     directory = path.parent  # the guard's files sit beside the records
     hook = event.get("hook_event_name")
     cleared = hook == "SessionStart" and event.get("source") == "clear"
-    matches = claude_launcher.is_clearing_session if cleared else claude_launcher.is_guarded_session
+    matches = claude_cli.is_clearing_session if cleared else claude_cli.is_guarded_session
     entry = next((entry for entry in record["sessions"] if matches(entry["id"], directory)), None)
     if entry is None:
         return 0
@@ -117,9 +120,9 @@ def main() -> int:
     given = event.get("transcript_path")
     conversation = Path(given) if isinstance(given, str) else None
     if conversation is None or conversation.stem != session or not conversation.is_file():
-        conversation = claude_launcher.conversation_file(session)
+        conversation = transcripts.conversation_file(session)
     if conversation is not None:
-        claude_launcher.archive_conversation(conversation)
+        transcripts.archive_conversation(conversation)
     if hook == "SessionStart":
         if cleared:
             sessions.write_cleared_session(directory, sid, session)
@@ -153,7 +156,7 @@ def main() -> int:
             },
         )
 
-    claude_launcher.remove_session_detached(sid)
+    claude_cli.remove_session_detached(sid)
     print(ARCHIVED, file=sys.stderr)
     return 2 if hook == "PreToolUse" else 0
 

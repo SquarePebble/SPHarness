@@ -1,7 +1,7 @@
 """Shared fixtures for the top-level ``SPHarness/tests/`` subtree.
 
 Inserts ``SPHarness/scripts/`` onto ``sys.path`` so ``next_step``,
-``launchers.claude`` (etc.) can be imported as top-level modules — matching how
+``launchers.phase_launch`` (etc.) can be imported as top-level modules — matching how
 ``next_step.py`` and ``setup_task.py`` import them at runtime — and cuts the
 tests off from the machine they run on: its sessions, its ``gh``, its settings
 of git.

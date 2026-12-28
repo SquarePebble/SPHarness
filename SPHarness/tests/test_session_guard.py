@@ -46,7 +46,7 @@ class Guard:
     """One pipeline session of issue 42, recorded, in the worktree ``project``."""
 
     def __init__(self, project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+        from launchers import claude_cli  # type: ignore[import-not-found]
 
         self.project = project
         self.monkeypatch = monkeypatch
@@ -59,7 +59,7 @@ class Guard:
         sessions.add_session(record, phase="create-plan", id="0000aaaa", session_id=None, title="SMP_42 sph-plan a b")
         sessions.add_session(record, phase="implement-task", id=SID, session_id=FULL, title="SMP_42 sph-implem a b")
         sessions.save(self.path, record)
-        monkeypatch.setattr(claude_launcher, "remove_session_detached", self.removed.append)
+        monkeypatch.setattr(claude_cli, "remove_session_detached", self.removed.append)
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", FULL)
         monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
         monkeypatch.setenv("CLAUDE_PID", PID)
@@ -455,7 +455,7 @@ def test_each_hook_archives_the_sessions_conversation(guard: Guard, event: str, 
 def test_the_hooks_input_gives_the_conversation(guard: Guard, given: str | None) -> None:
     """This runs before every shell command: the conversations of the whole machine are searched only when the path
     that the hook gives is not the session's conversation."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import transcripts  # type: ignore[import-not-found]
 
     guard.connected(True)
     conversation = write_conversation(guard.project, FULL)
@@ -463,13 +463,13 @@ def test_the_hooks_input_gives_the_conversation(guard: Guard, given: str | None)
     gone = conversation.parent / "gone" / conversation.name
     paths = {"its own": conversation, "another session's": other, "gone": gone}
     searched: list[str] = []
-    real_search = claude_launcher.conversation_file
+    real_search = transcripts.conversation_file
 
     def search(session: str) -> Path | None:
         searched.append(session)
         return real_search(session)
 
-    guard.monkeypatch.setattr(claude_launcher, "conversation_file", search)
+    guard.monkeypatch.setattr(transcripts, "conversation_file", search)
     fields = {} if given is None else {"transcript_path": str(paths[given])}
     assert guard.run(**fields) == 0
     assert is_archived(conversation)
@@ -582,10 +582,10 @@ def test_the_guard_reads_nothing_outside_a_task_session(
 def test_bad_settings_leave_the_guard_at_exit_0(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import claude_cli  # type: ignore[import-not-found]
 
     removed: list[str] = []
-    monkeypatch.setattr(claude_launcher, "remove_session_detached", removed.append)
+    monkeypatch.setattr(claude_cli, "remove_session_detached", removed.append)
     project = _zz_project(tmp_path, "ZZ_7", "not json")
     record = Path(os.environ["SPH_SESSIONS_DIR"])
     sessions = _sessions()
@@ -602,10 +602,10 @@ def test_bad_settings_leave_the_guard_at_exit_0(
 def test_the_guard_removes_an_archived_session_under_another_prefix(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import claude_cli  # type: ignore[import-not-found]
 
     removed: list[str] = []
-    monkeypatch.setattr(claude_launcher, "remove_session_detached", removed.append)
+    monkeypatch.setattr(claude_cli, "remove_session_detached", removed.append)
     project = _zz_project(tmp_path, "ZZ_7", json.dumps({"project_prefix": "ZZ"}))
     directory = Path(os.environ["SPH_SESSIONS_DIR"])
     sessions = _sessions()
@@ -629,11 +629,11 @@ def test_the_guard_ignores_another_prefix(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A ``ZZ`` project's guard ignores a task of another prefix."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import claude_cli  # type: ignore[import-not-found]
 
     names = SAMPLE_NAMES
     removed: list[str] = []
-    monkeypatch.setattr(claude_launcher, "remove_session_detached", removed.append)
+    monkeypatch.setattr(claude_cli, "remove_session_detached", removed.append)
     project = _zz_project(tmp_path, names.branch(7), json.dumps({"project_prefix": "ZZ"}))
     directory = Path(os.environ["SPH_SESSIONS_DIR"])
     sessions = _sessions()

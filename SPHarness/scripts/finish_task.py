@@ -105,9 +105,9 @@ a CI run that has none); ``pr`` and ``pr_url`` the PR.
 The clean-up runs in this order: the remote branch is
 deleted; the sessions the pipeline started for the task (``claude rm``,
 the record of ``launchers/sessions.py``) are removed, except the one this
-run is in (``launchers.claude.is_current_session``, which holds across
+run is in (``launchers.claude_cli.is_current_session``, which holds across
 ``/clear``); every conversation started in the worktree or beneath it is
-marked archived (``launchers.claude.archive_worktree``): it leaves the
+marked archived (``launchers.transcripts.archive_worktree``): it leaves the
 desktop app's list and can still be resumed, and one that cannot be marked
 is a warning of the report; the worktree is removed (or kept), and after a merge
 the local branch deleted; the record is deleted, at
@@ -166,8 +166,12 @@ import what_next  # type: ignore[import-not-found]
 
 # Imported here, never inside ``_remove_sessions`` or ``_delete_record``: by
 # then the worktree this script was loaded from may be removed.
-from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-from launchers import sessions  # type: ignore[import-not-found]
+from launchers import (  # type: ignore[import-not-found]
+    claude_cli,
+    sessions,  # type: ignore[import-not-found]
+    sweep,
+    transcripts,
+)
 
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
@@ -764,7 +768,7 @@ def _remove_sessions(task: Task, done: list[str]) -> tuple[Path | None, str | No
     path and that session's id.
 
     Called before the worktree is removed. The session this
-    run is in (``launchers.claude.is_current_session``: its job directory,
+    run is in (``launchers.claude_cli.is_current_session``: its job directory,
     or ``CLAUDE_CODE_SESSION_ID``) is kept: it prints the report, and
     ``close_session`` removes it. Each removal, or why it failed, is a line of ``done``, the report's. The
     guard state of every session of the record is deleted, the own one's
@@ -788,13 +792,13 @@ def _remove_sessions(task: Task, done: list[str]) -> tuple[Path | None, str | No
     own = None
     others = []
     for entry in record["sessions"]:
-        if claude_launcher.is_current_session(entry["id"]):
+        if claude_cli.is_current_session(entry["id"]):
             own = entry["id"]
         else:
             others.append(entry)
     # In parallel: each ``claude rm`` may take its whole timeout, and the
     # finish runs under the caller's command timeout.
-    errors = claude_launcher.remove_sessions([entry["id"] for entry in others])
+    errors = claude_cli.remove_sessions([entry["id"] for entry in others])
     for entry in record["sessions"]:
         # The guard's files sit beside the record (``sessions.sessions_dir``).
         sessions.forget_guard_state(path.parent, entry["id"])
@@ -816,7 +820,7 @@ def _remove_sessions(task: Task, done: list[str]) -> tuple[Path | None, str | No
 def _archive_conversations(task: Task, done: list[str]) -> None:
     """Mark archived the conversations of the worktree, those of the sessions just removed and any other: the desktop
     app lists each of them until then. Never stops the run."""
-    count, failed = claude_launcher.archive_worktree(task.work_dir)
+    count, failed = transcripts.archive_worktree(task.work_dir)
     if count:
         done.append(
             f"{count} conversation{'s' if count > 1 else ''} of the worktree archived, out of the desktop app's list: "
@@ -857,7 +861,7 @@ def _close_command(task: Task, own: str | None) -> str | None:
         return None
     script = task.main_dir / "SPHarness" / "scripts" / "close_session.py"
     try:
-        known = claude_launcher.in_worktree_of(task.main_dir, task.issue, {"cwd": str(task.work_dir)})
+        known = sweep.in_worktree_of(task.main_dir, task.issue, {"cwd": str(task.work_dir)})
     except project_settings.SettingsError:
         known = False
     if not (known and script.is_file()):
@@ -989,7 +993,7 @@ def after_merge(
         return _stopped(stop, [merged, *done], pr)
 
     _delete_record(record, done)
-    done.extend(claude_launcher.sweep_and_warn(task.main_dir))
+    done.extend(sweep.sweep_and_warn(task.main_dir))
     parts = ["\n".join([merged, *done]), unblocked]
     if release:
         parts.append(

@@ -327,7 +327,7 @@ def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
         env.removed.append(session)
         return env.rm_errors.get(session)
 
-    monkeypatch.setattr(finish_task.claude_launcher, "remove_session", remove_session)
+    monkeypatch.setattr(finish_task.claude_cli, "remove_session", remove_session)
     return env
 
 
@@ -1421,7 +1421,7 @@ def test_the_sessions_are_removed_in_parallel(env: Env, capsys, monkeypatch) -> 
         env.removed.append(session)
         return None
 
-    monkeypatch.setattr(env.module.claude_launcher, "remove_session", remove_session)
+    monkeypatch.setattr(env.module.claude_cli, "remove_session", remove_session)
     out = finish(env, capsys)
     assert sorted(env.removed) == ["aaaa1111", "bbbb2222"]
     # The lines keep the order of the record.
@@ -1576,7 +1576,7 @@ def test_a_worktree_that_the_settings_no_longer_give_closes_its_session_all_the_
     the task, once the record is deleted."""
     write_files(env.world.main, {"SPHarness/scripts/close_session.py": ""})
     _in_own_session(env, monkeypatch)
-    monkeypatch.setattr(env.module.claude_launcher, "_worktrees_dirs", lambda main_dir: {"/elsewhere"})
+    monkeypatch.setattr(env.module.sweep, "_worktrees_dirs", lambda main_dir: {"/elsewhere"})
     out = finish(env, capsys)
     assert out["status"] == "done" and out["close_session"] == "claude rm bbbb2222"
 
@@ -1631,7 +1631,7 @@ def _watch(env: Env, monkeypatch: pytest.MonkeyPatch, record: Path) -> Order:
 
     order = Order()
     work = str(env.world.work)
-    remove_session = env.module.claude_launcher.remove_session
+    remove_session = env.module.claude_cli.remove_session
 
     def logged_remove_session(session: str, timeout: int = 0) -> str | None:
         order.events.append(f"rm {session}")
@@ -1673,7 +1673,7 @@ def _watch(env: Env, monkeypatch: pytest.MonkeyPatch, record: Path) -> Order:
         real_unlink(self, *a, **k)
 
     real_unlink = Path.unlink
-    monkeypatch.setattr(env.module.claude_launcher, "remove_session", logged_remove_session)
+    monkeypatch.setattr(env.module.claude_cli, "remove_session", logged_remove_session)
     monkeypatch.setattr(cleanup_worktree, "remove_worktree", remove_worktree)
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(project_settings, "project_prefix", project_prefix)
@@ -1781,7 +1781,7 @@ def test_a_session_added_meanwhile_stays_in_the_kept_record(
     env = zz_env
     record = _zz_record(env)
     late = {"phase": "implement-task", "id": "dddd4444", "session_id": "dddd4444-full", "title": "ZZ_7 sph-implem late"}
-    remove_session = env.module.claude_launcher.remove_session
+    remove_session = env.module.claude_cli.remove_session
 
     def remove_and_hand_off(session: str, timeout: int = 0) -> str | None:
         with sessions.locked(record):
@@ -1790,7 +1790,7 @@ def test_a_session_added_meanwhile_stays_in_the_kept_record(
             sessions.save(record, current)
         return remove_session(session, timeout)
 
-    monkeypatch.setattr(env.module.claude_launcher, "remove_session", remove_and_hand_off)
+    monkeypatch.setattr(env.module.claude_cli, "remove_session", remove_and_hand_off)
     monkeypatch.setattr(cleanup_worktree, "remove_worktree", lambda work_dir: "refusing to remove it: no proof")
     assert finish(env, capsys)["status"] == "error"
     assert [entry["id"] for entry in sessions.read(record)[0]["sessions"]] == ["bbbb2222", "dddd4444"]
