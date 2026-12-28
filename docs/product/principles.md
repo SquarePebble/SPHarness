@@ -26,9 +26,14 @@ decision, never an agent's. When two of them conflict, the first one wins.
 7. **Everything can be followed and decided from a phone.**
    - Forbids: a step that needs the computer's screen; a decision that cannot be read
      and answered on a phone.
-8. **It names no project that uses it**, in its code, its docs, its history, its
-   issues and its pull requests.
-   - Forbids: a name, a path, a detail or an example taken from one of them.
+8. **It names no project that uses it in what the projects receive**: its code, its
+   pages, its prompts and its tests. Elsewhere, a project is named only to say where a
+   defect or an example comes from, and only in an issue, in the pull request that
+   fixes it, its commit messages included, in the story of that task and its review
+   records, and in the documents of an epic.
+   - Forbids: in what the projects receive, a name, a path, a detail or an example
+     taken from one of them; the name of one in any other place than those above; and,
+     everywhere, the path on a machine of a project that uses it, or a private detail.
 9. **Its tests prove what is relied on, not lines.** A test exists because a user
    or a project relies on what it proves: a contract, a rule of the method, a
    failure that happened.
