@@ -40,8 +40,9 @@ questions that correct a draft, and it holds only what is worth that stop.
 
 ## Two depths
 
-- **The whole interview**, when the principles are the subject: a task that
-  `/sph-principles` set up, or an adoption. All the steps below.
+- **The whole interview**, when the principles are the subject: an adoption, or a
+  task about the page itself, set up by `/sph-principles` or not, such as the
+  follow-up of a task that left a principle for later. All the steps below.
 - **The short form**, for a principle that a task adds or changes in passing:
   its wording (step 4), its place in the order (step 5, for this principle
   alone), its impact list (step 7), then a yes on the final text of this
@@ -63,8 +64,9 @@ next question, with what settles it. The user may reopen it.
    the page.
 2. **The strong rules that are already written.** Each one found in the
    instructions is a principle or a code rule, by one test: "do you want to be
-   stopped and asked each time an agent goes against it?" Yes: a principle. No: it
-   stays a code rule, where it is.
+   stopped and asked each time an agent goes against it?" Yes: a principle, and
+   the question says which file the rule leaves. No: it stays a code rule, where
+   it is.
 3. **What is written nowhere.** What the user would refuse in a pull request
    though no page says it: draw it from the past stories, the reverted changes, the
    issues, then ask what is missing.
@@ -90,7 +92,7 @@ For each principle added, changed or moved, what goes against it today. Search
 the code, the pages and the open issues; for a principle that moved, search what
 was decided by the former order. Show the user the kinds of breach found, each
 with an example and its count, and ask what becomes of each **kind**, never of
-each line:
+each line; the question says when a kind has places outside the product's paths:
 
 - `fixed here`: the task corrects it. An open issue is corrected in its text, or
   closed;
@@ -99,17 +101,24 @@ each line:
   principle. Under a principle that was there before, that line weakens it
   ("How it asks", below).
 
-A table keeps it, one row for each thing that goes against a principle:
+A table keeps it, one row for each kind:
 
 ```markdown
-| Principle | What goes against it | What becomes of it |
-|---|---|---|
-| <title> | `<path>:<line>`, or #<issue> | `fixed here`, `follow-up` or `exception` |
-| <title> | nothing found | — |
+| Principle | What goes against it | The search | What becomes of it |
+|---|---|---|---|
+| <title> | <the kind>: <count>, such as `<path>:<line>` | `<the command that finds them all>` | `fixed here`, `follow-up` or `exception` |
+| <title> | <the kind>: #<issue>, #<issue> | the open issues | `fixed here`, `follow-up` or `exception` |
+| <title> | nothing found | <what was searched> | — |
 ```
 
-A principle that nothing goes against has its row too: it says that the search
-was made. Nothing that others can see, an issue filed, edited or closed, happens
+- The search finds every place of the kind, so that the list stays short and
+  anyone can run it again. When no command can tell them, the row names each place.
+- A place that the user sets apart from its kind is named in the row, with what
+  becomes of it.
+- A principle that nothing goes against has its row too: it says that the search
+  was made.
+
+Nothing that others can see, an issue filed, edited or closed, happens
 without the user's yes.
 
 ## How it asks
@@ -141,9 +150,9 @@ without the user's yes.
 | The agreed text | the story: an entry of `Contracts`, word for word, in one fenced `markdown` block. The whole page when the principles are the subject; else the principle and its place in the order | the page itself, on the adoption's branch |
 | Where the interview stands | the story, written after each step, from the first one on: the line `Interview: next step <n>` under `Open questions`, removed at the user's last yes | its own session |
 | A principle removed, weakened or moved by the user | the line `Principle accepted: <its old title>` in a row of `Decisions`, one for each principle | nothing: no earlier page is breached |
-| The impact list | the story's section `Impact list`. Each `fixed here` has its acceptance criterion and its task; for an open issue, a named manual check | the issues below |
+| The impact list | the story's section `Impact list`. Each kind that is `fixed here` has one acceptance criterion and one task. The criterion: its search finds no place left, but for those that the user excepted. For open issues, a named manual check | the issues below |
 | What is not done now | `Follow-ups`, offered and filed as the planner's prompt says | an issue of the project, offered to the user, then filed (below) |
-| A rule that becomes a principle | it leaves its old place for a link to the page, in the task | an issue too: an adoption reorganizes nothing |
+| A rule that becomes a principle | it leaves its old place for a link to the page, in the task, whatever the file (below) | an issue too: an adoption reorganizes nothing |
 
 An adoption has no story and no task to be the parent of an issue. It files one,
 on the user's yes, with the title in single quotes and the body in a temporary
@@ -158,6 +167,12 @@ python SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --
 - The page belongs to the product. A factory task does not change it: the
   principle is a follow-up labelled `target:product` ([rules.md](rules.md), "Doc
   maintenance"), whose own plan leads the interview.
+- What the user agreed to change outside the product's paths, a rule that leaves
+  its old place or a kind that is `fixed here`, is done in this task. Each file has
+  its row of `Decisions`, which the implementer edits by without asking again:
+  `Agreed outside the product: <path> — <the passage, or the search that finds it>`.
+  It opens that passage alone, never the rest of the file, and only the user's
+  yes to a question that named the file gives it.
 - The review opens only once the last yes is given and the `Interview:` line is
   gone, whatever `plan_review.py next` answers before.
 - The agreed text is the user's: no finding of a reviewer changes it without

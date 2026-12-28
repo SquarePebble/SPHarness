@@ -189,7 +189,8 @@ let a planned or a minor finding through do not apply to it:
 | the planner settles a `discuss` in three cases, and rejects a hypothetical finding or a detail of the implementation | none of them applies: the user is asked |
 
 **A plan that changes the page.** The reviewer that answers for the principles
-of the plan also checks the story's section `Impact list`: what already goes
+of the plan also checks the story's section `Impact list`, with the project's
+open issues, which `plan_review.py` puts in its prompt: what already goes
 against a principle added, changed or moved, and is missing from it, is an
 ordinary finding, not a `Principle:` one, since adding a principle breaks none. A
 diagnosis changes no principle and has no such list. How the page is revised:

@@ -225,7 +225,9 @@ the cut auditor ([create-epic.md](create-epic.md), "A task that proves too large
 **Runs on**: the worktree.
 **Input**: the story.
 **Edit scope**: `implement-task` — the product's paths, the story and
-explanation pages under `.sph/explain/`;
+explanation pages under `.sph/explain/`, and the passages that the story names
+after `Agreed outside the product:`
+([principles-interview.md](principles-interview.md), "Where each caller keeps it");
 `implement-setup-task` — the factory's paths, which hold `.sph/`, and
 `docs/`, the story included. The paths are the setting `paths` and the harness's own places
 ([settings.md](settings.md)). The

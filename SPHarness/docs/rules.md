@@ -223,7 +223,10 @@ product doc in its own PR. A durable decision is recorded by a task of
 its doc's target: the task that takes it when it has that target, else
 a follow-up labelled with that target (`target:product` or
 `target:factory`). A `bug-product` task always uses a follow-up: its
-fix stays minimal.
+fix stays minimal. One exception: the product task that changes the principles
+also edits the passages of factory files that its user agreed to in the
+interview, those alone ([principles-interview.md](principles-interview.md),
+"Where each caller keeps it").
 
 ## Issues from a task
 

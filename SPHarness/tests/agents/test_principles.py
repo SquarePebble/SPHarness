@@ -13,6 +13,7 @@ import pytest
 from SPHarness.tests.agents._rendered import agents_for, holders, plan_roster, section
 from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS, principles_readers
 
+import plan_review  # type: ignore[import-not-found]  # isort: skip
 from review_loop import rounds  # type: ignore[import-not-found]  # isort: skip
 
 RULE = "**A breach of a principle.**"
@@ -54,6 +55,8 @@ def test_one_plan_reviewer_answers_for_the_principles(labels: list[str] | None) 
         expected = "sph-plan-dev-proxy"
     assert [stem for stem in roster if PART in agents[stem]] == [expected]
     assert [stem for stem in roster if IMPACT in agents[stem]] == ([] if bug_product else [expected])
+    # The same one gets the open issues from the script.
+    assert plan_review.reader_of_the_principles(roster) == (None if bug_product else expected)
 
 
 @pytest.mark.parametrize("labels", LANES, ids=str)

@@ -427,6 +427,54 @@ def test_an_issue_that_cannot_be_read_opens_no_round(review: Review, monkeypatch
     assert not (review.root / RECORD).exists()
 
 
+CHANGES_THE_PAGE = PLAN.replace("- Exit 0.\n", "- `docs/product/principles.md`: the agreed text.\n")
+
+
+@pytest.mark.parametrize(
+    ("story", "roster", "reader"),
+    [
+        (CHANGES_THE_PAGE, (PLANNER, GUARDIAN, PROXY), PROXY),
+        (CHANGES_THE_PAGE, (PLANNER, GUARDIAN), PLANNER),  # a factory task's
+        (PLAN + "\n## Impact list\n\nA table.\n", (PLANNER, GUARDIAN, PROXY), PROXY),
+        (PLAN, (PLANNER, GUARDIAN, PROXY), None),
+        (DIAGNOSIS + "\n`docs/product/principles.md`\n", ("sph-diag-fix-minimalist",), None),
+    ],
+)
+def test_the_reviewer_of_the_principles_gets_the_open_issues_when_the_plan_changes_the_page(
+    review: Review, monkeypatch: pytest.MonkeyPatch, story: str, roster: tuple[str, ...], reader: str | None
+) -> None:
+    """It has no tool that reads an issue. Every open issue is there, a long body cut, but for the task's own."""
+    import plan_review  # type: ignore[import-not-found]
+
+    listed = [{"number": number, "title": f"Title {number}", "body": "é" * 5000} for number in (ISSUE, 8, 9)]
+    asked: list[list[str]] = []
+
+    def gh(args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        asked.append(args)
+        return subprocess.CompletedProcess(args, 0, json.dumps(listed), "")
+
+    monkeypatch.setattr(plan_review.utils, "run_gh", gh)
+    review.story = story
+    review("round", "--reviewers", ",".join(roster))
+    assert [agent for agent in roster if "Title 8" in review.prompt(agent)] == ([reader] if reader else [])
+    assert len(asked) == (reader is not None)
+    if reader:
+        prompt = review.prompt(reader)
+        assert "#8" in prompt and "#9" in prompt and "Title 7" not in prompt
+        assert "é" * 5000 not in prompt
+
+
+def test_open_issues_that_cannot_be_read_open_no_round(review: Review, monkeypatch: pytest.MonkeyPatch) -> None:
+    import plan_review  # type: ignore[import-not-found]
+
+    monkeypatch.setattr(
+        plan_review.utils, "run_gh", lambda args, **_: subprocess.CompletedProcess(args, 1, "", "no network")
+    )
+    review.story = CHANGES_THE_PAGE
+    review.refused("round", "--reviewers", f"{PLANNER},{PROXY}")
+    assert not (review.root / RECORD).exists()
+
+
 @pytest.mark.parametrize("reviewers", ["sph-plan-nobody", DELTA, "", f"{PLANNER},{PLANNER}"])
 def test_a_round_refuses_reviewers_that_it_cannot_run(review: Review, reviewers: str) -> None:
     """A name that is no agent's, the auditor that the script adds by itself, none, one twice."""

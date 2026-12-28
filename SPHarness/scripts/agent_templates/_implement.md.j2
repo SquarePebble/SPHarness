@@ -85,7 +85,10 @@ never a file or a directory.
 [% if product %]
 **Edit scope.** The product's paths ([[ "`" ~ product_paths | join("`, `") ~ "`" ]]),
 the story file for progress notes and explanation pages under
-`.sph/explain/`. Ask the user before you edit anything else.
+`.sph/explain/`. Ask the user before you edit anything else, but for a
+passage that a row of the story's `Decisions` names after
+`Agreed outside the product:`: the user agreed to it in the interview on the
+principles. Edit that passage alone, nothing else of its file.
 
 **Docs.** The story says what happens to each doc under `docs/product/`
 that the plan found concerned: an acceptance criterion to update it, or

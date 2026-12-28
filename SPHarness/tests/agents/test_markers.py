@@ -138,8 +138,14 @@ MARKERS = (
         tuple(principles_readers(None)),
         (RULES_PAGE, REVIEW_PAGE, PHASES_PAGE, INTERVIEW_PAGE),
     ),
-    Marker("Impact list", ("sph-plan-dev-proxy",), (INTERVIEW_PAGE, REVIEW_PAGE)),
-    Marker("Interview: next step", ("sph-create-plan",), (INTERVIEW_PAGE,)),
+    Marker(
+        "Impact list",
+        ("sph-plan-dev-proxy",),
+        (INTERVIEW_PAGE, REVIEW_PAGE, PHASES_PAGE),
+        (lambda it: it == plan_review.IMPACT_LIST,),
+    ),
+    Marker("Agreed outside the product:", ("sph-implement-task",), (INTERVIEW_PAGE, PHASES_PAGE)),
+    Marker("Interview: next step", ("sph-create-plan",), (INTERVIEW_PAGE, RULES_PAGE)),
     Marker(
         "story_hash:", (), (REVIEW_PAGE,), (lambda it: plan_review._HASH.fullmatch(f"{it} {'0' * 40}") is not None,)
     ),
