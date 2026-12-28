@@ -73,8 +73,8 @@ from typing import Any, NoReturn
 import change_set  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import models  # type: ignore[import-not-found]
-import review_ledger  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
+from review_loop import store  # type: ignore[import-not-found]
 
 import utils  # type: ignore[import-not-found]
 
@@ -533,9 +533,7 @@ class _Review:
                 reason = "the story changed since it was last taken in, and the text that it had is gone or unknown"
                 return self._answer("round", reason, now, message)
             diff_file = f"{self._work}/story.diff"
-            utils.atomic_write(
-                review_ledger.review_folder(self._root, self._issue) / "story.diff", self._diff(str(taken), now)
-            )
+            utils.atomic_write(store.review_folder(self._root, self._issue) / "story.diff", self._diff(str(taken), now))
             reason = "the story changed since it was last taken in: `keep` for wording, a round for anything else"
             return self._answer("judge-change", reason, now, diff_file=diff_file)
         asked = [each for each in record.findings if each.state == "open" and each.category in ("critical", "discuss")]
@@ -588,7 +586,7 @@ class _Review:
     # -- the reviewers -------------------------------------------------------
 
     def _report(self, agent: str) -> Path:
-        found: Path = review_ledger.report_file(review_ledger.review_folder(self._root, self._issue), agent)
+        found: Path = store.report_file(store.review_folder(self._root, self._issue), agent)
         return found
 
     def _run(self, agents: list[str]) -> str | None:
@@ -600,9 +598,9 @@ class _Review:
 
     def _open(self, heading: str, prompts: dict[str, str], now: str, *lines: str) -> dict[str, Any]:
         """Write the prompts, remove the earlier reports, and open the section ``heading``, whose reviewers they are."""
-        folder = review_ledger.review_folder(self._root, self._issue)
+        folder = store.review_folder(self._root, self._issue)
         for agent, prompt in prompts.items():
-            utils.atomic_write(review_ledger.prompt_file(folder, agent), prompt)
+            utils.atomic_write(store.prompt_file(folder, agent), prompt)
             self._report(agent).unlink(missing_ok=True)
         self._record.drop_the_open_one()
         self._record.add(heading, f"Reviewers: {', '.join(prompts)}", *lines, f"story_read: {now}")

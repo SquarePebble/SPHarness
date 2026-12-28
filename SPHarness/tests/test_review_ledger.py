@@ -46,6 +46,9 @@ from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._paths import HARNESS_TESTS
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES, _built, run_directory
 
+import review_ledger  # type: ignore[import-not-found]  # isort: skip  # noqa: F401 - stays loaded, for every test alike
+from review_loop import changes, finish, recording, rounds, store, vcs, verdicts  # type: ignore[import-not-found]  # isort: skip
+
 ISSUE = 7
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
 LEDGER_REL = SAMPLE_NAMES.ledger_path(ISSUE)
@@ -244,19 +247,19 @@ class Ledger:
         self.fork = ""  # the commit where the branch left the PR's base (``based`` sets it)
         # No network in these tests: the branch is "in sync" and left its base at the template's commit, the lane is
         # feature × product.
-        self.real = real or {name: getattr(mod, name) for name in ("_sync", "_task_axes", "_merge_base")}
+        self.real = real or {name: getattr(vcs, name) for name in ("_sync", "_task_axes", "_merge_base")}
         self.first = _git(repo, "rev-list", "--max-parents=0", "HEAD")
         first = self.first
-        monkeypatch.setattr(mod, "_merge_base", lambda ctx, head, branch: first)
-        monkeypatch.setattr(mod, "_sync", lambda ctx: _head(ctx.root))
-        monkeypatch.setattr(mod, "_task_axes", lambda issue: dict(AXES))
-        monkeypatch.setattr(mod, "_gh", self.gh)
+        monkeypatch.setattr(vcs, "_merge_base", lambda ctx, head, branch: first)
+        monkeypatch.setattr(vcs, "_sync", lambda ctx: _head(ctx.root))
+        monkeypatch.setattr(vcs, "_task_axes", lambda issue: dict(AXES))
+        monkeypatch.setattr(vcs, "_gh", self.gh)
 
     def gh(self, ctx: Any, *args: str, stdin: str | None = None) -> str:
-        """Stands in for ``review_ledger._gh``, on the fake GitHub."""
+        """Stands in for ``vcs._gh``, on the fake GitHub."""
         done = self.github.gh(list(args), cwd=str(ctx.root), input=stdin, check=False)
         if done.returncode != 0:
-            raise self.mod.LedgerError(1, f"gh {args[0]} {args[1]} failed", detail=done.stderr)
+            raise store.LedgerError(1, f"gh {args[0]} {args[1]} failed", detail=done.stderr)
         return done.stdout
 
     @property
@@ -309,13 +312,13 @@ class Ledger:
 
         def build(work: Path) -> None:
             _place(self._build(state.parent) if state.parent else self.states / "template", work)
-            saved = {name: getattr(self.mod, name) for name in _STAND_INS}
+            saved = {name: getattr(vcs, name) for name in _STAND_INS}
             builder = Ledger(self.mod, work / "repo", self.capsys, self.monkeypatch, self.states, self.real)
             try:
                 state.steps(builder)
             finally:
                 for name, value in saved.items():
-                    self.monkeypatch.setattr(self.mod, name, value)
+                    self.monkeypatch.setattr(vcs, name, value)
 
         return _built(self.states / state.name, build)
 
@@ -879,13 +882,13 @@ def test_add_validation_accepts_verified(led: Ledger, finding: dict[str, Any]) -
     assert led.data()["rounds"][-1]["added"] is True
 
 
-def test_scenario_exempt_reviewers(mod: ModuleType) -> None:
+def test_scenario_exempt_reviewers() -> None:
     """Only the reviewers whose findings are about the story, the PR or a written rule skip the scenario."""
     assert {
         "sph-review-acceptance-auditor",
         "sph-review-regression-proof",
         "sph-review-fit-auditor",
-    } == mod.SCENARIO_EXEMPT
+    } == verdicts.SCENARIO_EXEMPT
 
 
 @pytest.mark.parametrize(
@@ -1275,7 +1278,7 @@ def test_consolidate_delta_round_diff_is_the_change_since_the_last_head(led: Led
     led.load(ROUNDS_2)
     _commit(led.repo, "a.py", "three\n")
     assert led.start()["mode"] == "delta"
-    led.monkeypatch.setattr(led.mod, "_merge_base", None)  # a delta round's diff does not read the PR's base
+    led.monkeypatch.setattr(vcs, "_merge_base", None)  # a delta round's diff does not read the PR's base
     led.consolidate(0)
     patch = (led.repo / INPUT_REL / "diff.patch").read_text()
     assert "+three" in patch and "-fix 1" in patch and "review_ledger" not in patch
@@ -1295,16 +1298,16 @@ def test_consolidate_rejects_a_bad_list_and_writes_nothing(led: Ledger, stdin: A
     assert led.path.read_bytes() == before and not (led.repo / INPUT_REL / "findings.json").exists()
 
 
-def test_consolidate_writes_nothing_when_the_pr_cannot_be_read(led: Ledger, mod: ModuleType) -> None:
+def test_consolidate_writes_nothing_when_the_pr_cannot_be_read(led: Ledger) -> None:
     def refuse(ctx: Any, *args: str, stdin: str | None = None) -> str:
-        raise mod.LedgerError(1, "gh pr view failed", detail="no PR")
+        raise store.LedgerError(1, "gh pr view failed", detail="no PR")
 
     led.start()
     data = led.data()
     del data["rounds"][-1]["base_branch"]  # a round that an older script opened: the base is read on the PR
     led.write(data)
     before = led.path.read_bytes()
-    led.monkeypatch.setattr(mod, "_gh", refuse)
+    led.monkeypatch.setattr(vcs, "_gh", refuse)
     assert led.fail("consolidate", stdin=[_entry("x")])["detail"] == "no PR"
     assert led.path.read_bytes() == before
 
@@ -1837,11 +1840,11 @@ def test_show_head_skips_undecided(led: Ledger) -> None:
     assert "file_changed" not in out["findings"][0]
 
 
-def test_show_diff_since_decision_is_capped(led: Ledger, mod: ModuleType) -> None:
+def test_show_diff_since_decision_is_capped(led: Ledger) -> None:
     led.round(_obj([_finding()]), {"F-001": ("rejected", "user")})
     head = _commit(led.repo, "a.py", "".join(f"line {i}\n" for i in range(500)))
     lines = led.ok("show", "--head", head)["diffs"]["a.py@1"].splitlines()
-    assert len(lines) == mod.DIFF_CAP
+    assert len(lines) == vcs.DIFF_CAP
     assert lines[-1].startswith("... [truncated: ")
 
 
@@ -1884,9 +1887,9 @@ def test_root_defaults_to_cwd_repo_and_is_normalised(
     sub = _repo / "docs"
     sub.mkdir()
     monkeypatch.chdir(sub)
-    monkeypatch.setattr(mod, "_sync", lambda ctx: _head(_repo))
-    monkeypatch.setattr(mod, "_pr_base", lambda ctx: SAMPLE_BASE)
-    monkeypatch.setattr(mod, "_merge_base", lambda ctx, head, branch: head)
+    monkeypatch.setattr(vcs, "_sync", lambda ctx: _head(_repo))
+    monkeypatch.setattr(vcs, "_pr_base", lambda ctx: SAMPLE_BASE)
+    monkeypatch.setattr(vcs, "_merge_base", lambda ctx, head, branch: head)
     assert mod.main(["start-round", "--issue", str(ISSUE), "--no-bug-product"]) == 0
     assert (_repo / LEDGER_REL).exists()
     capsys.readouterr()
@@ -2135,8 +2138,8 @@ def test_committed_unfinished_reports_changed_since_round(led: Ledger, recoverin
 # ---------------------------------------------------------------------------
 
 
-def test_recovery_hint_points_to_next_round_without_restating_routing(mod: ModuleType) -> None:
-    hint = mod._RECOVERY_HINT
+def test_recovery_hint_points_to_next_round_without_restating_routing() -> None:
+    hint = rounds._RECOVERY_HINT
     assert "next-round" in hint
     for rule in ("finish-task", "restart", "start-round again", "fix plan", "triage"):  # routing lives in next-round
         assert rule not in hint, rule
@@ -2151,10 +2154,10 @@ _REGRESSION = "sph-review-regression-proof"
 _CORRECT, _FIT = "sph-review-correctness-hunter", "sph-review-fit-auditor"
 
 
-def test_start_round_roster_follows_the_lane(led: Ledger, mod: ModuleType) -> None:
+def test_start_round_roster_follows_the_lane(led: Ledger) -> None:
     """The reviewers of a full and of a delta round come from the issue's lane — no flag."""
     led.monkeypatch.setattr(
-        mod, "_task_axes", lambda issue: {"kind": "bug", "target": "product", "lane": "bug-product"}
+        vcs, "_task_axes", lambda issue: {"kind": "bug", "target": "product", "lane": "bug-product"}
     )
     first = [_EDGE, _CORRECT, _FIT, _REGRESSION]
     second = [_EDGE, _CORRECT, _REGRESSION]  # the fit auditor runs in round 1 only
@@ -2173,14 +2176,14 @@ def test_start_round_roster_follows_the_lane(led: Ledger, mod: ModuleType) -> No
 
 
 @pytest.mark.parametrize("bug", [False, True])
-def test_roster_table(mod: ModuleType, bug: bool) -> None:
+def test_roster_table(bug: bool) -> None:
     """The roster of every (lane column, mode, round)."""
     last = _REGRESSION if bug else _ACCEPT
     for n in (1, 2, 3, 6):
-        assert mod._roster(bug, "full", n) == ([_EDGE, _CORRECT, _FIT, last] if n == 1 else [_EDGE, _CORRECT, last])
-        assert mod._roster(bug, "delta", n) == [_EDGE, _CORRECT]
-        assert mod._roster(bug, "check", n) == []  # a check round has no reviewer
-    rosters = [mod._roster(bug, mode, n) for mode in ("full", "delta", "check") for n in (1, 2, 3)]
+        assert rounds._roster(bug, "full", n) == ([_EDGE, _CORRECT, _FIT, last] if n == 1 else [_EDGE, _CORRECT, last])
+        assert rounds._roster(bug, "delta", n) == [_EDGE, _CORRECT]
+        assert rounds._roster(bug, "check", n) == []  # a check round has no reviewer
+    rosters = [rounds._roster(bug, mode, n) for mode in ("full", "delta", "check") for n in (1, 2, 3)]
     assert {name for roster in rosters for name in roster} == {_EDGE, _CORRECT, _FIT, last}
 
 
@@ -2191,17 +2194,17 @@ def test_roster_table(mod: ModuleType, bug: bool) -> None:
         ("--no-bug-product", [_EDGE, _CORRECT, _FIT, _ACCEPT]),
     ],
 )
-def test_start_round_roster_flag_overrides_the_lane(led: Ledger, mod: ModuleType, flag: str, full: list[str]) -> None:
+def test_start_round_roster_flag_overrides_the_lane(led: Ledger, flag: str, full: list[str]) -> None:
     def unread(issue: int) -> dict[str, str]:
         raise AssertionError("the labels are not read when the roster is chosen by hand")
 
-    led.monkeypatch.setattr(mod, "_task_axes", unread)
+    led.monkeypatch.setattr(vcs, "_task_axes", unread)
     assert led.start(flag)["roster"] == full
     assert "lane" not in led.data()  # no lane recorded, the product rules apply
 
 
 @pytest.mark.parametrize("labels", [None, ["kind:bug"]])
-def test_start_round_fails_when_the_lane_cannot_be_read(led: Ledger, mod: ModuleType, labels: list[str] | None) -> None:
+def test_start_round_fails_when_the_lane_cannot_be_read(led: Ledger, labels: list[str] | None) -> None:
     """Unreadable labels, or labels that declare no lane, never fall back to a default roster."""
 
     _labels_on_github(led, labels or [], refuse=set() if labels else {"issue view"})
@@ -2226,7 +2229,7 @@ def _labels_on_github(led: Ledger, labels: list[str], **switches: Any) -> FakeGi
     github.add(8)
     github.add(ISSUE, labels=labels, blocked_by=[8])
     real = utils.run
-    led.monkeypatch.setattr(led.mod, "_task_axes", led.real["_task_axes"])
+    led.monkeypatch.setattr(vcs, "_task_axes", led.real["_task_axes"])
     led.monkeypatch.setattr(utils, "run", lambda cmd, **kw: github(cmd, **kw) if cmd[0] == "gh" else real(cmd, **kw))
     return github
 
@@ -2265,10 +2268,10 @@ def test_start_round_brief_names_the_diff_and_the_explained_files(led: Ledger) -
 
 
 @pytest.fixture
-def synced(led: Ledger, mod: ModuleType) -> Ledger:
+def synced(led: Ledger) -> Ledger:
     """``led`` with the real ``_sync``, on a branch pushed to a bare ``origin``."""
     led.load(SYNCED)
-    led.monkeypatch.setattr(mod, "_sync", led.real["_sync"])
+    led.monkeypatch.setattr(vcs, "_sync", led.real["_sync"])
     return led
 
 
@@ -2310,11 +2313,11 @@ def test_start_round_refuses_uncommitted_work_but_not_the_ledger(synced: Ledger)
 
 
 @pytest.fixture
-def based(led: Ledger, mod: ModuleType) -> Ledger:
+def based(led: Ledger) -> Ledger:
     """``synced``, with the PR's base on origin, which moved on after the branch left it; the branch deletes a file."""
     led.load(BASED)
-    led.monkeypatch.setattr(mod, "_sync", led.real["_sync"])
-    led.monkeypatch.setattr(mod, "_merge_base", led.real["_merge_base"])
+    led.monkeypatch.setattr(vcs, "_sync", led.real["_sync"])
+    led.monkeypatch.setattr(vcs, "_merge_base", led.real["_merge_base"])
     return led
 
 
@@ -2409,11 +2412,11 @@ def test_an_interrupted_round_is_kept_when_the_base_cannot_be_fetched(based: Led
     assert based.data()["rounds"][-1]["flags"] == ["force-full"]
 
 
-def test_start_round_writes_no_round_when_the_pr_cannot_be_read(based: Ledger, mod: ModuleType) -> None:
+def test_start_round_writes_no_round_when_the_pr_cannot_be_read(based: Ledger) -> None:
     def refuse(ctx: Any, *args: str, stdin: str | None = None) -> str:
-        raise mod.LedgerError(1, "gh pr view failed", detail="no PR")
+        raise store.LedgerError(1, "gh pr view failed", detail="no PR")
 
-    based.monkeypatch.setattr(mod, "_gh", refuse)
+    based.monkeypatch.setattr(vcs, "_gh", refuse)
     assert based.fail("start-round")["detail"] == "no PR"
     assert not based.path.exists()
 
@@ -2437,7 +2440,7 @@ def test_consolidate_of_a_full_round_fails_when_the_base_cannot_be_fetched(based
 def test_consolidate_fails_when_the_diff_cannot_be_read(led: Ledger) -> None:
     """A failed ``git diff`` is never an empty diff."""
     led.start()
-    led.monkeypatch.setattr(led.mod, "_merge_base", lambda ctx, head, branch: "0" * 40)
+    led.monkeypatch.setattr(vcs, "_merge_base", lambda ctx, head, branch: "0" * 40)
     assert led.fail("consolidate", stdin=[])["error"] == "git diff failed"
 
 
@@ -3005,11 +3008,9 @@ def test_cap_finish_records_closed(led: Ledger) -> None:
 
 def test_a_loop_that_the_orchestrator_stops_says_so(led: Ledger) -> None:
     """In a led phase, the stop is not the user's: neither the PR comment nor the next action says that it is."""
-    import review_ledger  # type: ignore[import-not-found]
-
     led.load(ROUNDS_4)
     led.ok("cap", "--decision", "finish", "--note", "orchestrator's answer: finish — the epic leaves it out")
-    summary = review_ledger._summary(led.data(), [])
+    summary = finish._summary(led.data(), [])
     assert "Stopped by the orchestrator at round 4: finish — the epic leaves it out." in summary
     assert "by the user" not in summary
     assert "user" not in led.next()["reason"]
@@ -3017,13 +3018,11 @@ def test_a_loop_that_the_orchestrator_stops_says_so(led: Ledger) -> None:
 
 def test_a_round_that_the_orchestrator_grants_says_so(led: Ledger) -> None:
     """Its answer is kept with its reason, in the ledger and in the PR comment."""
-    import review_ledger  # type: ignore[import-not-found]
-
     led.load(ROUNDS_4)
     note = "orchestrator's answer: one more round — the epic asks for it"
     assert led.ok("cap", "--decision", "extend", "--note", note)["max_review_rounds"] == 5
     assert led.data()["extensions"] == [{"round": 4, "note": note}]
-    summary = review_ledger._summary(led.data(), [])
+    summary = finish._summary(led.data(), [])
     assert (
         "One more round after round 4, granted by the orchestrator: one more round — the epic asks for it." in summary
     )
@@ -3031,15 +3030,13 @@ def test_a_round_that_the_orchestrator_grants_says_so(led: Ledger) -> None:
 
 def test_a_last_fix_that_the_orchestrator_leaves_unreviewed_says_so(led: Ledger) -> None:
     """The end of a factory task's loop, answered by the orchestrator."""
-    import review_ledger  # type: ignore[import-not-found]
-
     _factory(led)
     led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
     _commit(led.repo, "a.py", "two\n")
     _unchecked_round(led)
     note = "orchestrator's answer: fix, no further review — only a wording"
     led.ok("cap", "--decision", "fixed", "--fixed", "F-001", "--note", note)
-    summary = review_ledger._summary(led.data(), [])
+    summary = finish._summary(led.data(), [])
     assert "Fixed at the end and not reviewed: F-001 (a title)." in summary
     assert "Decided by the orchestrator: fix, no further review — only a wording." in summary
 
@@ -3784,7 +3781,7 @@ def test_followups_survive_triage_and_cap(led: Ledger, writer: str) -> None:
 def _pushes(led: Ledger) -> list[str]:
     """Stand in for ``git push`` and return the list its calls are recorded in."""
     pushed: list[str] = []
-    led.monkeypatch.setattr(led.mod, "_push", lambda ctx: pushed.append(_head(led.repo)))
+    led.monkeypatch.setattr(vcs, "_push", lambda ctx: pushed.append(_head(led.repo)))
     return pushed
 
 
@@ -3925,16 +3922,16 @@ def test_start_round_check_mode_needs_a_linear_history(led: Ledger, flags: tuple
         ("docs.py", False),
     ],
 )
-def test_a_changed_path_is_text_or_code(mod: ModuleType, path: str, text: bool) -> None:
-    assert mod._is_text(path) is text
+def test_a_changed_path_is_text_or_code(path: str, text: bool) -> None:
+    assert changes._is_text(path) is text
 
 
-def test_the_changed_paths_are_read_as_git_names_them(led: Ledger, mod: ModuleType) -> None:
+def test_the_changed_paths_are_read_as_git_names_them(led: Ledger) -> None:
     """A path that git would quote, the ledger left out, a file moved out of the code."""
-    ctx = mod._Ctx(led.repo, ISSUE, PROTECTED)
+    ctx = store._Ctx(led.repo, ISSUE, PROTECTED)
 
     def paths(base: str) -> tuple[str, ...]:
-        return tuple(mod._own_changes(ctx, base, _head(led.repo), None).paths)
+        return tuple(changes._own_changes(ctx, base, _head(led.repo), None).paths)
 
     base = _head(led.repo)
     doc = _commit(led.repo, "docs/é x.md", "text\n")
@@ -4069,21 +4066,21 @@ def test_the_replay_of_a_long_loop_ends_at_round_3(led: Ledger) -> None:
 PROTECTED = frozenset({"main", "master", SAMPLE_BASE})
 
 
-def test_the_loop_refuses_the_default_branch(led: Ledger, mod: ModuleType) -> None:
+def test_the_loop_refuses_the_default_branch(led: Ledger) -> None:
     """The loop commits and pushes its branch: it never runs on `main`."""
     _git(led.repo, "checkout", "-q", "-b", "main")
-    with pytest.raises(mod.LedgerError) as exc:
-        mod._branch(mod._Ctx(led.repo, ISSUE, PROTECTED))
+    with pytest.raises(store.LedgerError) as exc:
+        vcs._branch(store._Ctx(led.repo, ISSUE, PROTECTED))
     assert exc.value.code == 1
     assert "main" in exc.value.payload["error"]
 
 
 @pytest.mark.parametrize("branch", ["master", "beta-test"])
-def test_the_loop_refuses_every_protected_branch(led: Ledger, mod: ModuleType, branch: str) -> None:
+def test_the_loop_refuses_every_protected_branch(led: Ledger, branch: str) -> None:
     """``main``, ``master`` and the setting's base (``beta-test`` here)."""
     _git(led.repo, "checkout", "-q", "-b", branch)
-    with pytest.raises(mod.LedgerError) as exc:
-        mod._branch(mod._Ctx(led.repo, ISSUE, protected=frozenset({"main", "master", "beta-test"})))
+    with pytest.raises(store.LedgerError) as exc:
+        vcs._branch(store._Ctx(led.repo, ISSUE, protected=frozenset({"main", "master", "beta-test"})))
     assert branch in exc.value.payload["error"]
 
 
@@ -4133,14 +4130,14 @@ _FACTORY = {"kind": "feature", "target": "factory", "lane": "feature-factory"}
 
 def _factory(led: Ledger) -> None:
     """The task is a factory one: round 1 reads it from the labels and records it."""
-    led.monkeypatch.setattr(led.mod, "_task_axes", lambda issue: dict(_FACTORY))
+    led.monkeypatch.setattr(vcs, "_task_axes", lambda issue: dict(_FACTORY))
 
 
 def _labels_unread(led: Ledger) -> None:
     def unread(issue: int) -> dict[str, str]:
         raise AssertionError("the labels are read once, at round 1")
 
-    led.monkeypatch.setattr(led.mod, "_task_axes", unread)
+    led.monkeypatch.setattr(vcs, "_task_axes", unread)
 
 
 def _f_should_fix_round_1(led: Ledger) -> None:
@@ -4815,7 +4812,7 @@ def test_a_should_fix_left_aside_is_fixed_and_named_before_the_end(led: Ledger, 
     (line,) = [line for line in led.comments[0]["body"].splitlines() if "were not reviewed" in line]
     assert "F-002 (aside)" in line and "F-001" not in line and "F-003" not in line
     led.set("F-002", "accepted", note="(b) the other way")  # to be fixed again: it is no longer called fixed
-    assert "F-002 (aside)" not in led.mod._summary(led.data(), [])
+    assert "F-002 (aside)" not in finish._summary(led.data(), [])
 
 
 @pytest.mark.parametrize(
@@ -4867,7 +4864,7 @@ def test_a_late_fix_is_recorded_while_another_finding_is_left(led: Ledger) -> No
     assert "F-001" in to_fix and "F-002" not in to_fix
     assert "kept" not in led.ok("cap", "--decision", "finish")
     assert _unfixed(led) == ["F-001"]
-    summary = led.mod._summary(led.data(), [])
+    summary = finish._summary(led.data(), [])
     (line,) = [line for line in summary.splitlines() if "not reviewed" in line]
     assert "Stopped by the user" in line and "F-002" in line and "F-001" not in line
 
@@ -5182,7 +5179,7 @@ def test_an_unexpected_error_is_an_answer(led: Ledger) -> None:
         raise RuntimeError("boom")
 
     led.start()
-    led.monkeypatch.setattr(led.mod, "_write_verifier_input", boom)
+    led.monkeypatch.setattr(recording, "_write_verifier_input", boom)
     assert led.fail("consolidate", stdin=[], code=2) == {"error": "unexpected error", "detail": "RuntimeError: boom"}
 
 
@@ -5911,12 +5908,12 @@ _ORDINARY = _finding(severity="should-fix")
         ("src/menu.py", False),
     ],
 )
-def test_a_changed_path_is_a_test_by_its_name(mod: ModuleType, path: str, test: bool) -> None:
-    assert mod._is_test(path) is test
+def test_a_changed_path_is_a_test_by_its_name(path: str, test: bool) -> None:
+    assert changes._is_test(path) is test
 
 
-def test_a_line_of_the_story_that_quotes_the_marker_declares_no_rework(led: Ledger, mod: ModuleType) -> None:
-    ctx = mod._Ctx(led.repo, ISSUE, PROTECTED)
+def test_a_line_of_the_story_that_quotes_the_marker_declares_no_rework(led: Ledger) -> None:
+    ctx = store._Ctx(led.repo, ISSUE, PROTECTED)
     for text, declared in (
         ("Test-rework: why\n", True),
         ("text\nTest-rework: why\n", True),
@@ -5924,7 +5921,7 @@ def test_a_line_of_the_story_that_quotes_the_marker_declares_no_rework(led: Ledg
         ("Test-rework:\nwhy\n", False),
     ):
         _commit(led.repo, STORY_REL, text)
-        assert mod._reworks_tests(ctx, _head(led.repo), SAMPLE_BASE) is declared, text
+        assert changes._reworks_tests(ctx, _head(led.repo), SAMPLE_BASE) is declared, text
 
 
 def _accepted_in_round_2(led: Ledger, finding: dict[str, Any]) -> None:
@@ -5962,9 +5959,9 @@ def test_a_late_round_has_reviewers_after_a_serious_or_a_large_fix(
         _commit(led.repo, STORY_REL, "# A story\n\nTest-rework: the tests of the menu go in one file\n")
     elif rework == "the pull request holds nothing else":
         fork = _head(led.repo)
-        led.monkeypatch.setattr(led.mod, "_merge_base", lambda ctx, head, branch: fork)
+        led.monkeypatch.setattr(vcs, "_merge_base", lambda ctx, head, branch: fork)
     elif rework == "git cannot say":
-        led.monkeypatch.setattr(led.mod, "_merge_base", lambda ctx, head, branch: "0" * 40)
+        led.monkeypatch.setattr(vcs, "_merge_base", lambda ctx, head, branch: "0" * 40)
     if tests:
         _commit(led.repo, "src/tests/test_new.py", _lines(tests))
     if code:
@@ -6075,7 +6072,7 @@ def test_a_round_reads_the_task_s_own_changes(led: Ledger, change: Callable[[Led
 
 
 @pytest.mark.parametrize("name", ["é.py", 'a "quoted" name.py'])
-def test_a_kept_file_is_known_whatever_its_name(led: Ledger, mod: ModuleType, name: str) -> None:
+def test_a_kept_file_is_known_whatever_its_name(led: Ledger, name: str) -> None:
     """A header of git escapes such a name."""
     led.load(EMPTY_1)
     _commit(led.repo, name, "of the task\n")
@@ -6086,8 +6083,8 @@ def test_a_kept_file_is_known_whatever_its_name(led: Ledger, mod: ModuleType, na
     led.round(_obj())
     _base_moves(led, name, None)
     _solved_with_ours(led, name)
-    ctx = mod._Ctx(led.repo, ISSUE, PROTECTED)
-    assert name in mod._since_last_round(ctx, led.data(), "HEAD").paths
+    ctx = store._Ctx(led.repo, ISSUE, PROTECTED)
+    assert name in changes._since_last_round(ctx, led.data(), "HEAD").paths
     assert led.next()["action"] == "review"
 
 
@@ -6143,14 +6140,14 @@ def test_a_conflict_solved_in_a_text_beside_a_small_fix_has_none(led: Ledger) ->
 def _u_old_git(led: Ledger) -> None:
     _base_moves(led)
     _merge_the_base(led)
-    real = led.mod._git
+    real = vcs._git
 
     def refuse(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
         if "--remerge-diff" in args:
             return subprocess.CompletedProcess(args, 128, "", "fatal: unrecognized argument: --remerge-diff")
         return real(root, *args)
 
-    led.monkeypatch.setattr(led.mod, "_git", refuse)
+    led.monkeypatch.setattr(vcs, "_git", refuse)
 
 
 def _u_rebase(led: Ledger) -> None:

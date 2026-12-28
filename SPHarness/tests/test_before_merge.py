@@ -20,6 +20,8 @@ from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, Sample, make_samp
 from SPHarness.tests.test_pr_ready import DONE, GREEN, READS, Runner, check
 from SPHarness.tests.test_review_ledger import BRANCH, ISSUE, Ledger, _asked, _finding, _obj
 
+from review_loop import vcs  # type: ignore[import-not-found]  # isort: skip
+
 PR = 9
 URL = f"https://github.com/acme/sample/pull/{PR}"
 CODE = "src/sample/hello.py"
@@ -254,7 +256,7 @@ def test_a_discovery_is_left_until_it_has_an_outcome(task: Task) -> None:
 def test_a_loop_closed_on_a_fix_that_nobody_read_is_clean_and_says_it(task: Task) -> None:
     """As a factory task ends by rule."""
     axes = {"kind": "feature", "target": "factory", "lane": "feature-factory"}
-    task.led.monkeypatch.setattr(task.led.mod, "_task_axes", lambda issue: axes)
+    task.led.monkeypatch.setattr(vcs, "_task_axes", lambda issue: axes)
     task.led.round(_obj([_finding(severity="should-fix")]), {"F-001": ("accepted", None)})
     assert task()["review"]["left"] == ["F-001"]
     task.commit({CODE: "the fix\n"})

@@ -19,8 +19,8 @@ import pytest
 from SPHarness.tests._paths import HARNESS_DOCS, HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests.agents._rendered import agents_dir, collapsed, in_order, move_steps, rendered_root, section
 
-import review_ledger  # type: ignore[import-not-found]  # isort: skip
 import targets  # type: ignore[import-not-found]  # isort: skip
+from review_loop import findings, next_action, rounds, verdicts  # type: ignore[import-not-found]  # isort: skip
 
 IMPLEMENT_AGENTS = ("sph-implement-task", "sph-implement-setup-task")
 VERIFIER = "sph-review-finding-verifier"
@@ -132,7 +132,7 @@ def test_implement_agents_read_the_gate_without_a_pipe(stem: str) -> None:
 def test_implement_agents_name_every_action_of_the_review_loop(stem: str) -> None:
     """Whatever ``review_ledger.py next-round`` can answer, the agent that runs the loop knows. The ledger answers
     ``fix-then-finish`` only in a factory lane: the factory agent alone knows it."""
-    source = inspect.getsource(review_ledger._next_action)
+    source = inspect.getsource(next_action._next_action)
     actions = set(re.findall(r'return out\("([a-z-]+)"', source))
     assert actions, "no action found: the scan is broken"
     assert "factory = _factory(data)" in source
@@ -151,7 +151,7 @@ def test_verifier_example_is_accepted_by_the_ledger() -> None:
     assert example, "the verifier prompt has no JSON example"
     obj = json.loads(example.group(1))
     snapshot = {check["ref"]: {"state": "accepted"} for check in obj["checks"]}
-    review_ledger._validate(obj, snapshot, [finding["key"] for finding in obj["findings"]])
+    verdicts._validate(obj, snapshot, [finding["key"] for finding in obj["findings"]])
 
 
 def test_every_rostered_reviewer_is_a_rendered_agent() -> None:
@@ -160,7 +160,7 @@ def test_every_rostered_reviewer_is_a_rendered_agent() -> None:
         for bug in (False, True)
         for mode in ("full", "delta")
         for n in (1, 2, 3)
-        for stem in review_ledger._roster(bug, mode, n)
+        for stem in rounds._roster(bug, mode, n)
     }
     assert stems, "no reviewer found: the scan is broken"
     assert not sorted(stem for stem in stems if not (agents_dir() / f"{stem}.md").is_file())
@@ -183,21 +183,21 @@ def test_verifier_names_every_scenario_exempt_reviewer() -> None:
     """Step 3 of the verifier (grading) names every reviewer ``add`` lets go without a scenario."""
     text = (agents_dir() / f"{VERIFIER}.md").read_text(encoding="utf-8")
     grade = section(text, "3. **Grade.**", "4. **Decisions")
-    assert not sorted(name for name in review_ledger.SCENARIO_EXEMPT if f"`{name}`" not in grade)
+    assert not sorted(name for name in verdicts.SCENARIO_EXEMPT if f"`{name}`" not in grade)
 
 
 def test_the_helper_names_every_scenario_exempt_reviewer() -> None:
     """The merge gives an entry the exempt reviewer's name as ``source``."""
     merge = section((agents_dir() / "sph-review-runner.md").read_text(encoding="utf-8"), "## 2. Merge", "## Output")
-    assert not sorted(name for name in review_ledger.SCENARIO_EXEMPT if f"`{name}`" not in merge)
+    assert not sorted(name for name in verdicts.SCENARIO_EXEMPT if f"`{name}`" not in merge)
 
 
 def test_the_helpers_answer_is_what_consolidate_reads() -> None:
     """The keys and the severities of its example."""
     output = (agents_dir() / "sph-review-runner.md").read_text(encoding="utf-8").partition("## Output")[2]
     [entry] = json.loads(output.partition("```json\n")[2].partition("\n```")[0])
-    assert set(entry) == {*review_ledger._CONSOLIDATED_KEYS, "body"} - {"key"}
-    assert set(review_ledger.SEVERITIES) == set(re.findall(r"[a-z]+(?:-[a-z]+)+", entry["severity"]))
+    assert set(entry) == {*verdicts._CONSOLIDATED_KEYS, "body"} - {"key"}
+    assert set(findings.SEVERITIES) == set(re.findall(r"[a-z]+(?:-[a-z]+)+", entry["severity"]))
 
 
 def test_verifier_judges_every_evidence_line_of_the_fit_auditor() -> None:

@@ -25,9 +25,9 @@ import check_doc_drift  # type: ignore[import-not-found]  # isort: skip
 import led_phase  # type: ignore[import-not-found]  # isort: skip
 import plan_review  # type: ignore[import-not-found]  # isort: skip
 import release  # type: ignore[import-not-found]  # isort: skip
-import review_ledger  # type: ignore[import-not-found]  # isort: skip
 import run_phase  # type: ignore[import-not-found]  # isort: skip
 from launchers import claude, phases, sessions  # type: ignore[import-not-found]  # isort: skip
+from review_loop import changes  # type: ignore[import-not-found]  # isort: skip
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
 IMPLEMENTERS = ("sph-implement-task", "sph-implement-setup-task")
@@ -147,7 +147,7 @@ MARKERS = (
         "Test-rework:",
         PLANNERS,
         (REVIEW_PAGE,),
-        (lambda it: review_ledger._REWORK_RE.search(f"# A story\n\n{it} a reason\n") is not None,),
+        (lambda it: changes._REWORK_RE.search(f"# A story\n\n{it} a reason\n") is not None,),
     ),
     Marker(
         "Verified by:",
