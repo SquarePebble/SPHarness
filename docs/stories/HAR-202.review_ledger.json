@@ -27,6 +27,35 @@
         "F-007": "new",
         "F-008": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "9215a9474eb937f49c138be51156c17d7ec7f9ae",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved"
+      }
     }
   ],
   "findings": [
@@ -46,7 +75,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -61,6 +90,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/plan_review.py:683"
         }
       ]
     },
@@ -80,7 +115,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -95,6 +130,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/test_markers.py:144"
         }
       ]
     },
@@ -114,7 +155,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -129,6 +170,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/commands/sph-principles.md:52"
         }
       ]
     },
@@ -148,7 +195,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -163,6 +210,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/commands/sph-principles.md:14"
         }
       ]
     },
@@ -182,7 +235,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -197,6 +250,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: the same task moves the rule and edits the files of the tools, planned and approved; only the files and the passages that the story names from the yes of the interview, never a general leave to edit the files of the tools"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/principles-interview.md:170"
         }
       ]
     },
@@ -216,7 +275,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -231,6 +290,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: one row per kind, with its count, an example and the search that finds them all, one criterion and one task per kind; the criterion of the kind is that its search finds no place left, apart from those the user excepted, so that the review can check it by running the search"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/principles-interview.md:104"
         }
       ]
     },
@@ -250,7 +315,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -265,6 +330,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: a number sets that existing issue up and keeps its links; a number that names no open issue, or an epic, is refused in one sentence, and no issue is filed"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/commands/sph-principles.md:28"
         }
       ]
     },
@@ -296,6 +367,142 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/principles-interview.md:109",
+      "title": "The impact list puts each search command in a Markdown table cell and says nothing about a command that holds a `|`",
+      "note": "Only a search that holds a `|` is concerned. Fix: one line under the table saying that a search written in a table holds no `|` (several `-e <pattern>` instead), and that this holds for the `Agreed outside the product:` row too. The search stays in the table, as the contract says.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/principles-interview.md:109",
+      "reproduces_when": "a kind of breach is found by an alternation, such as `git grep -nE 'print\\(|console\\.log' -- src`: written as the page shows it, the row breaks at the read-back link; with the pipe escaped, the command copied from the story finds nothing and the kind's criterion passes wrongly",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/principles-interview.md:114",
+      "title": "A kind's search also finds the principles page and the stories that quote it, so its criterion cannot be met",
+      "note": "The page asks to search the code and the pages, and the criterion is that the search finds no place left, yet the new page and the story quote what is searched. Fix: say in \"The impact list\" that the search leaves out docs/product/principles.md and docs/stories/. A search limited to the code's folders does not have the problem.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/principles-interview.md:153",
+      "reproduces_when": "a kind is searched over the code and the pages, such as `git grep -n 'localStorage'`, for a principle whose `Forbids:` line names it: once every place is fixed, the search still returns docs/product/principles.md and the story that holds the command",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/principles-interview.md:128",
+      "title": "[discuss] A principle that is only renamed, or two merged into one, gets no `Principle accepted:` line and reads as a removal",
+      "note": "The rule already covers it: only removing, weakening or moving a principle is a breach, and a new title with the same meaning is none of these, so it needs no line and no question. A reviewer would have to misread the diff to report it. If the text is touched, one sentence can say so. Set aside: a `Principle accepted:` line for each rename, one more question for the user.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/principles-interview.md:82",
+      "title": "[discuss] A whole interview that ends with the page unchanged still goes through review, implementation and a pull request",
+      "note": "The story's goal says that the task goes on as any other after the interview, and the text follows it; nothing is lost, and the user can end the task at any time with `/sph-abandon-task`. Set aside: offering to end the task when the page is unchanged, a new behaviour that the story does not ask for.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
