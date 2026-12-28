@@ -101,6 +101,9 @@ rerun line; the verdict.
 (`SIGINT`, `SIGTERM`, `SIGHUP`), passes the signal on to the part that runs and to all that this part
 started, waits 4 seconds at most for their end, then kills what is left. Its last line
 is `[verify] stopped by <signal>`, and it exits with 128 and the signal's number.
+The temporary files of the harness's tests are deleted, those of a red run alone being
+kept: a run that was stopped has no result to read. The deletion may go on for a few
+seconds after the last line.
 A `SIGKILL` cannot be passed on: a part then goes on to its own end.
 
 **In CI** (`CI` or `GITHUB_ACTIONS` is set to a true value), all the output is

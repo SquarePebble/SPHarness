@@ -141,15 +141,32 @@ def with_temporary_directory(run: Callable[[str], int], say: Callable[[str], Non
 
     pytest's own place is shared by the runs of the user, and each deletes what the ones before left before it answers.
     This directory is removed when the run is green, or had no test to run; else it stays, to be read, and ``say`` gets
-    the line that names it.
+    the line that names it. That of a run that is stopped, which has no result to read, is deleted too.
     """
     directory = Path(tempfile.mkdtemp(prefix="sph-tests-")).resolve()
-    code = run(f"--basetemp={directory}")
+    with deleted_when_stopped(directory):
+        code = run(f"--basetemp={directory}")
     if code in (0, NO_TESTS):
         _delete(directory)
     else:
         say(f"the temporary files of this run are in {directory}")
     return code
+
+
+@contextlib.contextmanager
+def deleted_when_stopped(directory: Path) -> Iterator[None]:
+    """Delete ``directory`` when the block does not go to its end. The deletion goes on by itself after this process: it
+    may take longer than a run that is stopped has left to live (``processes.GRACE``)."""
+    try:
+        yield
+    except BaseException:
+        # Again when something is left: a directory that a test closed, or a file that its process was still writing.
+        script = 'rm -rf "$1" || { sleep 1; chmod -R u+rwx "$1"; rm -rf "$1"; }'
+        nowhere = subprocess.DEVNULL
+        with contextlib.suppress(OSError):
+            cmd = ["sh", "-c", script, "sh", str(directory)]
+            subprocess.Popen(cmd, stdin=nowhere, stdout=nowhere, stderr=nowhere, start_new_session=True)
+        raise
 
 
 def _delete(directory: Path) -> None:

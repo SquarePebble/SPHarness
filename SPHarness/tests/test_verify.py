@@ -1695,6 +1695,34 @@ def test_the_temporary_directory_of_a_run(
     (red / "a").chmod(0o700)  # pytest deletes the directory of this test
 
 
+def test_a_run_that_is_stopped_leaves_no_temporary_file(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """Nor the copy of the harness that a full run makes; what a test closed goes too, soon after the run."""
+    copies: list[Path] = []
+
+    def run(cmd: list[str], **kwargs: Any) -> Any:
+        if cmd[1:3] != ["-m", "pytest"]:
+            return fake_pytest(cmd, **kwargs)
+        fake_pytest(cmd, **kwargs)
+        copies.append(Path(kwargs["cwd"]))
+        closed = fake_pytest.temporary[-1] / "a"
+        closed.mkdir()
+        (closed / "file").touch()
+        closed.chmod(0o500)
+        raise vf.processes.Stopped(signal.SIGTERM)
+
+    _fake(vf, monkeypatch, run)
+    assert vf.main(["--harness-tests"]) == 143
+    [copy], [temporary] = copies, fake_pytest.temporary
+    assert copy != tree.root
+    end = time.monotonic() + 20
+    while copy.exists() or temporary.exists():
+        assert time.monotonic() < end, (copy.exists(), temporary.exists())
+        time.sleep(0.05)
+    assert _last(capfd) == ["[verify] stopped by SIGTERM"]
+
+
 @pytest.mark.parametrize(
     ("side", "how"),
     [

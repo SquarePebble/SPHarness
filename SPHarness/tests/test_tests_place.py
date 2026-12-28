@@ -196,7 +196,8 @@ def test_half_the_cores_on_macos(place: Any, monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_a_run_that_is_stopped_lets_pytest_end(small_harness: Path) -> None:
-    """The signal reaches both, as from the terminal or ``verify.py``: pytest, here a stand-in, ends its own way."""
+    """The signal reaches both, as from the terminal or ``verify.py``: pytest, here a stand-in, ends its own way. Its
+    temporary directory goes."""
     there, over = small_harness / "there", small_harness / "over"
     write_harness_python(
         small_harness, f"#!/bin/sh\ntrap 'sleep 0.5; touch \"{over}\"; exit 2' INT\ntouch '{there}'\nsleep 60\n"
@@ -215,6 +216,10 @@ def test_a_run_that_is_stopped_lets_pytest_end(small_harness: Path) -> None:
     _, err = run.communicate(timeout=30)
     assert (run.returncode, err.splitlines()[-1]) == (130, "[tests] stopped by SIGINT")
     assert over.exists()
+    end = time.monotonic() + 20
+    while list(small_harness.parent.glob("sph-tests-*")):  # the temporary space of the test
+        assert time.monotonic() < end
+        time.sleep(0.05)
 
 
 def test_a_path_given_in_full_or_through_a_link_is_relative(place: Any, tree: Path) -> None:

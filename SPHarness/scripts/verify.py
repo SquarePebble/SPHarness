@@ -103,11 +103,13 @@ tests marked ``on_machine`` and the project checks; no such part when there is
 none.
 
 On this machine, each run of the harness's tests has a temporary directory of
-its own, removed when it is green; a red run names it.
+its own, removed when it is green; a red run keeps it and names it.
 
 **A run that is stopped** (``SIGINT``, ``SIGTERM``, ``SIGHUP``) passes the
 signal on to the part that runs, with all that it started, and waits for its
-end, 4 seconds at most before it kills it: a container never stays behind.
+end, 4 seconds at most before it kills it: a container never stays behind. Its
+temporary files, the copy of the harness included, are deleted, which may go on
+for a few seconds after it.
 Its last line is then ``[verify] stopped by <the signal>``, and its exit code 128 and the
 signal's number. A ``SIGKILL`` cannot be passed on: a part that runs on this
 machine goes on to its end.
@@ -806,12 +808,13 @@ def _all_harness_tests(output: _Output, python: str, floor: Decimal | None) -> i
 
 def _alone(output: _Output, python: str, floor: Decimal) -> int:
     """:func:`_measured` in a temporary directory that holds a copy of the tree's ``SPHarness/`` and nothing else. It
-    is removed when the run passed; else it is kept, and the last line says how to rerun a test there."""
+    is removed when the run passed or was stopped; else it is kept, and the last line says how to rerun a test there."""
     directory = Path(tempfile.mkdtemp(prefix="sph-harness-alone-")).resolve()
     harness = (REPO_ROOT / HARNESS_TESTS).parent
-    gate_helpers.copy_harness(harness, directory)
-    print(f"[harness] in {directory}, a copy of {harness.name}/ alone:", flush=True)
-    rc = _measured(output, python, directory, floor)
+    with tests_place.deleted_when_stopped(directory):
+        gate_helpers.copy_harness(harness, directory)
+        print(f"[harness] in {directory}, a copy of {harness.name}/ alone:", flush=True)
+        rc = _measured(output, python, directory, floor)
     output.end(HARNESS_PART, FAILED if rc else PASSED)
     if rc:
         print(f"[harness] {gate_helpers.copy_rerun_hint(str(directory), python)}", flush=True)

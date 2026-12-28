@@ -341,7 +341,7 @@ again just before the verdict.
 temporary files go with the container.
 
 **On the machine**, each run has a temporary directory of its own, `sph-tests-…` in the
-system's temporary space. It is removed when the run is green. A red run keeps its own
+system's temporary space. It is removed when the run is green, and when it is stopped. A red run keeps its own
 and names it, `[harness] the temporary files of this run are in <directory>`, to be
 read; macOS empties that space by itself of what nobody opened for a few days. In
 pytest's shared place, each run would first delete what the runs before it left. On
