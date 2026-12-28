@@ -663,5 +663,14 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-013"
+      ],
+      "outcome": "dropped",
+      "reason": "corrected in this pull request on the user's choice, commit c9aaeea: no issue to file"
+    }
+  ]
 }
