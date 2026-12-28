@@ -23,8 +23,8 @@ tracked file — `worktrees_dir`, not `project_prefix`, `paths`,
 (below). One key is the person's own, and only the local file may hold
 it: `reviewer_api_key_helper`. Either file may hold the four settings of an
 epic, `epic_tasks_at_once`, `epic_stronger_model`, `epic_phases` and
-`epic_context_limit`, and `phase_context_limit`. A key the pipeline does not know is
-ignored.
+`epic_context_limit`, `phase_context_limit`, `tests_in` and `gate_runs_at_once`. A key
+the pipeline does not know is ignored.
 
 Where a setting is read depends on what the read is for. A read that
 describes a tree's own files — their class (`paths`) and the check of the
@@ -436,6 +436,32 @@ applies them, `epic_watch.py`, which takes the state from it, and, for
 each look: a change counts at once. `check_project.py` says a wrong one too,
 before an epic needs it.
 
+## `tests_in` and `gate_runs_at_once`
+
+Where the tests run before a commit, and how many heavy runs of the gate go at once.
+What is fast depends on the machine: either file may hold them, and the local one wins.
+The shared file is for a default that holds everywhere; a machine says otherwise in its
+own `.sph/settings.local.json`, in the main checkout.
+
+| Key | Value | Default | Says |
+|---|---|---|---|
+| `tests_in` | `"machine"` or `"docker"` | `"machine"` | where the tests of `verify.py --commit` and `--quick` run: on the machine, or in a Linux container. `--tests-in` chooses for one run. What still runs on the machine, and what happens without Docker: [harness-tests.md](harness-tests.md), "Where the tests run" |
+| `gate_runs_at_once` | a whole number from 1 | 1 | how many heavy runs go at once on the machine, wherever their tests go; the next ones wait: [quality-gate.md](quality-gate.md), "The turns of the heavy runs" |
+
+A Mac with Docker, whose container runs two at once well, holds in its local file:
+
+```json
+{
+  "tests_in": "docker",
+  "gate_runs_at_once": 2
+}
+```
+
+A project's own tests follow `tests_in` when its `verify.sh` does
+([project-scripts.md](project-scripts.md), "Where the tests run: `SPH_TESTS_IN`").
+Another value, or a file that cannot be read, stops the runs of `verify.py` that start
+tests, before anything starts: exit 2. `check_project.py` says a wrong one too.
+
 ## `phase_context_limit`
 
 The size, in tokens, near which Claude Code may summarise the conversation of a
@@ -612,7 +638,8 @@ Add the key to `project_settings.py` with its own check, so that the
 error names the file — `worktrees_dir` is checked in `load`,
 `project_prefix` in `project_prefix()`, `paths` in `paths()`,
 `base_branch` in `base_branch()`, `project_terms` in `project_terms()`,
-the four of an epic and `phase_context_limit` in the functions of their names —
+the four of an epic, `phase_context_limit`, `tests_in` and `gate_runs_at_once` in the
+functions of their names —
 and say which file may hold it: both by default, the tracked one only for
 a fact of the project (`project_prefix`, `paths`, `base_branch`,
 `project_terms`). Add it to this doc. Give it a default unless a project

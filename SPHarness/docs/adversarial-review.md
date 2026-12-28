@@ -182,7 +182,7 @@ let a planned or a minor finding through do not apply to it:
 | For another finding | For a breach of a principle |
 |---|---|
 | a choice that the story's `Decisions` or `Contracts` state is not a finding | it is one, unless a row of `Decisions` holds `Principle accepted: <the principle's title>` |
-| a finding of the fit auditor is `should-fix`, `must-fix` with a runtime scenario only | `must-fix` |
+| a finding of the fit auditor is `should-fix`, `must-fix` with a runtime scenario only, `nice-to-have` for a heavy test of the harness | `must-fix` |
 | a finding with no `[discuss]` is fixed without asking | always asked, at every round; one that the user chose to fix, and that a check finds still there, is fixed again without asking |
 | a finding with no runtime scenario is `nice-to-have`, but from the three exempt reviewers | exempt, whoever reports it |
 | a rule that the PR changes is applied as changed | the page is applied as it was before the PR |
@@ -375,7 +375,10 @@ share — what counts as agent text, the story read for intent only, the
   (`Cheaper:`), and a symptom patched where the cause sits elsewhere
   (`Deeper fix:`, always a `[discuss] Altitude:` question). An added
   suppression is a question, unless the repo already carries the same
-  one. It reads agent text for the principles alone, which it answers
+  one. A test of the harness that is heavy by the rule of
+  [harness-tests.md](harness-tests.md), "A light test", is wasted work too,
+  reported `nice-to-have`: it is listed in the review's comment, and nobody
+  has to fix it. It reads agent text for the principles alone, which it answers
   for in round 1.
 - **`sph-review-acceptance-auditor`**
   (`sph-review-acceptance-auditor.md.j2`) — a traceability matrix of the
@@ -596,7 +599,7 @@ is left to CI and the user.
 The fit auditor runs in round 1 only: its findings are `should-fix` by
 design, fixed in round 1 — a confirmed fit-auditor finding is
 `should-fix` unless it meets the grid's `must-fix` row, as a breach of a
-principle does. What a later
+principle does. A heavy test alone is `nice-to-have`, with no verdict. What a later
 round no longer reports, on the fix it reviews:
 
 - a follow-up candidate — a rule the fix breaks, a duplicate or a
@@ -629,7 +632,8 @@ round, and the helper merges once more). In a `check` round it runs alone: its c
 `graded` is final, in both directions, by the severity grid of its
 prompt (`severity_grid` in `SPHarness/scripts/agent_templates/_macros.md.j2`):
 a confirmed finding of the fit auditor is `should-fix` unless it meets
-the grid's `must-fix` row, and a pre-existing bug is at most
+the grid's `must-fix` row, a heavy test that it reports stays
+`nice-to-have`, and a pre-existing bug is at most
 `should-fix`. `PLAUSIBLE` — consistent with the code, not provable by
 reading it — caps a finding at `should-fix`; `grave_if_true` marks one
 that would be `must-fix` if it were true, and the user is asked.

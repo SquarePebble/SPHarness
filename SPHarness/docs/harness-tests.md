@@ -31,7 +31,8 @@ command that builds it.
   harness interpreter, with the environment variables it received:
   `<python> -m pytest <paths>
   -c SPHarness/pytest.ini --rootdir=. --confcutdir=SPHarness/tests
-  -n auto`. One worker per core: one that has no test left takes some from
+  -n auto`. One worker per core, half of them on macOS (below): one that has no
+  test left takes some from
   another (`--dist worksteal`, in `SPHarness/pytest.ini`), since the tests'
   times differ a hundredfold. A failed run ends on the line that says how to
   rerun the failing ones
@@ -283,6 +284,91 @@ the other, with GitHub and `claude` replaced by fakes. It starts from an
 empty repository that holds this harness and nothing else: `check_project.py`
 says what is missing, the sync runs, the test writes what it asks for,
 then a task goes from setup to finish.
+
+## A light test
+
+Each test is paid at every run, before every commit and on every pull request. What
+makes one slow is the programs that it starts, git first of all, and its waits; what it
+computes costs next to nothing.
+
+- **Test a rule on the function that decides it**, called in the process: its cases
+  cost nothing there. One test of the whole command then proves that the command calls
+  it, not one for each case.
+- **Build a state once, and copy it**: a repository, a story or a ledger that several
+  tests start from is made by `built_state` and copied by `copy_state` ("The sample
+  project", above), never made again by the same commands in each test.
+- **Nothing waits for real**: the clock and the pause of the code are replaced, and a
+  test that needs another process waits for what it says, not for a time.
+- **A program is started for what only a program shows**: its exit code, its output, its
+  signals, what git itself does. The refusals of an action that cannot be undone stay
+  on the real command ([rules.md](rules.md), "Tests").
+
+What all the tests take is kept at each pre-commit run that runs them all
+([quality-gate.md](quality-gate.md), "What a run says").
+
+## Where the tests run
+
+The tests that run before a commit, those of `--commit` and `--quick`, run on the
+machine or in a Linux container. macOS starts a program several times more slowly
+than Linux does, and the harness's tests start tens of thousands: in a container,
+the same tests may take a few times less. Each run says it once,
+`[verify] tests in Docker` or `[verify] tests on this machine`.
+
+**To switch.**
+
+- For a machine: the setting `tests_in`, `"machine"` (the default) or `"docker"`,
+  in the main checkout's `.sph/settings.local.json`
+  ([settings.md](settings.md), "`tests_in` and `gate_runs_at_once`").
+- For one run: `--tests-in docker` or `--tests-in machine`, with `--commit` or
+  `--quick`.
+
+**What never goes there.** `--full`, `--harness-tests` and `--harness-checks` run on
+the machine, whatever the setting: that is how all the tests are run on macOS. So
+does every run in CI, in a tree with no main checkout, and in a project that holds
+the harness as a submodule, whose own tests run in its repository.
+
+**What still runs on macOS.** The harness serves Macs, whose shell is bash 3.2, whose
+tools are BSD's, and whose file system ignores the case of the letters; CI, which is
+Linux, sees none of it. So a run in Docker has a second part, `tests of this
+machine`: of the modules that it selected, the tests marked `on_machine` and the
+project checks, which need the project. There is no such part when none is selected.
+
+- **Mark a test `on_machine`** when what it proves may differ from one system to the
+  other: a shell script, `ps`, a lock, the case of a path. It runs in both places.
+  Choose the fewest tests that cover what differs, since each one is paid at every
+  commit.
+- A defect of macOS alone that no marked test sees is found by the next `--full` run
+  there.
+
+**The container** (`SPHarness/scripts/tests_place.py`).
+
+- Its image, `sph-tests:<digest>`, is described by `SPHarness/scripts/tests.Dockerfile`:
+  the harness's Python and packages, a recent git, `bash`, `ps`, and a user who is not
+  root. The first run that needs it builds it, says so, and needs the network. A change
+  of one of the three files that it is made of gives another image; the older ones
+  stay: `docker image ls sph-tests` lists them.
+- It receives the files of `SPHarness/` that git holds or would take, and nothing else:
+  a file that git ignores, such as the local settings, never enters it. Nothing of the
+  machine is mounted, and it has no network. The project checks are skipped there.
+- It is removed when its run ends in any way. After a `SIGKILL`, which lets nothing be
+  done, what it runs stops by itself 10 minutes after its start: that is also the longest
+  that a run there may take.
+
+**When Docker cannot serve** — there is no `docker` command, no answer in 10 seconds, the image cannot
+be built or no container starts —, the tests run on the machine, and a warning says why,
+again just before the verdict.
+
+**To read what a test wrote** in Docker, run it again with `--tests-in machine`: its
+temporary files go with the container.
+
+**On the machine**, each run has a temporary directory of its own, `sph-tests-…` in the
+system's temporary space. It is removed when the run is green, and when it is stopped. A red run keeps its own
+and names it, `[harness] the temporary files of this run are in <directory>`, to be
+read; macOS empties that space by itself of what nobody opened for a few days. In
+pytest's shared place, each run would first delete what the runs before it left. On
+macOS, `-n auto` starts half as many workers as there are cores, since more of them only
+wait for the system to start their programs; the variable
+`PYTEST_XDIST_AUTO_NUM_WORKERS`, when it is set, chooses another number.
 
 ## The harness's own checks
 

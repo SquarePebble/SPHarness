@@ -121,7 +121,7 @@ def test_its_output_goes_to_the_descriptor_it_is_given(
     """Stdout and stderr in the order they come."""
     brick = write_brick(main, "verify.sh", "echo one; echo two >&2; echo three; exit 1")
     with open(tmp_path / "log", "wb") as output:
-        assert bricks.run(brick, tree=main, output=output.fileno()).returncode == 1
+        assert bricks.run(brick, tree=main, group=True, output=output.fileno()).returncode == 1
     assert (tmp_path / "log").read_text(encoding="utf-8") == "one\ntwo\nthree\n"
     assert capfd.readouterr() == ("", "")
 
