@@ -218,7 +218,8 @@ def test_the_setup_knows_an_epic() -> None:
 
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
-FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "sph-diagnose-task", MOVE_STEPS)
+FINISH_OFFERERS = (*IMPLEMENT_AGENTS, MOVE_STEPS)
+ABANDON_COMMAND = ".claude/commands/sph-abandon-task.md"
 
 
 def test_the_planners_can_launch_the_implement_phase() -> None:
@@ -274,6 +275,28 @@ def test_the_finish_statuses_are_known_to_its_callers(stem: str) -> None:
     for status in final - known:
         assert f"`{status}`" in offer, status
         assert f"- **`{status}`**" in page[page.index(title) :], status
+
+
+def test_a_diagnosis_with_no_fix_abandons_its_task() -> None:
+    """By the command's file, whose question is the only one: the finish would refuse."""
+    text = agent_prompts()["sph-diagnose-task.md"]
+    [end] = [part for part in text.split("\n\n") if part.startswith("**Exits 2 and 3, no fix.**")]
+    assert ABANDON_COMMAND in end and "`--keep-issue`" in end
+    assert "SPHarness/scripts/finish_task.py" not in text
+
+
+@pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
+def test_an_implement_agent_asked_to_abandon_follows_the_command(stem: str) -> None:
+    text = agent_prompts()[f"{stem}.md"]
+    assert ABANDON_COMMAND in text[text.index("**Abandoning the task.**") :]
+
+
+def test_a_move_is_abandoned_on_every_status() -> None:
+    """In its own steps: the version in place may not have the command."""
+    steps = section(agent_prompts()[f"{MOVE_STEPS}.md"], "**Abandoning the move.**", "## 1. Move")
+    assert "SPHarness/scripts/abandon_task.py" in steps
+    for status in ("question", "done", "blocked", "error"):
+        assert f"\n- `{status}` — " in steps, status
 
 
 def test_the_finish_states_its_answer_format() -> None:
@@ -348,6 +371,16 @@ def test_no_command_hands_off_the_finish() -> None:
 def test_the_finish_command_resets_its_shell_then_closes_the_session() -> None:
     """The command closes as the implement agents do."""
     in_order(collapsed(commands()["commands/sph-finish-task.md"]), THE_CLOSE)
+
+
+def test_the_abandon_command_acts_on_every_status_and_closes_the_session() -> None:
+    import finish_task  # type: ignore[import-not-found]
+
+    text = commands()["commands/sph-abandon-task.md"]
+    assert "SPHarness/scripts/abandon_task.py" in text
+    for status in set(finish_task.EXIT_CODES) - {"waiting"}:
+        assert f"\n- `{status}`: " in text, status
+    in_order(collapsed(text), THE_CLOSE)
 
 
 def test_the_finish_command_acts_on_every_status() -> None:

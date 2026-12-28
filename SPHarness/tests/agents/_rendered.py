@@ -63,7 +63,9 @@ def agents_dir() -> Path:
 def move_steps(names: Any = SAMPLE_NAMES) -> str:
     """The steps of a move of the harness, which ``update_harness.py steps`` prints for its agent, no task bound."""
     script = f"{rendered_root().resolve()}/SPHarness/scripts/update_harness.py"
-    return str(update_harness.render_steps(names, "<N>", "<worktree>", script))
+    return str(
+        update_harness.render_steps(names, "<N>", "<worktree>", script, str(HARNESS_SCRIPTS / "abandon_task.py"))
+    )
 
 
 def agents_for(labels: list[str] | None) -> Path:

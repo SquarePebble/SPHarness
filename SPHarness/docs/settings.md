@@ -148,15 +148,15 @@ are built by `SPHarness/scripts/task_names.py` from this value.
   The key is **refused in `.sph/settings.local.json`**: the prefix is a
   fact of the project, not of a machine.
 - **A file that cannot give it** stops every script that needs a task name ("The
-  two files", above). `finish_task.py` ends `error` with the same `error` and
-  `detail` keys in its object, and touches nothing. A
+  two files", above). `finish_task.py` and `abandon_task.py` end `error` with the same `error` and
+  `detail` keys in their object, and touch nothing. A
   directory a script works on that no longer exists — a `--work-dir` or
   `--root` that is gone, or a current directory that was removed — stops
   it the same way with `"error": "directory not found"`, whose detail
-  names the directory. Three scripts check their `--work-dir` first and
+  names the directory. Four scripts check their `--work-dir` first and
   keep their own message, exit 2 too: `run_phase.py` (`"error": "bad
-  arguments"`, "no such worktree: …"), `finish_task.py` and `pr_ready.py`
-  (`status` `error`, "… is not a git work tree"). The finish stops with
+  arguments"`, "no such worktree: …"), `finish_task.py`, `abandon_task.py` and `pr_ready.py`
+  (`status` `error`, "… is not a git work tree"). The finish and the abandon stop with
   `directory not found` for a current directory that is gone.
 - **The main checkout** is the first worktree `git worktree list`
   gives, for every script, from any of the repository's directories. In
@@ -219,7 +219,7 @@ the change set against it.
   that file.
 - **A file that cannot give it** stops every script that reads it ("The two
   files", above): the setup, `create_pr.py`
-  (before the push), the finish (`error`, nothing touched),
+  (before the push), the finish and the abandon (`error`, nothing touched),
   `before_merge.py`, the review ledger, `render_agents.py` and `release.py`
   (before the pull). The
   render called by `next_step.py`
@@ -316,7 +316,7 @@ gets the release's refusal, which names the file to write.
 
 `main`, `master` and the setting's base — plus, in the finish once a PR
 exists, the PR's base — are never taken for a task branch (the finish,
-the review loop) and never deleted on origin (the finish).
+the review loop) and never deleted on origin (the finish, the abandon).
 
 ### Changing it
 
@@ -540,7 +540,7 @@ into the directory the settings give (none when the harness is a
 submodule), and lock a worktree that lives on
 a removable volume (`git worktree lock <path>`).
 
-The finish, the cleanup
+The finish, the abandon, the cleanup
 and the hand-offs start from the worktree's own path or from git, so
 they work wherever the worktree is.
 
@@ -549,7 +549,7 @@ two directories:
 the default one, `../{project}-worktrees`, and the one the settings give
 now. **After a change from one non-default directory to another**, the
 sessions of a task whose worktree was in the previous one and was
-removed by hand, rather than by the finish, are not swept: remove them
+removed by hand, rather than by the finish or the abandon, are not swept: remove them
 with `claude rm <id>`. The finish removes its own task's sessions
 wherever the worktree is.
 

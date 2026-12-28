@@ -75,8 +75,8 @@ its phase, its session id, the process of the turn that works and when it
 started (both `null` once the turn has ended), its model, its permission mode,
 and the session that a take-over started from it. A run's events and the
 outcome of its last turn are files beside the record, in
-`<prefix>_<N>.runs/`. A run's conversation is never removed: the finish
-deletes the record and those files, and `claude --resume <session id>`
+`<prefix>_<N>.runs/`. A run's conversation is never removed: the finish, or the
+abandon of the task, deletes the record and those files, and `claude --resume <session id>`
 opens the conversation again. What pays for a run, and what it cost, is not in
 the record: two files of the git common directory, never committed, written by
 `api_mode.py`, hold it and outlive the record. `sph-api-mode.json` holds the
@@ -176,6 +176,13 @@ unblocked issues are no reason to stay: `/sph-release` and
 line is not recorded: the sweep removes it once its worktree is gone,
 and the archive guard does not cover it.
 
+**An abandon** (`abandon_task.py`) ends the sessions the same way, with three
+differences. It stops the phases before anything else, the processes too: a session
+that cannot be removed then stops the run, for it would write in a removed
+worktree. It sets each one aside in the record, so that a "stop" at its second
+question leaves it to resume (`next_step.py --launch --resume <id>`). And it
+refuses to start on a record that cannot be used, which may name phases at work.
+
 **An agent closes a session with a script,** which checks that it is one of
 the task's, and which the project's settings allow without a prompt:
 
@@ -187,7 +194,7 @@ It closes the session `<id>` when the task's record holds it, or when it is
 listed in the task's worktree or below it, there or gone, and refuses any
 other: nothing else is closed by a wrong id. It works from any directory, on the
 harness's own Python when the `python` found there is too old, and
-closes the session that it runs in too. It is the `close_session` of a finish,
+closes the session that it runs in too. It is the `close_session` of a finish and of an abandon,
 but when the main checkout, which could not be updated, does not have the script
 yet, or when the settings no longer give the task's worktree: then `claude rm <id>`,
 which asks. That command runs in the home directory: on a machine with no `python`
@@ -237,9 +244,9 @@ archived, so the pipeline marks them:
   Its Remote Control stays connected. A phase just started or resumed, or
   to which a message was just sent, may show its "Untitled" entry until its
   next shell command, or the end of its turn;
-- a finish that ends `done`, `--keep-worktree` included, marks every
+- a finish that ends `done`, `--keep-worktree` included, and an abandon mark every
   conversation started in the worktree or beneath it, one opened by hand
-  included, and says how many;
+  included, and say how many;
 - the sweep marks those of every task worktree that is gone, in the two
   directories where it looks for ghosts.
 

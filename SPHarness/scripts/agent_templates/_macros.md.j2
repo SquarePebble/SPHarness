@@ -84,21 +84,27 @@ When it has a line `Worktree removed: …`, Claude Code refuses this
 [%- endmacro -%]
 {#- The finish, offered at the end of a phase and run as a sub-agent of
     this session. `kind` is "merge" for the implement
-    agents, "move" for the move of the harness, which merges too but
-    fixes nothing itself (its `blocked` is its own), and "cleanup" for a
-    diagnosis that leaves the bug without a fix. The rare answers are in
-    `SPHarness/docs/implement-cases.md`. -#}
+    agents, and "move" for the move of the harness, which fixes nothing
+    itself (its `blocked` is its own) and abandons in its own way. The rare
+    answers are in `SPHarness/docs/implement-cases.md`. -#}
 [% macro finish_offer(kind) %]
-[% set merges = kind in ("merge", "move") %]
-[% set question = "Finish the task? It merges the PR as soon as CI is green." if merges else "Finish the task? It removes the worktree and the remote branch." %]
 Ask one question with the question tool, options `Finish it` ·
 `Not now`:
-**"[[ question ]]"**
+**"Finish the task? It merges the PR as soon as CI is green."**
 
 The user's yes — or their later "finish the
-task" — is the authorization to [[ "merge the PR once CI is green" if merges else "remove the worktree and the remote branch" ]]:
+task" — is the authorization to merge the PR once CI is green:
 never run the finish without it. On `Not now`, stop, and tell the user
-that "finish the task" runs it later.
+that "finish the task" runs it later, and that
+[% if kind == "move" %]
+"abandon the move" abandons it, and merges nothing.
+[% else %]
+`/sph-abandon-task` abandons the task, and merges nothing.
+
+**Abandoning the task.** The finish only merges. When the user asks, in any
+words, to abandon the task, never run the finish: read
+`.claude/commands/sph-abandon-task.md` and follow it, in this session.
+[% endif %]
 
 **The finish runs as a sub-agent.** On the yes, spawn `sph-finish-task`
 with the `Agent` tool and the prompt `Run the finish of this task: <command>`
@@ -116,7 +122,7 @@ first time. It answers with one JSON object; act on its `status`:
   failure: `Try again` (ask "Finish the task?" again, once what blocks may
   have passed, such as a check still running), `File an issue and abandon
   this move` (the hand-off, with what blocks as the output; it closes the
-  PR) or `Stop here`.
+  PR, and what is not committed in this worktree is lost) or `Stop here`.
 [% endif %]
 - **`error`**, or an answer with no JSON block — print it: an error
   (point 4), `Try again` spawning the sub-agent again with the first command.

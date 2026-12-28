@@ -290,9 +290,10 @@ one. It may first ask, on a card:
 - **the version is older** than the one the base records: whether to roll back.
   On yes, it moves the same way;
 - **a move is still open**, set up by an earlier run and not finished: pick it up,
-  or abandon it and start this one. An abandoned move loses its worktree and the
-  work in it; its pull request is closed unmerged, and its issue as not planned.
-  When only its branch on GitHub holds some commits, it asks first; on a no, the
+  or abandon it and start this one. An abandoned move loses its worktree, with the
+  files that are not committed there, and its branch, and a phase at work there is
+  stopped; its pull request is closed unmerged, and its issue as not planned.
+  When nothing else keeps some of its commits, it asks first; on a no, the
   move stays open, its pull request already closed.
 
 Then it sets a task of the project up, and that task's session,
@@ -310,9 +311,9 @@ and a pull request. It writes no code of the project. It asks:
   and your reading stand for it.
 
 An issue filed so goes through the normal pipeline. A stop keeps the task as it
-is. In its worktree, `claude --agent sph-update-harness` picks the move up, and
-`/sph-finish-task` abandons it. When its pull request is open, close it before you
-abandon the move: the finish would merge it.
+is. In its worktree, `claude --agent sph-update-harness` picks the move up; tell
+that session "abandon the move" to abandon it: it says what is lost, asks once,
+and merges nothing.
 
 The newer of the two versions, the one in place and the one asked for, leads the
 move. Why, and what happens when it cannot run: the docstring of
@@ -343,7 +344,8 @@ project's `git status` as ` M SPHarness`, as an edited file does, until
 the project records it; from then on, or when it is on another local
 branch, nothing shows it. Nothing ever shows a stash. All of it goes away
 with the worktree. The finish looks for them: it merges nothing and
-removes nothing while one is on no branch of the harness's origin.
+removes nothing while one is on no branch of the harness's origin. The
+question of `/sph-abandon-task` names those that go.
 
 **The harness's repository changes its address.** Git keeps the first one
 on each machine, whatever `.gitmodules` says since. Once the main checkout

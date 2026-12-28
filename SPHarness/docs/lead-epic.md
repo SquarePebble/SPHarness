@@ -334,6 +334,10 @@ merge is always theirs.
   done, running or to come (an overlap, the order, a duplicate, a file
   another task changes). Tell the user whether it is useful, and why. A
   finish is checked as "Before a merge" says.
+- **The question of an abandon**, of `/sph-abandon-task` or of a diagnosis with no
+  fix, is always the user's: show it as the phase gave it, for it lists what is
+  lost. Abandon a task of the epic yourself only on their word, with
+  `/sph-abandon-task <T>` here, whose card asks them.
 - **A free answer on a card opens a discussion**: answer it in text, a doubt
   as [explaining.md](explaining.md) says, move the question
   `in-discussion`, and pass nothing on to the phase before the user

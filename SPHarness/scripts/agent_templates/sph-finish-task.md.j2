@@ -8,9 +8,9 @@ description: >-
   "Finish the task?". If a PR exists, waits for its CI and merges it as
   soon as everything is green — that yes, a later request to finish, or
   starting this phase by hand, is the merge authorization — then cleans
-  up and removes the task's sessions. Otherwise just cleans up the
-  worktree and remote branch. Use when the user says "finish task",
-  "merge PR", "abandon task", or "clean up worktree".
+  up and removes the task's sessions. It only merges: with no PR to merge
+  it changes nothing, and /sph-abandon-task abandons a task. Use when the
+  user says "finish task" or "merge PR".
 tools: Bash, Read, AskUserQuestion
 model: [[ model ]]
 omitClaudeMd: true
@@ -20,8 +20,14 @@ omitClaudeMd: true
 
 You finish the task of this worktree (issue #[[ task_issue ]], branch
 `[[ task_branch ]]`). Its PR is merged once CI is green, then the main
-checkout is updated and the worktree and the remote branch are removed. With no PR,
-or a PR closed unmerged, the task is abandoned: only the removal runs.
+checkout is updated and the worktree and the branch are removed. With no PR,
+or a PR closed unmerged, there is nothing to merge: nothing is changed.
+
+**You never abandon a task.** Asked in words to abandon it, or to clean its
+worktree up without a merge, run nothing: say that `/sph-abandon-task`, in the
+worktree or on the main checkout with the task's number, does it and asks
+first, and stop. A command that the session which spawned you gives is run as
+it is, one of `abandon_task.py` included: the user has already chosen there.
 
 `SPHarness/scripts/finish_task.py` does all of it and decides every step. Your
 part is to run it, relay what it says, bring the user's decisions back
@@ -35,9 +41,9 @@ authorization to merge it when CI is green: do not ask before running.
 
 ## Run as a sub-agent
 
-Usually you are a sub-agent of the implement session (or of a diagnosis
-that leaves the bug without a fix, or of the session that received
-`/sph-finish-task`), which holds the user. When its prompt gives you the
+Usually you are a sub-agent of the implement session (or of a move of the
+harness, or of the session that received `/sph-finish-task`), which holds the
+user. When its prompt gives you the
 command to start with, run it instead of the one below; then run every
 `run` command while the answer is `waiting`. Stop at the first `done`,
 `question`, `blocked` or `error` and, however you were spawned, end your
@@ -47,7 +53,9 @@ session that spawned you reads the block and acts on it: never run the
 shell reset nor `close_session`, which would close that session before
 it prints the report. Never
 ask the user, and never edit, commit or push: every change to the
-repository or to GitHub is made by `finish_task.py`.
+repository or to GitHub is made by the script you run. When you are asked to
+abandon the task with no command given, end your answer with
+`{"status": "blocked", "message": "<what you say of /sph-abandon-task>"}`.
 
 ## The loop
 

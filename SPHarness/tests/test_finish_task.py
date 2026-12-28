@@ -363,12 +363,11 @@ def local_branch(env: Env) -> bool:
     return BRANCH in env.world.git("branch", "--format=%(refname:short)").split()
 
 
-def assert_cleaned(env: Env, *, abandoned: bool = False) -> None:
-    """The worktree and the remote branch are gone, and the local branch too once it is merged: an abandoned task keeps
-    it, with its commits."""
+def assert_cleaned(env: Env) -> None:
+    """The worktree is gone, and the branch, on origin and here."""
     assert not env.world.work.exists()
     assert BRANCH not in env.world.origin_heads()
-    assert local_branch(env) is abandoned
+    assert not local_branch(env)
     assert str(env.world.work) not in env.world.git("worktree", "list", "--porcelain")
 
 
@@ -885,35 +884,22 @@ def test_keep_worktree_does_everything_else(env: Env, capsys) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_no_pr_and_a_clean_worktree_is_removed_at_once(env: Env, capsys) -> None:
-    env.gh.prs.clear()
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    assert out["pr"] is None
-    assert [cmd[1:3] for cmd in env.gh.calls] == [["pr", "list"]]
-    assert env.world.gate_calls() == []
-    assert not (env.world.main / ".rendered").exists()
-    assert_cleaned(env, abandoned=True)
-
-
-@pytest.mark.parametrize("work", ["uncommitted", "unpushed"])
-def test_no_pr_with_local_work_is_a_question(env: Env, capsys, work: str) -> None:
-    env.gh.prs.clear()
-    if work == "uncommitted":
-        (env.world.work / "notes.txt").write_text("not committed\n")
+@pytest.mark.parametrize("state", ["no PR", "closed"])
+def test_with_nothing_to_merge_the_finish_changes_nothing(env: Env, capsys, state: str) -> None:
+    """It only merges: it names what abandons a task, in a project that has the command and in one that does not yet."""
+    record = _record_sessions(env, PLAN, IMPLEM)
+    if state == "no PR":
+        env.gh.prs.clear()
     else:
-        env.world.commit("local-only.txt")
+        env.pr["state"] = "CLOSED"
     out = finish(env, capsys)
-    assert out["status"] == "question"
-    command = f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work} --discard-local-work"
-    assert out["answers"] == [{"answer": "yes", "run": command}, {"answer": "no", "run": None}]
-    # The commits stay on the local branch.
-    assert ("removing it loses the uncommitted files." in out["message"]) is (work == "uncommitted")
-    assert ("loses" in out["message"]) is (work == "uncommitted")
-    assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
-
-    assert finish(env, capsys, "--discard-local-work")["status"] == "done"
-    assert_cleaned(env, abandoned=True)
+    assert (out["status"], out["pr"]) == ("blocked", None if state == "no PR" else PR)
+    assert out["answers"] == [] and out["run"] is None
+    assert "/sph-abandon-task" in out["message"]
+    assert f"python SPHarness/scripts/abandon_task.py --work-dir {env.world.work}" in out["message"]
+    assert_untouched(env)
+    assert local_branch(env) and record.exists() and env.removed == []
+    assert env.gh.asked("pr", "close") == env.gh.asked("issue", "close") == []
 
 
 def _fork_pr(owner: str, number: int = 99, state: str = "OPEN") -> dict[str, Any]:
@@ -940,7 +926,7 @@ def test_a_strangers_pr_alone_is_no_pr(env: Env, capsys) -> None:
     env.gh.prs[BRANCH] = [_fork_pr("stranger")]
     out = finish(env, capsys)
     assert env.gh.asked("pr", "merge") == []
-    assert (out["status"], out["pr"]) == ("done", None)
+    assert (out["status"], out["pr"]) == ("blocked", None)
     assert "has no PR" in out["message"]
 
 
@@ -967,10 +953,10 @@ def test_the_merged_pr_of_earlier_work_is_not_the_restarted_tasks(env: Env, caps
     """The issue is open again: nothing of the new work was merged, and nothing is lost."""
     _on_the_merge(env)
     out = finish(env, capsys)
-    assert (out["status"], out["pr"]) == ("done", None)
+    assert (out["status"], out["pr"]) == ("blocked", None)
     assert "has no PR" in out["message"] and f"#{PR}" in out["message"] and "is open" in out["message"]
     assert env.gh.asked("issue", "edit") == env.gh.asked("issue", "close") == [] and env.world.gate_calls() == []
-    assert_cleaned(env, abandoned=True)
+    assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
 
 
 def test_a_branch_brought_to_the_merge_by_hand_keeps_its_pr(env: Env, capsys) -> None:
@@ -1014,26 +1000,18 @@ def test_a_commit_pushed_after_the_merge_is_asked_before_the_removal(env: Env, c
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("state", ["no PR", "closed", "merged"])
-def test_commits_pushed_from_elsewhere_are_asked_before_the_branch_goes(env: Env, capsys, state: str) -> None:
+def test_commits_pushed_from_elsewhere_are_asked_before_the_branch_goes(env: Env, capsys) -> None:
     """Its yes is its own: the one to the worktree's local work does not cover them."""
-    flags = []
-    if state == "no PR":
-        env.gh.prs.clear()
-    elif state == "closed":
-        env.pr.update(headRefOid=env.world.branch_head(), state="CLOSED")
-        flags = ["--cleanup-closed-pr"]
-    else:
-        env.gh.merge(PR)
+    env.gh.merge(PR)
     theirs = env.world.push_from_elsewhere(BRANCH, "elsewhere.txt")
-    out = finish(env, capsys, *flags)
+    out = finish(env, capsys)
     assert out["status"] == "question"
     assert "1 commit" in out["message"] and "elsewhere.txt" in out["message"] and BRANCH in out["message"]
-    assert finish(env, capsys, *flags, "--discard-local-work")["status"] == "question"
+    assert finish(env, capsys, "--discard-local-work")["status"] == "question"
     assert env.world.branch_head() == theirs and env.world.work.is_dir()
 
     assert run_answer(env, capsys, out, "yes")["status"] == "done"
-    assert_cleaned(env, abandoned=state != "merged")
+    assert_cleaned(env)
 
 
 def test_a_question_right_after_the_merge_says_that_it_is_made(env: Env, capsys) -> None:
@@ -1125,14 +1103,10 @@ def test_a_branch_gone_from_github_holds_nothing(integration_env: Env, capsys) -
     assert BRANCH in env.world.origin_heads()
 
 
-@pytest.mark.parametrize("state", ["no PR", "merged"])
 @pytest.mark.parametrize("unread", ["ls-remote", "fetch"])
-def test_a_branch_that_cannot_be_read_is_not_deleted(env: Env, capsys, state: str, unread: str) -> None:
+def test_a_branch_that_cannot_be_read_is_not_deleted(env: Env, capsys, unread: str) -> None:
     """Neither its tip nor the commit there can be taken for nothing to lose."""
-    if state == "no PR":
-        env.gh.prs.clear()
-    else:
-        env.gh.merge(PR)
+    env.gh.merge(PR)
     env.world.push_from_elsewhere(BRANCH, "elsewhere.txt")
     env.runner.fail_git = (unread,)
     out = finish(env, capsys)
@@ -1151,7 +1125,7 @@ def test_whose_the_merged_pr_is_is_asked_when_nothing_tells(integration_env: Env
     [chosen] = [each["run"] for each in out["answers"] if answer in each["answer"]]
     out = finish(env, capsys, *chosen.split(str(env.world.work))[1].split())
     ours = answer == "this task's"
-    assert (out["status"], out["pr"]) == ("done", PR if ours else None)
+    assert (out["status"], out["pr"]) == (("done", PR) if ours else ("blocked", None))
     assert env.issue.state == ("CLOSED" if ours else "OPEN")
 
 
@@ -1172,32 +1146,6 @@ def test_a_merged_base_does_not_hide_the_merged_pr(env: Env, capsys) -> None:
     env.world.git("merge", "-q", "--no-edit", f"origin/{SAMPLE_BASE}", cwd=env.world.work)
     out = finish(env, capsys)
     assert (out["status"], out["pr"]) == ("question", PR)
-
-
-def test_a_pr_closed_unmerged_is_a_question(env: Env, capsys) -> None:
-    env.pr["state"] = "CLOSED"
-    out = finish(env, capsys)
-    assert out["status"] == "question"
-    assert out["answers"][0]["run"].endswith("--cleanup-closed-pr")
-    assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
-
-    out = finish(env, capsys, "--cleanup-closed-pr")
-    assert out["status"] == "done"
-    assert env.gh.asked("pr", "merge") == []
-    assert env.world.gate_calls() == []
-    assert_cleaned(env, abandoned=True)
-
-
-def test_a_closed_pr_with_local_work_needs_both_answers(env: Env, capsys) -> None:
-    env.pr["state"] = "CLOSED"
-    (env.world.work / "notes.txt").write_text("not committed\n")
-    out = finish(env, capsys)
-    assert out["answers"][0]["run"].endswith("--discard-local-work --cleanup-closed-pr")
-    out = finish(env, capsys, "--cleanup-closed-pr")
-    assert out["status"] == "question"
-    assert env.world.work.is_dir()
-    assert finish(env, capsys, "--cleanup-closed-pr", "--discard-local-work")["status"] == "done"
-    assert_cleaned(env, abandoned=True)
 
 
 # --------------------------------------------------------------------------- #
@@ -1309,14 +1257,11 @@ def _record_sessions(env: Env, *entries: dict[str, Any]) -> Path:
 def _ready_for(env: Env, path_name: str) -> tuple[str, ...]:
     if path_name == "merge":
         return ()
-    if path_name == "keep-worktree":
-        env.gh.merge(PR)
-        return ("--keep-worktree",)
-    env.gh.prs.clear()  # abandoned: no PR
-    return ()
+    env.gh.merge(PR)
+    return ("--keep-worktree",)
 
 
-@pytest.mark.parametrize("path_name", ["merge", "keep-worktree", "abandon"])
+@pytest.mark.parametrize("path_name", ["merge", "keep-worktree"])
 def test_done_removes_the_task_sessions(env: Env, capsys, path_name: str) -> None:
     """Every recorded session is removed, named in ``done`` and ``message``; the record is deleted, with the files of
     its runs."""
@@ -1338,7 +1283,7 @@ def test_done_removes_the_task_sessions(env: Env, capsys, path_name: str) -> Non
     assert STAYS_LISTED not in out["message"]
 
 
-@pytest.mark.parametrize("path_name", ["merge", "keep-worktree", "abandon"])
+@pytest.mark.parametrize("path_name", ["merge", "keep-worktree"])
 def test_done_archives_the_conversations_of_the_worktree(env: Env, capsys, monkeypatch, path_name: str) -> None:
     """Every one started in it or beneath it, recorded or not, the own session's included: the desktop app lists each
     until it is marked. They are kept as they are, and a sibling task's are left alone."""
@@ -1395,7 +1340,7 @@ def test_an_unfinished_run_removes_no_session(
     if state == "waiting":
         env.pr["checks"] = PENDING
     elif state == "question":
-        env.gh.prs.clear()
+        env.gh.merge(PR)
         (env.world.work / "notes.txt").write_text("not committed\n")
     elif state == "blocked":
         env.pr["checks"] = RED
@@ -1738,16 +1683,13 @@ def _watch(env: Env, monkeypatch: pytest.MonkeyPatch, record: Path) -> Order:
 
 
 @pytest.mark.real_task_names
-@pytest.mark.parametrize("path_name", ["merge", "abandon"])
 def test_the_sessions_go_before_the_worktree_and_the_record_after_it(
-    zz_env: Env, capsys, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, path_name: str
+    zz_env: Env, capsys, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     env = zz_env
     record = _zz_record(env)
     ghost = {"id": "cccc3333", "kind": "background", "name": "ZZ_7 sph-plan by hand", "cwd": str(env.world.work)}
     fake_claude.agents([ghost])
-    if path_name == "abandon":
-        env.gh.prs.clear()
     order = _watch(env, monkeypatch, record)
     out = finish(env, capsys)
     assert out["status"] == "done", out
@@ -2315,24 +2257,19 @@ def test_work_inside_the_submodule_blocks_the_merge(sub_env: Env, capsys, work: 
 
 
 @pytest.mark.parametrize("work", ["edited file", "recorded commit"])
-@pytest.mark.parametrize("state", ["no PR", "merged"])
-def test_work_inside_the_submodule_is_asked_before_the_removal(sub_env: Env, capsys, work: str, state: str) -> None:
+def test_work_inside_the_submodule_is_asked_before_the_removal(sub_env: Env, capsys, work: str) -> None:
     """Merged on GitHub, its base records the commit, which is still nowhere but here."""
     _leave(sub_env, work)
-    if state == "no PR":
-        sub_env.gh.prs.clear()
-    else:
-        sub_env.gh.merge(PR)
-        sub_env.world.git("fetch", "-q", "origin")
+    sub_env.gh.merge(PR)
+    sub_env.world.git("fetch", "-q", "origin")
     out = finish(sub_env, capsys)
     assert out["status"] == "question", out
     assert sub_env.world.work.is_dir()
     commit = work == "recorded commit"
     said = "1 commit(s) inside SPHarness/" if commit else "uncommitted or untracked file(s)"
     assert said in out["message"]
-    if state == "no PR":
-        lost = "the commits inside SPHarness/" if commit else "the uncommitted files"
-        assert f": removing it loses {lost}." in out["message"]
+    lost = "the commits inside SPHarness/" if commit else "the uncommitted files"
+    assert f"A yes loses {lost}." in out["message"]
     out = finish(sub_env, capsys, "--discard-local-work")
     assert out["status"] == "done", out
     assert not sub_env.world.work.exists()
@@ -2349,9 +2286,8 @@ def test_a_commit_pushed_from_another_clone_blocks_nothing(sub_env: Env, capsys)
     assert _inside(sub_env, sub_env.world.main) == commit
 
 
-@pytest.mark.parametrize("exists", [True, False], ids=["merged", "abandoned"])
 def test_a_commit_that_the_base_records_is_no_work_of_the_task(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, exists: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
     """A branch of the harness squashed and deleted after the project took a commit of it: the other tasks still
     finish."""
@@ -2370,12 +2306,10 @@ def test_a_commit_that_the_base_records_is_no_work_of_the_task(
     harness.drop("side")
     for tree in (world.main, world.work):
         world.git("fetch", "-q", "--prune", "origin", cwd=tree / "SPHarness")
-    if not exists:
-        env.gh.prs.clear()
     out = finish(env, capsys)
     assert out["status"] == "done", out
     assert [line for line in out["message"].splitlines() if "SPHarness" in line] == []
-    assert_cleaned(env, abandoned=not exists)
+    assert_cleaned(env)
 
 
 def _base_moves(env: Env) -> None:
@@ -2415,13 +2349,13 @@ def test_a_pushed_commit_is_counted_though_its_submodule_cannot_be_fetched(sub_e
     """Another computer pushed a commit that records a harness never published: git gets the commit, then fails on the
     submodule, which the count does not need."""
     world, there = sub_env.world, sub_env.world.root / "there"
+    sub_env.gh.merge(PR)
     # A project that took its harness by hand has git's own default, which the sample turns off.
     world.git("config", "submodule.SPHarness.fetchRecurseSubmodules", "on-demand")
     world.git("clone", "-q", "-b", BRANCH, str(world.origin), str(there))
     world.git("update-index", "--cacheinfo", f"160000,{'1' * 40},SPHarness", cwd=there)
     world.git("commit", "-q", "-m", "their harness", cwd=there)
     world.git("push", "-q", "origin", BRANCH, cwd=there)
-    sub_env.gh.prs.clear()
     out = finish(sub_env, capsys)
     assert out["status"] == "question", out["message"]
     assert "their harness" in out["message"]
@@ -2429,7 +2363,7 @@ def test_a_pushed_commit_is_counted_though_its_submodule_cannot_be_fetched(sub_e
 
 def test_a_submodule_that_cannot_be_read_removes_nothing(sub_env: Env, capsys) -> None:
     (sub_env.world.work / "SPHarness" / ".git").write_text("gitdir: nowhere\n")
-    sub_env.gh.prs.clear()
+    sub_env.gh.merge(PR)
     out = finish(sub_env, capsys)
     assert out["status"] == "error"
     assert sub_env.world.work.is_dir()
@@ -2451,15 +2385,15 @@ def test_a_base_that_moved_meanwhile_is_fetched_before_it_blocks(sub_env: Env, c
     assert_cleaned(sub_env)
 
 
-@pytest.mark.parametrize("state", ["open", "no PR"])
+@pytest.mark.parametrize("state", ["open", "merged"])
 def test_an_empty_submodule_is_said_with_the_command(sub_env: Env, capsys, state: str) -> None:
     """The PR moves the harness to a published commit, and the worktree has no file of it to say where that commit
     is."""
     world = sub_env.world
     _move_harness(sub_env, {"new.py": "new\n"})
     world.git("submodule", "--quiet", "deinit", "-f", "SPHarness", cwd=world.work)
-    if state == "no PR":
-        sub_env.gh.prs.clear()
+    if state == "merged":
+        sub_env.gh.merge(PR)
         assert "SPHarness/, which is empty" in finish(sub_env, capsys)["message"]
         return
     out = finish(sub_env, capsys)

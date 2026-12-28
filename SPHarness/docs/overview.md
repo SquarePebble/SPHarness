@@ -18,7 +18,7 @@ agent's, and the user drives them with buttons:
    cannot browse to a directory.
 2. **The plan**, or the diagnosis of a bug, reviews itself, then asks its
    alignment check. No button: the answers start the implement session. A
-   diagnosis that leads to no fix offers the finish instead.
+   diagnosis that leads to no fix abandons its task instead, on one question.
 3. **The implementation**, its pull request reviewed, ends on "Finish the
    task? It merges the PR as soon as CI is green." The finish runs inside that
    session, as a sub-agent.
@@ -45,7 +45,8 @@ flowchart TB
     end
 
     impl["implement-task / implement-setup-task<br/>tests · pre-commit run · PR · review loop<br/>✋ review decisions · round cap · follow-up offer"]
-    fin["finish-task · sub-agent of the implement session<br/>waits for CI · merges when green (if a PR is open) · worktree and sessions cleanup<br/>what this merge unblocked<br/>✋ the yes to Finish the task? authorizes the merge"]
+    fin["finish-task · sub-agent of the implement session<br/>waits for CI · merges when green · worktree and sessions cleanup<br/>what this merge unblocked<br/>✋ the yes to Finish the task? authorizes the merge"]
+    drop["/sph-abandon-task · worktree or main checkout<br/>closes the PR unmerged · removes the worktree and the branches<br/>✋ what is lost, and what becomes of the issue"]
     rel["release · main checkout<br/>✋ confirm the dry run"]
     upd["update-harness · set up by /sph-update-harness on the main checkout<br/>moves the harness's submodule · sync · checks · PR<br/>✋ a rollback · an open move · a note or a failure · Finish the task?"]
 
@@ -58,12 +59,12 @@ flowchart TB
     diag -->|"diagnosis committed"| impl
     impl -->|"review loop"| impl
     impl -->|"review loop done"| fin
-    diag -->|"superseded / no defect"| fin
+    diag -->|"superseded / no defect"| drop
     fin -.->|"separate decision"| rel
     upd -->|"PR open"| fin
 
     classDef phase fill:#EDF2FF,stroke:#3B5BDB,color:#212529
-    class setup,plan,diag,impl,fin,rel,upd,epic phase
+    class setup,plan,diag,impl,fin,drop,rel,upd,epic phase
     style STD fill:#F8F9FA,stroke:#868E96,color:#212529
     style BUG fill:#F8F9FA,stroke:#868E96,color:#212529
 ```
@@ -86,6 +87,9 @@ project to a published version of the harness, with no plan and no review loop
   another round — then offers the finish, which it runs as a
   `sph-finish-task` sub-agent. See
   [adversarial-review.md](adversarial-review.md) "The code-review loop".
+- The finish only merges. `/sph-abandon-task` abandons a task, at any moment: it
+  says what is lost, asks once, and merges nothing
+  ([phase-protocols.md](phase-protocols.md), "Abandoning a task").
 
 **The phases of each lane.** The lane, which the labels of the issue declare,
 decides the first phase after the setup and the implementation phase:
@@ -100,8 +104,8 @@ decides the first phase after the setup and the implementation phase:
 `SPHarness/scripts/launchers/phases.py` holds this table for the scripts and the
 agents. The setup and the hand-off refuse to start a plan or an implementation
 phase of another lane. `bug-product` diagnoses before it fixes, and its review
-loop runs a bug roster ([lanes/bug-product.md](lanes/bug-product.md)); the three
-others share the default flow. Lane rules: [rules.md](rules.md)
+loop runs a bug roster; a diagnosis with no fix ends by abandoning the task
+([lanes/bug-product.md](lanes/bug-product.md)). The three others share the default flow. Lane rules: [rules.md](rules.md)
 "Lanes"; their reasons: [lane-model.md](lane-model.md).
 
 ## Commands
@@ -118,6 +122,7 @@ start a phase").
 | Implement (product) | the plan's finalize                     | `claude --agent sph-implement-task`            | worktree      |
 | Implement (factory) | the plan's finalize                     | `claude --agent sph-implement-setup-task`      | worktree      |
 | Finish task         | "Finish the task?" (a sub-agent)        | `/sph-finish-task`                             | worktree      |
+| Abandon a task      | `/sph-abandon-task` (runs in the session) | `/sph-abandon-task <N>` on the main checkout | both          |
 | Release             | `/sph-release` (runs in the session)    | `claude --agent sph-release`                   | main checkout |
 | Move the harness    | `/sph-update-harness` (main checkout)   | `claude --agent sph-update-harness`            | worktree      |
 | Lead an epic        | `/sph-epic` (runs in the session)       | —                                              | main checkout |
