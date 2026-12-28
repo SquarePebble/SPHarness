@@ -63,6 +63,28 @@
         "F-009": "resolved",
         "F-010": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "0326d36563cc52c0f814c48a8418b2dd2bfc8813",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-017": "new",
+        "F-018": "new",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved"
+      }
     }
   ],
   "findings": [
@@ -569,7 +591,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -584,6 +606,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/planner-issues.md:67"
         }
       ]
     },
@@ -604,7 +632,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -619,6 +647,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/abandon_task.py:285"
         }
       ]
     },
@@ -639,7 +673,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -654,6 +688,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/abandon_task.py:163"
         }
       ]
     },
@@ -689,6 +729,76 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/abandon_task.py:285",
+      "title": "`_pr_of` decides that a closed PR is the task's by its number alone, so a delivered task can be offered for abandon instead of answering `blocked`",
+      "note": "The fix of F-014 is too wide: it also takes a closed PR that adds nothing to the merged one. It stays should-fix: it needs a second PR on the branch, which the story does not describe. Choice: the later closed PR is the task's only when its head holds commits that the merged PR's head does not; else the merged one is the task's, and the answer is `blocked`, as C-6 says. Set aside: comparing the dates of the closing and of the merge, which would still offer to abandon a delivered task when an empty PR was opened by mistake after the merge.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/abandon_task.py:285",
+      "reproduces_when": "PR #5 of the branch is merged, PR #6 of the same branch, with no commit that #5 does not hold (opened to another base by mistake), is closed unmerged, and `/sph-abandon-task` is run before the finish: the answer is `question`, not the `blocked` of C-6",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/abandon_task.py:420",
+      "title": "The question and the final report say that nothing of the task is merged while an earlier PR of its branch is merged",
+      "note": "Nothing is lost, but the user decides, and may close the issue as not planned, on a false statement. Fix: when `state.prs` holds a merged PR, the question names it as a fact (what it merged stays merged), with the later PR open too, and neither the first line of the question nor that of the report says that nothing is merged. The case of a merged PR that nothing attributes (line 365) has the same false first line. The new test asserts the silence of the open case, and changes with it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/abandon_task.py:420",
+      "reproduces_when": "PR #5 of the branch is merged, a later commit is pushed and PR #6 is open or closed, then `/sph-abandon-task` and a yes: the question says \"Nothing of it is merged\" and the report \"nothing of it was merged\" (line 549); with #6 open, #5 is named nowhere",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
