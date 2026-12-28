@@ -19,7 +19,9 @@ IMPACTED = "scripts/impacted_tests.py"
 
 
 @pytest.fixture(name="tree")
-def tree_fixture(tmp_path: Path) -> Path:
+def tree_fixture(tmp_path: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+    # A red run keeps its temporary directory: here, in the space of the test.
+    monkeypatch.setitem(ENV, "TMPDIR", str(tmp_path_factory.mktemp("temp")))
     (tmp_path / "scripts" / "project").mkdir(parents=True)
     shutil.copy(ROOT / BRICK, tmp_path / BRICK)
     shutil.copy(ROOT / IMPACTED, tmp_path / IMPACTED)
