@@ -815,11 +815,11 @@ def _alone(output: _Output, python: str, floor: Decimal) -> int:
         gate_helpers.copy_harness(harness, directory)
         print(f"[harness] in {directory}, a copy of {harness.name}/ alone:", flush=True)
         rc = _measured(output, python, directory, floor)
-    output.end(HARNESS_PART, FAILED if rc else PASSED)
+        output.end(HARNESS_PART, FAILED if rc else PASSED)
+        if not rc:
+            shutil.rmtree(directory, ignore_errors=True)
     if rc:
         print(f"[harness] {gate_helpers.copy_rerun_hint(str(directory), python)}", flush=True)
-    else:
-        shutil.rmtree(directory, ignore_errors=True)
     return rc
 
 

@@ -15,6 +15,7 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -1721,6 +1722,29 @@ def test_a_run_that_is_stopped_leaves_no_temporary_file(
         assert time.monotonic() < end, (copy.exists(), temporary.exists())
         time.sleep(0.05)
     assert _last(capfd) == ["[verify] stopped by SIGTERM"]
+
+
+@pytest.mark.parametrize("prefix", ["sph-tests-", "sph-harness-alone-"])
+def test_a_run_that_is_stopped_while_it_deletes_leaves_nothing(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prefix: str
+) -> None:
+    """The deletion that follows a green run takes seconds for a large directory."""
+    real = shutil.rmtree
+    stopped: list[Path] = []
+
+    def rmtree(path: Any, **kwargs: Any) -> None:
+        if Path(path).name.startswith(prefix) and not stopped:
+            stopped.append(Path(path))
+            raise vf.processes.Stopped(signal.SIGINT)
+        real(path, **kwargs)
+
+    monkeypatch.setattr(vf.shutil, "rmtree", rmtree)
+    assert vf.main(["--harness-tests"]) == 130
+    assert stopped[0].name.startswith(prefix)
+    end = time.monotonic() + 20
+    while left := [*tmp_path.glob("sph-tests-*"), *tmp_path.glob("sph-harness-alone-*")]:
+        assert time.monotonic() < end, left
+        time.sleep(0.05)
 
 
 @pytest.mark.parametrize(

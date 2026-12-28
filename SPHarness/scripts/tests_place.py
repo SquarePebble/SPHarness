@@ -146,9 +146,10 @@ def with_temporary_directory(run: Callable[[str], int], say: Callable[[str], Non
     directory = Path(tempfile.mkdtemp(prefix="sph-tests-")).resolve()
     with deleted_when_stopped(directory):
         code = run(f"--basetemp={directory}")
-    if code in (0, NO_TESTS):
-        _delete(directory)
-    else:
+        kept = code not in (0, NO_TESTS)
+        if not kept:
+            _delete(directory)
+    if kept:
         say(f"the temporary files of this run are in {directory}")
     return code
 
