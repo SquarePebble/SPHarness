@@ -1,0 +1,459 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "89644508b2ae6dc7d49047972ca18174adb93280",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/abandon_task.py:307",
+      "title": "After a worktree removal that really fails, the next run answers `done` while the directory is still on disk, and never mentions it",
+      "note": "AC-6 and C-6 promise that a new run ends the abandon of a worktree that cannot be removed; here it says `done` and leaves the directory unnamed. Choice: in abandon_task.py, when the task's directory exists but is neither a registered worktree nor a proven leftover, the question names it, and the run ends with a `Warning:` that gives the directory to delete by hand. Set aside: making the rmtree fallback delete `.git` last, since the story puts cleanup_worktree.py out of scope.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/abandon_task.py:287",
+      "reproduces_when": "the worktree holds an entry that cannot be deleted (root-owned output, a mode-555 directory): the first yes ends `error`, git has dropped the registration and the rmtree fallback has deleted `.git`; the next run then sees neither a worktree nor a leftover",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/abandon_task.py:530",
+      "title": "[discuss] [Contract C-2] `--agreed` and `--yes SEEN` exclude each other in the code, and the contract gives them as two independent options",
+      "note": "The code is right: C-4 (ask again when anything differs) and C-5 (ask only about lost commits) are two different answers to the same point, and nothing says what both would mean. Choice: the story's C-2 is written `[--agreed | --yes SEEN]`, which says what the code already does. Set aside: accepting both and defining which one wins, a behaviour nobody uses.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/abandon_task.py:530",
+      "reproduces_when": "a command line with `--yes SEEN --agreed --keep-issue`, which the signature of C-2 allows, ends `error`, bad arguments; no caller of the PR passes both",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/abandon_task.py:352",
+      "title": "[discuss] The question does not name every commit, nor every file, that is lost: the list is cut at 10",
+      "note": "Raised to must-fix: D5 says that the question names every commit that nothing keeps, and C-3 gives those commits as part of it. Choice: every lost commit is named, those inside SPHarness/ included; the uncommitted files keep their count and the first 10 names, since the story says \"every\" of the commits alone and a long list of files is hard to read on a phone. Set aside: listing every file too, and rewording D5 to accept the cut.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:504",
+      "reproduces_when": "a task with no PR whose branch holds 11 or more commits that nothing else keeps: the question gives the count and the 10 newest, and the yes deletes the others unnamed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/abandon_task.py:437",
+      "title": "A locked worktree never loses its local branch, and the command given to fix it by hand fails too",
+      "note": "One `--force` does not remove a locked worktree, and prune skips it: its directory goes, its registration still holds the branch, and the `git branch -D` of the warning fails too. Unlock it, or force twice, once this run has removed its directory.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/abandon_task.py:440",
+      "reproduces_when": "the task's worktree was locked with `git worktree lock <path>`, as SPHarness/docs/settings.md:541 advises for a removable volume, and the abandon gets its yes",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/abandon_task.py:288",
+      "title": "A worktree that git still registers but whose directory is not reachable now is treated as \"no worktree\", and the question says nothing of it",
+      "note": "The yes unregisters that worktree (line 440) and nothing told the user. Choice: the question names the registered worktree whose directory is not there, says that its uncommitted files could not be read, and that git forgets it; the abandon still goes on, as D13 wants for a task with no worktree here. Set aside: refusing until the volume is mounted, which would block a worktree simply deleted by hand.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/abandon_task.py:289",
+      "reproduces_when": "the task's worktree is on an external volume that is unmounted and not locked, with uncommitted files, and `/sph-abandon-task <N>` is run on the main checkout, then gets its yes",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_move_steps.md.j2:41",
+      "title": "During the move that brings this version, the agent is told to run the worktree's `abandon_task.py`, which nothing allows yet between `move` and `sync`",
+      "note": "The rights of abandon_task.py are written only by `sync`, so before it the command has none and may wait for an approval that only a terminal gives. `_keep_own_rights`, which already writes them in the ignored settings.local.json, can be called by `move` too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:964",
+      "reproduces_when": "a project on a version without abandon_task.py moves to this one, `move` has run and `sync` has not (the card of the upgrade notes), and the user answers \"abandon the move\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/abandon_task.py:298",
+      "title": "`read` counts the same commits twice, and fetches origin twice, when the local branch and the branch on GitHub are at the same commit",
+      "note": "Cheaper: give the local tip as already known to the second call, `finish_task._beyond(task, origin, remote, local, *kept)`. The union is the same, `_beyond` accepts `None`, and with equal tips the second call finds nothing, so it does not fetch (finish_task.py:481).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/abandon_task.py:300",
+      "reproduces_when": "a pushed task with no PR, its local branch and its branch on GitHub at the same commit: each read fetches origin twice, so a `--yes` run does it four times",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:886",
+      "title": "The choice of how a printed command names its script is written three times",
+      "note": "Duplicates: SPHarness/scripts/finish_task.py:304, where `_command` already chooses between `SPHarness/scripts/<name>` and the script's whole path; finish_task.py:886 and abandon_task.py:482 write that choice again. One helper that takes the script's name and the directory the command is typed in serves the three; for the abandon, that directory is the current one, not the worktree.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:304",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_abandon_task.py:92",
+      "title": "The helper `_process` takes a `monkeypatch` parameter that its body never uses",
+      "note": "Leftover: nothing in the body of `_process` (lines 95-106) uses `monkeypatch`. Drop the parameter, and the fixture from `test_a_phase_at_work_is_named_then_stopped`, which only passes it on; `test_the_phase_that_runs_it_is_not_stopped` still needs its own (line 322).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_abandon_task.py:92",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/abandon_task.py:425",
+      "title": "Unhandled: the task's branch is checked out in the main checkout itself",
+      "note": "Real but harmless: the branch stays, nothing is lost, and the warning holds git's reason. Its command cannot work before the main checkout changes branch, which the warning could say.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/abandon_task.py:441",
+      "reproduces_when": "the main checkout is itself on the task's branch, the task has no worktree, and `/sph-abandon-task <N>` gets its yes there",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/abandon_task.py:437",
+      "title": "Unhandled: the task's merged PR with no worktree on this machine",
+      "note": "Real but harmless: `blocked` is what C-6 asks for, and nothing is changed nor lost. Only the advice, to run the finish in a worktree that does not exist, cannot be followed; the code is in `_merged`, at line 454.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/abandon_task.py:454",
+      "reproduces_when": "`/sph-abandon-task <N>` on the main checkout, for a task merged from another computer whose local branch is still here and which has no worktree here",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/utils.py:406",
+      "title": "With two open PRs of one branch, a failure on the second one leaves the first one's closing out of the `error` report",
+      "note": "Hypothetical: it needs two open PRs of one task branch and GitHub failing between the two closings; the next run reads the PRs again.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
