@@ -4,7 +4,7 @@ One table: each marker, then every agent, page and script that writes it or read
 are free to change. A script's side is what the script parses or writes, never its text, where a comment would do.
 
 The script that holds the review ledger reads ``Principle:``, ``[discuss]`` and ``orchestrator's answer:``:
-``SPHarness/tests/test_review_ledger.py`` proves what it does with them. A sentence that the user alone reads is no
+the tests of ``SPHarness/tests/review_loop/`` prove what it does with them. A sentence that the user alone reads is no
 marker.
 """
 

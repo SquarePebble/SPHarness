@@ -23,7 +23,7 @@ import pytest
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import Sample
 from SPHarness.tests.conftest import FakeClaude, write_settings
-from SPHarness.tests.test_review_ledger import _finding
+from SPHarness.tests.review_loop._ledger import _finding
 
 A, B = "sph-review-edge-case-hunter", "sph-review-fit-auditor"
 LIGHT, FAST = "sph-plan-delta-auditor", "sph-finish-task"
