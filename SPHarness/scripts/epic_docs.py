@@ -5,7 +5,7 @@ Usage::
 
     python SPHarness/scripts/epic_docs.py open --issue <N>
     python SPHarness/scripts/epic_docs.py push --issue <N> --message <text>
-    python SPHarness/scripts/epic_docs.py merge --issue <N> --head <SHA> [--wait <SECONDS>]
+    python SPHarness/scripts/epic_docs.py merge --issue <N> --head <SHA>
 
 An epic's documents are in ``docs/epics/<prefix>-<N>/`` on the branch of the
 setting ``base_branch``. They are edited in a git worktree of their own,
@@ -54,7 +54,7 @@ the ledger, nor a write lands in a directory being pushed.
 only then: to run on the user's yes, which holds for the commit ``--head``, the
 one they were shown. JSON ``status``, ``message`` and ``url``: ``merged``;
 ``changed``, with ``head``, said at the first reading that shows it: the pull
-request holds another commit since, so nothing is merged and the user is asked again; ``waiting``, the wait (:data:`WAIT_S` seconds by default) ended
+request holds another commit since, so nothing is merged and the user is asked again; ``waiting``, the wait (:data:`WAIT_S` seconds) ended
 first, or only the link can go on, ``again`` telling whether to run the same
 command again; ``blocked``, with the reason in ``message``.
 
@@ -599,7 +599,7 @@ def _still(verdict: dict[str, Any]) -> tuple[str, bool]:
     return f"Not merged yet: {detail}. Run the same command again.", True
 
 
-def merge_documents(epic: Epic, seen: str, wait: int) -> dict[str, Any]:
+def merge_documents(epic: Epic, seen: str) -> dict[str, Any]:
     """Merge the documents' open pull request at ``seen``, the commit the user said yes to, once its checks are green."""
     pr = _open_pr(epic)
     if pr is None:
@@ -610,7 +610,7 @@ def merge_documents(epic: Epic, seen: str, wait: int) -> dict[str, Any]:
     def answer(status: str, message: str, **more: Any) -> dict[str, Any]:
         return {"status": status, "message": f"{message}\n{url}", "url": url, **more}
 
-    verdict, refused = pr_ready.evaluate(number, where, wait, local_check=False, expected=seen), ""
+    verdict, refused = pr_ready.evaluate(number, where, WAIT_S, local_check=False, expected=seen), ""
     if verdict["status"] == "ready" and verdict["head_sha"] == seen:
         result, after = pr_ready.merge(number, seen, where, local_check=False)
         if after is None:
@@ -704,9 +704,6 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
             verb.add_argument("--message", type=_text, required=True, help="The commit's message")
         if name == "merge":
             verb.add_argument("--head", type=_sha, required=True, help="The commit that the user said yes to")
-            verb.add_argument(
-                "--wait", type=pr_ready.non_negative, default=WAIT_S, help="Seconds to wait for its checks"
-            )
     return parser.parse_args(argv)
 
 
@@ -717,7 +714,7 @@ def main(argv: Sequence[str] | None = None) -> dict[str, Any]:
     main_dir = get_main_worktree()
     epic = Epic(args.issue, names, main_dir, task_base.require_setting(main_dir, names))
     if args.verb == "merge":
-        return merge_documents(epic, args.head, args.wait)
+        return merge_documents(epic, args.head)
     with locked(epic):
         return open_documents(epic) if args.verb == "open" else push_documents(epic, args.message)
 

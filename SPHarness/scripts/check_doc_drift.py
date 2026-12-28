@@ -27,8 +27,8 @@ script:
 
        Doc-OK: <doc path> — <reason>
 
-The story is ``--story``, or ``docs/stories/<prefix>-<N>.story.md`` found from
-the ``<prefix>_<N>`` branch (``--branch``, default the current branch), the
+The story is ``docs/stories/<prefix>-<N>.story.md``, found from the
+``<prefix>_<N>`` branch (``--branch``, default the current branch), the
 prefix being the project's (``task_names.py``). With no story, only a
 modified doc satisfies.
 
@@ -43,47 +43,30 @@ Exit codes:
     1 — drift detected (covered source changed, covering doc neither
         modified nor declared ``Doc-OK``)
     2 — malformed frontmatter, missing ``covers:`` path, no ``--paths``,
-        non-existent ``--repo-root`` or ``--story``; or project settings that cannot
+        non-existent ``--repo-root``; or project settings that cannot
         be used (the JSON stop ``bad project settings`` on stdout, its
         line on stderr): the setting ``paths`` of the checked tree, read
-        first; or, when a doc drifted, no ``--story`` was given and the
-        branch is shaped like a task's, the prefix
+        first; or, when a doc drifted and the branch is shaped like a
+        task's, the prefix
 
 When both stale docs and malformed/missing covers are present, **exit 2
 wins**: drift is reported only when the doc tree is internally
 consistent.
 
-Output is human-readable lines on stdout. ``--json`` switches to the
-machine-readable schema:
+Output, on stdout, one line for each doc or entry::
 
-.. code-block:: json
+    malformed: <doc>
+    missing covers path: <doc>::<the entry, as the doc writes it>
+    doc-ok: <doc> — <reason>
+    stale: <doc> (sources: <a>, <b>)
 
-    {
-      "stale_docs": [
-        {"doc": "docs/product/concepts/X.md",
-         "stale_sources": ["src/pkg/X.py"],
-         "last_verified": "YYYY-MM-DD"}
-      ],
-      "doc_ok": [
-        {"doc": "docs/product/concepts/V.md", "reason": "..."}
-      ],
-      "story": "docs/stories/<prefix>-<N>.story.md",
-      "missing_covers": ["docs/product/concepts/Y.md::src/pkg/Z.py"],
-      "malformed_frontmatter": ["docs/product/concepts/W.md"]
-    }
-
-``story`` is the story that was read: empty when none was found, and when
-no doc drifted (the story is then not looked up).
-
-An entry of ``missing_covers`` is given as the doc writes it. A ``covers:``
-entry that exists and is not tracked is ignored (a warning on stderr only).
+A stale doc's line is followed by what to do. A ``covers:`` entry that exists
+and is not tracked is ignored (a warning on stderr only).
 """
 
 from __future__ import annotations
 
 import argparse
-import datetime as _dt
-import json
 import os
 import posixpath
 import re
@@ -126,8 +109,8 @@ def _parse_frontmatter(path: Path) -> dict[str, Any] | None:
     """Return the YAML frontmatter of ``path`` as a dict, or ``None`` when its first line is not ``---``.
 
     Raises ``ValueError`` (or ``yaml.YAMLError``) if the frontmatter
-    can't be parsed — main()'s scan loop turns those into the
-    ``malformed_frontmatter`` bucket.
+    can't be parsed — the scan of the docs counts the page as
+    malformed.
 
     Robust to:
     - UTF-8 BOM (``utf-8-sig``).
@@ -153,19 +136,6 @@ def _parse_frontmatter(path: Path) -> dict[str, Any] | None:
     if not isinstance(data, dict):
         raise ValueError(f"{path}: frontmatter is not a mapping")
     return data
-
-
-def _stringify_last_verified(value: Any) -> str:
-    """Coerce a frontmatter ``last_verified`` value to an ISO string.
-
-    PyYAML auto-parses ``YYYY-MM-DD`` as ``datetime.date``; we want
-    the JSON output to be the original string form.
-    """
-    if isinstance(value, _dt.date):
-        return value.isoformat()
-    if value is None:
-        return ""
-    return str(value)
 
 
 # ---------------------------------------------------------------------------
@@ -235,17 +205,15 @@ def _scan_docs(
     dict[str, list[Path]],  # source-path -> [doc paths]
     list[Path],  # malformed docs
     list[tuple[Path, str]],  # missing covers: (doc, source_path)
-    dict[Path, str],  # doc -> last_verified
 ]:
     """Walk the code-docs root and return the index + malformed/missing buckets."""
     docs_root = repo_root / targets.CODE_DOCS_ROOT
     source_to_docs: dict[str, list[Path]] = {}
     malformed: list[Path] = []
     missing: list[tuple[Path, str]] = []
-    last_verified: dict[Path, str] = {}
 
     if not docs_root.exists():
-        return source_to_docs, malformed, missing, last_verified
+        return source_to_docs, malformed, missing
 
     for doc_path in sorted(docs_root.rglob("*.md")):
         # A link that leads nowhere is no page: an editor's lock file beside
@@ -261,8 +229,6 @@ def _scan_docs(
 
         if fm is None:
             continue
-
-        last_verified[doc_path] = _stringify_last_verified(fm.get("last_verified"))
 
         if "covers" not in fm:
             # Index / glossary / persona docs that don't anchor to a
@@ -302,7 +268,7 @@ def _scan_docs(
 
         # De-duplicate while preserving first-occurrence order. A
         # typo / paste error in a ``covers:`` list shouldn't
-        # double-report drift in the JSON output.
+        # double-report drift.
         for written in dict.fromkeys(covers):
             # The path it means, before anything is asked of it: an entry
             # compared as it is typed would leave the check in silence.
@@ -338,7 +304,7 @@ def _scan_docs(
 
             source_to_docs.setdefault(entry, []).append(doc_path)
 
-    return source_to_docs, malformed, missing, last_verified
+    return source_to_docs, malformed, missing
 
 
 # ---------------------------------------------------------------------------
@@ -436,22 +402,12 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
-        "--story",
-        default=None,
-        help=(
-            "The task's story file, read for ``Doc-OK: <doc path> — <reason>`` "
-            "lines. Default: the story of the task whose branch is --branch (<prefix>_<N>)."
-        ),
-    )
-    parser.add_argument(
         "--branch",
         default=None,
-        help="The branch to find the story from (default: the current branch).",
-    )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        help="Emit a machine-readable JSON report instead of text.",
+        help=(
+            "The task's branch, <prefix>_<N>, to find the story from, read for "
+            "``Doc-OK: <doc path> — <reason>`` lines (default: the current branch)."
+        ),
     )
     args = parser.parse_args(argv)
 
@@ -467,17 +423,7 @@ def main(argv: list[str] | None = None) -> int:
 
     classes = targets.require_classes(repo_root)
 
-    story: Path | None = None
-    if args.story is not None:
-        story = Path(args.story)
-        if not story.is_absolute():
-            story = repo_root / story
-        story = story.resolve()
-        if not story.is_file():
-            print(f"error: --story does not exist: {story}", file=sys.stderr)
-            return 2
-
-    source_to_docs, malformed, missing, last_verified = _scan_docs(repo_root, classes)
+    source_to_docs, malformed, missing = _scan_docs(repo_root, classes)
 
     modified = {_normalize_path(p, repo_root) for p in args.paths}
 
@@ -489,60 +435,36 @@ def main(argv: list[str] | None = None) -> int:
 
     drifted = _detect_drift(source_to_docs, modified, repo_root)
     # The story only matters when a doc drifted: a clean run asks git nothing.
-    if drifted and story is None:
+    story: Path | None = None
+    if drifted:
         branch = args.branch if args.branch is not None else _current_branch(repo_root)
         # Only a branch shaped like a task's needs the project's names.
         if task_names.is_task_dir_shape(branch.strip()):
             task_names.require_names(repo_root)
             story = _find_story(repo_root, branch)
     declared_ok = _doc_ok_lines(story, repo_root) if story is not None else {}
-    stale = {doc: sources for doc, sources in drifted.items() if _rel(doc) not in declared_ok}
-    story_rel = _rel(story) if story is not None and story.is_relative_to(repo_root) else str(story or "")
+    where = _rel(story) if story is not None else "the task's story (found from a <prefix>_<N> task branch)"
+    by_name = sorted((_rel(doc), sources) for doc, sources in drifted.items())
+    stale = [(doc, sources) for doc, sources in by_name if doc not in declared_ok]
 
-    report: dict[str, Any] = {
-        "stale_docs": [
-            {
-                "doc": _rel(doc),
-                # Two ``covers:`` entries can differ by whitespace and
-                # resolve to the same path: dedup for the report.
-                "stale_sources": sorted(set(sources)),
-                "last_verified": last_verified.get(doc, ""),
-            }
-            for doc, sources in sorted(stale.items(), key=lambda kv: _rel(kv[0]))
-        ],
-        "doc_ok": [
-            {"doc": doc, "reason": declared_ok[doc]} for doc in sorted(_rel(d) for d in drifted) if doc in declared_ok
-        ],
-        "story": story_rel,
-        "missing_covers": sorted(f"{_rel(doc)}::{src}" for doc, src in missing),
-        "malformed_frontmatter": sorted(_rel(p) for p in malformed),
-    }
+    for path in sorted(_rel(p) for p in malformed):
+        print(f"malformed: {path}")
+    for entry in sorted(f"{_rel(doc)}::{src}" for doc, src in missing):
+        print(f"missing covers path: {entry}")
+    for doc, _ in by_name:
+        if doc in declared_ok:
+            print(f"doc-ok: {doc} — {declared_ok[doc]}")
+    for doc, sources in stale:
+        # Two ``covers:`` entries can differ by whitespace and
+        # resolve to the same path: dedup for the report.
+        print(f"stale: {doc} (sources: {', '.join(sorted(set(sources)))})")
+        print(f"  either update {doc} in this change set,")
+        print(f"  or declare it not concerned with one line in {where}:")
+        print(f"    Doc-OK: {doc} — <why the doc stays true>")
 
-    if args.json:
-        print(json.dumps(report, indent=2, sort_keys=True))
-    else:
-        for path in report["malformed_frontmatter"]:
-            print(f"malformed: {path}")
-        for entry in report["missing_covers"]:
-            print(f"missing covers path: {entry}")
-        for item in report["doc_ok"]:
-            print(f"doc-ok: {item['doc']} — {item['reason']}")
-        for item in report["stale_docs"]:
-            print(
-                f"stale: {item['doc']} "
-                f"(sources: {', '.join(item['stale_sources'])}; "
-                f"last_verified={item['last_verified']})"
-            )
-            where = story_rel or "the task's story (found from a <prefix>_<N> task branch)"
-            print(f"  either update {item['doc']} in this change set,")
-            print(f"  or declare it not concerned with one line in {where}:")
-            print(f"    Doc-OK: {item['doc']} — <why the doc stays true>")
-
-    if report["malformed_frontmatter"] or report["missing_covers"]:
+    if malformed or missing:
         return 2
-    if report["stale_docs"]:
-        return 1
-    return 0
+    return 1 if stale else 0
 
 
 if __name__ == "__main__":

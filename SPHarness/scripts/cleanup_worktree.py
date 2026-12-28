@@ -1,37 +1,22 @@
-#!/usr/bin/env python3
-"""Clean up a git worktree after a task is done.
+"""The removal of a git worktree, for the finish and the abandon of a task, and for the documents of an epic.
 
-Un-registers the worktree and deletes its directory — uncommitted and
-unpushed work included, which is why ``--force`` must be given: the
-caller checks for unsaved work first. The directory is removed only once
-it is proven to be a linked worktree of this repo (``remove_worktree``).
-
-Usage::
-
-    python SPHarness/scripts/cleanup_worktree.py --work-dir /path --issue 42 --force
-
-The branch is never touched (finish-task deletes the remote branch on
-its own). Exit codes: 0 = removed; 1 = the removal failed (``{"error", "detail"}``); 2, before the removal = bad
-arguments, or a JSON stop, its line on stderr too: ``bad project settings``, that cannot give the prefix, or
-``directory not found``.
+:func:`remove_worktree` un-registers the worktree and deletes its directory,
+uncommitted and unpushed work included: the caller checks for unsaved work
+first. The directory is removed only once it is proven to be a linked worktree
+of this repo. The branch is never touched.
 """
 
 from __future__ import annotations
 
-import argparse
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
-
-import task_names  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     get_main_worktree,
     listed_worktrees,
     main_checkout_of,
-    output_json,
     run_git,
 )
 from utils import git_common_dir as _git_common_dir  # type: ignore[import-not-found]
@@ -197,43 +182,3 @@ def _abandoned_worktree_gitdir(main_wt: Path, work_dir: Path) -> bool:
 
 def _prune_worktrees(main_wt: Path) -> None:
     run_git(["worktree", "prune"], cwd=str(main_wt), check=False)
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Clean up a git worktree.")
-    parser.add_argument("--work-dir", required=True)
-    parser.add_argument("--issue", type=int, required=True)
-    parser.add_argument(
-        "--force",
-        action="store_true",
-        required=True,
-        help="Required: the removal discards uncommitted and unpushed work.",
-    )
-    args = parser.parse_args()
-
-    work_dir = Path(args.work_dir).resolve()
-    names = task_names.require_names(work_dir)
-    wt_error = remove_worktree(work_dir)
-    if wt_error and work_dir.exists():
-        output_json({"error": "the worktree could not be removed", "detail": wt_error})
-        sys.exit(1)
-    if wt_error:
-        # remove_worktree flagged an error but the directory is actually
-        # gone — prune the stale registration and report success with the
-        # error noted, rather than dead-ending on a spurious failure.
-        _prune_worktrees(_main_worktree_or_fallback())
-    output_json(
-        {
-            "status": "removed",
-            "worktree_path": str(work_dir),
-            "worktree_remove_error": wt_error,
-            "branch_deleted": False,
-            "branch_delete_error": None,
-            "branch_absent": False,
-            "message": f"Worktree {names.branch(args.issue)} fully cleaned up.",
-        }
-    )
-
-
-if __name__ == "__main__":  # pragma: no cover
-    main()

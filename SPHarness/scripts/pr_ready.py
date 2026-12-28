@@ -1,17 +1,10 @@
-#!/usr/bin/env python3
-"""Is this PR ready to merge? The readiness verdict of ``finish-task``.
+"""Is this PR ready to merge? :func:`evaluate`, for the finish, ``before_merge.py`` and the documents of an epic.
 
-Usage::
-
-    python SPHarness/scripts/pr_ready.py --pr <N> --work-dir <PATH> [--wait <SECONDS>]
-
-- ``--pr`` (int ≥ 1): the PR number.
-- ``--work-dir``: the task's worktree, for the local check.
-- ``--wait`` (int ≥ 0, default 0): how long to keep reading while the
-  verdict is ``pending``. ``0`` = one reading. Readings start at ``t = 0``,
-  then every :data:`POLL_S` seconds; the sleep before a reading is cut so
-  that a last reading starts at ``t = --wait``; no reading starts after
-  it. Any verdict other than ``pending`` is returned at once.
+It takes the PR number, the task's worktree, for the local check, and ``wait``:
+how many seconds to keep reading while the verdict is ``pending``. ``0`` = one
+reading. Readings start at ``t = 0``, then every :data:`POLL_S` seconds; the
+sleep before a reading is cut so that a last reading starts at ``t = wait``; no
+reading starts after it. Any verdict other than ``pending`` is returned at once.
 
 **A reading** — ``gh pr view <N> --json
 state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,baseRefName,mergeCommit``,
@@ -23,10 +16,9 @@ Verdict order:
 
 1. ``state`` ``MERGED`` → ``blocked`` (``merged``); ``CLOSED`` → ``blocked``
    (``closed``); an open PR whose ``baseRefName`` is not the base that the
-   caller of :func:`evaluate` gives, its task's → ``blocked``
-   (``base-changed``): GitHub keeps on the head the green checks of the base
-   before. The command line gives none and compares nothing: no script,
-   prompt or page runs it;
+   caller gives, its task's → ``blocked`` (``base-changed``): GitHub keeps on
+   the head the green checks of the base before. A caller that gives none
+   compares nothing;
 2. local work (``uncommitted``, ``unpushed``, ``harness-unpushed``) →
    ``blocked``;
 3. ``isDraft`` → ``blocked`` (``draft``);
@@ -77,11 +69,11 @@ the documented exits above), or a ``gh pr view`` that prints no JSON
 object. ``gh pr checks`` stdout is parsed whatever the exit code (it exits
 8 on pending checks); when it is not JSON, an output holding ``no checks
 reported`` means zero checks. A failed read is retried at the next poll
-while ``--wait`` lasts; with no successful reading at all the verdict is
+while ``wait`` lasts; with no successful reading at all the verdict is
 ``error``; after a successful ``pending`` reading, the end of the wait
 returns that verdict.
 
-stdout is one JSON object, every key always present: ``status``, ``pr``,
+The verdict is one object, every key always present: ``status``, ``pr``,
 ``head_sha``, ``base`` (the ``baseRefName`` of the reading, ``null`` when there
 was none), ``checks`` (``total``, ``passed``, ``skipped``, ``pending``,
 ``failed``), ``failed`` (``[{"name", "link", "log"}]``), ``pending`` (names),
@@ -91,28 +83,22 @@ checks may not be listed yet; empty when the runs were not read),
 ``harness_unpushed`` counts),
 ``detail`` (one line). ``failed`` also holds the runs of rule 4, with their
 conclusion in ``name``, which ``checks`` does not count: their ``log`` is
-``false``, for there is none to read. Exit codes: 0 ready · 1 failed · 2
-error (bad arguments, GitHub or git unreadable, an unexpected exception) ·
-3 blocked · 4 pending.
+``false``, for there is none to read.
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import subprocess
-import sys
 import time
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import harness_submodule  # type: ignore[import-not-found]
 
-from utils import git_in, output_json, run_gh  # type: ignore[import-not-found]
+from utils import git_in, run_gh  # type: ignore[import-not-found]
 
 POLL_S = 15
-EXIT_CODES = {"ready": 0, "failed": 1, "error": 2, "blocked": 3, "pending": 4}
 
 _VIEW_FIELDS = "state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,baseRefName,mergeCommit"
 _CHECK_FIELDS = "name,state,bucket,link"
@@ -141,29 +127,6 @@ def _sleep(seconds: float) -> None:
 
 class ReadError(Exception):
     """A ``gh`` or ``git`` call failed: the reading is retried at the next poll."""
-
-
-class _BadArguments(Exception):
-    pass
-
-
-class _Parser(argparse.ArgumentParser):
-    def error(self, message: str) -> Any:  # type: ignore[override]
-        raise _BadArguments(message)
-
-
-def _positive(value: str) -> int:
-    number = int(value)
-    if number < 1:
-        raise argparse.ArgumentTypeError(f"must be ≥ 1, got {value}")
-    return number
-
-
-def non_negative(value: str) -> int:
-    number = int(value)
-    if number < 0:
-        raise argparse.ArgumentTypeError(f"must be ≥ 0, got {value}")
-    return number
 
 
 def _failed(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -536,40 +499,3 @@ def merge(
     if result.returncode == 0:
         return result, None
     return result, evaluate(pr, work_dir, 0, local_check=local_check)
-
-
-# --------------------------------------------------------------------------- #
-# CLI
-# --------------------------------------------------------------------------- #
-
-
-def _is_work_tree(path: str) -> bool:
-    if not Path(path).is_dir():
-        return False
-    result = git_in(path, "rev-parse", "--is-inside-work-tree")
-    return result.returncode == 0 and result.stdout.strip() == "true"
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = _Parser(description="The readiness verdict of a PR, for finish-task.")
-    parser.add_argument("--pr", type=_positive, required=True)
-    parser.add_argument("--work-dir", required=True)
-    parser.add_argument("--wait", type=non_negative, default=0)
-    try:
-        args = parser.parse_args(argv)
-    except _BadArguments as exc:
-        output_json(_result("error", None, f"bad arguments: {exc}"))
-        return EXIT_CODES["error"]
-    try:
-        if not _is_work_tree(args.work_dir):
-            result = _result("error", args.pr, f"bad arguments: --work-dir {args.work_dir} is not a git work tree")
-        else:
-            result = evaluate(args.pr, args.work_dir, args.wait)
-    except Exception as exc:  # noqa: BLE001 — every outcome is a JSON verdict
-        result = _result("error", args.pr, f"unexpected error: {exc!r}")
-    output_json(result)
-    return EXIT_CODES[result["status"]]
-
-
-if __name__ == "__main__":
-    sys.exit(main())

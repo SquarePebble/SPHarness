@@ -331,8 +331,14 @@ def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
     return env
 
 
-def finish(env: Env, capsys: pytest.CaptureFixture[str], *flags: str, work_dir: Path | None = None) -> dict[str, Any]:
-    rc = env.module.main(["--work-dir", str(work_dir or env.world.work), *flags])
+def finish(
+    env: Env, capsys: pytest.CaptureFixture[str], *flags: str, work_dir: Path | None = None, wait: int | None = None
+) -> dict[str, Any]:
+    """One run, which waits ``wait`` seconds for CI in place of the script's own ``WAIT_S``."""
+    with pytest.MonkeyPatch.context() as patch:
+        if wait is not None:
+            patch.setattr(env.module, "WAIT_S", wait)
+        rc = env.module.main(["--work-dir", str(work_dir or env.world.work), *flags])
     out = json.loads(capsys.readouterr().out)
     assert set(out) == KEYS, out
     assert rc == env.module.EXIT_CODES[out["status"]]
@@ -580,10 +586,10 @@ def test_a_long_wait_becomes_a_question(env: Env, capsys) -> None:
     statuses = []
     for minutes in (0, 10, 20, 31, 34, 50, 61):
         env.wall["t"] = 1_000_000.0 + minutes * 60
-        out = finish(env, capsys, "--wait", "0")
+        out = finish(env, capsys, wait=0)
         statuses.append(out["status"])
     assert statuses == ["waiting", "waiting", "waiting", "question", "waiting", "waiting", "question"]
-    command = f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work} --wait 0"
+    command = f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
     assert out["answers"] == [
         {"answer": "keep waiting", "run": command},
         {"answer": "stop and leave everything as it is", "run": None},
@@ -595,16 +601,16 @@ def test_a_long_wait_becomes_a_question(env: Env, capsys) -> None:
 
 def test_the_wait_starts_again_for_a_new_commit_and_after_a_pause(env: Env, capsys) -> None:
     env.pr["checks"] = PENDING
-    finish(env, capsys, "--wait", "0")
+    finish(env, capsys, wait=0)
     env.wall["t"] += 25 * 60
-    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
     # A new commit: its CI has just started.
     env.world.push_from_elsewhere(BRANCH, "fix.txt")
     env.wall["t"] += 10 * 60
-    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
     # Nobody ran finish-task for two hours: that was not a wait.
     env.wall["t"] += 120 * 60
-    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
 
 
 def test_a_failed_check_blocks(env: Env, capsys) -> None:
@@ -685,10 +691,10 @@ def assert_merge_asked(env: Env) -> None:
 def test_a_queued_pr_is_a_wait(env: Env, capsys) -> None:
     """``gh pr merge`` answers 0 when it only puts the pull request in the queue."""
     env.gh.merge_queue = True
-    out = finish(env, capsys, "--wait", "0")
+    out = finish(env, capsys, wait=0)
     assert out["status"] == "waiting"
-    assert out["run"] == f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work} --wait 0"
-    assert sum(env.clock.sleeps) == 30  # what GitHub needs for a plain merge, whatever --wait is
+    assert out["run"] == f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
+    assert sum(env.clock.sleeps) == 30  # what GitHub needs for a plain merge, whatever WAIT_S is
     assert_merge_asked(env)
 
 
@@ -715,15 +721,15 @@ def test_a_pr_still_queued_is_not_merged_again(env: Env, capsys, merge_state: st
     """The next runs wait for the queue, whatever the state of the pull request reads, at the pace of the wait for CI;
     after 30 minutes, a question that does not offer to merge anyway."""
     env.gh.merge_queue = True
-    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
     env.pr["mergeStateStatus"] = merge_state
     env.clock.sleeps.clear()
-    assert finish(env, capsys, "--wait", "60")["status"] == "waiting"
+    assert finish(env, capsys, wait=60)["status"] == "waiting"
     assert sum(env.clock.sleeps) == 60
     env.wall["t"] += 25 * 60
-    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
     env.wall["t"] += 10 * 60
-    out = finish(env, capsys, "--wait", "0")
+    out = finish(env, capsys, wait=0)
     assert out["status"] == "question"
     assert [answer["answer"] for answer in out["answers"]] == ["keep waiting", "stop and leave everything as it is"]
     assert_merge_asked(env)
@@ -735,7 +741,7 @@ def test_a_pr_still_queued_is_not_merged_again(env: Env, capsys, merge_state: st
 
 def test_a_pr_that_left_the_queue_is_said_then_merged_again(env: Env, capsys) -> None:
     env.gh.merge_queue = True
-    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
     env.pr["isInMergeQueue"] = env.gh.merge_queue = False
     out = finish(env, capsys)
     assert out["status"] == "blocked"
@@ -748,11 +754,11 @@ def test_a_pr_that_left_the_queue_is_said_then_merged_again(env: Env, capsys) ->
 def test_a_new_commit_after_the_merge_was_asked_starts_over(env: Env, capsys) -> None:
     """The queue drops a pull request that gets one: its CI is waited for."""
     env.gh.merge_queue = True
-    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
     env.pr["isInMergeQueue"] = False
     env.world.push_from_elsewhere(BRANCH, "fix.txt")
     env.pr["checks"] = PENDING
-    out = finish(env, capsys, "--wait", "0")
+    out = finish(env, capsys, wait=0)
     assert out["status"] == "waiting" and "check(s) pending" in out["message"]
     assert_merge_asked(env)
 
@@ -760,18 +766,18 @@ def test_a_new_commit_after_the_merge_was_asked_starts_over(env: Env, capsys) ->
 def test_merge_anyway_is_not_said_again_for_a_queued_pr(env: Env, capsys) -> None:
     """The user's words were for the checks that they saw: the next runs follow the queue."""
     env.gh.merge_queue = True
-    out = finish(env, capsys, "--merge-anyway", "--wait", "0")
+    out = finish(env, capsys, "--merge-anyway", wait=0)
     assert out["status"] == "waiting"
     assert "--merge-anyway" not in out["run"]
     env.wall["t"] += 31 * 60
-    out = finish(env, capsys, "--wait", "0")
+    out = finish(env, capsys, wait=0)
     assert [answer["run"] for answer in out["answers"] if "--merge-anyway" in (answer["run"] or "")] == []
     assert_merge_asked(env)
 
 
 def test_a_merged_pr_is_cleaned_up_though_the_queue_cannot_be_read(env: Env, capsys) -> None:
     env.gh.merge_queue = True
-    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
     env.gh.merge(PR)
     env.gh.refuse = {"queue"}
     assert finish(env, capsys)["status"] == "done"
@@ -781,12 +787,12 @@ def test_what_cannot_be_read_after_the_merge_is_a_wait(env: Env, capsys) -> None
     """Nobody knows that it is merged; the next run does not either while the queue cannot be read."""
     env.gh.merge_queue = True
     env.gh.during("pr merge", lambda: env.gh.refuse.add("pr view"))
-    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
     env.gh.refuse = {"queue"}
-    out = finish(env, capsys, "--wait", "0")
+    out = finish(env, capsys, wait=0)
     assert out["status"] == "waiting" and "Bad Gateway" in out["message"]
     env.gh.refuse = set()
-    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
     assert_merge_asked(env)
 
 
@@ -1192,7 +1198,7 @@ def test_a_directory_that_is_no_work_tree_is_refused(env: Env, capsys, tmp_path:
 
 
 def test_bad_arguments_are_an_error_object(env: Env, capsys) -> None:
-    rc = env.module.main(["--wait", "-1"])
+    rc = env.module.main(["--merged-pr", "nobody"])
     out = json.loads(capsys.readouterr().out)
     assert rc == 2 and out["status"] == "error" and set(out) == KEYS
     assert env.gh.calls == []

@@ -243,7 +243,7 @@ def test_pick() -> None:
 
 
 # ---------------------------------------------------------------------------
-# --unblocked-by
+# What the end of an issue unblocks
 # ---------------------------------------------------------------------------
 
 
@@ -379,10 +379,6 @@ def test_text_flag(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
     assert rc == 2
     assert set(json.loads(out)) == {"error", "detail"}
 
-    rc, out = _main(capsys, ["--text", "--unblocked-by", "x"])
-    assert rc == 2
-    assert set(json.loads(out)) == {"error", "detail"}
-
 
 # ---------------------------------------------------------------------------
 # Failures, branches, arguments
@@ -410,16 +406,19 @@ def test_main_list_mode_json(gh: FakeGitHub, capsys: pytest.CaptureFixture[str])
     assert ls_remote == ["git", "ls-remote", "--heads", "origin", "refs/heads/SMP_*"]
 
 
-def test_main_unblocked_by_mode(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+def test_ready_says_what_the_end_of_an_issue_unblocks(gh: FakeGitHub) -> None:
+    """What the finish asks."""
+    import what_next  # type: ignore[import-not-found]
+
     gh.add(470, labels=TASK)  # still open on GitHub, merged a second ago
     gh.add(471, title="Next", labels=TASK, blocked_by=[470])
     gh.add(9, labels=TASK)
 
-    rc, out = _main(capsys, ["--unblocked-by", "470", "--text"])
+    result = what_next.ready(470)
 
-    assert rc == 0
-    assert "| #471 | Next | feature · factory | — | unblocked by #470 on 2026-12-10 |" in out
-    assert "#9" not in out
+    assert [entry["number"] for entry in result["unblocked"]] == [471]
+    assert "| #471 | Next | feature · factory | — | unblocked by #470 on 2026-12-10 |" in result["table"]
+    assert "#9" not in result["table"]
     assert len(gh.select("ls_remote")) == 1
 
 
@@ -474,15 +473,8 @@ def test_in_progress_branches_parses_ls_remote(gh: FakeGitHub) -> None:
     assert gh.calls == [["git", "ls-remote", "--heads", "origin", "refs/heads/SMP_*"]]
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [
-        pytest.param(["--unblocked-by", "x"], id="non-integer"),
-        pytest.param(["--bogus"], id="unknown-flag"),
-    ],
-)
-def test_bad_arguments(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], argv: list[str]) -> None:
-    rc, out = _main(capsys, argv)
+def test_bad_arguments(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    rc, out = _main(capsys, ["--bogus"])
 
     assert rc == 2
     assert set(json.loads(out)) == {"error", "detail"}

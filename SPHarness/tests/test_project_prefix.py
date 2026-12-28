@@ -40,10 +40,10 @@ class Repo:
     gh_log: Path
     env: dict[str, str]
 
-    def run(self, script: str, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    def run(self, script: str, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, str(HARNESS_SCRIPTS / script), *args],
-            cwd=str(cwd or self.work),
+            cwd=str(self.work),
             env=self.env,
             capture_output=True,
             text=True,
@@ -89,7 +89,7 @@ def repo(git_main: Path, tmp_path: Path) -> Repo:
     source = _source()
     (git_main / "docs" / "product" / "concepts").mkdir(parents=True)
     (git_main / "docs" / "product" / "concepts" / "foo.md").write_text(
-        f"---\ncovers:\n  - {source}\nlast_verified: 2026-12-01\n---\n# Foo\n", encoding="utf-8"
+        f"---\ncovers:\n  - {source}\n---\n# Foo\n", encoding="utf-8"
     )
     (git_main / source).parent.mkdir(parents=True)
     (git_main / source).write_text("# source\n", encoding="utf-8")
@@ -106,34 +106,33 @@ def repo(git_main: Path, tmp_path: Path) -> Repo:
     return Repo(main=git_main, work=work, gh_log=gh_log, env=env)
 
 
-def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
-    """Each script of the contract, with arguments that would make it work, and the directory it runs in."""
+def _scripts(repo: Repo) -> dict[str, list[str]]:
+    """Each script of the contract, with arguments that would make it work."""
     work = str(repo.work)
-    return [
-        ("create_issue.py", ["--title", "T"], None),
-        ("fetch_issue.py", ["--issue", "7"], None),
-        ("epic_session.py", ["--issue", "7", "--title", "T"], None),
-        ("next_step.py", ["--next-cmd", "/create-plan", "--work-dir", work, "--issue", "7", "--title", "T"], None),
-        ("context.py", [], None),
-        ("create_pr.py", ["--title", "T", "--summary", "S", "--issue", "7"], None),
-        ("review_ledger.py", ["start-round", "--issue", "7"], None),
-        ("plan_review.py", ["round", "--issue", "7", "--reviewers", "sph-plan-scope-guardian"], None),
-        ("cleanup_worktree.py", ["--work-dir", work, "--issue", "7", "--force"], repo.main),
-        ("sweep_sessions.py", [], None),
-        ("what_next.py", [], None),
-        ("render_agents.py", ["--work-dir", work], None),
-        ("check_doc_drift.py", ["--repo-root", str(repo.main), "--branch", "ZZ_7", "--paths", _source()], None),
-        ("finish_task.py", ["--work-dir", work, "--wait", "0"], None),
-        ("abandon_task.py", ["--issue", "7", "--agreed", "--close-issue"], None),
-        ("run_reviewers.py", ["--issue", "7", "--run", "sph-review-fit-auditor", _source()], None),
-        ("run_phase.py", ["--work-dir", work, "--issue", "7", "--start", "create-plan"], None),
-        ("api_mode.py", ["set", "subscription"], None),
-        ("epic_docs.py", ["open", "--issue", "7"], None),
-        ("epic_state.py", ["--issue", "7"], None),
-        ("epic_ledger.py", ["summary", "--issue", "7"], None),
-        ("epic_watch.py", ["look", "--issue", "7"], None),
-        ("before_merge.py", ["--issue", "7"], None),
-    ]
+    return {
+        "create_issue.py": ["--title", "T"],
+        "fetch_issue.py": ["--issue", "7"],
+        "epic_session.py": ["--issue", "7", "--title", "T"],
+        "next_step.py": ["--next-cmd", "/create-plan", "--work-dir", work, "--issue", "7", "--title", "T"],
+        "context.py": [],
+        "create_pr.py": ["--title", "T", "--summary", "S", "--issue", "7"],
+        "review_ledger.py": ["start-round", "--issue", "7"],
+        "plan_review.py": ["round", "--issue", "7", "--reviewers", "sph-plan-scope-guardian"],
+        "sweep_sessions.py": [],
+        "what_next.py": [],
+        "render_agents.py": ["--work-dir", work],
+        "check_doc_drift.py": ["--repo-root", str(repo.main), "--branch", "ZZ_7", "--paths", _source()],
+        "finish_task.py": ["--work-dir", work],
+        "abandon_task.py": ["--issue", "7", "--agreed", "--close-issue"],
+        "run_reviewers.py": ["--issue", "7", "--run", "sph-review-fit-auditor", _source()],
+        "run_phase.py": ["--work-dir", work, "--issue", "7", "--start", "create-plan"],
+        "api_mode.py": ["set", "subscription"],
+        "epic_docs.py": ["open", "--issue", "7"],
+        "epic_state.py": ["--issue", "7"],
+        "epic_ledger.py": ["summary", "--issue", "7"],
+        "epic_watch.py": ["look", "--issue", "7"],
+        "before_merge.py": ["--issue", "7"],
+    }
 
 
 SCRIPT_NAMES = [
@@ -145,7 +144,6 @@ SCRIPT_NAMES = [
     "create_pr.py",
     "review_ledger.py",
     "plan_review.py",
-    "cleanup_worktree.py",
     "sweep_sessions.py",
     "what_next.py",
     "render_agents.py",
@@ -168,8 +166,7 @@ def test_every_script_stops_before_its_first_side_effect(repo: Repo, script: str
     """Exit 2, the stop naming the file, no ``gh`` call, nothing changed in the repository."""
     path = write_settings(repo.main, {"project_prefix": "ZZ"}, "settings.local.json")
     before = repo.state()
-    args, cwd = next((args, cwd) for each, args, cwd in _scripts(repo) if each == script)
-    result = repo.run(script, *args, cwd=cwd)
+    result = repo.run(script, *_scripts(repo)[script])
     assert result.returncode == 2, (result.stdout, result.stderr)
     out = json.loads(result.stdout)
     assert out["error"] == "bad project settings"
@@ -261,7 +258,7 @@ def test_a_gone_current_directory_stops_the_finish(
     import finish_task  # type: ignore[import-not-found]
 
     _gone_cwd(tmp_path, monkeypatch)
-    assert finish_task.main(["--wait", "0"]) == 2
+    assert finish_task.main([]) == 2
     out = json.loads(capsys.readouterr().out)
     assert out["status"] == "error"
     assert out["error"] == "directory not found"
@@ -308,8 +305,7 @@ def test_every_base_reader_stops_before_its_first_side_effect(
         write_settings(repo.main, {"project_prefix": "ZZ"})
     path = write_settings(repo.main, content, name)
     before = repo.state()
-    args, cwd = next((args, cwd) for each, args, cwd in _scripts(repo) if each == script)
-    result = repo.run(script, *args, cwd=cwd)
+    result = repo.run(script, *_scripts(repo)[script])
     assert result.returncode == 2, (result.stdout, result.stderr)
     out = json.loads(result.stdout)
     assert out["error"] == "bad project settings"

@@ -167,13 +167,20 @@ def test_recovery_hint_points_to_next_round_without_restating_routing() -> None:
 _REGRESSION = "sph-review-regression-proof"
 
 
-def test_start_round_roster_follows_the_lane(led: Ledger) -> None:
-    """The reviewers of a full and of a delta round come from the issue's lane — no flag."""
-    led.monkeypatch.setattr(
-        vcs, "_task_axes", lambda issue: {"kind": "bug", "target": "product", "lane": "bug-product"}
-    )
-    first = [_EDGE, _CORRECT, _FIT, _REGRESSION]
-    second = [_EDGE, _CORRECT, _REGRESSION]  # the fit auditor runs in round 1 only
+def _bug_product(led: Ledger) -> None:
+    """The issue's labels give the lane bug × product."""
+    axes = {"kind": "bug", "target": "product", "lane": "bug-product"}
+    led.monkeypatch.setattr(vcs, "_task_axes", lambda issue: dict(axes))
+
+
+@pytest.mark.parametrize("bug", [False, True], ids=["feature-product", "bug-product"])
+def test_start_round_roster_follows_the_lane(led: Ledger, bug: bool) -> None:
+    """The reviewers of a full and of a delta round come from the issue's lane."""
+    if bug:
+        _bug_product(led)
+    last = _REGRESSION if bug else _ACCEPT
+    first = [_EDGE, _CORRECT, _FIT, last]
+    second = [_EDGE, _CORRECT, last]  # the fit auditor runs in round 1 only
     delta = [_EDGE, _CORRECT]
     asked = ("--force-full",)
     for text, flags, mode, roster in (
@@ -198,22 +205,6 @@ def test_roster_table(bug: bool) -> None:
         assert rounds._roster(bug, "check", n) == []  # a check round has no reviewer
     rosters = [rounds._roster(bug, mode, n) for mode in ("full", "delta", "check") for n in (1, 2, 3)]
     assert {name for roster in rosters for name in roster} == {_EDGE, _CORRECT, _FIT, last}
-
-
-@pytest.mark.parametrize(
-    ("flag", "full"),
-    [
-        ("--bug-product", [_EDGE, _CORRECT, _FIT, _REGRESSION]),
-        ("--no-bug-product", [_EDGE, _CORRECT, _FIT, _ACCEPT]),
-    ],
-)
-def test_start_round_roster_flag_overrides_the_lane(led: Ledger, flag: str, full: list[str]) -> None:
-    def unread(issue: int) -> dict[str, str]:
-        raise AssertionError("the labels are not read when the roster is chosen by hand")
-
-    led.monkeypatch.setattr(vcs, "_task_axes", unread)
-    assert led.start(flag)["roster"] == full
-    assert "lane" not in led.data()  # no lane recorded, the product rules apply
 
 
 @pytest.mark.parametrize("labels", [None, ["kind:bug"]])
@@ -254,23 +245,24 @@ def _whole_pr(merge_base: str, head: str) -> str:
 
 def test_start_round_brief_names_the_diff_and_the_explained_files(led: Ledger) -> None:
     """One brief for every reviewer: the PR diff in a full round, the change since the last head in a delta one."""
+    _bug_product(led)
     first = _head(led.repo)
-    brief = led.start("--bug-product")["brief"]
+    brief = led.start()["brief"]
     assert f"Diff to review: {_whole_pr(first, first)}" in brief and SAMPLE_NAMES.story_path(ISSUE) in brief
     assert f"`git show {first}:<path>`" in brief
     led.add(_obj())
     led.commit_ledger()
     _commit(led.repo, "b.py", "a review fix\n")
-    led.round(_obj(), None, "--bug-product")
+    led.round(_obj())
     base = led.data()["rounds"][-1]["head"]
     head = _commit(led.repo, "c.py", "another\n")
-    out = led.start("--no-bug-product")
+    out = led.start()
     assert out["mode"] == "delta" and f"`git diff {base}..{head} -- . ':(exclude){LEDGER_REL}'`" in out["brief"]
     assert f"Diff of the whole PR: {_whole_pr(first, head)}" in out["brief"]
     assert "Explained files" not in out["brief"]  # only the regression-proof reviewer uses them
     led.add(_obj())
     led.commit_ledger()
-    full = led.start("--bug-product", "--force-full")
+    full = led.start("--force-full")
     assert f"Explained files (changed by review fixes): b.py, c.py, {LEDGER_REL}" in full["brief"]
     assert first != head
 

@@ -4,7 +4,6 @@ report, question or verdict is lost.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -13,7 +12,6 @@ from SPHarness.tests.review_loop._ledger import (
     _STILL,
     ACCEPTED_1,
     EMPTY_1,
-    FIX_PENDING,
     REJECTED_BY_DEFAULT,
     RESOLVED_2,
     SETTLED_1,
@@ -405,6 +403,27 @@ def test_ids_are_sequential_and_widen_past_999(led: Ledger) -> None:
     assert out["findings"]["C-1"]["id"] == "F-1000"
 
 
+def test_a_ledger_that_holds_a_field_no_longer_written_goes_on(led: Ledger) -> None:
+    """``severity_action``, of the ledgers written before: its finding is reported again, then fixed, and the field stays
+    as it was. A finding written now has none."""
+    led.load(ACCEPTED_1)
+    data = led.data()
+    data["findings"][0]["severity_action"] = "demote"
+    led.write(data)
+    led.commit_ledger()
+    again = _asked(kind="REOPENS", ref="F-001", graded="should-fix", severity="must-fix")
+    led.round(
+        _obj([again, _finding("C-2")], [_check("F-001", "STILL-PRESENT")]),
+        {"F-001": ("accepted", None), "F-002": ("accepted", None)},
+    )
+    assert led.finding("F-001")["severity"] == "should-fix"
+    _commit(led.repo, "a.py", "fixed\n")
+    led.round(_obj([], [_check("F-001"), _check("F-002")]))
+    old, new = led.data()["findings"]
+    assert (old["state"], old["severity_action"]) == ("resolved", "demote")
+    assert new["state"] == "resolved" and "severity_action" not in new
+
+
 # ---------------------------------------------------------------------------
 # End-to-end scenarios
 # ---------------------------------------------------------------------------
@@ -541,14 +560,6 @@ def test_demoted_repeat_of_demoted_finding_stays_duplicate(led: Ledger) -> None:
     led.start("--force-full")
     out = led.add(_obj([_finding(reproduces_when=None, graded="nice-to-have", kind="DUPLICATE", ref="F-001")]))
     assert out["findings"]["C-1"] == {"id": "F-001", "effect": "duplicate"}
-
-
-def test_show_unknown_head_exits_1(led: Ledger, tmp_path: Path) -> None:
-    led.load(FIX_PENDING)
-    target = tmp_path / "injected"
-    head = f"--output={target}"
-    assert led.fail("show", f"--head={head}")["head"] == head
-    assert not target.exists()  # never reaches git diff as an option
 
 
 # ---------------------------------------------------------------------------

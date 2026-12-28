@@ -4,9 +4,8 @@
 Usage::
 
     python SPHarness/scripts/what_next.py [--text]
-    python SPHarness/scripts/what_next.py --unblocked-by N [--text]
 
-The first form lists every open issue worth starting, in two sections:
+It lists every open issue worth starting, in two sections:
 
 - **Unblocked** — the issues that had at least one native blocker link,
   all now closed; most recently unblocked first (the time the last
@@ -26,10 +25,10 @@ Unblocked entry that is not in progress, has no abandoned blocker and
 declares its lane — ``null`` when there is none, or when the branches
 could not be read.
 
-``--unblocked-by N`` lists only the issues that have ``N`` among their
-blockers and no other open blocker; ``N`` counts as closed even when
-GitHub still shows it open (``finish-task`` runs it right after the
-merge, before GitHub closes the issue).
+The finish asks :func:`ready` for the issues that its own one unblocks: those
+that have it among their blockers and no other open blocker. It counts as
+closed even when GitHub still shows it open: the finish asks right after the
+merge, before GitHub closes the issue.
 
 Output: JSON ``{"unblocked", "roots", "still_blocked", "pick", "table",
 "warnings"}`` — or, with ``--text``, the ``table`` alone. Exit codes: 0 =
@@ -265,7 +264,6 @@ class _Parser(argparse.ArgumentParser):
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _Parser(description="The open issues worth starting, and why.")
-    parser.add_argument("--unblocked-by", type=issue_links.positive, default=None, metavar="N")
     parser.add_argument("--text", action="store_true", help="print the table alone, as plain text")
     try:
         args = parser.parse_args(argv)
@@ -274,7 +272,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     task_names.require_names()
     try:
-        result = ready(args.unblocked_by)
+        result = ready()
     except READ_ERRORS as exc:
         output_json({"error": "the open issues could not be read", "detail": str(exc) or repr(exc)})
         return 2

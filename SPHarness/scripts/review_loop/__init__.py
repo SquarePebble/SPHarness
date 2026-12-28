@@ -16,7 +16,7 @@ module here imports only those before it in this list:
 - ``followups``: ``followups``, ``followup``, where a review stands;
 - ``recording``: ``consolidate``, ``add``;
 - ``cap``: ``cap``;
-- ``finish``: ``finish``, ``show``.
+- ``finish``: ``finish``.
 
 What starts git or ``gh`` is in ``vcs``, always reached by its name
 (``vcs._git``): the tests replace it there, and every caller sees it. The other

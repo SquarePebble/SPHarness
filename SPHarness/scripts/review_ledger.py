@@ -34,8 +34,7 @@ The loop, one command per step:
   ``close-round`` named;
 - ``followups`` lists what the loop leaves behind, ``followup`` files one
   as a linked issue or drops it;
-- ``finish`` commits, pushes and posts the PR comment, or updates it;
-- ``show`` prints the ledger.
+- ``finish`` commits, pushes and posts the PR comment, or updates it.
 
 ``run_reviewers.py --round`` runs the first four of a round
 (:func:`answer`). ``add``, ``triage``, ``close-round`` and ``cap`` give, in
@@ -111,7 +110,7 @@ import task_names  # type: ignore[import-not-found]
 from review_loop import vcs  # type: ignore[import-not-found]
 from review_loop.cap import cmd_cap  # type: ignore[import-not-found]
 from review_loop.decisions import cmd_close_round, cmd_set, cmd_triage  # type: ignore[import-not-found]
-from review_loop.finish import cmd_finish, cmd_show  # type: ignore[import-not-found]
+from review_loop.finish import cmd_finish  # type: ignore[import-not-found]
 from review_loop.followups import cmd_followup, cmd_followups  # type: ignore[import-not-found]
 from review_loop.next_action import cmd_next_round  # type: ignore[import-not-found]
 from review_loop.recording import cmd_add, cmd_consolidate  # type: ignore[import-not-found]
@@ -139,11 +138,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--force-full",
         action="store_true",
         help="the review that the user asks for: a full round, in a factory task too, whatever changed",
-    )
-    sr.add_argument(
-        "--bug-product",
-        action=argparse.BooleanOptionalAction,
-        help="override the roster: the bug × product lane's reviewers, or not (default: read from the issue's labels)",
     )
     sr.add_argument(
         "--fixed-no-commit",
@@ -195,9 +189,6 @@ def build_parser() -> argparse.ArgumentParser:
         "did not name; finish leaves the others as follow-ups, fixed is refused while one is missing",
     )
     cp.add_argument("--note")
-    sh = common("show")
-    sh.add_argument("--format", choices=("json", "md"), default="json")
-    sh.add_argument("--head")
     common("followups")
     fu = common("followup")
     fu.add_argument(
@@ -220,7 +211,6 @@ _COMMANDS = {
     "set": cmd_set,
     "close-round": cmd_close_round,
     "cap": cmd_cap,
-    "show": cmd_show,
     "followups": cmd_followups,
     "followup": cmd_followup,
     "finish": cmd_finish,
