@@ -135,6 +135,7 @@ from typing import Any, BinaryIO, NoReturn
 
 import api_mode  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
+import processes  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import quota  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
@@ -297,17 +298,12 @@ def _spawn(argv: list[str], work: Path, message: str, events: Path, account: str
         )
 
 
-def _signal(pid: int, number: int) -> None:
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(pid, number)
-
-
 def _stop(pid: int, started: str | None) -> None:
     """Stop the process ``pid`` that started at ``started``, and its group: ``SIGTERM``, then ``SIGKILL``."""
     for number in (signal.SIGTERM, signal.SIGKILL):
         if sessions.process_started(pid) != started:
             return
-        _signal(pid, number)
+        processes.signal_group(pid, number)
         deadline = time.monotonic() + EXIT_S
         while time.monotonic() < deadline and sessions.process_started(pid) == started:
             time.sleep(POLL_S)
@@ -344,7 +340,7 @@ def _end(process: subprocess.Popen[bytes], grace: float) -> int:
     """Give ``process`` ``grace`` seconds to end, then kill its group."""
     with contextlib.suppress(subprocess.TimeoutExpired):
         return process.wait(timeout=grace)
-    _signal(process.pid, signal.SIGKILL)
+    processes.signal_group(process.pid, signal.SIGKILL)
     return process.wait()
 
 

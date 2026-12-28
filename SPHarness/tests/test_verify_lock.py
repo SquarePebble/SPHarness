@@ -20,6 +20,9 @@ import pytest
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests.conftest import LockHolder
 
+# The lock is the system's own: macOS has another one than Linux.
+pytestmark = pytest.mark.on_machine
+
 HELD = "SPH_VERIFY_LOCK_HELD"
 # A run that waits for the lock, in a process of its own; it says when it started.
 WAITER = """\
@@ -102,6 +105,73 @@ def test_a_killed_holder_frees_the_lock(lock_holder: Callable[..., LockHolder]) 
     holder.kill()
     out, _ = waiter.communicate(timeout=60)
     assert (waiter.returncode, out) == (0, "started\n")
+
+
+def test_as_many_at_once_as_the_number(lock_holder: Callable[..., LockHolder]) -> None:
+    """With 2, two runs are at work and the third waits for one of them, which its line names."""
+    first, second = lock_holder("--commit", "/one", 2), lock_holder("--commit", "/two", 2)
+    third = lock_holder("--commit", "/three", 2, waits=True)
+    assert third.waiting.startswith(f"[verify] waiting for pid {first.pid} (verify.py --commit in /one) ")
+    assert third.waiting.endswith(": 2 heavy runs at a time on this machine\n")
+    assert third.still_waits()
+    second.release()
+    third.has_its_turn()
+
+
+def test_a_run_alone_that_finds_the_door_held_comes_next(lock_holder: Callable[..., LockHolder]) -> None:
+    """One that shares, and came before, holds the door: once it has its turn, those that come later do not pass."""
+    first, second = lock_holder("--commit", "/one", 2), lock_holder("--commit", "/two", 2)
+    before = lock_holder("--commit", "/three", 2, waits=True)
+    alone = lock_holder("--full", "/alone", waits=True)
+    after = [lock_holder("--commit", f"/after-{number}", 2, waits=True) for number in range(3)]
+    first.release()
+    before.has_its_turn()
+    second.release()  # there is a place for one of those that came later
+    for each in after:
+        assert each.still_waits()
+    before.release()
+    alone.has_its_turn()
+    alone.release()
+    after[0].kill()
+    after[1].kill()
+    after[2].has_its_turn()
+
+
+def test_the_main_file_names_a_run_that_still_works(vl: Any, lock_holder: Callable[..., LockHolder]) -> None:
+    """An older harness reads this file alone: the run that ends first gives it the name of the one that goes on."""
+    first, second = lock_holder("--commit", "/one", 2), lock_holder("--commit", "/two", 2)
+    assert vl.lock_path().read_text(encoding="utf-8").startswith(f"pid {second.pid} ")
+    second.release()
+    assert vl.lock_path().read_text(encoding="utf-8") == f"pid {first.pid} (verify.py --commit in /one)\n"
+    third = lock_holder("--commit", "/three", 2)
+    first.release()
+    assert vl.lock_path().read_text(encoding="utf-8").startswith(f"pid {third.pid} ")
+    third.release()
+    assert vl.lock_path().read_text(encoding="utf-8") == ""
+
+
+@pytest.mark.parametrize("older", [False, True], ids=["this harness", "an older one"])
+def test_a_run_alone_has_its_turn(vl: Any, lock_holder: Callable[..., LockHolder], older: bool) -> None:
+    """A run of 1 is beside no other one, and those that share do not pass it while it waits. An older harness holds
+    ``verify.lock`` alone and knows no other file: it is alone too."""
+    if older:
+        with open(vl.lock_path(), "w", encoding="utf-8") as file:
+            vl.fcntl.flock(file, vl.fcntl.LOCK_EX)
+            later = lock_holder("--commit", "/two", 2, waits=True)
+            assert later.still_waits()
+        later.has_its_turn()
+        with open(vl.lock_path(), "a", encoding="utf-8") as file, pytest.raises(BlockingIOError):
+            vl.fcntl.flock(file, vl.fcntl.LOCK_EX | vl.fcntl.LOCK_NB)
+        return
+    first = lock_holder("--commit", "/one", 2)
+    alone = lock_holder("--full", "/alone", waits=True)
+    assert alone.waiting.startswith(f"[verify] waiting for pid {first.pid} ")
+    later = lock_holder("--commit", "/two", 2, waits=True)  # there is a place for it
+    first.release()
+    alone.has_its_turn()
+    assert later.still_waits()
+    alone.release()
+    later.has_its_turn()
 
 
 def test_a_child_of_the_holder_does_not_wait(

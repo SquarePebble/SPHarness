@@ -112,8 +112,8 @@ def test_an_empty_directory_has_no_commit(hs: Any, project: Sample) -> None:
 
 def test_a_tree_git_cannot_read(hs: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The one who counts work is told; the one who only asks which case it is takes it for a directory, and so does it
-    without git."""
-    with pytest.raises(hs.GitError, match="not a git repository"):
+    without git. Git says that it stopped at the edge of a file system when the temporary space is one of its own."""
+    with pytest.raises(hs.GitError, match="not a git repository|filesystem boundary"):
         hs.recorded(tmp_path)
     with pytest.raises(hs.GitError):
         hs.recorded(tmp_path, "HEAD")

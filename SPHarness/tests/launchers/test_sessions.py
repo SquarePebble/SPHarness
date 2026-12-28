@@ -446,6 +446,7 @@ def test_a_record_with_no_run_has_no_runs_key(tmp_path: Path) -> None:
     assert sessions.locate_run(record, "run-1") is None
 
 
+@pytest.mark.on_machine
 def test_one_entry_per_run_updated_by_each_turn(tmp_path: Path) -> None:
     sessions = _sessions()
     path = tmp_path / "SMP_7.json"
@@ -469,6 +470,7 @@ def test_one_entry_per_run_updated_by_each_turn(tmp_path: Path) -> None:
     assert sessions.locate_run(sessions.load(path), "run-1")[0]["pid"] is None
 
 
+@pytest.mark.on_machine
 def test_a_run_works_while_its_process_lives_and_started_then() -> None:
     """A process number that the system gave again to another process is not the run's."""
     sessions = _sessions()
@@ -482,6 +484,7 @@ def test_a_run_works_while_its_process_lives_and_started_then() -> None:
     assert not sessions.run_works(sessions.runs(_run(sessions, pid=gone.pid, started=started))[0])
 
 
+@pytest.mark.on_machine
 def test_a_process_start_does_not_depend_on_the_time_zone(monkeypatch: pytest.MonkeyPatch) -> None:
     """The Mac's zone may change while a turn works: the run's process stays the one that started then."""
     sessions = _sessions()

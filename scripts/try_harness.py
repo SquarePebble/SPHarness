@@ -74,6 +74,7 @@ import bricks  # type: ignore[import-not-found]  # noqa: E402
 import gate_helpers  # type: ignore[import-not-found]  # noqa: E402
 import harness_env  # type: ignore[import-not-found]  # noqa: E402
 import harness_submodule  # type: ignore[import-not-found]  # noqa: E402
+import processes  # type: ignore[import-not-found]  # noqa: E402
 import project_settings  # type: ignore[import-not-found]  # noqa: E402
 import verify  # type: ignore[import-not-found]  # noqa: E402
 import verify_lock  # type: ignore[import-not-found]  # noqa: E402
@@ -130,7 +131,6 @@ QUIET_GIT = (
     "-c",
     "user.email=try_harness@example.invalid",
 )
-SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 # How long a stopped step has to end before its group is killed.
 GRACE = 5
 
@@ -141,14 +141,6 @@ Said = str | tuple[str, list[str]]
 
 class Refused(Exception):
     """Nothing can be tried; the message says why."""
-
-
-class Interrupted(BaseException):
-    """A signal stops the run; ``code`` is the exit code it calls for."""
-
-    def __init__(self, signum: int) -> None:
-        super().__init__(signal.Signals(signum).name)
-        self.code = 128 + signum
 
 
 class StepFailed(Exception):
@@ -199,7 +191,8 @@ class Runner:
             except BaseException:
                 stop(process)
                 raise
-            kill_group(process.pid)
+            # The children of a step, which it may leave running.
+            processes.signal_group(process.pid, signal.SIGKILL)
             captured.seek(0)
             output = captured.read().decode("utf-8", errors="replace")
         self.log.write(output)
@@ -222,20 +215,13 @@ class Runner:
 
 def stop(process: subprocess.Popen[str]) -> None:
     """Stop ``process`` and every process of its group: asked first, then killed."""
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(process.pid, signal.SIGTERM)
+    processes.signal_group(process.pid, signal.SIGTERM)
     try:
         process.wait(GRACE)
     except subprocess.TimeoutExpired:
         pass
-    kill_group(process.pid)
+    processes.signal_group(process.pid, signal.SIGKILL)
     process.wait()
-
-
-def kill_group(pid: int) -> None:
-    """Kill what is left of the group that ``pid`` leads: the children of a step, which it may leave running."""
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(pid, signal.SIGKILL)
 
 
 def result_line(name: str, failed: int) -> str:
@@ -243,20 +229,14 @@ def result_line(name: str, failed: int) -> str:
     return f"{name}: {f'{failed} failed' if failed else 'ok'}"
 
 
-def _interrupted(signum: int, frame: object) -> None:
-    for each in SIGNALS:
-        signal.signal(each, signal.SIG_IGN)
-    raise Interrupted(signum)
-
-
 @contextlib.contextmanager
 def no_signal() -> Iterator[None]:
     """Hold the signals while the block runs: a cleanup is never cut in the middle."""
-    signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+    signal.pthread_sigmask(signal.SIG_BLOCK, processes.SIGNALS)
     try:
         yield
     finally:
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, processes.SIGNALS)
 
 
 # --------------------------------------------------------------------------- #
@@ -665,18 +645,16 @@ def run(projects: list[Path], patch: Path | None, work: Path, mine: Path, warnin
     could not be had, is said again on stderr just before the last line."""
     log_path = mine / LOG
     passed = 0
-    with open(log_path, "w", encoding="utf-8") as log:
+    with processes.stoppable(), open(log_path, "w", encoding="utf-8") as log:
         runner = Runner(log)
         try:
-            for each in SIGNALS:
-                signal.signal(each, _interrupted)
             sweep(work, mine)
             made = copies(mine)
             made.mkdir(parents=True, exist_ok=True)
             for path in projects:
                 passed += Project(runner, path, made / path.name, patch).run() == 0
             code = 0 if passed == len(projects) else 1
-        except Interrupted as interruption:
+        except processes.Stopped as interruption:
             runner.say(f"{TRIAL_LINE}interrupted by {interruption} — log: {log_path}")
             code = interruption.code
         except Exception as exc:

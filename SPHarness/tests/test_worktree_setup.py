@@ -121,6 +121,7 @@ def test_a_locked_partial_worktree_is_not_reported_rebuilt(repo: Repo) -> None:
     assert not setup_task._worktree_rebuilt(again.stdout, again.stderr)
 
 
+@pytest.mark.on_machine
 def test_a_stale_directory_is_reported_rebuilt(repo: Repo) -> None:
     """setup_task.py reads the recovery line of a directory that is not a worktree."""
     import setup_task  # SPHarness/scripts is on sys.path only through the autouse fixture
@@ -185,7 +186,16 @@ def test_a_refused_push_is_said_on_stderr(repo: Repo) -> None:
     assert f"  cd {repo.worktrees / BRANCH} && git push -u origin {BRANCH}" in res.stderr.splitlines()
 
 
-@pytest.mark.parametrize("case", ["detached", "uncommitted", "bad-git-file", "unreadable", "brick-switches"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "detached",
+        "uncommitted",
+        pytest.param("bad-git-file", marks=pytest.mark.on_machine),
+        "unreadable",
+        pytest.param("brick-switches", marks=pytest.mark.on_machine),
+    ],
+)
 def test_every_error_is_on_stderr(repo: Repo, case: str) -> None:
     """The errors that no other test reaches. :meth:`Repo.run` checks that none is on stdout."""
     if case == "unreadable" and os.geteuid() == 0:
@@ -484,7 +494,7 @@ def _set_up_with_relative_paths(repo: Repo, directory: Path) -> Path:
     return wt
 
 
-@pytest.mark.parametrize("made", ["merge", "rebase"])
+@pytest.mark.parametrize("made", [pytest.param("merge", marks=pytest.mark.on_machine), "rebase"])
 def test_a_worktree_with_relative_paths_deleted_with_its_parents_is_checked(repo: Repo, made: str) -> None:
     """Its registration is found whatever is gone above it: what it alone keeps is named, and a rebase is recognised."""
     b = repo.root / "B"
@@ -628,7 +638,9 @@ def test_a_recreated_directory_holding_only_clutter_is_rebuilt(repo: Repo) -> No
     assert not old.exists()
 
 
-@pytest.mark.parametrize("case", ["files", "a-file", "locked", "dotfile", "many"])
+@pytest.mark.parametrize(
+    "case", ["files", "a-file", "locked", "dotfile", pytest.param("many", marks=pytest.mark.on_machine)]
+)
 def test_a_recreated_directory_holding_files_is_refused(repo: Repo, case: str) -> None:
     """The path recreated without its `.git` holds files, is not a directory, or its registration is
     locked: exit 1 with the reason, nothing touched. A user dotfile (`.envrc`) is not clutter there.
@@ -706,6 +718,7 @@ def test_a_worktree_moved_in_a_rebase_keeps_it(repo: Repo) -> None:
     assert res.returncode == 0, res.stdout + res.stderr
 
 
+@pytest.mark.on_machine
 def test_a_worktree_moved_in_a_bisect_keeps_it(repo: Repo) -> None:
     """Git lists it on no branch: it is relinked all the same, and the setup says how to leave the bisect."""
     a, b = repo.root / "A", repo.root / "B"
@@ -771,6 +784,7 @@ def test_the_way_out_of_a_worktree_that_git_cannot_read_works(repo: Repo, state:
     assert _listed(repo, BRANCH) == [str(b / BRANCH)]
 
 
+@pytest.mark.on_machine
 def test_a_worktree_on_no_branch_moved_with_relative_paths_is_moved_back(repo: Repo) -> None:
     """At another depth git cannot read it, and its place is known."""
     a, b = repo.root / "A", repo.root / "B" / "sub"
@@ -1020,7 +1034,9 @@ def test_a_branch_behind_origin_is_moved_forward(repo: Repo, kept: bool) -> None
     assert ("already set up" in res.stdout) is kept
 
 
-@pytest.mark.parametrize("tracking", [True, False], ids=["upstream", "no-upstream"])
+@pytest.mark.parametrize(
+    "tracking", [True, pytest.param(False, marks=pytest.mark.on_machine)], ids=["upstream", "no-upstream"]
+)
 def test_commits_on_both_sides_are_refused_at_every_run(repo: Repo, tracking: bool) -> None:
     """The worktree that the first refusal leaves makes the second run neither accept the branch nor reset it."""
     assert repo.setup(BRANCH).returncode == 0
@@ -1048,6 +1064,7 @@ def test_a_rebuilt_worktree_keeps_the_commits_never_pushed(repo: Repo) -> None:
     assert _from_origin(res.stdout) == []
 
 
+@pytest.mark.on_machine
 @pytest.mark.parametrize("name", ["README.md", "theirs.txt"], ids=["tracked", "untracked"])
 def test_uncommitted_work_stops_the_move_forward(repo: Repo, name: str) -> None:
     """A tracked file changed, which origin's commit does not touch, or an untracked one that it would overwrite."""
@@ -1065,6 +1082,7 @@ def test_uncommitted_work_stops_the_move_forward(repo: Repo, name: str) -> None:
     assert _head(repo, wt) == before
 
 
+@pytest.mark.on_machine
 def test_what_came_from_origin_is_said_when_the_setup_then_fails(repo: Repo) -> None:
     """The branch has moved: the next setup has nothing left to say. setup_task.py shows the errors of a failure."""
     _push_elsewhere(repo, "theirs.txt")
@@ -1368,6 +1386,7 @@ def test_a_rebuilt_worktree_moved_to_its_origin_branch_has_its_version(submodule
     assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
 
 
+@pytest.mark.on_machine
 def test_a_kept_worktree_moved_forward_has_the_version_of_its_branch(submodule: tuple[Repo, HarnessOrigin]) -> None:
     """When that version cannot be downloaded, the worktree is as before: moved, the next setup would take it for up to
     date, with the old version."""
@@ -1430,6 +1449,7 @@ def _killed_setup(repo: Repo) -> None:
     hook.unlink()
 
 
+@pytest.mark.on_machine
 def test_a_setup_killed_before_the_harness_follows_is_finished(submodule: tuple[Repo, HarnessOrigin]) -> None:
     """The worktree is at origin's tip, its harness at the old version: the next setup does not take it for up to
     date."""
@@ -1624,7 +1644,7 @@ def _save(repo: Repo, res: subprocess.CompletedProcess[str], commit: str) -> Non
     subprocess.run(["sh", "-c", command], env=repo.env, check=True, capture_output=True)
 
 
-@pytest.mark.parametrize("left", ["nothing", "empty-directory"])
+@pytest.mark.parametrize("left", ["nothing", pytest.param("empty-directory", marks=pytest.mark.on_machine)])
 def test_a_deleted_worktree_keeps_what_was_made_in_the_harness(
     submodule: tuple[Repo, HarnessOrigin], left: str
 ) -> None:
@@ -1778,6 +1798,7 @@ def test_a_rebuild_never_deletes_what_was_made_in_another_submodule(
     assert len(_listed(repo, BRANCH)) == 1
 
 
+@pytest.mark.on_machine
 def test_a_repository_committed_by_accident_is_not_deleted_by_a_rebuild(repo: Repo) -> None:
     """It has no origin: nobody else has its commits."""
     assert repo.setup(BRANCH).returncode == 0
@@ -1813,7 +1834,7 @@ def test_the_way_out_of_an_unpublished_commit_works_in_a_clone_of_one_branch(
     assert _head(repo, wt / "SPHarness") == mine
 
 
-@pytest.mark.parametrize("made", ["stash", "commit"])
+@pytest.mark.parametrize("made", ["stash", pytest.param("commit", marks=pytest.mark.on_machine)])
 def test_a_repository_cloned_by_hand_there_is_not_deleted_with_its_work(repo: Repo, made: str) -> None:
     """No worktree of this repository: its stashes are its own. Without any work, it still holds the files that git
     ignores: the setup names the command that removes it, and removes nothing."""
@@ -2042,6 +2063,7 @@ def test_a_file_in_the_way_of_the_submodule_leaves_the_directory(replaced: tuple
     assert (wt / "SPHarness" / ".git").exists()
 
 
+@pytest.mark.on_machine
 def test_a_worktree_put_back_holds_nothing_of_the_submodule(replaced: tuple[Repo, HarnessOrigin]) -> None:
     """The commit that origin's branch records was never published: the harness is cloned, then the move fails."""
     repo, harness = replaced
@@ -2156,7 +2178,7 @@ def test_another_file_there_stops_the_setup(merged: tuple[Repo, Path], name: str
     assert _version(wt) == "1\n"
 
 
-@pytest.mark.parametrize("count", [5, 3000])
+@pytest.mark.parametrize("count", [pytest.param(5, marks=pytest.mark.on_machine), 3000])
 def test_the_setup_says_when_it_does_not_name_every_file(merged: tuple[Repo, Path], count: int) -> None:
     """The command it gives deletes them all. Many files are no SIGPIPE."""
     repo, wt = merged
