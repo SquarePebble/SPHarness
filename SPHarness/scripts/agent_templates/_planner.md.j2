@@ -495,9 +495,10 @@ large", its FINALIZE, says each case and the report.
 [% endcall %]
 
 **Exits 2 and 3, no fix.** There is no session to start: print
-`✅ Diagnosis committed and pushed to [[ task_branch ]].`, then offer the
-finish, which removes the worktree and the remote branch.
-
-[[ m.finish_offer("cleanup") ]]
+`✅ Diagnosis committed and pushed to [[ task_branch ]].`, then abandon the
+task: nothing of it is merged. Read `.claude/commands/sph-abandon-task.md` and
+follow it, in this session, with `--keep-issue` added to its first command when
+the user chose to leave the issue open. Its question is the only one: offer no
+finish.
 [% endif %]
 [% endblock %]

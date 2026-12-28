@@ -105,8 +105,9 @@ def test_a_path_with_a_space_is_quoted(tmp_path: Path) -> None:
     render_agents.render_all(root, context=context, templates_dir=AGENT_TEMPLATES)
     text = (root / ".claude" / "agents" / f"{AGENT}.md").read_text(encoding="utf-8")
     assert f'python "{root}/SPHarness/scripts/update_harness.py" steps' in text
-    script = f"{root}/SPHarness/scripts/update_harness.py"
-    assert f'python "{script}" move' in update_harness.render_steps(SAMPLE_NAMES, 42, root, script)
+    script, abandoner = (f"{root}/SPHarness/scripts/{name}.py" for name in ("update_harness", "abandon_task"))
+    steps = update_harness.render_steps(SAMPLE_NAMES, 42, root, script, abandoner)
+    assert f'python "{script}" move' in steps and f'python "{abandoner}" --work-dir "{root}"' in steps
 
 
 def test_the_command_asks_the_rollback_and_the_open_move() -> None:

@@ -37,6 +37,8 @@
       "Bash(python **/SPHarness/scripts/close_session.py:*)",
       "Bash(python SPHarness/scripts/finish_task.py:*)",
       "Bash(python **/SPHarness/scripts/finish_task.py:*)",
+      "Bash(python SPHarness/scripts/abandon_task.py:*)",
+      "Bash(python **/SPHarness/scripts/abandon_task.py:*)",
       "Bash(python SPHarness/scripts/harness_env.py:*)",
       "Bash(python **/SPHarness/scripts/harness_env.py:*)",
       "Bash(python3 SPHarness/scripts/harness_env.py:*)",
