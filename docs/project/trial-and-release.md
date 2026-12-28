@@ -80,10 +80,11 @@ row, or before touching a release.
   The flags of `git diff` keep the patch one that `git apply` reads, whatever the
   user's git configuration and binary files included. Check that the patch is there
   before the worktree is removed: the adaptation is lost with it.
-- **Nothing of a project enters this repository's history** (principle 8). The
-  patches stay in `.trial/patches/`; neither a patch nor the trial's output is ever
-  copied into a tracked file, an issue, a commit or a PR. The story describes the
-  adaptation in generic words only.
+- **Neither a patch nor the output of a trial is ever copied** into a tracked file, an
+  issue, a commit or a PR: they hold a project's code and paths. The patches stay in
+  `.trial/patches/`. The story describes the adaptation of a case 2 in generic words
+  only, for its text becomes the upgrade note that every project receives. Where a
+  project may be named: principle 8 of [principles.md](../product/principles.md).
 
 ## The release
 

@@ -44,9 +44,9 @@ The method's rule:
   it, as a row of the story's `Decisions` that starts with `Case 2:`; read
   [trial-and-release.md](trial-and-release.md) before writing it. A story with no such
   row asks nothing new of the projects.
-- **Nothing of a project enters this repository's history** (principle 8): neither a
-  patch nor the output of a trial is ever copied into a tracked file, an issue, a
-  commit or a PR.
+- **Neither a patch nor the output of a trial is ever copied** into a tracked file, an
+  issue, a commit or a PR: they hold a project's code and paths. Where a project may be
+  named: principle 8 of [principles.md](../product/principles.md).
 
 ## The quality gate
 

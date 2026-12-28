@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "a98d94d74e455f3e8226dfac0c2ac8de6a3aed86",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "docs/product/principles.md:30",
+      "title": "[discuss] principle 8: unhandled case, a need that comes from a project but is neither a defect nor an example",
+      "note": "Real but harmless. Principle 8 does settle the case: a project is named \"only to say where a defect or an example comes from\", so the name of a project behind a mere need stays out of the issue and the story. The page matches the story's Contracts word for word. The trial still works: docs/project/rules.md:39 has the user name the project, so at worst the implementer asks which one, and nothing is lost. Adding \"a need\" to the principle would widen the text the story fixed, and nothing here requires it.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/product/principles.md:30",
+      "reproduces_when": "the user asks for an improvement, not a defect, because of one project, and the planner wants to write that project's name in the issue or the story so that the trial of docs/project/rules.md:39 is run on it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
