@@ -1,0 +1,657 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "1cc7466e1c4024cea1ad8b2e4ea53372d191276a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/install.md:97",
+      "title": "\"Give an adoption up\" leaves the agents' rights and hooks in force when git ignores `.claude/`",
+      "note": "The story handles ignored files explicitly (D7), so this is normal use. `git add -A` and `git stash push` skip ignored files, and no other command of the section removes them, so the broad rights and the hooks to a deleted script stay. The section must say to remove by hand what the script named `not committed: … git ignores it`; in a settings or entry file that existed before, only the harness's part goes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/install.md:100",
+      "reproduces_when": "a project whose .gitignore holds /.claude/, with no tracked settings file: the person types the line, answers y, then runs the commands of \"Give an adoption up\" as written",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adopt.py:234",
+      "title": "[discuss] Principle: a refusal tells the person to delete a branch that may hold their work, and does not say that the work is lost",
+      "note": "Principle 2, \"Nothing that matters is merged or lost without the user knowing\", forbids \"a deletion or a dropped piece of work that the user was not told of\". The refusal advises `git branch -D sph-adoption` and does not say that this loses the only copy of what was committed there, while install.md says it for the same command. Options: (1) fix: the message says that all that was written on the branch is lost, or sends to \"Give an adoption up\"; (2) keep the message as it is, and the ledger records the breach as accepted.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:234",
+      "reproduces_when": "an adoption is committed on sph-adoption with pages that the person wrote, nothing is pushed; back on main, they run adopt.py and follow \"To start another one, delete it (git branch -D sph-adoption)\"",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: the message says that all that was written on the branch is lost, and names the section on giving an adoption up"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adopt.py:221",
+      "title": "[discuss] Contract \"What a refusal says next\": some refusals do not end on the command that the contract gives",
+      "note": "The contract says that every refusal but two ends on `python3 SPHarness/scripts/adopt.py` again. For the cases of D6 that would only be refused again, and on sph-adoption the text for an unclean tree (undo, then the line) conflicts with the contract on the undo, which forbids it there. Options: (1) amend the contract to say what the code does: the line to type at the right place, the pages for a project that has the harness or holds it as plain files, a stash of the person's own changes on sph-adoption; (2) change the code to follow the contract to the letter.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:221",
+      "reproduces_when": "adopt.py is run in a project whose last commit already holds the harness, in a worktree, in a subdirectory, on a harness held as plain files, or on sph-adoption with a change of the person's own",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: correct the plan, the script keeps giving the step that works — the command that the plan gives cannot succeed in those cases, so no other answer holds"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:212",
+      "title": "[discuss] Contract \"The refusals\": there is one refusal more than the contract lists",
+      "note": "Every refusal of the contract is there; the code adds one for a case that the story does not mention, and it follows from D4 (the branch is cut from a commit). Choice: the refusal stays, and the contract's list gets \"a repository with no commit\". Set aside: adopting a repository with no commit, with a branch cut from nothing.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:212",
+      "reproduces_when": "the line is typed in a repository that has no commit yet",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:494",
+      "title": "[discuss] Contract \"What a run says\": `left:` is also said of files that are not links",
+      "note": "The story does not mention these two cases, and the code is right: a line added inside an open block would not count, and each run would add it again, against AC-9 (\"receives its line once\"). Choice: the behaviour stays; the contract and install.md each get a sentence saying that `left:` also names an entry file that cannot be read or that ends in an unclosed block of code. Set aside: refusing the adoption for such a file, or closing the block in the person's place.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:494",
+      "reproduces_when": "the project's CLAUDE.md ends inside a block of code that is not closed, or is not valid UTF-8",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adopt.py:234",
+      "title": "When `sph-adoption` exists and is not the current branch, the printed commands lead to another refusal",
+      "note": "Raised: the contract lists this refusal and promises the command to go on, and in its usual state (the harness committed on the branch) that command is refused as \"no submodule\", after the branch was deleted. Choice: when the index does not hold the harness, print the whole line to type after the deletion. When the line was typed again, also say how to take back what it staged before `git switch sph-adoption`, which the staged .gitmodules blocks. Set aside: letting adopt.py go on from a clone that the index does not record. The wording on the lost work is C-2.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:237",
+      "reproduces_when": "the harness is committed on sph-adoption, the person does git switch main, runs adopt.py, then follows \"To start another one\": git branch -D sph-adoption, then adopt.py",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:520",
+      "title": "A path that the sync writes is reached through a link to a directory: every run ends on an error after the commit",
+      "note": "Real, but in a layout that the story does not claim to handle. Choice: find such a path in `_check`, before the question, and refuse by naming the link, with that refusal added to the contract; a .claude/settings.json that is itself a link is covered too. Set aside: following the link and committing the real paths, which the project check could not verify either, since git check-ignore fails on them.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:523",
+      "reproduces_when": "a project where .claude/commands is a link to ../.agents/commands runs the line and answers y",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/check_project.py:315",
+      "title": "`_ignored` passes more files to one `git check-ignore`, which fails as a whole on a link or a submodule: an existing project gets a new `missing:`",
+      "note": "The contract says that nothing new is asked of the projects, but one path that git cannot look at now turns the whole answer into a `missing:`. Ask git about the files added here apart from those of the sync and the settings, so that a failure on them is never a `missing:`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/check_project.py:315",
+      "reproduces_when": "a project already on the harness has docs/ or docs/product as a link to another directory or as a submodule, and moves to this version",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:313",
+      "title": "The advice after a sync problem leads to a second refusal when the user moves the file",
+      "note": "Nothing is lost, and the second refusal gives a way out, but it makes the person undo the line and start over. The message must say to name the new path in the commit too when the file is moved.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:313",
+      "reproduces_when": "the project has its own .github/workflows/sph-harness.yml; the person renames it with git mv, runs the printed git commit -- .github/workflows/sph-harness.yml, then adopt.py",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/install.md:70",
+      "title": "\"Read it (`git diff .claude/settings.json`), then commit it\" shows nothing when the project had no settings file",
+      "note": "The new file is untracked, so git diff prints nothing. Kept at should-fix: the rights were already shown in the question, and nothing wrong is written. Add \"the whole file, when it is new\", as step 2 of \"Install\" says.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/install.md:70",
+      "reproduces_when": "a project with no .claude/settings.json is adopted, and the person runs git diff .claude/settings.json as the page says",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:451",
+      "title": "`_labels` is a pasted copy of `sync_project._epic_label` with a loop around it",
+      "note": "Duplicates: SPHarness/scripts/sync_project.py:426, `_epic_label`, which calls `make_label`, prints the warning on an error and `created: label <name>` when it made it. One function that takes the name, the colour and the description can serve both; the epic's warning keeps its advice to run again.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/sync_project.py:426",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:441",
+      "title": "`_keep_fetches` works out the `fetchRecurseSubmodules` key a second time, with a second parser",
+      "note": "Duplicates: SPHarness/scripts/harness_submodule.py:297, `fetches_alone`, which reads the paths of .gitmodules, finds the harness's section and builds the `fetchRecurseSubmodules` key. Expose that key there and write it from `_keep_fetches`, which runs after the version check. `_sections` stays for the undo and the line, which an older Python needs.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_submodule.py:297",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:382",
+      "title": "The question types by hand what the original of the settings holds about auto-memory and the hooks",
+      "note": "Duplicates: SPHarness/install/claude-settings.json:110, which holds the hooks, their events and their command, and `autoMemoryEnabled`. The question already reads the rules from `settings_original`; the number of hooks, their events and their script can come from the same result, with plain words for each event, so that the person never says yes to an outdated text.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/install/claude-settings.json:110",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/targets.py:39",
+      "title": "The keys of `LANE_LABELS` re-type the values of `KINDS` and `TARGETS`, and nothing ties the two",
+      "note": "Duplicates: SPHarness/scripts/targets.py:35, `KINDS` and `TARGETS`, from which `check_project.labels` derived the four names before this PR. Hold the colour and the description by axis and value, and build the names from the two axes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/targets.py:35",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:63",
+      "title": "`RIGHTS = \".claude/settings.json\"` re-types a path that `sync_project` owns",
+      "note": "Duplicates: SPHarness/scripts/sync_project.py:64, `SETTINGS`, the path that the sync writes. The copy (now adopt.py:66) decides whether the question is asked and what stays out of the commit; every use comes after the version check, so `sync_project.SETTINGS` can be used.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/sync_project.py:64",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:479",
+      "title": "`_with_line` rewrites the way `sync_project._ignore` adds text at the end of a project's file",
+      "note": "Duplicates: SPHarness/scripts/sync_project.py:353, `_ignore`, which finds the line ends, ends the last line and adds its block after one blank line. The two already differ: `_with_line` adds a second blank line to a file that ends with one. One helper for both, with the behaviour of `_ignore`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/sync_project.py:353",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:107",
+      "title": "`_top` runs `git rev-parse --show-toplevel` by itself, against the rule that `project_settings.py` is asked",
+      "note": "Rule: SPHarness/docs/harness-files.md, \"Where a directory is in git is asked of `project_settings.py`: `main_checkout_of`, `toplevel_of` and `git_common_dir`\". `_check_place` runs after the version check and can ask `toplevel_of`, which raises when there is no repository. `_give_up` must also work on an older Python, so the rule should state that exception.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:111",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:489",
+      "title": "`_entry_file` does not handle an entry file tracked with another case, on a disk that ignores case",
+      "note": "Raised: the scenario is concrete. The line is written in the file, but `git status -- CLAUDE.md` does not show it, so it is neither committed nor named, and the next run refuses the tree as not clean. Choice: compare with the real name in the directory, leave such a file and name it with `left:`, a case to add to the contract with those of C-5. Set aside: writing and committing under the file's real name, which a disk that tells cases apart would still not read as CLAUDE.md.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:269",
+      "reproduces_when": "on macOS, a project that tracks Claude.md runs the line and answers y, then runs adopt.py again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
