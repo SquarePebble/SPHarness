@@ -39,7 +39,7 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Container, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -173,25 +173,78 @@ class Sample:
         )
 
     def push_from_elsewhere(
-        self, files: dict[str, str | None], branch: str = SAMPLE_BASE, *, message: str = "someone else's"
+        self, files: Mapping[str, str | Recorded | None], branch: str = SAMPLE_BASE, *, message: str = "someone else's"
     ) -> str:
-        """Another clone commits ``files`` on ``branch``, a path with no text deleted, and pushes it: the main checkout
-        has neither the commit nor the ref. A ``branch`` that the origin has not is cut from the base. The commit."""
-        other = self.root / "other"
-        if not other.exists():
-            self.git("clone", "-q", str(self.origin), str(other), cwd=self.root)
-        self.git("fetch", "-q", "origin", cwd=other)
-        there = self.git("show-ref", "--verify", f"refs/heads/{branch}", cwd=self.origin, check=False).returncode == 0
-        start = branch if there else self.base
-        self.git("checkout", "-q", "--no-track", "-B", branch, f"origin/{start}", cwd=other)
-        write_files(other, {path: text for path, text in files.items() if text is not None})
-        for path, text in files.items():
-            if text is None:
-                (other / path).unlink()
-        self.git("add", "-A", cwd=other)
-        self.git("commit", "-q", "-m", message, cwd=other)
-        self.git("push", "-q", "origin", branch, cwd=other)
-        return self.git("rev-parse", "HEAD", cwd=other).stdout.strip()
+        """Another computer pushes one commit on ``branch``, with ``files`` over the last one (:func:`commit_on`): the
+        main checkout has neither the commit nor the ref. The commit."""
+        return commit_on(self.origin, branch, files, start=self.base, message=message)
+
+
+@dataclass(frozen=True)
+class Recorded:
+    """The commit that a repository records for a submodule."""
+
+    commit: str
+
+
+def refs_of(repository: Path, under: str = "refs/heads") -> dict[str, str]:
+    """The references that the git directory ``repository`` holds ``under`` a place, the branches by default: the name of
+    each one there, and its commit (a tag, its object)."""
+    listed = subprocess.run(
+        ["git", "--git-dir", str(repository), "for-each-ref", "--format=%(objectname) %(refname)", under],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    return {name.removeprefix(f"{under}/"): commit for commit, _, name in (line.partition(" ") for line in listed)}
+
+
+def commit_on(
+    repository: Path,
+    branch: str,
+    files: Mapping[str, str | Recorded | None],
+    *,
+    start: str = SAMPLE_BASE,
+    message: str = "a change",
+    tag: str | None = None,
+    programs: Container[str] = (),
+) -> str:
+    """One more commit on ``branch`` of the git directory ``repository``, which no checkout is on, as a push from another
+    computer leaves it, with no hook run: ``files`` over the last one, a path with no text deleted, a :class:`Recorded` a
+    submodule, the paths of ``programs`` executable; under ``tag`` too. A ``branch`` that is not there is cut from
+    ``start``. The commit.
+
+    One ``git fast-import``, where a clone, a commit and a push start some thirty processes.
+    """
+    last = branch if branch in refs_of(repository) else start
+
+    def data(text: str) -> bytes:
+        content = text.encode()
+        return b"data %d\n%s\n" % (len(content), content)
+
+    name, email = SAMPLE_IDENTITY
+    stream = [f"commit refs/heads/{branch}\nmark :1\ncommitter {name} <{email}> now\n".encode(), data(message)]
+    stream.append(f"from refs/heads/{last}^0\n".encode())
+    for path, content in files.items():
+        if content is None:
+            stream.append(f"D {path}\n".encode())
+        elif isinstance(content, Recorded):
+            stream.append(f"M 160000 {content.commit} {path}\n".encode())
+        else:
+            mode = "100755" if path in programs else "100644"
+            stream += [f"M {mode} inline {path}\n".encode(), data(content)]
+    if tag is not None:
+        stream.append(f"reset refs/tags/{tag}\nfrom :1\n\n".encode())
+    # One pack, whatever its size: git would start another command to unpack a small one.
+    done = subprocess.run(
+        ["git", "-c", "fastimport.unpackLimit=1", "fast-import", "--quiet", "--date-format=now"],
+        cwd=repository,
+        input=b"".join([*stream, b"get-mark :1\n"]),
+        capture_output=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr.decode()
+    return done.stdout.decode().strip()
 
 
 def write_files(root: Path, files: dict[str, str]) -> None:
@@ -399,6 +452,8 @@ def _build_sample(root: Path, monkeypatch: pytest.MonkeyPatch, base: str, conten
     (root / "gitconfig").write_text(
         f"[user]\n\tname = {SAMPLE_IDENTITY[0]}\n\temail = {SAMPLE_IDENTITY[1]}\n"
         f"[init]\n\tdefaultBranch = {SAMPLE_BASE}\n[advice]\n\tdetachedHead = false\n"
+        # No housekeeping: git would start it, two processes, after each commit, fetch, push and merge.
+        "[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n"
         # A submodule from a local origin, which git refuses by default.
         '[protocol "file"]\n\tallow = always\n',
         encoding="utf-8",
