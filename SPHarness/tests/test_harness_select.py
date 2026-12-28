@@ -257,6 +257,7 @@ def test_an_agent_template_leaves_the_installers_to_ci(hs: Any, harness_alone: P
         f"SPHarness/tests/{name}.py"
         for name in (
             "test_chain",
+            "test_adopt",
             "test_check_project",
             "test_harness_env",
             "test_installation_project",

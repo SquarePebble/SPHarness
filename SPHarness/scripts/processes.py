@@ -6,7 +6,9 @@ which gives an exit code where this one raises
 (``SPHarness/docs/harness-files.md``, "Running git").
 
 Standard library only, and no sibling import: ``project_settings.py``, which
-``utils.py`` imports, starts git too.
+``utils.py`` imports, starts git too. Written so that any ``python3`` parses
+it: ``adopt.py`` asks git, for its refusal, on an interpreter that is too old
+for the rest.
 """
 
 from __future__ import annotations

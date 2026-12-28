@@ -1,6 +1,16 @@
 # Installing the harness in a project
 
-Read this to put the harness in a project, to set up a new machine, to
+To put the harness in a project, type this line in a terminal, at the root of the
+project, on its main checkout and on the branch where its work starts:
+
+```bash
+git submodule add -b release https://github.com/SquarePebble/SPHarness.git SPHarness && python3 SPHarness/scripts/adopt.py
+```
+
+It asks before it changes anything. What it does, asks and leaves: "The line that starts
+an adoption", below.
+
+Read this page to put the harness in a project, to set up a new machine, to
 move a project to another version of the harness, or to run the reviewers
 on API credits ("The reviewers on API credits", below).
 
@@ -17,6 +27,9 @@ commands do the link:
 - `python SPHarness/scripts/check_project.py` says what the project lacks,
   with what to do for each thing. It changes nothing.
 
+A third one, `python3 SPHarness/scripts/adopt.py`, the second half of the line above, starts
+an adoption: it runs both, and writes a first text of what the project must write.
+
 **Versions.** The harness's repository publishes each version on its branch
 `release`, which holds the harness alone, at its root, under a tag
 `release-vYYYY.MM.DD.N`. A project takes the harness from there, never from
@@ -27,9 +40,80 @@ pages and stories beside it. As plain files, `SPHarness/` is the content of
 [upgrade-notes.md](upgrade-notes.md) what each version asks of the
 projects that move to it.
 
+## The line that starts an adoption
+
+The line adds the harness as a submodule, at the last published version, then runs
+`SPHarness/scripts/adopt.py`, which does the four steps of "Install", below, but for what only
+the project can write.
+
+**It checks first**, and changes nothing when it refuses. It needs the Python of
+`SPHarness/scripts/.python-version` or a newer one, `gh` logged in with a repository of the
+project on GitHub, a last commit that does not hold the harness, and a clean tree: commit or stash your own
+changes before you type the line. Each cause is one `error:` line, with what to correct and
+the command to go on.
+
+**Then it asks one question**, in the terminal: whether to give Claude Code the rights that the
+harness needs in this repository. It shows them, the broad ones with what they can do, and
+says what a yes starts. What they are: "2. What the harness gives", below. Any answer but `y`
+or `yes` is a no, and changes nothing. No option answers for you, and with no terminal it refuses.
+
+**On a yes, it leaves**:
+
+- the environment of the harness, `.sph/venv`, which git ignores;
+- the branch `sph-adoption`, cut from the commit that you were on;
+- one commit on it, `Add the harness`, which is not pushed: the submodule, the files that
+  `sync_project.py` gives, and a **skeleton** of each file that the project must write and
+  does not have;
+- the labels of the lanes and of the epics, in the project's repository on GitHub. One that
+  cannot be made is a `warning:` line;
+- `.claude/settings.json`, **not committed**: it holds the rights. Read it
+  (`git diff .claude/settings.json`), then commit it.
+
+It replaces no file of the project. `.gitignore` and `.claude/settings.json` receive the harness's
+part. An `AGENTS.md` or a `CLAUDE.md` that exists receives its line at its end. One that is a link
+is left as it is, and named: make it a file of its own, then run the script again. When `AGENTS.md` is the link, both
+are left.
+
+A file that the project's `.gitignore` hides is written, left out of the commit, and named with
+the pattern, `not committed: …`, by each run until the pattern is corrected.
+
+**Last, it says what is still missing**, as `check_project.py` does. A skeleton counts as missing
+until it is written: it holds one line with the text `SPHarness skeleton:`, which says what to write.
+Write the file, then delete that line. "3. What the project writes", below, says more of each
+file. Then commit, and render the agents ("4. The agents").
+
+**When a step fails**, what was done stays: correct the cause and run
+`python3 SPHarness/scripts/adopt.py` again, which goes on from there. When a hook of the
+project refuses the commit, the script gives the `git add` and the `git commit` to run by hand, with
+the message that you want. Once the harness is committed, the script commits nothing more: run
+again, it only says what is still missing.
+
+## Give an adoption up
+
+**Before the branch is cut**, after a refusal, a no or an environment that could not be
+built, the script prints the commands that undo the line. Run them as they are: `git status` then shows what it showed before the line.
+
+**Once the branch `sph-adoption` exists**, go back to the branch where you were and delete it. This
+loses all that was written on it, by the script and by you:
+
+```bash
+git add -A
+git stash push -m "the adoption given up"
+git switch <the branch where you were>
+git branch -D sph-adoption
+rm -rf SPHarness .git/modules/SPHarness .sph/venv
+git config --remove-section submodule.SPHarness
+```
+
+The stash keeps what was not committed, in case you want it back: `git stash drop` deletes it.
+The labels made on GitHub stay: delete those that you do not want with `gh label delete <name>`.
+Once the adoption is merged, the project has the harness, and removing it is an ordinary change of the
+project.
+
 ## Install
 
-Run everything from the root of the repository, on the main checkout.
+By hand, step by step: what the line above does, as the reference, and the way for a harness held as
+plain files. Run everything from the root of the repository, on the main checkout.
 
 ### 1. The environment
 
@@ -420,14 +504,15 @@ with one line for each difference, 2 when a file cannot be used.
 `sync_project.py --files-only` writes the files and leaves the label out.
 Neither asks anything of GitHub.
 
-## Why no right for these two commands
+## Why no right for these three commands
 
-Claude Code asks before it runs them, and it must: no permission of the
-harness names them. With a right for `sync_project.py`, an agent could
-change the original of the permissions, run the command, and widen its
-own rights with no question asked.
+Claude Code asks before it runs `sync_project.py`, `check_project.py` and `adopt.py`, and it
+must: no permission of the harness names them. With a right for `sync_project.py`, an agent
+could change the original of the permissions, run the command, and widen its own rights with
+no question asked. `adopt.py` runs that same command. It also asks its own question, in the
+terminal, which an agent cannot answer.
 
-`/sph-update-harness` runs them with no question, through the verb `sync`
+`/sph-update-harness` runs the first two with no question, through the verb `sync`
 of `update_harness.py`, and only on the files that the harness's
 maintainer published: `sync` refuses, and runs nothing, unless
 `SPHarness/` holds exactly the commit that the harness's origin publishes

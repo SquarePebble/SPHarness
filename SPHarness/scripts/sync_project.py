@@ -230,11 +230,16 @@ def _list(value: Any, what: str) -> list[Any]:
     return value
 
 
+def names_a_script(rule: str) -> bool:
+    """Whether a permission or the command of a hook names a script of the harness, which makes it the harness's."""
+    return _SCRIPT.search(rule) is not None
+
+
 def _merged_allow(current: list[Any], original: list[str]) -> list[str]:
     """The rules that are there, in their order, without the harness's old ones; then the original's missing ones."""
     if not all(isinstance(rule, str) for rule in current):
         raise Problem(SETTINGS, "permissions.allow holds an entry that is not a string")
-    kept = [rule for rule in current if rule in original or not _SCRIPT.search(rule)]
+    kept = [rule for rule in current if rule in original or not names_a_script(rule)]
     return kept + [rule for rule in original if rule not in kept]
 
 
@@ -264,7 +269,7 @@ def _merged_hooks(current: dict[str, Any], original: dict[str, Any]) -> dict[str
             entries = [
                 entry
                 for entry in group["hooks"]
-                if (group.get("matcher"), entry) in wanted or not _SCRIPT.search(str(entry.get("command")))
+                if (group.get("matcher"), entry) in wanted or not names_a_script(str(entry.get("command")))
             ]
             if entries or not group["hooks"]:
                 left.append({**group, "hooks": entries})

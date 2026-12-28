@@ -1,0 +1,34 @@
+> SPHarness skeleton: replace the text under each link below by the project's part of that rule, then delete this line.
+
+# Project rules
+
+This project's part of the rules of
+[SPHarness/docs/rules.md](../../SPHarness/docs/rules.md), under the same headings. Each
+part makes the method's rule more precise, and never relaxes it. Another heading of that
+page may be added, opening on its link too; a rule that has no heading there goes under
+"Product rules".
+
+## Lanes
+
+The method's rule:
+[SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "Lanes".
+
+Write what is `product` and what is `factory` here, in words: the setting `paths` of
+`.sph/settings.json` holds the paths. Say on which side the cases that people hesitate
+about fall.
+
+## The quality gate
+
+The method's rule:
+[SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "The quality gate".
+
+Write what each verb of `scripts/project/verify.sh` runs, how long it takes, the coverage
+that the project asks for, and what its CI runs.
+
+## Doc maintenance
+
+The method's rule:
+[SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "Doc maintenance".
+
+Write which pages under `docs/product/` describe the code, and when a change must update
+one.

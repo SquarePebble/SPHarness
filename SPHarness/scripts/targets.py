@@ -35,6 +35,14 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 KINDS = ("bug", "feature")
 TARGETS = ("product", "factory")
 
+# The labels that declare a lane, one per value of each axis, as an adoption makes them: colour and description.
+LANE_LABELS = {
+    "kind:bug": ("D73A4A", "A defect"),
+    "kind:feature": ("A2EEEF", "A new capability or an improvement"),
+    "target:product": ("0E8A16", "The product: its code, its tests and its docs"),
+    "target:factory": ("FBCA04", "The factory: how the project is developed"),
+}
+
 # An issue with this label is an epic, the head of other tasks, whatever its other labels: no code is written on it
 # (SPHarness/docs/epics.md).
 EPIC_LABEL = "scale:epic"

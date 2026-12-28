@@ -121,7 +121,7 @@ the worktree. Exit 0; 1 the tag is gone; 2 ``gh`` or git failed — when the fil
 
 The two install commands, ``sync_project.py`` and ``check_project.py``, have no right of their own: an agent could
 edit the original of the rights, then widen its own. ``sync`` runs them on the files that the harness's maintainer
-published, and on those alone (``SPHarness/docs/install.md``, "Why no right for these two commands").
+published, and on those alone (``SPHarness/docs/install.md``, "Why no right for these three commands").
 """
 
 from __future__ import annotations

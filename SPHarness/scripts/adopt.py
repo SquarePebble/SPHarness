@@ -1,0 +1,620 @@
+#!/usr/bin/env python3
+"""Start the adoption of the harness, in a project that already lives and that has just added it as a submodule.
+
+The line that a person types, once, in a terminal, at the root of the project::
+
+    git submodule add -b release https://github.com/SquarePebble/SPHarness.git SPHarness && python3 SPHarness/scripts/adopt.py
+
+It leaves the branch ``sph-adoption``, with one commit that holds the harness, what ``sync_project.py`` gives and a
+skeleton of each file that the project must write (``skeletons.py``). Nothing of the project is replaced, nothing is
+pushed, and ``.claude/settings.json``, which holds the agents' rights, is left out of the commit, to be read first. The
+last thing said is what ``check_project.py`` still finds missing.
+
+**Before any change**, everything is checked, then the rights are shown and a yes is asked, in the terminal. No option
+answers in the person's place. A refusal says what to correct and how to go on. It also gives the commands that undo the
+line, but only while they can harm nothing: the index holds the harness, the last commit does not, and the branch is not
+cut (:func:`_give_up`).
+
+**Then**, in this order: the environment, first, for it needs the network; the branch; the setting of ``.gitmodules``
+that keeps the project's fetches to the project; the sync, which also makes the label of the epics; the labels of the
+lanes; the skeletons and the lines of the entry files; the commit; the project check. Each step does only what is not
+done yet, so that a run that stopped is finished by the next one. Once the last commit holds the harness, the script
+commits nothing more: what a person is writing is never committed.
+
+Exit 0: done, also when things are still missing. Exit 2: refused, or the answer was no: nothing was changed; one
+``error:`` line on stderr for each cause. Exit 1: a step failed; what was done stays, and the script, run again, goes on
+from there.
+
+No permission of the harness names this script, which writes the agents' rights (``SPHarness/docs/install.md``, "Why no
+right for these three commands").
+
+Any ``python3`` parses this file: an older one reaches the check of its version. So nothing but ``harness_env`` and
+``processes`` is imported before that check, and no syntax here is newer than theirs.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+from typing import NamedTuple
+
+import harness_env  # type: ignore[import-not-found]
+import processes  # type: ignore[import-not-found]
+
+if harness_env.too_old() is None:
+    import check_project  # type: ignore[import-not-found]
+    import harness_submodule  # type: ignore[import-not-found]
+    import project_settings  # type: ignore[import-not-found]
+    import skeletons  # type: ignore[import-not-found]
+    import sync_project  # type: ignore[import-not-found]
+    import targets  # type: ignore[import-not-found]
+
+    import utils  # type: ignore[import-not-found]
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+NAME = "SPHarness"
+BRANCH = "sph-adoption"
+MESSAGE = "Add the harness"
+URL = "https://github.com/SquarePebble/SPHarness.git"
+COMMAND = "python3 SPHarness/scripts/adopt.py"
+MODULES = ".gitmodules"
+RIGHTS = ".claude/settings.json"
+ORIGINAL = "SPHarness/install/claude-settings.json"
+PAGE = "SPHarness/docs/install.md"
+# No answer: the end of the input, or an interruption. Named here, for the formatter writes a list of exceptions as an older
+# Python cannot read it.
+_NO_ANSWER = (EOFError, KeyboardInterrupt)
+# The paths that a message names, at most.
+_NAMED = 10
+# What the broad rights can do, said when the original holds them.
+BROAD = (
+    (("git push",), "can overwrite or delete a branch of the repository"),
+    (("gh api",), "can write to any repository that your gh login can reach"),
+    (("git checkout", "git stash", "git rebase", "git branch"), "can lose work that is not pushed"),
+)
+
+
+class Refused(Exception):
+    """The adoption does not start: each cause, then how to go on, in lines."""
+
+    def __init__(self, causes: list[str], go_on: list[str]) -> None:
+        super().__init__("; ".join(causes))
+        self.causes = causes
+        self.go_on = go_on
+
+
+class StepFailed(Exception):
+    """Something could not be done, or read; the message says what, and why."""
+
+
+# --------------------------------------------------------------------------- #
+# What git says, and the way to give up: read on any Python
+# --------------------------------------------------------------------------- #
+
+
+def _git(where: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return processes.run(["git", "-C", str(where), *args], check=False)
+
+
+def _said(result: subprocess.CompletedProcess[str]) -> str:
+    """All that a failed command said."""
+    return "\n".join(filter(None, (result.stderr.strip(), result.stdout.strip()))) or f"exit {result.returncode}"
+
+
+def _top(root: Path) -> Path | None:
+    """The top of the repository that holds ``root``; ``None`` when there is none."""
+    result = _git(root, "rev-parse", "--show-toplevel")
+    return Path(os.path.realpath(result.stdout.rstrip("\n"))) if result.returncode == 0 else None
+
+
+def _committed(top: Path, path: str = NAME) -> bool:
+    """Whether the last commit holds ``path``, as a submodule, a directory or a file."""
+    result = _git(top, "ls-tree", "HEAD", "--", path)
+    return result.returncode == 0 and result.stdout != ""
+
+
+def _recorded(top: Path, path: str = NAME) -> bool:
+    """Whether the index holds ``path`` as a submodule."""
+    return _git(top, "ls-files", "-s", "--", path).stdout.startswith("160000 ")
+
+
+def _branch(root: Path) -> str:
+    """The current branch; nothing when ``HEAD`` is on none."""
+    return _git(root, "branch", "--show-current").stdout.strip()
+
+
+def _branch_exists(root: Path) -> bool:
+    return _git(root, "show-ref", "--verify", "--quiet", f"refs/heads/{BRANCH}").returncode == 0
+
+
+def _sections(top: Path) -> dict[str, str]:
+    """The submodules that ``.gitmodules`` declares: the section of each, by its path."""
+    listed = _git(top, "config", "-f", str(top / MODULES), "--get-regexp", r"^submodule\..*\.path$").stdout
+    pairs = (line.partition(" ") for line in listed.splitlines())
+    return {path: key[: -len(".path")] for key, _, path in pairs}
+
+
+def _undo(top: Path, path: str, root: Path) -> list[str]:
+    """The commands that take back all that the line did, to run in ``top``; ``path`` is the harness's there."""
+    commands = [
+        shlex.join(["git", "submodule", "deinit", "--quiet", "--force", "--", path]),
+        shlex.join(["git", "rm", "--quiet", "--force", "--", path]),
+    ]
+    if (top / path / ".git").exists():
+        kept = _git(top / path, "rev-parse", "--absolute-git-dir").stdout.rstrip("\n")
+        if kept:
+            commands.append(shlex.join(["rm", "-rf", os.path.relpath(os.path.realpath(kept), str(top))]))
+    if not _committed(top, MODULES) and set(_sections(top)) <= {path}:
+        commands.append(shlex.join(["git", "rm", "--quiet", "--force", "--", MODULES]))
+    if os.path.lexists(str(root / harness_env.VENV)):
+        commands.append(shlex.join(["rm", "-rf", os.path.relpath(str(root / harness_env.VENV), str(top))]))
+    return commands
+
+
+def _give_up(root: Path) -> list[str]:
+    """How to give the adoption up, in lines: the commands of the undo while nothing but the line was done, the section
+    of the page once the branch is cut, and nothing when the last commit holds the harness: a project that has it is
+    never told how to remove it."""
+    top = _top(root)
+    if top is None:
+        return []
+    path = os.path.relpath(os.path.join(os.path.realpath(str(root)), NAME), str(top))
+    if _committed(top, path) or not _recorded(top, path):
+        return []
+    if _branch_exists(top):
+        return [f'To give the adoption up: {PAGE}, "Give an adoption up".']
+    commands = _undo(top, path, root)
+    if top != Path(os.path.realpath(str(root))):
+        commands.insert(0, shlex.join(["cd", str(top)]))
+    return ["To give up, and remove all that the line added:", *(f"  {command}" for command in commands)]
+
+
+# --------------------------------------------------------------------------- #
+# The refusals
+# --------------------------------------------------------------------------- #
+
+
+def _line(top: Path, path: str = NAME) -> str:
+    """The line to type again: with the address that this harness was added from."""
+    section = _sections(top).get(path, f"submodule.{path}")
+    url = _git(top, "config", "-f", str(top / MODULES), "--get", f"{section}.url").stdout.strip() or URL
+    return f"{shlex.join(['git', 'submodule', 'add', '-b', 'release', url, NAME])} && {COMMAND}"
+
+
+def _some(paths: list[str]) -> str:
+    more = f" and {len(paths) - _NAMED} more" if len(paths) > _NAMED else ""
+    return ", ".join(paths[:_NAMED]) + more
+
+
+def _check_place(root: Path) -> None:
+    """The repository is one in which an adoption can start, or go on."""
+    top = _top(root)
+    if top is None:
+        raise Refused([f"no git repository holds {root}"], ["Type the line at the root of the project's repository."])
+    here = Path(os.path.realpath(str(root)))
+    if top != here:
+        line = _line(top, os.path.relpath(str(here / NAME), str(top)))
+        raise Refused(
+            [f"the harness must be at the root of the repository, {top}, and it was added in {here}"],
+            [f"Give this up with the commands below, then type the line in {top}:", f"  {line}"],
+        )
+    main = project_settings.main_checkout_of(root)
+    if main is not None and not project_settings.same_file(main, root):
+        raise Refused(
+            [f"{here} is a worktree: an adoption starts on the main checkout, {main}"],
+            [f"Give this up with the commands below, then type the line in {main}:", f"  {_line(top)}"],
+        )
+    if _git(root, "rev-parse", "--verify", "--quiet", "HEAD").returncode != 0:
+        raise Refused(
+            ["the repository has no commit, and the branch of the adoption is cut from one"],
+            [
+                "Undo the line with the commands below, make a first commit, then type the line again:",
+                f"  {_line(top)}",
+            ],
+        )
+    adopting = _branch(root) == BRANCH
+    if _committed(top) and not adopting:
+        raise Refused(
+            ["the last commit already holds the harness: there is no adoption to start"],
+            [
+                "What the project still lacks: python SPHarness/scripts/check_project.py",
+                f'Another version of the harness: {PAGE}, "Update".',
+            ],
+        )
+    if _branch_exists(root) and not adopting:
+        raise Refused(
+            [f"the branch {BRANCH} exists, and it is not the current one: an adoption was started there"],
+            [
+                f"To go on with it: git switch {BRANCH} && {COMMAND}",
+                f"To start another one, delete it (git branch -D {BRANCH}), then: {COMMAND}",
+            ],
+        )
+    if not _recorded(root):
+        raise Refused(
+            [f"{NAME}/ is no submodule of this repository, and this script adopts the harness as one"],
+            [f'Plain files are put in place by hand: {PAGE}, "Install".'],
+        )
+
+
+def _repository(root: Path) -> tuple[str, str]:
+    """The project's repository on GitHub, by its name, and why ``gh`` does not reach it: one of the two is empty."""
+    try:
+        result = utils.run_gh(
+            ["repo", "view", "--json", "nameWithOwner"], check=False, cwd=str(root), stdin=subprocess.DEVNULL
+        )
+    except OSError as exc:
+        return "", f"gh cannot be started ({exc}): install it, then run gh auth login"
+    if result.returncode == 0:
+        try:
+            return str(json.loads(result.stdout)["nameWithOwner"]), ""
+        except (ValueError, TypeError, KeyError) as exc:
+            return "", f"gh repo view gave an answer that cannot be read ({exc!r})"
+    said = next(iter(result.stderr.strip().splitlines()), f"exit {result.returncode}")
+    # gh exits with 4 when it has no login; a login that GitHub refuses is a 401.
+    if result.returncode == 4 or "HTTP 401" in result.stderr:
+        return "", f"gh is not logged in: run gh auth login ({said})"
+    return (
+        "",
+        f"gh finds no repository of this project on GitHub, and a task is an issue there: create or name it ({said})",
+    )
+
+
+def _changed(root: Path, *paths: str) -> list[str]:
+    """What ``git status`` shows of ``paths``, each file by its path."""
+    shown = _git(root, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--", *paths)
+    if shown.returncode != 0:
+        raise StepFailed(f"git status failed: {_said(shown)}")
+    return [entry[3:] for entry in shown.stdout.split("\0") if entry]
+
+
+def _own_paths() -> list[str]:
+    """Every path that the script writes, or has written, in the project."""
+    entry_files = [name for name, _ in check_project.ENTRY_FILES]
+    written = sync_project.written_paths(sync_project.INSTALL)
+    return list(dict.fromkeys([NAME, MODULES, *written, *skeletons.PLACES, *entry_files]))
+
+
+def _foreign(root: Path) -> list[str]:
+    """The changes in the tree that are not the script's own."""
+    own = {NAME, MODULES, *(_own_paths() if _branch(root) == BRANCH else [])}
+    return [path for path in _changed(root, ".", f":(exclude){harness_env.VENV.as_posix()}") if path not in own]
+
+
+def _to_commit(root: Path, paths: list[str]) -> str:
+    """How to put aside ``paths`` alone: a plain commit would take the harness too."""
+    return f"commit that change alone (git commit -- {shlex.join(paths)})"
+
+
+class Ready(NamedTuple):
+    """What the checks found: the repository on GitHub, and whether the rights are still to give."""
+
+    repository: str
+    rights: bool
+
+
+def _check(root: Path) -> Ready:
+    """Everything that can stop the adoption, before any change; raises :class:`Refused`."""
+    _check_place(root)
+    adopting, committed = _branch(root) == BRANCH, _committed(root)
+    causes: list[str] = []
+    go_on = [f"Then run: {COMMAND}"]
+    repository, unreachable = _repository(root)
+    if unreachable:
+        causes.append(unreachable)
+    found = sync_project.plan(root, sync_project.INSTALL)
+    causes += map(str, found.problems)
+    if found.problems and not committed:
+        paths = sorted({problem.path for problem in found.problems})
+        go_on.insert(0, f"Once a file that git tracks is corrected, {_to_commit(root, paths)}.")
+    rights = any(change.path == RIGHTS for change in found.changes)
+    if rights and not sys.stdin.isatty():
+        causes.append(
+            "the agents' rights need a yes typed in a terminal, and the input is not one: run this in a terminal"
+        )
+    foreign = _foreign(root)
+    if foreign:
+        causes.append(f"the tree is not clean: {_some(foreign)}")
+        if adopting:
+            alone = "" if committed else ", and nothing else, for the harness is not committed yet"
+            go_on = [
+                f"Commit or stash these changes{alone}, for example:",
+                f"  git stash push --include-untracked -- {shlex.join(foreign)}",
+                f"Then run: {COMMAND}",
+            ]
+        else:
+            go_on = [
+                "Undo the line first, with the commands below: a commit or a stash made before would take the harness too.",
+                "Then commit or stash your changes, and type the line again:",
+                f"  {_line(root)}",
+            ]
+    if causes:
+        raise Refused(causes, go_on)
+    return Ready(repository, rights)
+
+
+# --------------------------------------------------------------------------- #
+# The question
+# --------------------------------------------------------------------------- #
+
+
+def _shown(rule: str) -> str:
+    """A right as a person reads it: the command that it allows, whatever follows it."""
+    if not (rule.startswith("Bash(") and rule.endswith(")")):
+        return rule
+    command = rule[len("Bash(") : -1]
+    return command[: -len(":*")] if command.endswith(":*") else command
+
+
+def question(root: Path, repository: str) -> str:
+    """What the yes gives and what it starts."""
+    rules = sync_project.settings_original(sync_project.INSTALL)["permissions"]["allow"]
+    others = list(dict.fromkeys(_shown(rule) for rule in rules if not sync_project.names_a_script(rule)))
+    scripts = sum(sync_project.names_a_script(rule) for rule in rules)
+    broad = [
+        f"  - {', '.join(there)}: {what}"
+        for commands, what in BROAD
+        if (there := [command for command in commands if command in others])
+    ]
+    by_program: dict[str, list[str]] = {}
+    for command in others:
+        by_program.setdefault(command.split()[0], []).append(command)
+    starts = [f"  - the branch {BRANCH}" if _branch(root) != BRANCH else f"  - the rest of the branch {BRANCH}"]
+    if not _committed(root):
+        starts.append("  - one local commit on it, and nothing pushed")
+    starts.append(f"  - the labels of the tasks, visible to all, in {repository} on GitHub")
+    return "\n".join(
+        [
+            "",
+            "The harness gives Claude Code rights in this repository, so that a task runs without a prompt.",
+            "They hold for every Claude Code session in it and, once committed, for everyone who works in it.",
+            "",
+            f"What runs without asking: {scripts} rules for the harness's own scripts, and",
+            *(f"  - {', '.join(commands)}" for commands in by_program.values()),
+            "",
+            "Among them, the broad ones:",
+            *broad,
+            "",
+            "Claude Code's auto-memory is turned off here, and three hooks run a script of the harness",
+            "(SPHarness/scripts/session_guard.py): when a session starts, before each command, at the end of a turn.",
+            f"All of it is in {ORIGINAL}.",
+            "",
+            "A yes starts:",
+            *starts,
+            "",
+        ]
+    )
+
+
+def _agreed(root: Path, repository: str) -> bool:
+    """The person's answer: only ``y`` or ``yes`` is a yes."""
+    print(question(root, repository))
+    try:
+        answer = input("Give these rights and start the adoption? [y/N] ")
+    except _NO_ANSWER:
+        print()
+        return False
+    return answer.strip().lower() in ("y", "yes")
+
+
+# --------------------------------------------------------------------------- #
+# The steps after the yes
+# --------------------------------------------------------------------------- #
+
+
+def _done(result: subprocess.CompletedProcess[str], what: str) -> None:
+    if result.returncode != 0:
+        raise StepFailed(f"{what}: {_said(result)}")
+
+
+def _build(root: Path) -> None:
+    problem = harness_env.build(root)
+    if problem is not None:
+        raise StepFailed(f"the harness's environment could not be built: {problem}")
+
+
+def _cut(root: Path) -> str:
+    """Be on the branch; what to say of it, with the commit that it was cut from."""
+    before = _branch(root)
+    if before != BRANCH:
+        _done(_git(root, "switch", "--quiet", "-c", BRANCH), f"the branch {BRANCH} could not be cut")
+        return f"branch: {BRANCH}, cut from {before or 'no branch'} at {_short(root, 'HEAD')}"
+    if not _committed(root):
+        return f"branch: {BRANCH}, cut at {_short(root, 'HEAD')}"
+    # The commit that added the harness, the last one when it was added twice.
+    added = _git(root, "log", "-1", "--format=%H", "--diff-filter=A", "--", NAME).stdout.strip()
+    return f"branch: {BRANCH}, cut at {_short(root, f'{added}^')}"
+
+
+def _short(root: Path, commit: str) -> str:
+    """A commit as a person reads it: its short hash and its subject."""
+    return _git(root, "log", "-1", "--format=%h (%s)", commit).stdout.strip()
+
+
+def _keep_fetches(root: Path) -> None:
+    if harness_submodule.fetches_alone(root) is None:
+        return
+    key = f"{_sections(root).get(NAME, f'submodule.{NAME}')}.fetchRecurseSubmodules"
+    _done(_git(root, "config", "-f", str(root / MODULES), key, "false"), f"{MODULES} could not be written")
+    print(f"updated: {MODULES}")
+
+
+def _sync() -> None:
+    if sync_project.main([]) != 0:
+        raise StepFailed("sync_project.py stopped, for the cause above")
+
+
+def _labels(root: Path) -> None:
+    """One that cannot be made stops nothing: the project check then gives its command."""
+    for name, (color, description) in targets.LANE_LABELS.items():
+        made, error = utils.make_label(name, color, description, cwd=str(root))
+        if error is not None:
+            print(f"warning: the label {name} could not be made: {error}", file=sys.stderr)
+        if made:
+            print(f"created: label {name}")
+
+
+def _write(root: Path, path: str, text: str, done: str) -> None:
+    target = root / path
+    try:
+        # A file that is there keeps its mode.
+        mode = utils.private_mode(target) if target.exists() else None
+        utils.atomic_write(target, text, mode=mode)
+    except (OSError, ValueError) as exc:
+        raise StepFailed(f"{path} could not be written: {exc}") from None
+    print(f"{done}: {path}")
+
+
+def _skeletons(root: Path) -> None:
+    """Each one where nothing is; a link that leads nowhere is there."""
+    for place in skeletons.PLACES:
+        if not os.path.lexists(str(root / place)):
+            _write(root, place, skeletons.original(place), "written")
+
+
+def _with_line(text: str, wanted: str) -> str:
+    """``text`` with the line ``wanted`` at its end, with its own line ends."""
+    end = "\r\n" if "\r\n" in text else "\n"
+    if text and not text.endswith("\n"):
+        text += end
+    if text.strip():
+        text += end
+    return f"{text}{wanted}{end}"
+
+
+def _entry_file(root: Path, name: str, wanted: str) -> None:
+    """The file ``name`` holds its line: it is made with it, or receives it."""
+    path = root / name
+    try:
+        text = path.read_bytes().decode("utf-8") if path.exists() else ""
+    except (OSError, ValueError) as exc:
+        print(f"left: {name} — it cannot be read ({exc}): add the line {wanted} to it")
+        return
+    if check_project.holds_line(text, wanted):
+        return
+    new = _with_line(text, wanted)
+    if check_project.holds_line(new, wanted):
+        _write(root, name, new, "updated" if path.exists() else "written")
+    else:
+        print(f"left: {name} — it ends inside a block of code that is not closed: close it, and add the line {wanted}")
+
+
+def _entry_files(root: Path) -> None:
+    """A link is left, and named: the page that it leads to is another tool's, or would import itself."""
+    agents, claude = (name for name, _ in check_project.ENTRY_FILES)
+    linked = {name: os.readlink(root / name) for name in (agents, claude) if (root / name).is_symlink()}
+    for name, wanted in check_project.ENTRY_FILES:
+        if name in linked:
+            why = f"it is a link to {linked[name]}: make it a file of its own, with the line {wanted}"
+            print(f"left: {name} — {why}")
+        elif agents in linked:
+            print(f"left: {name} — {agents} is a link: once that is a file of its own, add the line {wanted}")
+        else:
+            _entry_file(root, name, wanted)
+
+
+def _ignored(root: Path) -> dict[str, str]:
+    """What the script wrote and git ignores, with the pattern of each."""
+    try:
+        return check_project.ignored(root, [path for path in _own_paths() if path not in (NAME, MODULES)])
+    except check_project.GitSilent as exc:
+        raise StepFailed(f"what git ignores is not known: {exc}") from None
+
+
+def _commit(root: Path) -> None:
+    """The one commit: every path of the script that git shows changed, but the rights. Made while the last commit has
+    no harness, and never again."""
+    if _committed(root):
+        return
+    paths = [path for path in _changed(root, *_own_paths()) if path != RIGHTS]
+    add = ["add", "--", *paths]
+    commit = ["commit", "-m", MESSAGE, "--", *paths]
+    for command in (add, commit):
+        result = _git(root, *command)
+        if result.returncode != 0:
+            by_hand = "\n".join(f"  {shlex.join(['git', *each])}" for each in (add, commit))
+            raise StepFailed(
+                f"the commit was refused: {_said(result)}\n"
+                f"Correct the cause, then commit by hand, with the message that the project wants:\n{by_hand}"
+            )
+    print(f"committed: {_short(root, 'HEAD')}, not pushed")
+
+
+def _say_uncommitted(root: Path) -> None:
+    hidden = _ignored(root)
+    for path, by in hidden.items():
+        print(f"not committed: {path} — git ignores it, by {by}")
+    if RIGHTS in hidden or _changed(root, RIGHTS):
+        print(f"not committed: {RIGHTS} — it holds the agents' rights: read it first, then commit it")
+
+
+def _project_check(root: Path) -> None:
+    """What is still missing, by the script itself, on the harness's interpreter: the last thing that a run says."""
+    print("\nWhat the project check says:", flush=True)
+    script = root / NAME / "scripts" / "check_project.py"
+    code = subprocess.run([harness_env.python(root), str(script)], cwd=str(root), check=False).returncode
+    if code not in (0, 1):
+        raise StepFailed(f"check_project.py stopped (exit {code})")
+
+
+def _adopt(root: Path) -> None:
+    _build(root)
+    said = _cut(root)
+    _keep_fetches(root)
+    _sync()
+    _labels(root)
+    _skeletons(root)
+    _entry_files(root)
+    _commit(root)
+    print(said)
+    _say_uncommitted(root)
+    _project_check(root)
+
+
+# --------------------------------------------------------------------------- #
+# The run
+# --------------------------------------------------------------------------- #
+
+
+def _tell(lines: list[str]) -> None:
+    sys.stdout.flush()
+    for line in lines:
+        print(line, file=sys.stderr)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="adopt.py",
+        description="Start the adoption of the harness, just added to this project as a submodule. It asks before it "
+        "changes anything.",
+    )
+    parser.parse_args(argv)
+    root = REPO_ROOT
+    old = harness_env.too_old()
+    try:
+        if old is not None:
+            raise Refused([old], ["Then run: <a newer python> SPHarness/scripts/adopt.py"])
+        ready = _check(root)
+        if ready.rights and not _agreed(root, ready.repository):
+            raise Refused(["the rights were not given: nothing was changed"], [f"To start after all: {COMMAND}"])
+    except Refused as refused:
+        _tell([*(f"error: {cause}" for cause in refused.causes), *refused.go_on, *_give_up(root)])
+        return 2
+    except StepFailed as failed:
+        _tell([f"error: {failed}", f"Then run: {COMMAND}", *_give_up(root)])
+        return 2
+    try:
+        _adopt(root)
+    except (StepFailed, KeyboardInterrupt) as failed:
+        why = str(failed) or "it was interrupted"
+        _tell([f"error: {why}", f"What was done stays. To go on from there: {COMMAND}", *_give_up(root)])
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

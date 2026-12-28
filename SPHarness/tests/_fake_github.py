@@ -111,7 +111,7 @@ _FIELDS = {
     "issue view": ISSUE_FIELDS,
     "issue list": ISSUE_FIELDS,
     "label list": ("name",),
-    "repo view": ("defaultBranchRef", "url"),
+    "repo view": ("defaultBranchRef", "nameWithOwner", "url"),
     "run list": RUN_FIELDS,
     "pr list": PULL_REQUEST,
     "pr view": PULL_REQUEST,
@@ -676,7 +676,7 @@ class FakeGitHub:
         return (0, "", "")
 
     def _on_repo_view(self, asked: _Asked, _call: Call) -> Response:
-        known = {"defaultBranchRef": {"name": self.default_branch}, "url": REPO_URL}
+        known = {"defaultBranchRef": {"name": self.default_branch}, "nameWithOwner": "acme/sample", "url": REPO_URL}
         return (0, asked.print({name: known[name] for name in asked.fields}), "")
 
     def _on_run_list(self, asked: _Asked, call: Call) -> Response:

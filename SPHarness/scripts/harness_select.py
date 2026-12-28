@@ -118,6 +118,7 @@ _EVERY = ("test_no_past_task", "test_project_traces_project")
 _LINKS = ("docs/test_doc_links_resolve",)
 # The modules that install the harness in a sample, or check an installation.
 _INSTALLERS = (
+    "test_adopt",
     "test_chain",
     "test_check_project",
     "test_harness_env",
@@ -129,7 +130,7 @@ _INSTALLERS = (
 # A test that reads a file of a place, and that the place does not list, fails and names both (SPHarness/tests/_reads.py).
 # A test that lists a directory, or checks that a file exists, reads nothing: it is here by hand (`test_models`).
 READERS: dict[str, tuple[str, ...]] = {
-    "SPHarness/README.md": _modules(*_EVERY, *_LINKS),
+    "SPHarness/README.md": _modules(*_EVERY, *_LINKS, "test_adopt"),
     "SPHarness/docs/": _modules(
         *_EVERY,
         *_LINKS,
@@ -142,7 +143,7 @@ READERS: dict[str, tuple[str, ...]] = {
     ),
     "SPHarness/docs/create-epic.md": _modules("agents/test_reviewers_run_by_script"),
     "SPHarness/docs/implement-cases.md": _modules("agents/test_prompts_match_code"),
-    "SPHarness/docs/install.md": _modules("test_chain"),
+    "SPHarness/docs/install.md": _modules("test_adopt", "test_chain"),
     "SPHarness/docs/lanes/": _modules("test_models", "test_render_agents"),
     "SPHarness/docs/led-phase.md": _modules("launchers/test_phase_mapping"),
     "SPHarness/docs/method.md": _modules("agents/test_rule_files"),
