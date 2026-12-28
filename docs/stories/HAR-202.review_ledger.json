@@ -95,6 +95,22 @@
         "F-014": "new",
         "F-015": "new"
       }
+    },
+    {
+      "n": 5,
+      "head": "7f8593a57022cee19841560a2302a13d2416a284",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {}
     }
   ],
   "findings": [
