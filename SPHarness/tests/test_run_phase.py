@@ -1,8 +1,9 @@
 """Tests for ``SPHarness/scripts/run_phase.py``: a phase of a task run as a ``claude -p`` process.
 
 ``claude`` is the fake of ``conftest.py``: it plays the turns a test scripts (``phase:<mode>``, ``resume``) and
-records each run. A turn that must still work when the test acts is started by the script run as a process of its
-own, as the orchestrator runs it.
+records each run, in the process of the tests and on their clock (``SPHarness/tests/_in_process.py``): what a test does
+while a turn works is done at its second (:meth:`Phases.beside`), and nobody waits. Four tests are on real processes
+(:meth:`Phases.really`): the start, the script that another one follows, that is killed, and that a take-over cuts.
 """
 
 from __future__ import annotations
@@ -10,19 +11,22 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from SPHarness.tests._in_process import Machine
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import Sample, write_files
-from SPHarness.tests.conftest import FakeClaude, write_conversation, write_settings, write_step
+from SPHarness.tests.conftest import FakeClaude, write_conversation, write_settings
 
 ISSUE = 7
 MODEL = "claude-test-1"
@@ -56,12 +60,38 @@ def denial(tool: str, **given: Any) -> dict:
 QUESTION = [{"init": None}, {"say": "Let me look."}, done("[phase: question] create-plan · #7")]
 
 
+class Killed(BaseException):
+    """The script is killed: it does nothing more."""
+
+
+def _dies(run: dict) -> None:
+    os.killpg(run["pid"], signal.SIGKILL)
+
+
+def _both_die(run: dict) -> None:
+    """The process of the turn, and the script that followed it: nobody writes the outcome (the Mac slept)."""
+    _dies(run)
+    raise Killed
+
+
 class Phases:
     """The sample's main checkout and a worktree, and the calls of the script from the main checkout."""
 
-    def __init__(self, sample: Sample, work: Path, claude: FakeClaude, capsys: pytest.CaptureFixture[str]) -> None:
-        self.main, self.work, self.claude, self._capsys = sample.main, work, claude, capsys
+    def __init__(
+        self,
+        sample: Sample,
+        work: Path,
+        claude: FakeClaude,
+        capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch,
+        machine: Machine,
+    ) -> None:
+        import run_phase  # type: ignore[import-not-found]
         from launchers import sessions  # type: ignore[import-not-found]
+
+        self.main, self.work, self.claude, self._capsys = sample.main, work, claude, capsys
+        self.machine, self.clock, self._monkeypatch, self._module = machine, machine.clock, monkeypatch, run_phase
+        monkeypatch.setattr(run_phase, "time", machine.clock)
 
         self.sessions = sessions
         self.record_path = sessions.record_path(work, ISSUE)
@@ -81,6 +111,36 @@ class Phases:
             sys.stdin = sys.__stdin__
         out = self._capsys.readouterr().out
         return code, json.loads(out)
+
+    def beside(self, act: Callable[[dict], object], *args: str, stdin: str = "") -> dict:
+        """The answer of the script called with ``args``, ``act`` being done while its turn works, given its run;
+        nothing when ``act`` killed the script (:class:`Killed`)."""
+        done = []
+
+        def meanwhile() -> None:
+            done.append(True)
+            act(self.run())
+
+        self.clock.after(1, meanwhile)
+        try:
+            code, out = self.call(*args, stdin=stdin)
+        except Killed:
+            return {}
+        assert done and code == 0, out
+        return out
+
+    def really(self, meanwhile: Callable[[], object] = lambda: None) -> None:
+        """From now on, real processes and the real time, ``meanwhile`` done at each pause of the script."""
+
+        def sleep(seconds: float) -> None:
+            meanwhile()
+            time.sleep(seconds)
+
+        self.machine.real = True
+        for name, value in {
+            "POLL_S": 0.02, "CHECK_S": 0, "time": SimpleNamespace(monotonic=time.monotonic, sleep=sleep),
+        }.items():  # fmt: skip
+            self._monkeypatch.setattr(self._module, name, value)
 
     def background(self, *args: str, stdin: str | None = None) -> subprocess.Popen[str]:
         """The script run as a process of its own, as the orchestrator's background command."""
@@ -125,14 +185,11 @@ def phases(
     fake_claude: FakeClaude,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
+    machine: Machine,
 ) -> Phases:
-    import run_phase  # type: ignore[import-not-found]
-
     monkeypatch.chdir(sample.main)
-    for name, value in {"POLL_S": 0.02, "EXIT_S": 2, "CHECK_S": 0}.items():
-        monkeypatch.setattr(run_phase, name, value)
     fake_claude.agents([])
-    return Phases(sample, sample_worktree, fake_claude, capsys)
+    return Phases(sample, sample_worktree, fake_claude, capsys, monkeypatch, machine)
 
 
 def _ended(process: subprocess.Popen[str]) -> dict:
@@ -162,6 +219,7 @@ def _until(check: Callable[[], bool], timeout: float = 20) -> None:
 
 
 def test_start_runs_the_phase_detached_in_auto_mode(phases: Phases) -> None:
+    phases.really()
     phases.claude.script(phase=QUESTION)
     code, out = phases.call("--start", "/create-plan", "--model", MODEL)
     assert code == 0
@@ -274,8 +332,10 @@ def test_wait_on_an_ended_turn_prints_its_outcome_at_once(phases: Phases) -> Non
     assert len(phases.claude.runs()) == 1
 
 
-def test_wait_follows_a_working_turn_to_its_end(phases: Phases) -> None:
-    phases.claude.script(phase=[{"init": None}, {"sleep": 1}, done("the end")])
+def test_wait_follows_a_working_turn_to_its_end(phases: Phases, tmp_path: Path) -> None:
+    """The turn ends once the ``--wait`` follows it."""
+    phases.really(meanwhile=(tmp_path / "followed").touch)
+    phases.claude.script(phase=[{"init": None}, {"until": str(tmp_path / "followed")}, done("the end")])
     starter = phases.background("--start", "create-plan")
     run = phases.working()
     code, out = phases.call("--wait", run["session_id"])
@@ -286,10 +346,11 @@ def test_wait_follows_a_working_turn_to_its_end(phases: Phases) -> None:
 
 def test_wait_on_a_gone_process_writes_that_the_turn_did_not_end(phases: Phases) -> None:
     """The script and the process both stopped: nobody wrote the outcome."""
+    phases.really()
     phases.claude.script(phase=[{"init": None}, {"say": "Half way."}, {"sleep": 60}, done()])
     starter = phases.background("--start", "create-plan")
     run = phases.working()
-    _until(lambda: any(r["name"] == "phase:auto" for r in phases.claude.runs()))
+    _events_say(phases, run["session_id"], "Half way.")
     starter.kill()
     starter.communicate()
     os.killpg(run["pid"], signal.SIGKILL)
@@ -310,10 +371,10 @@ def test_a_turn_goes_on_after_a_result_until_its_process_ends(phases: Phases) ->
     edit = denial("Write", file_path="/a/b.md")
     question = "Round 1 found nothing.\n\n[phase: question] create-plan · #7"
     phases.claude.script(
-        phase=[{"init": None}, {"say": "Reviewers started."}, done("", [git]), {"sleep": 3},
+        phase=[{"init": None}, {"say": "Reviewers started."}, done("", [git]), {"sleep": 600},
                {"say": "All found nothing."}, done(question, [git, edit]),
                done("No response requested.")],
-        resume=[done(""), {"init": None}, {"sleep": 3}, done("[phase: report] create-plan · #7")],
+        resume=[done(""), {"init": None}, {"sleep": 600}, done("[phase: report] create-plan · #7")],
     )  # fmt: skip
     code, out = phases.call("--start", "create-plan")
     assert code == 0 and out["ok"] is True and out["result"] == question
@@ -334,25 +395,15 @@ def test_a_process_stopped_after_a_result_did_not_end_its_turn(phases: Phases) -
     """The process is killed while it waits for its reviewers, after the result of a first turn of the agent: the
     turn was stopped, whatever that result said."""
     phases.claude.script(phase=WAITING)
-    starter = phases.background("--start", "create-plan")
-    run = phases.working()
-    _events_say(phases, run["session_id"], "Waiting for the reviewers.")
-    os.killpg(run["pid"], signal.SIGKILL)
-    out = _ended(starter)
+    out = phases.beside(_dies, "--start", "create-plan")
     assert out["ok"] is False and out["error"].startswith("Claude Code ended without finishing the turn")
     assert out["result"] == "Reviewers started."
 
 
 def test_wait_on_a_process_gone_after_a_result_writes_that_the_turn_did_not_end(phases: Phases) -> None:
     phases.claude.script(phase=WAITING)
-    starter = phases.background("--start", "create-plan")
-    run = phases.working()
-    _events_say(phases, run["session_id"], "Waiting for the reviewers.")
-    starter.kill()
-    starter.communicate()
-    os.killpg(run["pid"], signal.SIGKILL)
-    _until(lambda: phases.sessions.process_started(run["pid"]) is None)
-    code, out = phases.call("--wait", run["session_id"])
+    phases.beside(_both_die, "--start", "create-plan")
+    code, out = phases.call("--wait", phases.run()["session_id"])
     assert code == 0 and out["ok"] is False and out["error"].startswith(NOT_ENDED)
 
 
@@ -361,31 +412,24 @@ def test_wait_on_a_process_gone_after_its_question_gives_the_question(phases: Ph
     holds a line of a phase ended well, and its question is asked."""
     question = "[phase: question] create-plan · #7"
     phases.claude.script(phase=[{"init": None}, done(question), {"sleep": 60}, done()])
-    starter = phases.background("--start", "create-plan")
-    run = phases.working()
-    _events_say(phases, run["session_id"], "[phase: question]")
-    starter.kill()
-    starter.communicate()
-    os.killpg(run["pid"], signal.SIGKILL)
-    _until(lambda: phases.sessions.process_started(run["pid"]) is None)
-    code, out = phases.call("--wait", run["session_id"])
+    phases.beside(_both_die, "--start", "create-plan")
+    code, out = phases.call("--wait", phases.run()["session_id"])
     assert code == 0 and out["ok"] is True and out["result"] == question and out["error"] is None
+
+
+def _finish(phases: Phases) -> None:
+    """The finish deletes the task's record and the runs' files."""
+    phases.record_path.unlink()
+    shutil.rmtree(phases.sessions.runs_dir(phases.record_path))
 
 
 def test_a_turn_that_runs_the_finish_still_gives_its_report(phases: Phases) -> None:
     """The finish deletes the task's record and the runs' files while its turn works: the turn's report still
     reaches the orchestrator."""
-    import shutil
-
     report = "[phase: report] implement-task · #7"
-    phases.claude.script(phase=QUESTION, resume=[{"init": None}, {"say": "Finishing."}, {"sleep": 1}, done(report)])
+    phases.claude.script(phase=QUESTION, resume=[{"init": None}, {"say": "Finishing."}, {"sleep": 9}, done(report)])
     _code, started = phases.call("--start", "create-plan")
-    resumer = phases.background("--resume", started["session_id"], stdin="Finish it.")
-    phases.working()
-    _until(lambda: any(r["name"] == "resume:auto" for r in phases.claude.runs()))
-    phases.record_path.unlink()
-    shutil.rmtree(phases.sessions.runs_dir(phases.record_path))
-    out = _ended(resumer)
+    out = phases.beside(lambda _run: _finish(phases), "--resume", started["session_id"], stdin="Finish it.")
     assert out["ok"] is True and out["result"] == report and out["error"] is None
 
 
@@ -435,11 +479,12 @@ TAKE_OVER = '[orchestrator] session SMP_1 epic x\n\nThe user takes over: "mine"'
 
 
 def test_a_take_over_cuts_a_working_turn_and_starts_the_session(phases: Phases) -> None:
+    phases.really()
     phases.claude.script(phase=[{"init": None}, {"say": "Reviewing."}, {"sleep": 60}, done()])
     starter = phases.background("--start", "create-plan", "--model", MODEL)
     run = phases.working()
     session_id = run["session_id"]
-    _until(lambda: "Reviewing." in phases.outcome_file(session_id).with_suffix("").with_suffix(".jsonl").read_text())
+    _events_say(phases, session_id, "Reviewing.")
     phases.claude.background("abcd1234")
     phases.claude.agents([{"id": "abcd1234", "sessionId": session_id, "name": "SMP_7 sph-plan a b", "cwd": "/x"}])
     code, out = phases.call("--take-over", session_id, stdin=TAKE_OVER)
@@ -471,13 +516,13 @@ def test_a_take_over_whose_session_did_not_start_still_tells_the_cut(phases: Pha
     """The take-over cut the turn, then its session did not start: the run is not resumed beside a session that may
     run, and the take-over that follows tells the session that its turn was cut."""
     phases.claude.script(phase=[{"init": None}, {"say": "Reviewing."}, {"sleep": 60}, done()])
-    starter = phases.background("--start", "create-plan")
-    run = phases.working()
-    session_id = run["session_id"]
-    _events_say(phases, session_id, "Reviewing.")
-    code, out = phases.call("--take-over", session_id, stdin=TAKE_OVER)
-    assert code == 0 and out["session"] is None and out["launch_error"] and out["stopped"] is True
-    assert _ended(starter)["error"] == TAKEN_OVER
+
+    def take_over(run: dict) -> None:
+        code, out = phases.call("--take-over", run["session_id"], stdin=TAKE_OVER)
+        assert code == 0 and out["session"] is None and out["launch_error"] and out["stopped"] is True
+
+    assert phases.beside(take_over, "--start", "create-plan")["error"] == TAKEN_OVER
+    session_id = phases.run()["session_id"]
     code, refused = phases.call("--resume", session_id, stdin="Go on.")
     assert code == 1 and refused["error"] == "taken over"
     phases.claude.background("abcd1234")
@@ -492,14 +537,8 @@ def test_a_take_over_of_a_turn_whose_process_died_tells_the_cut(phases: Phases) 
     """The run's process died in the middle of its turn, with the script that followed it (the Mac slept): the
     take-over tells the session that its turn was cut, as when it stops one."""
     phases.claude.script(phase=[{"init": None}, {"say": "Reviewing."}, {"sleep": 60}, done()])
-    starter = phases.background("--start", "create-plan")
-    run = phases.working()
-    session_id = run["session_id"]
-    _events_say(phases, session_id, "Reviewing.")
-    starter.kill()
-    starter.communicate()
-    os.killpg(run["pid"], signal.SIGKILL)
-    _until(lambda: phases.sessions.process_started(run["pid"]) is None)
+    phases.beside(_both_die, "--start", "create-plan")
+    session_id = phases.run()["session_id"]
     phases.claude.background("abcd1234")
     phases.claude.agents([{"id": "abcd1234", "sessionId": session_id, "name": "SMP_7 sph-plan a b", "cwd": "/x"}])
     code, out = phases.call("--take-over", session_id, stdin=TAKE_OVER)
@@ -577,28 +616,26 @@ def test_nothing_runs_on_a_record_that_cannot_be_used(phases: Phases) -> None:
 
 
 def test_a_turn_ends_with_its_outcome_when_the_record_cannot_be_used(phases: Phases) -> None:
-    phases.claude.script(phase=[{"init": None}, {"sleep": 1}, done("the end")])
-    starter = phases.background("--start", "create-plan")
-    phases.working()
-    phases.record_path.write_text("{truncated", encoding="utf-8")
-    out = _ended(starter)
+    phases.claude.script(phase=[{"init": None}, {"sleep": 9}, done("the end")])
+    out = phases.beside(
+        lambda _run: phases.record_path.write_text("{truncated", encoding="utf-8"), "--start", "create-plan"
+    )
     assert out["ok"] is True and out["result"] == "the end"
     assert phases.record_path.read_text(encoding="utf-8") == "{truncated"
 
 
 def test_no_start_and_no_resume_beside_a_working_run(phases: Phases) -> None:
     phases.claude.script(phase=[{"init": None}, {"sleep": 60}, done()])
-    starter = phases.background("--start", "create-plan")
-    run = phases.working()
-    try:
+
+    def refused(run: dict) -> None:
         code, out = phases.call("--start", "implement-task")
         assert (code, out["error"]) == (1, "a run works")
         code, out = phases.call("--resume", run["session_id"], stdin="Go on.")
         assert (code, out["error"]) == (1, "a run works")
         assert len(phases.claude.runs()) == 1
-    finally:
-        os.killpg(run["pid"], signal.SIGKILL)
-        starter.communicate(timeout=60)
+        _dies(run)
+
+    assert phases.beside(refused, "--start", "create-plan")["ok"] is False
 
 
 @pytest.mark.parametrize(
@@ -712,17 +749,16 @@ def test_no_take_over_beside_another_run_that_works(phases: Phases) -> None:
     phases.claude.script(phase=QUESTION)
     _code, ended = phases.call("--start", "create-plan")
     phases.claude.script(phase=[{"init": None}, {"sleep": 60}, done()])
-    starter = phases.background("--start", "implement-task")
-    working = phases.working()
-    try:
+
+    def refused(working: dict) -> None:
         code, out = phases.call("--take-over", ended["session_id"], stdin=TAKE_OVER)
         assert (code, out["error"]) == (1, "a run works") and working["session_id"] in out["detail"]
         assert not any(call[0] == "--bg" for call in phases.claude.calls())
         assert phases.sessions.run_works(phases.run())
         assert phases.run(0)["taken_over"] is None
-    finally:
-        os.killpg(working["pid"], signal.SIGKILL)
-        starter.communicate(timeout=60)
+        _dies(working)
+
+    assert phases.beside(refused, "--start", "implement-task")["ok"] is False
 
 
 @pytest.mark.parametrize(
@@ -755,39 +791,27 @@ def test_no_run_beside_a_set_aside_session_that_is_open(phases: Phases) -> None:
     session_id, title = started["session_id"], "SMP_7 sph-implem a b"
     record = phases.record()
     record["earlier_sessions"] = [{"phase": "implement-task", "id": "ffff0000", "session_id": "s-1", "title": title}]
-    turn = subprocess.Popen(["sleep", "60"], start_new_session=True)
-    try:
-        phases.sessions.save(phases.record_path, record)
-        phases.claude.agents(
-            [{"id": "ffff0000", "sessionId": "s-1", "name": title, "cwd": str(phases.work), "pid": 4242}]
-        )
-        for action in (["--start", "create-plan"], ["--resume", session_id], ["--take-over", session_id]):
-            code, out = phases.call(*action, stdin=TAKE_OVER)
-            assert (code, out["error"]) == (1, "a session is open"), action
-            assert "claude rm ffff0000" in out["detail"]
-        # The run at work, too.
-        record["runs"][0].update(pid=turn.pid, started=phases.sessions.process_started(turn.pid))
-        phases.sessions.save(phases.record_path, record)
-        code, out = phases.call("--take-over", session_id, stdin=TAKE_OVER)
-        assert (code, out["error"]) == (1, "a session is open")
-        assert turn.poll() is None and phases.sessions.run_works(phases.run())
-    finally:
-        turn.kill()
-        turn.wait()
+    phases.sessions.save(phases.record_path, record)
+    phases.claude.agents([{"id": "ffff0000", "sessionId": "s-1", "name": title, "cwd": str(phases.work), "pid": 4242}])
+    for action in (["--start", "create-plan"], ["--resume", session_id], ["--take-over", session_id]):
+        code, out = phases.call(*action, stdin=TAKE_OVER)
+        assert (code, out["error"]) == (1, "a session is open"), action
+        assert "claude rm ffff0000" in out["detail"]
+    # The run at work, too.
+    turn = phases.machine.idle()
+    record["runs"][0].update(pid=turn.pid, started=phases.sessions.process_started(turn.pid))
+    phases.sessions.save(phases.record_path, record)
+    code, out = phases.call("--take-over", session_id, stdin=TAKE_OVER)
+    assert (code, out["error"]) == (1, "a session is open")
+    assert turn.poll() is None and phases.sessions.run_works(phases.run())
     assert len(phases.claude.runs()) == 1 and not any(call[0] == "--bg" for call in phases.claude.calls())
 
 
-def _cut_and_gone(phases: Phases, script: list, said: str) -> dict:
+def _cut_and_gone(phases: Phases, script: list) -> dict:
     """A turn whose process was killed, with the script that followed it: nobody wrote its outcome. The run."""
     phases.claude.script(phase=script, resume=[{"init": None}, done("[phase: report] create-plan · #7")])
-    starter = phases.background("--start", "create-plan")
-    run = phases.working()
-    _events_say(phases, run["session_id"], said)
-    starter.kill()
-    starter.communicate()
-    os.killpg(run["pid"], signal.SIGKILL)
-    _until(lambda: phases.sessions.process_started(run["pid"]) is None)
-    return run
+    phases.beside(_both_die, "--start", "create-plan")
+    return phases.run()
 
 
 def _resumed_lines() -> str:
@@ -799,25 +823,18 @@ def _resumed_lines() -> str:
 def test_start_refuses_beside_a_set_aside_run_that_works(phases: Phases) -> None:
     """Set aside, a run whose process works still works in the worktree: no second run starts beside it."""
     phases.claude.script(phase=[{"init": None}, {"sleep": 60}, done()])
-    starter = phases.background("--start", "create-plan")
-    run = phases.working()
-    try:
+
+    def refused(run: dict) -> None:
         _set_aside(phases)
-        code, out = phases.call("--start", "create-plan")
-        assert (code, out) == (
-            1,
-            {
-                "error": "a run works",
-                "detail": f"the create-plan run {run['session_id']}, set aside by a rebuilt worktree, still works",
-            },
-        )
+        detail = f"the create-plan run {run['session_id']}, set aside by a rebuilt worktree, still works"
+        assert phases.call("--start", "create-plan") == (1, {"error": "a run works", "detail": detail})
         assert len(phases.claude.runs()) == 1
-    finally:
-        os.killpg(run["pid"], signal.SIGKILL)
-        starter.communicate(timeout=60)
+        _dies(run)
+
+    phases.beside(refused, "--start", "create-plan")
     # Its turn's end, followed by the command that started it before the rebuild, is still written.
     [aside] = phases.record()["earlier_runs"]
-    assert aside["pid"] is None and phases.outcome_file(run["session_id"]).exists()
+    assert aside["pid"] is None and phases.outcome_file(aside["session_id"]).exists()
 
 
 def test_a_set_aside_run_is_resumed_only_by_resume_and_comes_back(phases: Phases) -> None:
@@ -843,32 +860,27 @@ def test_a_set_aside_run_is_not_resumed_beside_a_run_that_works(phases: Phases) 
     _code, started = phases.call("--start", "create-plan")
     _set_aside(phases)
     phases.claude.script(phase=[{"init": None}, {"sleep": 60}, done()])
-    starter = phases.background("--start", "create-plan")
-    working = phases.working()
-    try:
+
+    def refused(working: dict) -> None:
         code, out = phases.call("--resume", started["session_id"], stdin="Go on.")
         assert (code, out["error"]) == (1, "a run works") and working["session_id"] in out["detail"]
-    finally:
-        os.killpg(working["pid"], signal.SIGKILL)
-        starter.communicate(timeout=60)
+        _dies(working)
+
+    assert phases.beside(refused, "--start", "create-plan")["ok"] is False
 
 
 def test_resume_after_a_turn_that_did_not_end_adds_the_two_lines(phases: Phases) -> None:
     """Its outcome says so: the process was stopped after the result of a first turn of the agent."""
     phases.claude.script(phase=WAITING, resume=[{"init": None}, done("[phase: report] create-plan · #7")])
-    starter = phases.background("--start", "create-plan")
-    run = phases.working()
-    _events_say(phases, run["session_id"], "Waiting for the reviewers.")
-    os.killpg(run["pid"], signal.SIGKILL)
-    _ended(starter)
-    code, _out = phases.call("--resume", run["session_id"], stdin="Go on.")
+    session_id = phases.beside(_dies, "--start", "create-plan")["session_id"]
+    code, _out = phases.call("--resume", session_id, stdin="Go on.")
     assert code == 0
     assert phases.claude.runs()[-1]["stdin"] == "Go on." + _resumed_lines()
 
 
 def test_resume_after_a_process_gone_in_its_turn_adds_the_two_lines(phases: Phases) -> None:
     """Gone with no outcome, its events hold no line of a phase: its turn did not end, and its outcome is written."""
-    run = _cut_and_gone(phases, [{"init": None}, {"say": "Half way."}, {"sleep": 60}, done()], "Half way.")
+    run = _cut_and_gone(phases, [{"init": None}, {"say": "Half way."}, {"sleep": 60}, done()])
     code, out = phases.call("--resume", run["session_id"], stdin="Go on.\n")
     assert code == 0 and out["ok"] is True
     assert phases.claude.runs()[-1]["stdin"] == "Go on." + _resumed_lines()
@@ -877,7 +889,7 @@ def test_resume_after_a_process_gone_in_its_turn_adds_the_two_lines(phases: Phas
 def test_resume_after_a_process_gone_after_its_question_adds_nothing(phases: Phases) -> None:
     """The turn ended on its question before its process went: the message is its answer, as it is."""
     question = "[phase: question] create-plan · #7"
-    run = _cut_and_gone(phases, [{"init": None}, done(question), {"sleep": 60}, done()], "[phase: question]")
+    run = _cut_and_gone(phases, [{"init": None}, done(question), {"sleep": 60}, done()])
     code, _out = phases.call("--resume", run["session_id"], stdin="The user's answer")
     assert code == 0
     assert phases.claude.runs()[-1]["stdin"] == "The user's answer"
@@ -941,7 +953,7 @@ def test_a_resume_that_cannot_run_keeps_the_cut(phases: Phases, monkeypatch: pyt
     """claude could not be run: the outcome of the cut turn stays, and the next resume still tells it."""
     import run_phase  # type: ignore[import-not-found]
 
-    run = _cut_and_gone(phases, [{"init": None}, {"say": "Half way."}, {"sleep": 60}, done()], "Half way.")
+    run = _cut_and_gone(phases, [{"init": None}, {"say": "Half way."}, {"sleep": 60}, done()])
 
     def no_claude(*_args: Any, **_kwargs: Any) -> Any:
         raise OSError("no claude")
@@ -1004,16 +1016,13 @@ class Credits:
 
 
 @pytest.fixture
-def credits(phases: Phases, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Credits:
+def credits(phases: Phases, monkeypatch: pytest.MonkeyPatch) -> Credits:
     import issue_links  # type: ignore[import-not-found]
 
     found = Credits(phases)
     write_settings(phases.main, {"reviewer_api_key_helper": found.command}, "settings.local.json")
     parent = {"number": EPIC, "state": "open", "labels": ["scale:epic"]}
     monkeypatch.setattr(issue_links, "read_links", lambda _issue, **_given: {"parent": parent})
-    # For the script run as a process of its own: no GitHub.
-    write_step(tmp_path / "no-gh", "gh", "#!/bin/sh\nexit 1\n")
-    monkeypatch.setenv("PATH", f"{tmp_path / 'no-gh'}{os.pathsep}{os.environ['PATH']}")
     return found
 
 
@@ -1104,60 +1113,50 @@ def test_files_that_cannot_be_read(credits: Credits) -> None:
 def test_the_settings_file_outlives_the_finish_and_not_the_turn(credits: Credits) -> None:
     """The finish deletes the record and the runs' files while its own turn works: Claude Code still has its file, and
     the cost is still counted for the epic."""
-    import shutil
-
-    last = [KEYED, ANSWER, {"say": "Finishing."}, {"sleep": 2}, done(cost=3.5)]
+    last = [KEYED, ANSWER, {"say": "Finishing."}, {"sleep": 9}, done(cost=3.5)]
     session_id = credits.start(resume=last)["session_id"]
-    resumer = credits.phases.background("--resume", session_id, stdin="Finish it.")
-    _until(lambda: any(run["name"] == "resume:auto" for run in credits.phases.claude.runs()))
-    credits.phases.working()
-    credits.phases.record_path.unlink()
-    shutil.rmtree(credits.phases.sessions.runs_dir(credits.phases.record_path))
-    assert credits.left() == [credits.files / f"{session_id}.json"]
-    out = _ended(resumer)
+
+    def finish(_run: dict) -> None:
+        _finish(credits.phases)
+        assert credits.left() == [credits.files / f"{session_id}.json"]
+
+    out = credits.phases.beside(finish, "--resume", session_id, stdin="Finish it.")
     assert out["ok"] is True and (out["cost"], out["total"]) == (3.5, 3.5)
     assert credits.left() == []
     assert credits.module.spent(credits.repo, EPIC)["total"] == 3.5
+
+
+SILENT = {"sleep": 3600}
 
 
 @pytest.mark.parametrize(
     ("steps", "why"),
     [
         *(
-            pytest.param([retry(status), {"sleep": 60}], f"(error {status})", id=f"retry-{status}")
+            pytest.param([retry(status), SILENT], f"(error {status})", id=f"retry-{status}")
             for status in (401, 402, 403)
         ),
-        pytest.param([{"say": "Half way."}, retry(402), {"sleep": 60}], "(error 402)", id="in the middle"),
-        pytest.param([failed(429, "rate limited"), {"sleep": 60}], "(error 429: rate limited)", id="429-spent"),
-        pytest.param([failed(400, "Your credit balance is too low"), {"sleep": 60}], "credit balance", id="balance"),
+        pytest.param([{"say": "Half way."}, retry(402), SILENT], "(error 402)", id="in the middle"),
+        pytest.param([failed(429, "rate limited"), SILENT], "(error 429: rate limited)", id="429-spent"),
+        pytest.param([failed(400, "Your credit balance is too low"), SILENT], "credit balance", id="balance"),
         pytest.param(
-            [failed(400, "You have reached your specified API usage limits."), {"sleep": 60}],
+            [failed(400, "You have reached your specified API usage limits."), SILENT],
             "(error 400: You have reached your specified API usage limits.)",
             id="spend-limit",
         ),
-        pytest.param([{"sleep": 60}], "(no answer in 2 minutes)", id="silent"),
+        pytest.param([SILENT], "(no answer in 2 minutes)", id="silent"),
     ],
 )
-def test_refused_credits_end_the_turn_at_once(
-    credits: Credits, monkeypatch: pytest.MonkeyPatch, steps: list, why: str
-) -> None:
+def test_refused_credits_end_the_turn_at_once(credits: Credits, steps: list, why: str) -> None:
     """Stopped at the refusal, the account kept, and the resume tells the phase that its turn was cut."""
-    import quota  # type: ignore[import-not-found]
-
-    limit = quota.FIRST_ANSWER_S
-    if steps == [{"sleep": 60}]:
-        # Long enough for the fake to start on a loaded machine.
-        monkeypatch.setattr(quota, "FIRST_ANSWER_S", 4)
     credits.phases.claude.script(phase=[KEYED, *steps], resume=[KEYED, done()])
-    begun = time.monotonic()
     out = credits.phases.call("--start", "create-plan", "--account", "credits")[1]
-    assert time.monotonic() - begun < 30
+    begun = 118 if steps == [SILENT] else 0
+    assert begun <= credits.phases.clock.monotonic() < begun + 5
     assert out["ok"] is False and out["error"].startswith("the API credits were refused") and why in out["error"]
     # The fake keeps no conversation: with none, there is nothing to resume.
     assert "--start" in out["error"] and out["account"] == "credits"
     assert _gone(credits.last()["pid"]) and credits.left() == []
-    # The turn that answers has the real limit: stopped before the fake has started, it would leave no trace.
-    monkeypatch.setattr(quota, "FIRST_ANSWER_S", limit)
     assert credits.phases.call("--resume", out["session_id"], stdin="Go on.")[1]["account"] == "credits"
     assert credits.last()["stdin"] == "Go on." + _resumed_lines()
 
@@ -1184,14 +1183,9 @@ def test_a_refusal_that_no_script_followed_cuts_the_turn_too(credits: Credits) -
 
 
 @pytest.mark.parametrize("steps", [[retry(429), ANSWER], [retry(500)]], ids=["rate-limit", "server-error"])
-def test_a_rate_limit_that_a_retry_gets_past_and_a_long_thought_are_no_refusal(
-    credits: Credits, monkeypatch: pytest.MonkeyPatch, steps: list
-) -> None:
+def test_a_rate_limit_that_a_retry_gets_past_and_a_long_thought_are_no_refusal(credits: Credits, steps: list) -> None:
     """Nor is an API that answers with server errors alone: it is not silent."""
-    import quota  # type: ignore[import-not-found]
-
-    monkeypatch.setattr(quota, "FIRST_ANSWER_S", 4)
-    credits.phases.claude.script(phase=[KEYED, *steps, {"sleep": 5}, done(ASKS)])
+    credits.phases.claude.script(phase=[KEYED, *steps, SILENT, done(ASKS)])
     out = credits.phases.call("--start", "create-plan", "--account", "credits")[1]
     assert out["ok"] is True and out["error"] is None
 
@@ -1243,12 +1237,13 @@ def test_the_cost_goes_on_from_the_total_that_claude_code_kept(credits: Credits)
 
 
 def test_a_wait_beside_the_script_that_started_the_turn_counts_once(credits: Credits) -> None:
-    credits.phases.claude.script(phase=[KEYED, ANSWER, done("Waiting.", cost=5), {"sleep": 2}, done(ASKS, cost=8)])
-    starter = credits.phases.background("--start", "create-plan", "--account", "credits")
-    run = credits.phases.working()
-    code, out = credits.phases.call("--wait", run["session_id"])
-    assert code == 0 and (out["account"], out["cost"], out["total"]) == ("credits", 8, 8)
-    assert _ended(starter)["cost"] == 8
+    credits.phases.claude.script(phase=[KEYED, ANSWER, done("Waiting.", cost=5), {"sleep": 9}, done(ASKS, cost=8)])
+
+    def wait(run: dict) -> None:
+        code, out = credits.phases.call("--wait", run["session_id"])
+        assert code == 0 and (out["account"], out["cost"], out["total"]) == ("credits", 8, 8)
+
+    assert credits.phases.beside(wait, "--start", "create-plan", "--account", "credits")["cost"] == 8
 
 
 def test_an_epic_that_cannot_be_read_leaves_the_cost_to_the_task(
@@ -1280,13 +1275,13 @@ def test_a_take_over_goes_on_with_no_key(credits: Credits) -> None:
     credits.phases.claude.script(
         phase=[KEYED, ANSWER, done("Waiting.", cost=4), {"say": "Reviewing."}, {"sleep": 60}, done()]
     )
-    starter = credits.phases.background("--start", "create-plan", "--account", "credits")
-    session_id = credits.phases.working()["session_id"]
-    _events_say(credits.phases, session_id, "Reviewing.")
     credits.phases.claude.background("abcd1234")
-    code, out = credits.phases.call("--take-over", session_id, stdin=TAKE_OVER)
-    assert code == 0 and out["session"] == "abcd1234"
-    _ended(starter)
+
+    def take_over(run: dict) -> None:
+        code, out = credits.phases.call("--take-over", run["session_id"], stdin=TAKE_OVER)
+        assert code == 0 and out["session"] == "abcd1234"
+
+    credits.phases.beside(take_over, "--start", "create-plan", "--account", "credits")
     [launched] = [call for call in credits.phases.claude.calls() if call[:1] == ["--bg"]]
     assert "--settings" not in launched and credits.left() == []
     assert credits.module.spent(credits.repo, ISSUE)["total"] == 4
