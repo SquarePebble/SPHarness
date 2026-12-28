@@ -65,7 +65,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 1
     },
     {
       "id": "F-002",
@@ -99,7 +100,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 1
     },
     {
       "id": "F-003",
@@ -109,7 +111,7 @@
       "severity": "should-fix",
       "where": "SPHarness/scripts/tests_place.py:151",
       "title": "[discuss] `with_temporary_directory` — a run on the machine stopped by a signal leaves its temporary directory behind and never names it",
-      "note": "What becomes of the temporary directory of a run stopped by a signal? D11 and AC-7 speak only of a green run (removed) and a red one (kept and named). Options: (a) remove it, since nobody reads the files of a run they stopped, and nothing piles up; (b) keep it and name it, as for a red run. The same choice applies to the copy `sph-harness-alone-…` of `_alone` (verify.py:807), a behaviour older than this PR.",
+      "note": "A. delete them, the copy of a full run included — the user's own words: \"Ok comme toi la A\"",
       "verdict": "CONFIRMED",
       "evidence": "SPHarness/scripts/tests_place.py:145",
       "reproduces_when": "`verify.py --quick SPHarness/tests/test_verify.py --tests-in machine` stopped by Ctrl-C while pytest runs: Stopped goes through `run(...)`, so neither `_delete` nor `say` is reached",
@@ -132,8 +134,39 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: (a) remove it, the copy of a full run included — the user's decision of 28 December, \"tout faire pour revenir à moins de 3mn\": files left by earlier runs slow the tests down, and a stopped run has no result to read"
+        },
+        {
+          "round": 1,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened by the user; previous note: What becomes of the temporary directory of a run stopped by a signal? D11 and AC-7 speak only of a green run (removed) and a red one (kept and named). Options: (a) remove it, since nobody reads the files of a run they stopped, and nothing piles up; (b) keep it and name it, as for a red run. The same choice applies to the copy `sph-harness-alone-…` of `_alone` (verify.py:807), a behaviour older than this PR."
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: taken back by the orchestrator, it settles nothing — the finding is not decided: the question is asked to the user, whose answer replaces this line"
+        },
+        {
+          "round": 1,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened by the user; previous note: orchestrator's answer: taken back by the orchestrator, it settles nothing — the finding is not decided: the question is asked to the user, whose answer replaces this line"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A. delete them, the copy of a full run included — the user's own words: \"Ok comme toi la A\""
         }
-      ]
+      ],
+      "question": {
+        "needs_user": true,
+        "grave_if_true": false,
+        "note": "What becomes of the temporary directory of a run stopped by a signal? D11 and AC-7 speak only of a green run (removed) and a red one (kept and named). Options: (a) remove it, since nobody reads the files of a run they stopped, and nothing piles up; (b) keep it and name it, as for a red run. The same choice applies to the copy `sph-harness-alone-…` of `_alone` (verify.py:807), a behaviour older than this PR.",
+        "verdict": "CONFIRMED"
+      },
+      "fixed_round": 1
     },
     {
       "id": "F-004",
@@ -167,7 +200,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 1
     },
     {
       "id": "F-005",
@@ -201,7 +235,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 1
     },
     {
       "id": "F-006",
@@ -235,7 +270,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 1
     },
     {
       "id": "F-007",
@@ -269,7 +305,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 1
     },
     {
       "id": "F-008",
@@ -303,7 +340,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 1
     },
     {
       "id": "F-009",
@@ -337,7 +375,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 1
     },
     {
       "id": "F-010",
@@ -371,7 +410,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 1
     },
     {
       "id": "F-011",
@@ -405,7 +445,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 1
     }
   ],
   "lane": "feature-product"
