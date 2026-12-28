@@ -474,6 +474,8 @@ if not probe and args[0] in ("run", "build"):
     (where / (args[0] + ".tar")).write_bytes(given)
     (where / (args[0] + ".started")).touch()
 time.sleep(step.get("sleep", 0))
+if step.get("killed"):
+    os.kill(os.getpid(), 9)
 if container:
     container.unlink(missing_ok=True)
 if "error" in step:
@@ -638,7 +640,7 @@ class FakeDocker:
 
     def says(self, **steps: dict[str, Any]) -> None:
         """How it answers, by command, ``start`` being the container that is started for nothing: a time to ``sleep``,
-        then an ``error`` on stderr and an ``exit`` code; without them, it passes."""
+        then an ``error`` on stderr and an ``exit`` code, or ``killed``, the client alone; without them, it passes."""
         (self.directory / "says.json").write_text(json.dumps(steps), encoding="utf-8")
 
     def calls(self) -> list[list[str]]:

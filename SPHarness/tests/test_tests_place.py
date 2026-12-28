@@ -7,8 +7,10 @@ does with them, with a real Docker, is seen at each pre-commit run of the machin
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -156,6 +158,13 @@ def test_a_docker_that_cannot_serve_stops_nothing(
     assert fake_docker.runs() == fake_docker.containers() == []
 
 
+def test_a_client_that_was_killed_leaves_no_container(place: Any, tree: Path, fake_docker: FakeDocker) -> None:
+    write_settings(tree, {"tests_in": "docker"}, "settings.local.json")
+    fake_docker.says(run={"killed": True})
+    assert place.main(["--", "x"]) != 0
+    assert len(fake_docker.runs()) == 1 and fake_docker.containers() == []
+
+
 def test_the_image_is_built_once_and_from_three_files(place: Any, fake_docker: FakeDocker) -> None:
     said: list[str] = []
     assert place.prepare(said.append) is None
@@ -184,6 +193,28 @@ def test_half_the_cores_on_macos(place: Any, monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.delenv(workers)
     monkeypatch.setattr(sys, "platform", "linux")
     assert workers not in place.environment()
+
+
+def test_a_run_that_is_stopped_lets_pytest_end(small_harness: Path) -> None:
+    """The signal reaches both, as from the terminal or ``verify.py``: pytest, here a stand-in, ends its own way."""
+    there, over = small_harness / "there", small_harness / "over"
+    write_harness_python(
+        small_harness, f"#!/bin/sh\ntrap 'sleep 0.5; touch \"{over}\"; exit 2' INT\ntouch '{there}'\nsleep 60\n"
+    )
+    run = subprocess.Popen(
+        [sys.executable, "SPHarness/scripts/tests_place.py", "--", "x"],
+        cwd=small_harness,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    while not there.exists():
+        assert run.poll() is None, run.communicate()
+        time.sleep(0.02)
+    os.killpg(run.pid, signal.SIGINT)
+    _, err = run.communicate(timeout=30)
+    assert (run.returncode, err.splitlines()[-1]) == (130, "[tests] stopped by SIGINT")
+    assert over.exists()
 
 
 def test_a_path_given_in_full_or_through_a_link_is_relative(place: Any, tree: Path) -> None:

@@ -157,7 +157,8 @@ machine (`SPHarness/scripts/verify_lock.py`).
   variable `SPH_VERIFY_LOCK`, set and not empty, names another file, a
   leading `~` being the home; a relative path, which would give each
   worktree its own lock, is no lock (the warning below). Beside it,
-  `verify.lock.next` is held by the run whose turn is next, and
+  `verify.lock.next` is held by the run whose turn is next,
+  `verify.lock.alone` by those that wait to be alone, and
   `verify.lock.1`, `.2`, … by the runs that share. The
   lock is the operating system's (`flock`): the kernel frees it when its
   holder ends, killed included, so no lock is ever left behind.

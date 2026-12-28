@@ -716,12 +716,15 @@ def _harness_parts(run: _Run, where: str, paths: list[str]) -> None:
 def _of_this_machine(paths: list[str]) -> list[str]:
     """What of ``paths``, arguments of a run of the harness's tests, may hold a test of the machine: a file or a node id
     as it is, a directory by its modules."""
-    modules = harness_select.machine_modules(REPO_ROOT)
     found: list[str] = []
     for path in paths:
         where = Path(os.path.normpath(REPO_ROOT / path.partition("::")[0]))
-        inside = [module for module in modules if (REPO_ROOT / module).is_relative_to(where)]
-        found += [path] if inside and where.is_file() else inside
+        modules = harness_select.machine_modules(where)
+        found += (
+            [module.relative_to(REPO_ROOT).as_posix() for module in modules]
+            if where.is_dir()
+            else [path] * len(modules)
+        )
     return list(dict.fromkeys(found))
 
 

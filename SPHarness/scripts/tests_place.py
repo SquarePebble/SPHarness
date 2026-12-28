@@ -69,6 +69,8 @@ MACHINE, DOCKER = project_settings.TESTS_PLACES
 # The place that `verify.py` decided, for the processes it starts.
 VARIABLE = "SPH_TESTS_IN"
 WORKERS = "PYTEST_XDIST_AUTO_NUM_WORKERS"
+# How long pytest has to end by itself once it was asked to, in seconds: less than its caller gives (processes.GRACE).
+PYTEST_GRACE = 3.0
 NO_TESTS = 5  # the exit code of pytest when it is given no test, or deselects them all
 
 _SCRIPTS = Path(__file__).resolve().parent
@@ -163,9 +165,20 @@ def _delete(directory: Path) -> None:
 def _on_the_machine(arguments: list[str]) -> int:
     cmd = [harness_env.python(TREE), "-m", "pytest", *arguments]
     env = environment()
-    return with_temporary_directory(
-        lambda option: subprocess.run([*cmd, option], cwd=str(TREE), env=env, check=False).returncode, _say
-    )
+
+    def run(option: str) -> int:
+        # In the group of this process: the signal that stops it, and the kill that may follow, reach pytest by it.
+        process = subprocess.Popen([*cmd, option], cwd=str(TREE), env=env)
+        try:
+            return process.wait()
+        except processes.Stopped:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(PYTEST_GRACE)
+            process.kill()
+            process.wait()
+            raise
+
+    return with_temporary_directory(run, _say)
 
 
 # --------------------------------------------------------------------------- #
@@ -292,8 +305,8 @@ def _in_docker(arguments: list[str], whole: bool) -> int:
                 process.kill()
                 process.wait()
                 raise
-            # Docker's own codes: the container may be there, not started.
-            if code < 125:
+            # Else the container may still be there: the codes of Docker itself, or a client that a signal ended.
+            if 0 <= code < 125:
                 over()
     if code == _TIMED_OUT:
         _say(f"stopped after {LIMIT / 60:.0f} minutes, the limit of a container")

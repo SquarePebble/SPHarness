@@ -87,11 +87,13 @@ def git(where: Path, *args: str, check: bool = True) -> subprocess.CompletedProc
     return subprocess.run(["git", *IDENTITY, *args], cwd=str(where), capture_output=True, text=True, check=check)
 
 
-def write_python(tree: Path) -> None:
-    """``<tree>/.sph/venv/bin/python``: a wrapper of the tests' interpreter, which has the harness's packages."""
+def write_python(tree: Path, *, tools: bool = False) -> None:
+    """``<tree>/.sph/venv/bin/python``: a wrapper of the tests' interpreter, which has the harness's packages. ``tools``:
+    it has ruff and mypy too, which pass; those of the tests may lack them, as in a container."""
     python = tree / ".sph" / "venv" / "bin" / "python"
     python.parent.mkdir(parents=True, exist_ok=True)
-    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+    passing = 'case "$2" in ruff | mypy) exit 0 ;; esac\n' if tools else ""
+    python.write_text(f'#!/bin/sh\n{passing}exec "{sys.executable}" "$@"\n', encoding="utf-8")
     python.chmod(0o755)
 
 
@@ -248,7 +250,7 @@ def make_tree(root: Path, harness: Path, *, light: bool = False) -> Tree:
     """A task tree ``root``: a git repository, one commit, that holds the command, the release step and a copy of
     ``harness`` at no published version, whether or not this repository has one; git ignores what a main checkout of
     this repository has of its own. ``light``: its harness is left two tests, for the release step, which runs them
-    all."""
+    all, and its environment has the tools of the checks."""
     root.mkdir(parents=True)
     gate_helpers.copy_harness(harness, root)
     (root / "SPHarness" / "VERSION").unlink(missing_ok=True)
@@ -263,7 +265,7 @@ def make_tree(root: Path, harness: Path, *, light: bool = False) -> Tree:
     git(root, "init", "-q")
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "the tree")
-    write_python(root)
+    write_python(root, tools=light)
     return Tree(root)
 
 

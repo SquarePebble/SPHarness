@@ -1621,6 +1621,9 @@ def test_the_part_of_this_machine(
         return given
 
     assert vf.main(["--commit"]) == 0
+    # The container takes them too: the same modules, with no choice among their tests.
+    in_docker = ["--", "SPHarness/tests", *SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto"]
+    assert [cmd[2:] for cmd in fake_pytest.cmds() if cmd[1].endswith("tests_place.py")] == [in_docker]
     assert here() == [[MARKED[0], module, MARKED[1], *expression]]
     assert MACHINE_PART in capfd.readouterr().err.splitlines()
 

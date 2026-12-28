@@ -12,8 +12,10 @@ default. A run of 1 holds the file alone, as every harness did before there was
 a number. A run of a higher one shares it, and holds one place among its
 number, ``<file>.1`` to ``<file>.<n>``: so a run of 1 is never beside another,
 and where two numbers above 1 meet, the higher holds. A run waits at a
-door, ``<file>.next``, which it holds until its turn has come: those that share
-do not pass one that waits to be alone.
+door, ``<file>.next``, which it holds until its turn has come. The door keeps no
+order among those that wait for it, so a run that waits to be alone also
+holds a mark, ``<file>.alone``: those that share leave the door to it, and do
+not pass it.
 
 :func:`turn` takes its turn at once when it can. Else it prints one line that
 names a holder and the file, then tries again at short intervals, or gives up
@@ -109,6 +111,7 @@ class _Files:
         try:
             self.main = self._open(path)
             self.door = self._open(path.with_name(f"{path.name}.next"))
+            self.mark = self._open(path.with_name(f"{path.name}.alone"))
             places = range(1, at_once + 1) if self.shared else ()
             self.places = [self._open(path.with_name(f"{path.name}.{number}")) for number in places]
         except OSError:
@@ -129,11 +132,25 @@ class _Files:
 
     def take(self) -> bool:
         """Take the turn if it has come: the door first, then the lock, alone or with a place."""
-        self.at_door = self.at_door or _lock(self.door)
+        if not self.shared:
+            _lock(self.mark, fcntl.LOCK_SH)  # several may wait to be alone; it is had at the next try at the latest
+        self.at_door = self.at_door or self._reach_door()
         if not self.at_door or not self._enter():
             return False
+        fcntl.flock(self.mark, fcntl.LOCK_UN)
         fcntl.flock(self.door, fcntl.LOCK_UN)
         return True
+
+    def _reach_door(self) -> bool:
+        """Take the door, which a run that shares leaves to one that waits to be alone."""
+        if not _lock(self.door):
+            return False
+        if not self.shared:
+            return True
+        # Read once at the door: a run that marks itself later finds the door held, and comes next.
+        free = _lock(self.mark)
+        fcntl.flock(self.mark if free else self.door, fcntl.LOCK_UN)
+        return free
 
     def _enter(self) -> bool:
         if not self.shared:
@@ -154,20 +171,28 @@ class _Files:
         """A run that is at work: the one that is alone, or one of those that share, whatever their number."""
         if _lock(self.main, fcntl.LOCK_SH):
             fcntl.flock(self.main, fcntl.LOCK_UN)
-            for place in sorted(self.path.parent.glob(f"{self.path.name}.[0-9]*")):
-                with contextlib.suppress(OSError), open(place, "rb") as file:
-                    if not _lock(file.fileno()):
-                        return _written(file.fileno())
+            return self._sharer() or _written(self.main)
         return _written(self.main)
+
+    def _sharer(self) -> str | None:
+        """What one of the runs that share the lock wrote in its place; ``None`` when none is there."""
+        for place in sorted(self.path.parent.glob(f"{self.path.name}.[0-9]*")):
+            with contextlib.suppress(OSError), open(place, "rb") as file:
+                if not _lock(file.fileno()) and (line := _written(file.fileno())) != UNKNOWN:
+                    return line
+        return None
 
     def sign(self, line: str) -> None:
         for fd in self.mine:
             _write(fd, line)
 
-    def erase(self) -> None:
-        """This run is no longer to be named, in the file that it holds alone."""
-        if self.mine:
-            _write(self.mine[0], "")
+    def erase(self, line: str) -> None:
+        """This run, which signed ``line``, is no longer to be named: the main file, when it still names it, names
+        another run that shares the lock, if there is one."""
+        _write(self.mine[0], "")
+        if self.shared and _written(self.main) == line.strip():
+            other = self._sharer()
+            _write(self.main, f"{other}\n" if other else "")
 
 
 def _wait(files: _Files, path: Path, at_once: int, limit: float) -> None:
@@ -220,7 +245,8 @@ def turn(mode: str, tree: Path, at_once: int = 1, limit: float | None = None) ->
         except OSError as exc:
             yield _unlocked(path, exc.strerror or str(exc))
             return
-        files.sign(f"pid {os.getpid()} (verify.py {mode} in {tree})\n")
+        signature = f"pid {os.getpid()} (verify.py {mode} in {tree})\n"
+        files.sign(signature)
         previous = os.environ.get(HELD_VARIABLE)
         os.environ[HELD_VARIABLE] = str(path)
         try:
@@ -230,6 +256,6 @@ def turn(mode: str, tree: Path, at_once: int = 1, limit: float | None = None) ->
                 os.environ.pop(HELD_VARIABLE, None)
             else:
                 os.environ[HELD_VARIABLE] = previous
-            files.erase()
+            files.erase(signature)
     finally:
         files.close()

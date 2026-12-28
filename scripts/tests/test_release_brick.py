@@ -252,7 +252,15 @@ def test_a_brick_that_cannot_run(tree: Tree, project: Sample, name: str) -> None
     (tree.root / ".sph" / "venv" / "bin" / "python").unlink()
     no_python = brick(tree, name, NEW)
     assert no_python.code == 2
-    assert "harness_env.py --setup" in no_python.err
+    assert "harness_env.py --setup --lint" in no_python.err
+
+    # An environment built without the tools of the checks.
+    no_tool = tree.root / ".sph" / "venv" / "bin" / "python"
+    no_tool.write_text('#!/bin/sh\n[ "$2" != mypy ]\n', encoding="utf-8")
+    no_tool.chmod(0o755)
+    without = brick(tree, name, NEW)
+    assert without.code == 2
+    assert "mypy is missing" in without.err and "--setup --lint" in without.err
 
     assert version(tree) == before
     assert changed(tree) == []

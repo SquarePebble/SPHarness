@@ -53,7 +53,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import try_harness
-from try_harness import verify_lock
+from try_harness import processes, verify_lock
 
 TREE = Path(__file__).resolve().parents[1]
 VERSION = TREE / "SPHarness" / "VERSION"
@@ -168,19 +168,17 @@ def run(version: str) -> int:
     except try_harness.Refused as exc:
         print(exc, flush=True)
         return 1
-    for each in try_harness.SIGNALS:
-        signal.signal(each, try_harness._interrupted)
     try:
-        with verify_lock.turn("release", TREE, limit=WAIT):
+        with processes.stoppable(), verify_lock.turn("release", TREE, limit=WAIT):
             stop = Stop()
-            for each in try_harness.SIGNALS:
+            for each in processes.SIGNALS:
                 signal.signal(each, stop)
             report = Report({project.name for project in projects})
             if _start([str(TESTS), "--full"], stop, report, report.say) or stop.signals:
                 report.say("the release is refused: all the tests must first pass on this machine")
                 return 1
             return _publishable(version, stop, report)
-    except verify_lock.GaveUp, try_harness.Interrupted:
+    except verify_lock.GaveUp, processes.Stopped:
         return 1
 
 

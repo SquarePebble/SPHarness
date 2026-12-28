@@ -118,6 +118,38 @@ def test_as_many_at_once_as_the_number(lock_holder: Callable[..., LockHolder]) -
     third.has_its_turn()
 
 
+def test_a_run_alone_that_finds_the_door_held_comes_next(lock_holder: Callable[..., LockHolder]) -> None:
+    """One that shares, and came before, holds the door: once it has its turn, those that come later do not pass."""
+    first, second = lock_holder("--commit", "/one", 2), lock_holder("--commit", "/two", 2)
+    before = lock_holder("--commit", "/three", 2, waits=True)
+    alone = lock_holder("--full", "/alone", waits=True)
+    after = [lock_holder("--commit", f"/after-{number}", 2, waits=True) for number in range(3)]
+    first.release()
+    before.has_its_turn()
+    second.release()  # there is a place for one of those that came later
+    for each in after:
+        assert each.still_waits()
+    before.release()
+    alone.has_its_turn()
+    alone.release()
+    after[0].kill()
+    after[1].kill()
+    after[2].has_its_turn()
+
+
+def test_the_main_file_names_a_run_that_still_works(vl: Any, lock_holder: Callable[..., LockHolder]) -> None:
+    """An older harness reads this file alone: the run that ends first gives it the name of the one that goes on."""
+    first, second = lock_holder("--commit", "/one", 2), lock_holder("--commit", "/two", 2)
+    assert vl.lock_path().read_text(encoding="utf-8").startswith(f"pid {second.pid} ")
+    second.release()
+    assert vl.lock_path().read_text(encoding="utf-8") == f"pid {first.pid} (verify.py --commit in /one)\n"
+    third = lock_holder("--commit", "/three", 2)
+    first.release()
+    assert vl.lock_path().read_text(encoding="utf-8").startswith(f"pid {third.pid} ")
+    third.release()
+    assert vl.lock_path().read_text(encoding="utf-8") == ""
+
+
 @pytest.mark.parametrize("older", [False, True], ids=["this harness", "an older one"])
 def test_a_run_alone_has_its_turn(vl: Any, lock_holder: Callable[..., LockHolder], older: bool) -> None:
     """A run of 1 is beside no other one, and those that share do not pass it while it waits. An older harness holds

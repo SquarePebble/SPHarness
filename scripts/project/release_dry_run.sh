@@ -18,7 +18,14 @@ if [ -z "${1:-}" ]; then
     exit 2
 fi
 if [ ! -x "$python" ]; then
-    echo "error: $python is missing — run: python3 SPHarness/scripts/harness_env.py --setup" >&2
+    echo "error: $python is missing — run: python3 SPHarness/scripts/harness_env.py --setup --lint" >&2
     exit 2
 fi
+# The checks that the step runs before the tests (scripts/project/verify.sh check).
+for tool in ruff mypy; do
+    if ! "$python" -m "$tool" --version >/dev/null 2>&1; then
+        echo "error: $tool is missing — run: python3 SPHarness/scripts/harness_env.py --setup --lint" >&2
+        exit 2
+    fi
+done
 exec "$python" scripts/release_trial.py dry-run
