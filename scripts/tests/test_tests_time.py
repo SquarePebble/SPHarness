@@ -124,13 +124,24 @@ def test_what_is_missing_is_said(say: Callable[..., list[str]], github: FakeGitH
     """One read that fails leaves the others; a comment that cannot be written, the text."""
     github.refuse = {"run list", "pr comment"}
     lines = say([(OWN, 60)], _docker({"XX_1": 70, OWN: 80}))
-    assert lines[2].startswith("- GitHub: no time yet")
+    unread = (
+        "- GitHub: the time of this task could not be read; the time before could not be read; reference, 1 min 40 s."
+    )
+    assert lines[2] == unread
     assert "1 min 20 s" in lines[3] and "before, 1 min 10 s (#21)" in lines[3]
     assert any(line.startswith("Could not be read: gh run list failed") for line in lines)
     assert lines[-1].startswith("This text could not be written on the pull request: gh pr comment failed")
 
-    github.refuse, github.explode = set(), {"pr view", "pr list"}
-    lines = say([(OWN, 60)], [])
+    # What was not read is never said to be missing, and one read does not stop the next one.
+    github.refuse = {"run view"}
+    github.during("run view", github.refuse.clear, after=True)
+    lines = say([(OWN, 60), ("XX_1", 70)], [])
+    assert lines[2].startswith("- GitHub: the time of this task could not be read; before, 1 min 10 s (#21)")
+
+    github.explode = {"pr view", "pr list"}
+    lines = say([(OWN, 60)], _docker({OWN: 80}))
+    assert lines[2] == unread
+    assert "in Docker: the time of this task could not be read; the time before could not be read" in lines[3]
     assert any("gh pr view could not run" in line and "gh pr list could not run" in line for line in lines)
 
 
