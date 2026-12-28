@@ -340,10 +340,6 @@ def _gh_answers(code: int, said: str) -> Callable[[Adoption], None]:
     return change
 
 
-def _started_elsewhere(adoption: Adoption) -> None:
-    adoption.git("branch", BRANCH)
-
-
 def _untracked(adoption: Adoption) -> None:
     adoption.put("notes.txt", "mine\n")
 
@@ -356,26 +352,103 @@ def _taken_name(adoption: Adoption) -> None:
 
 
 @pytest.mark.parametrize(
-    ("change", "causes", "undo"),
+    ("change", "causes"),
     [
-        (_gh_answers(4, "To get started with GitHub CLI, please run:  gh auth login"), ["gh is not logged in"], True),
-        (_gh_answers(1, "no git remotes found"), ["gh finds no repository of this project"], True),
-        (_started_elsewhere, [f"the branch {BRANCH} exists"], False),
-        (_untracked, ["the tree is not clean: notes.txt"], True),
-        (_taken_name, [".github/workflows/sph-harness.yml: the harness writes a file of this name"], True),
+        (_gh_answers(4, "To get started with GitHub CLI, please run:  gh auth login"), ["gh is not logged in"]),
+        (_gh_answers(1, "no git remotes found"), ["gh finds no repository of this project"]),
+        (_untracked, ["the tree is not clean: notes.txt"]),
+        (_taken_name, [".github/workflows/sph-harness.yml: the harness writes a file of this name"]),
     ],
-    ids=["no-login", "no-repository", "branch", "not-clean", "sync"],
+    ids=["no-login", "no-repository", "not-clean", "sync"],
 )
-def test_a_refusal_changes_nothing(
-    adoption: Adoption, change: Callable[[Adoption], None], causes: list[str], undo: bool
-) -> None:
+def test_a_refusal_changes_nothing(adoption: Adoption, change: Callable[[Adoption], None], causes: list[str]) -> None:
     change(adoption)
     said = adoption.refused()
     errors = _of("error", said)
     assert len(errors) == len(causes) and all(error.startswith(c) for error, c in zip(errors, causes, strict=True))
     assert adoption.asked == 0
-    assert (UNDO in said, GIVE_UP in said) == (undo, not undo)
+    assert UNDO in said and GIVE_UP not in said
     assert any(COMMAND in line for line in said)
+
+
+def _printed(said: list[str], after: str) -> str:
+    """The commands printed under the line that starts with ``after``, the run of the script left out."""
+    start = next(i for i, line in enumerate(said) if line.startswith(after)) + 1
+    end = next((i for i, line in enumerate(said[start:], start) if not line.startswith("  ")), len(said))
+    return "\n".join(line.strip().removesuffix(COMMAND).removesuffix(" && ") for line in said[start:end])
+
+
+@pytest.mark.parametrize("again", [False, True], ids=["left", "line-typed-again"])
+@pytest.mark.parametrize("other", [False, True], ids=["alone", "another-submodule"])
+@pytest.mark.parametrize("way", ["go on", "start another one"])
+def test_an_adoption_started_on_its_branch(bare: Adoption, again: bool, other: bool, way: str) -> None:
+    """Back on the branch of the project, each of the two ways that the refusal prints works. Deleting the branch loses
+    what was written there: it says so."""
+    if other:
+        bare.shell(f"git submodule add file://{bare.harness.origin} lib")
+        bare.commit()
+    bare.add()
+    bare.run()
+    bare.commit("the rights, read")
+    bare.git("switch", "-q", SAMPLE_BASE)
+    if again:
+        bare.add()
+    said = bare.refused()
+    assert f"the branch {BRANCH} exists" in said[0]
+    assert UNDO not in said
+    [deletion] = [line for line in said if line.startswith("To start another one")]
+    assert "loses" in deletion and "Give an adoption up" in deletion
+
+    bare.shell(_printed(said, f"To {way}"))
+    bare.run()
+    assert bare.git("branch", "--show-current") == BRANCH
+    assert bare.git("log", "--format=%s", f"{SAMPLE_BASE}..{BRANCH}").splitlines() == (
+        ["the rights, read", "Add the harness"] if way == "go on" else ["Add the harness"]
+    )
+
+
+def _claude_elsewhere(adoption: Adoption) -> None:
+    (adoption.root / ".claude").rename(adoption.root / "tools")
+    (adoption.root / ".claude").symlink_to("tools")
+
+
+def _rights_elsewhere(adoption: Adoption) -> None:
+    (adoption.root / RIGHTS).rename(adoption.root / "rights.json")
+    (adoption.root / RIGHTS).symlink_to("../rights.json")
+
+
+def _docs_a_submodule(adoption: Adoption) -> None:
+    adoption.shell(f"git submodule add file://{adoption.harness.origin} docs")
+
+
+@pytest.mark.parametrize(
+    ("change", "named"),
+    [(_claude_elsewhere, ".claude"), (_rights_elsewhere, RIGHTS), (_docs_a_submodule, "docs")],
+    ids=["linked-directory", "linked-settings", "submodule"],
+)
+def test_a_place_that_git_cannot_commit_is_refused(
+    bare: Adoption, change: Callable[[Adoption], None], named: str
+) -> None:
+    """Before the question: the run would else end on an error after its commit, each time."""
+    change(bare)
+    bare.commit()
+    bare.add()
+    said = bare.refused()
+    assert (bare.asked, len(_of("error", said))) == (0, 1)
+    assert said[0].startswith(f"error: {named}: it is a ")
+
+
+def test_a_file_in_the_way_is_moved_and_committed_alone(adoption: Adoption) -> None:
+    """The command that is printed, with the new path named, leaves the harness staged, and the script goes on."""
+    _taken_name(adoption)
+    said = adoption.refused()
+    [command] = [line.strip() for line in said if line.startswith("  git add --all")]
+    (adoption.root / ".github/workflows/sph-harness.yml").rename(adoption.root / ".github/workflows/ours.yml")
+    adoption.shell(command.replace(" &&", " .github/workflows/ours.yml &&") + " .github/workflows/ours.yml")
+    # The two paths, which git shows as one move, and nothing of the harness.
+    assert adoption.committed() == {".github/workflows/ours.yml"}
+    adoption.run()
+    assert "SPHarness" in adoption.committed()
 
 
 @pytest.mark.parametrize("answer", ["n", "", "yep", None])
@@ -552,7 +625,8 @@ def test_the_question_shows_the_rights(adoption: Adoption) -> None:
     listed = {command for line in asked.splitlines() if line.startswith("  - ") for command in line[4:].split(", ")}
     assert {re.sub(r"^Bash\(|(:\*)?\)$", "", rule) for rule in others} <= listed
     assert f"{len(rules) - len(others)} rules" in asked
-    for needed in ("acme/sample", BRANCH, "SPHarness/install/claude-settings.json", "auto-memory", "hooks"):
+    hooks = "3 hooks run SPHarness/scripts/session_guard.py: "
+    for needed in ("acme/sample", BRANCH, "SPHarness/install/claude-settings.json", "auto-memory", hooks):
         assert needed in asked, needed
 
 
@@ -591,6 +665,10 @@ def _already_there(adoption: Adoption) -> None:
     adoption.put("AGENTS.md", f"{METHOD}\n")
 
 
+def _blank_end(adoption: Adoption) -> None:
+    adoption.put("CLAUDE.md", "Ours.\n\n")
+
+
 def _open_fence(adoption: Adoption) -> None:
     adoption.put("CLAUDE.md", "```\nnever closed\n")
 
@@ -611,6 +689,7 @@ def _open_fence(adoption: Adoption) -> None:
         ),
         (_windows_ends, [], {"CLAUDE.md": "# Ours\r\n\r\nNo last line end.\r\n\r\n@AGENTS.md\r\n"}),
         (_already_there, [], {"CLAUDE.md": "@AGENTS.md\n\nOurs.\n", "AGENTS.md": f"{METHOD}\n"}),
+        (_blank_end, [], {"CLAUDE.md": "Ours.\n\n@AGENTS.md\n"}),
         (_open_fence, ["CLAUDE.md"], {"CLAUDE.md": "```\nnever closed\n"}),
     ],
 )
@@ -628,6 +707,20 @@ def test_entry_files(
         assert {path: files[path].decode() for path in expected} == expected
     if "AGENTS.md" not in expected:
         assert MARK in (bare.root / "AGENTS.md").read_text(encoding="utf-8")
+
+
+def test_an_entry_file_whose_name_has_other_capitals(bare: Adoption) -> None:
+    """On a disk that ignores them, git tracks it under its own name: the line would be written, and never committed."""
+    if not (bare.root / "claude.MD").exists():
+        pytest.skip("this disk tells capitals apart: the two are two files")
+    bare.git("mv", "CLAUDE.md", "claude.md")
+    bare.commit()
+    bare.add()
+    for _ in range(2):
+        said, _ = bare.run()
+        [line] = _of("left", said)
+        assert line.startswith("CLAUDE.md — ") and "claude.md" in line
+        assert bare.status() == [f" M {RIGHTS}"]
 
 
 def test_a_project_without_claude_md_gets_its_line_alone(bare: Adoption) -> None:

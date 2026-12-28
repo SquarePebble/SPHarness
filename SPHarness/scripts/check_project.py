@@ -308,17 +308,21 @@ def ignored(root: Path, paths: list[str]) -> dict[str, str]:
 
 def _ignored(root: Path) -> list[Line]:
     """The files to commit that git ignores: missing for what the sync writes and the settings, a note for the others
-    that the project writes."""
+    that the project writes. Git is asked for those apart: it answers nothing at all when one path is behind a link or
+    inside a submodule, which asks nothing of the project."""
     needed = [*sync_project.written_paths(sync_project.INSTALL), SETTINGS]
     written = [*skeletons.PLACES, *(name for name, _ in ENTRY_FILES)]
-    try:
-        hidden = ignored(root, list(dict.fromkeys([*needed, *written])))
-    except GitSilent as exc:
-        return [Line(MISSING, "what git ignores", str(exc))]
-    return [
-        Line(MISSING if path in needed else NOTE, f"{path}, in git", f"git ignores it, by {by}: change that pattern")
-        for path, by in hidden.items()
-    ]
+    lines = []
+    for state, paths in ((MISSING, needed), (NOTE, [path for path in dict.fromkeys(written) if path not in needed])):
+        try:
+            hidden = ignored(root, paths)
+        except GitSilent as exc:
+            return [*lines, Line(state, "what git ignores", str(exc))]
+        lines += [
+            Line(state, f"{path}, in git", f"git ignores it, by {by}: change that pattern")
+            for path, by in hidden.items()
+        ]
+    return lines
 
 
 def _installed(root: Path) -> list[Line]:

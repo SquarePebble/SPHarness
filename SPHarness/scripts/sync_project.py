@@ -230,16 +230,18 @@ def _list(value: Any, what: str) -> list[Any]:
     return value
 
 
-def names_a_script(rule: str) -> bool:
-    """Whether a permission or the command of a hook names a script of the harness, which makes it the harness's."""
-    return _SCRIPT.search(rule) is not None
+def script_in(text: str) -> str | None:
+    """The first script of the harness that a permission or the command of a hook names, which makes it the
+    harness's."""
+    found = _SCRIPT.search(text)
+    return found[0] if found else None
 
 
 def _merged_allow(current: list[Any], original: list[str]) -> list[str]:
     """The rules that are there, in their order, without the harness's old ones; then the original's missing ones."""
     if not all(isinstance(rule, str) for rule in current):
         raise Problem(SETTINGS, "permissions.allow holds an entry that is not a string")
-    kept = [rule for rule in current if rule in original or not names_a_script(rule)]
+    kept = [rule for rule in current if rule in original or not script_in(rule)]
     return kept + [rule for rule in original if rule not in kept]
 
 
@@ -269,7 +271,7 @@ def _merged_hooks(current: dict[str, Any], original: dict[str, Any]) -> dict[str
             entries = [
                 entry
                 for entry in group["hooks"]
-                if (group.get("matcher"), entry) in wanted or not names_a_script(str(entry.get("command")))
+                if (group.get("matcher"), entry) in wanted or not script_in(str(entry.get("command")))
             ]
             if entries or not group["hooks"]:
                 left.append({**group, "hooks": entries})
@@ -346,29 +348,35 @@ def _settings(root: Path, install: Path) -> Change | None:
 # --------------------------------------------------------------------------- #
 
 
+def added_at_end(text: str, lines: list[str]) -> str:
+    """``text``, the text of a file of the project, with ``lines`` at its end, after one empty line, with its own kind of
+    line end."""
+    end_of_line = "\r\n" if "\r\n" in text else "\n"
+    if text and not text.endswith("\n"):
+        text += end_of_line
+    if text and text.splitlines()[-1].strip():
+        text += end_of_line
+    return text + "".join(line + end_of_line for line in lines)
+
+
 def _ignore(root: Path, install: Path) -> Change | None:
     """The harness's block, replaced where it is or added at the end; every other line stays as it is."""
     text = _read(root, IGNORE)
     lines = (text or "").splitlines(keepends=True)
     end_of_line = "\r\n" if "\r\n" in (text or "") else "\n"
     block = [f"{BLOCK_START}: {_mark('gitignore')} {_ADVICE}", *_original(install, "gitignore").splitlines(), BLOCK_END]
-    wanted = [line + end_of_line for line in block]
     starts = [number for number, line in enumerate(lines) if line.startswith(BLOCK_START)]
     ends = [number for number, line in enumerate(lines) if line.startswith(BLOCK_END)]
     if not starts and not ends:
-        if lines and not lines[-1].endswith("\n"):
-            lines[-1] += end_of_line
-        if lines and lines[-1].strip():
-            lines.append(end_of_line)
-        lines += wanted
+        new = added_at_end(text or "", block)
     elif len(starts) == len(ends) == 1 and starts < ends:
-        lines[starts[0] : ends[0] + 1] = wanted
+        lines[starts[0] : ends[0] + 1] = [line + end_of_line for line in block]
+        new = "".join(lines)
     else:
         raise Problem(
             IGNORE,
             f"the harness's block must be there once, from {BLOCK_START} to {BLOCK_END}: delete what is left of it",
         )
-    new = "".join(lines)
     return None if new == text else Change(MISSING if text is None else DIFFERS, IGNORE, new)
 
 
@@ -423,15 +431,12 @@ def _check(found: Plan) -> int:
     return 0
 
 
-def _epic_label() -> bool:
-    """Make the label of the epics where the repository lacks it; whether this call made it."""
-    name = targets.EPIC_LABEL
-    made, error = make_label(name, targets.EPIC_LABEL_COLOR, targets.EPIC_LABEL_DESCRIPTION, cwd=str(REPO_ROOT))
+def give_label(root: Path, name: str, color: str, description: str, *, advice: str = "") -> bool:
+    """Make the label ``name`` where the repository of ``root`` lacks it, and say it; whether this call made it. One that
+    cannot be made is a warning, with ``advice``."""
+    made, error = make_label(name, color, description, cwd=str(root))
     if error is not None:
-        print(
-            f"warning: the label {name} could not be made, run this again before the first epic: {error}",
-            file=sys.stderr,
-        )
+        print(f"warning: the label {name} could not be made{advice}: {error}", file=sys.stderr)
     if made:
         print(f"created: label {name}")
     return made
@@ -459,7 +464,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: {problem}", file=sys.stderr)
             return 2
         print(f"{_DONE[change.state]}: {change.path}")
-    made = not args.files_only and _epic_label()
+    made = not args.files_only and give_label(
+        REPO_ROOT,
+        targets.EPIC_LABEL,
+        targets.EPIC_LABEL_COLOR,
+        targets.EPIC_LABEL_DESCRIPTION,
+        advice=", run this again before the first epic",
+    )
     if not found.changes and not made:
         print("nothing to change")
     return 0

@@ -380,6 +380,16 @@ def test_a_file_of_the_project_that_git_ignores_is_a_note(project: Checked) -> N
     assert "what sync_project.py writes" in said["ok"]
 
 
+def test_a_page_that_git_cannot_look_at_asks_nothing_of_the_project(project: Checked) -> None:
+    """Behind a link, git answers nothing at all: what it says of the files of the sync stays."""
+    (project.root / "docs").rename(project.root / "pages")
+    (project.root / "docs").symlink_to("pages")
+    said = project.said()
+    assert said["missing"] == []
+    [note] = said["note"]
+    assert note.startswith("what git ignores — git cannot say it: ")
+
+
 # --------------------------------------------------------------------------- #
 # The skeletons
 # --------------------------------------------------------------------------- #

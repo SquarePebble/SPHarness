@@ -63,7 +63,6 @@ MESSAGE = "Add the harness"
 URL = "https://github.com/SquarePebble/SPHarness.git"
 COMMAND = "python3 SPHarness/scripts/adopt.py"
 MODULES = ".gitmodules"
-RIGHTS = ".claude/settings.json"
 ORIGINAL = "SPHarness/install/claude-settings.json"
 PAGE = "SPHarness/docs/install.md"
 # No answer: the end of the input, or an interruption. Named here, for the formatter writes a list of exceptions as an older
@@ -71,6 +70,12 @@ PAGE = "SPHarness/docs/install.md"
 _NO_ANSWER = (EOFError, KeyboardInterrupt)
 # The paths that a message names, at most.
 _NAMED = 10
+# When a hook runs, in a person's words.
+MOMENTS = {
+    "SessionStart": "when a session starts",
+    "PreToolUse": "before each command",
+    "Stop": "at the end of a turn",
+}
 # What the broad rights can do, said when the original holds them.
 BROAD = (
     (("git push",), "can overwrite or delete a branch of the repository"),
@@ -107,14 +112,15 @@ def _said(result: subprocess.CompletedProcess[str]) -> str:
 
 
 def _top(root: Path) -> Path | None:
-    """The top of the repository that holds ``root``; ``None`` when there is none."""
+    """The top of the repository that holds ``root``; ``None`` when there is none. Asked of git here, for an older Python
+    cannot read ``project_settings.py``."""
     result = _git(root, "rev-parse", "--show-toplevel")
     return Path(os.path.realpath(result.stdout.rstrip("\n"))) if result.returncode == 0 else None
 
 
-def _committed(top: Path, path: str = NAME) -> bool:
-    """Whether the last commit holds ``path``, as a submodule, a directory or a file."""
-    result = _git(top, "ls-tree", "HEAD", "--", path)
+def _committed(top: Path, path: str = NAME, commit: str = "HEAD") -> bool:
+    """Whether ``commit``, by default the last one, holds ``path``, as a submodule, a directory or a file."""
+    result = _git(top, "ls-tree", commit, "--", path)
     return result.returncode == 0 and result.stdout != ""
 
 
@@ -180,9 +186,13 @@ def _give_up(root: Path) -> list[str]:
 
 
 def _line(top: Path, path: str = NAME) -> str:
-    """The line to type again: with the address that this harness was added from."""
+    """The line to type again: with the address that this harness was added from, which its clone keeps when the project
+    declares it no more."""
     section = _sections(top).get(path, f"submodule.{path}")
-    url = _git(top, "config", "-f", str(top / MODULES), "--get", f"{section}.url").stdout.strip() or URL
+    url = _git(top, "config", "-f", str(top / MODULES), "--get", f"{section}.url").stdout.strip()
+    if not url and (top / path / ".git").exists():
+        url = _git(top / path, "remote", "get-url", "origin").stdout.strip()
+    url = url or URL
     return f"{shlex.join(['git', 'submodule', 'add', '-b', 'release', url, NAME])} && {COMMAND}"
 
 
@@ -191,11 +201,39 @@ def _some(paths: list[str]) -> str:
     return ", ".join(paths[:_NAMED]) + more
 
 
+def _another_adoption(root: Path) -> Refused:
+    """The branch exists, and it is not the current one: how to go on with it, or to start another one."""
+    staged = _recorded(root)
+    go_on = []
+    if staged and _committed(root, commit=BRANCH):
+        # The line was typed again: what it staged would stop git from going back to the branch.
+        go_on += ["To go on with it, take back first what the line staged here:"]
+        go_on.append(f"  {shlex.join(['git', 'rm', '--quiet', '--cached', '--', NAME])}")
+        if not _committed(root, MODULES) and set(_sections(root)) <= {NAME}:
+            go_on.append(f"  {shlex.join(['git', 'rm', '--quiet', '--force', '--', MODULES])}")
+        else:
+            section = _sections(root).get(NAME, f"submodule.{NAME}")
+            go_on.append(f"  {shlex.join(['git', 'config', '-f', MODULES, '--remove-section', section])}")
+            go_on.append(f"  {shlex.join(['git', 'add', '--', MODULES])}")
+        go_on.append(f"  git switch {BRANCH} && {COMMAND}")
+    else:
+        go_on += ["To go on with it:", f"  git switch {BRANCH} && {COMMAND}"]
+    go_on += [
+        f'To start another one, delete it, which loses all that was written on it ({PAGE}, "Give an adoption up"), then go on:',
+        f"  git branch -D {BRANCH}",
+    ]
+    go_on.append(f"  {COMMAND if staged else _line(root)}")
+    return Refused([f"the branch {BRANCH} exists, and it is not the current one: an adoption was started there"], go_on)
+
+
 def _check_place(root: Path) -> None:
     """The repository is one in which an adoption can start, or go on."""
-    top = _top(root)
-    if top is None:
-        raise Refused([f"no git repository holds {root}"], ["Type the line at the root of the project's repository."])
+    try:
+        top = Path(os.path.realpath(project_settings.toplevel_of(root)))
+    except subprocess.CalledProcessError:
+        raise Refused(
+            [f"no git repository holds {root}"], ["Type the line at the root of the project's repository."]
+        ) from None
     here = Path(os.path.realpath(str(root)))
     if top != here:
         line = _line(top, os.path.relpath(str(here / NAME), str(top)))
@@ -227,13 +265,7 @@ def _check_place(root: Path) -> None:
             ],
         )
     if _branch_exists(root) and not adopting:
-        raise Refused(
-            [f"the branch {BRANCH} exists, and it is not the current one: an adoption was started there"],
-            [
-                f"To go on with it: git switch {BRANCH} && {COMMAND}",
-                f"To start another one, delete it (git branch -D {BRANCH}), then: {COMMAND}",
-            ],
-        )
+        raise _another_adoption(root)
     if not _recorded(root):
         raise Refused(
             [f"{NAME}/ is no submodule of this repository, and this script adopts the harness as one"],
@@ -285,9 +317,25 @@ def _foreign(root: Path) -> list[str]:
     return [path for path in _changed(root, ".", f":(exclude){harness_env.VENV.as_posix()}") if path not in own]
 
 
-def _to_commit(root: Path, paths: list[str]) -> str:
-    """How to put aside ``paths`` alone: a plain commit would take the harness too."""
-    return f"commit that change alone (git commit -- {shlex.join(paths)})"
+def _out_of_reach(root: Path) -> dict[str, str]:
+    """What stands between the project and the files that the script writes, each with why: git follows no link to a
+    directory, and commits nothing of the project inside another submodule. The files that the sync changes in place must
+    not be links either: what they lead to would change, and no commit of the harness would hold it."""
+    found = {}
+    others = set(_sections(root)) - {NAME}
+    for path in _own_paths():
+        for parent in [*reversed(Path(path).parents)][1:]:
+            place = parent.as_posix()
+            if (root / parent).is_symlink():
+                found[place] = f"it is a link to {os.readlink(root / parent)}: make it a directory of the project"
+                break
+            if place in others:
+                found[place] = "it is a submodule, and the project's own files go there: move it"
+                break
+    for path in (sync_project.SETTINGS, sync_project.IGNORE):
+        if (root / path).is_symlink():
+            found[path] = f"it is a link to {os.readlink(root / path)}: make it a file of its own"
+    return found
 
 
 class Ready(NamedTuple):
@@ -308,10 +356,18 @@ def _check(root: Path) -> Ready:
         causes.append(unreachable)
     found = sync_project.plan(root, sync_project.INSTALL)
     causes += map(str, found.problems)
-    if found.problems and not committed:
-        paths = sorted({problem.path for problem in found.problems})
-        go_on.insert(0, f"Once a file that git tracks is corrected, {_to_commit(root, paths)}.")
-    rights = any(change.path == RIGHTS for change in found.changes)
+    unreached = _out_of_reach(root)
+    causes += [f"{path}: {why}" for path, why in unreached.items()]
+    corrected = sorted({*(problem.path for problem in found.problems), *unreached})
+    if corrected and not committed:
+        shown = shlex.join(corrected)
+        go_on = [
+            "Commit the correction alone, for a plain commit would take the harness too. Name the new path too, when you",
+            "move a file:",
+            f"  git add --all -- {shown} && git commit -m 'Make room for the harness' -- {shown}",
+            *go_on,
+        ]
+    rights = any(change.path == sync_project.SETTINGS for change in found.changes)
     if rights and not sys.stdin.isatty():
         causes.append(
             "the agents' rights need a yes typed in a terminal, and the input is not one: run this in a terminal"
@@ -352,9 +408,13 @@ def _shown(rule: str) -> str:
 
 def question(root: Path, repository: str) -> str:
     """What the yes gives and what it starts."""
-    rules = sync_project.settings_original(sync_project.INSTALL)["permissions"]["allow"]
-    others = list(dict.fromkeys(_shown(rule) for rule in rules if not sync_project.names_a_script(rule)))
-    scripts = sum(sync_project.names_a_script(rule) for rule in rules)
+    original = sync_project.settings_original(sync_project.INSTALL)
+    rules = original["permissions"]["allow"]
+    others = list(dict.fromkeys(_shown(rule) for rule in rules if not sync_project.script_in(rule)))
+    scripts = sum(sync_project.script_in(rule) is not None for rule in rules)
+    hooks = [(event, hook) for event, groups in original["hooks"].items() for each in groups for hook in each["hooks"]]
+    moments = list(dict.fromkeys(MOMENTS.get(event, event) for event, _ in hooks))
+    run = list(dict.fromkeys(sync_project.script_in(hook["command"]) or hook["command"] for _, hook in hooks))
     broad = [
         f"  - {', '.join(there)}: {what}"
         for commands, what in BROAD
@@ -379,8 +439,8 @@ def question(root: Path, repository: str) -> str:
             "Among them, the broad ones:",
             *broad,
             "",
-            "Claude Code's auto-memory is turned off here, and three hooks run a script of the harness",
-            "(SPHarness/scripts/session_guard.py): when a session starts, before each command, at the end of a turn.",
+            *(["Claude Code's auto-memory is turned off here."] if original["autoMemoryEnabled"] is False else []),
+            f"{len(hooks)} hooks run {', '.join(run)}: {', '.join(moments)}.",
             f"All of it is in {ORIGINAL}.",
             "",
             "A yes starts:",
@@ -438,7 +498,7 @@ def _short(root: Path, commit: str) -> str:
 def _keep_fetches(root: Path) -> None:
     if harness_submodule.fetches_alone(root) is None:
         return
-    key = f"{_sections(root).get(NAME, f'submodule.{NAME}')}.fetchRecurseSubmodules"
+    key = harness_submodule.fetch_key(root)
     _done(_git(root, "config", "-f", str(root / MODULES), key, "false"), f"{MODULES} could not be written")
     print(f"updated: {MODULES}")
 
@@ -451,11 +511,7 @@ def _sync() -> None:
 def _labels(root: Path) -> None:
     """One that cannot be made stops nothing: the project check then gives its command."""
     for name, (color, description) in targets.LANE_LABELS.items():
-        made, error = utils.make_label(name, color, description, cwd=str(root))
-        if error is not None:
-            print(f"warning: the label {name} could not be made: {error}", file=sys.stderr)
-        if made:
-            print(f"created: label {name}")
+        sync_project.give_label(root, name, color, description)
 
 
 def _write(root: Path, path: str, text: str, done: str) -> None:
@@ -476,16 +532,6 @@ def _skeletons(root: Path) -> None:
             _write(root, place, skeletons.original(place), "written")
 
 
-def _with_line(text: str, wanted: str) -> str:
-    """``text`` with the line ``wanted`` at its end, with its own line ends."""
-    end = "\r\n" if "\r\n" in text else "\n"
-    if text and not text.endswith("\n"):
-        text += end
-    if text.strip():
-        text += end
-    return f"{text}{wanted}{end}"
-
-
 def _entry_file(root: Path, name: str, wanted: str) -> None:
     """The file ``name`` holds its line: it is made with it, or receives it."""
     path = root / name
@@ -496,11 +542,20 @@ def _entry_file(root: Path, name: str, wanted: str) -> None:
         return
     if check_project.holds_line(text, wanted):
         return
-    new = _with_line(text, wanted)
+    new = sync_project.added_at_end(text, [wanted])
     if check_project.holds_line(new, wanted):
         _write(root, name, new, "updated" if path.exists() else "written")
     else:
         print(f"left: {name} — it ends inside a block of code that is not closed: close it, and add the line {wanted}")
+
+
+def _other_case(root: Path, name: str) -> str | None:
+    """The real name of the file that answers to ``name`` on a disk that ignores the case of letters, when it is
+    another."""
+    names = os.listdir(root)
+    if name in names or not (root / name).exists():
+        return None
+    return next((there for there in names if there.lower() == name.lower()), None)
 
 
 def _entry_files(root: Path) -> None:
@@ -508,7 +563,10 @@ def _entry_files(root: Path) -> None:
     agents, claude = (name for name, _ in check_project.ENTRY_FILES)
     linked = {name: os.readlink(root / name) for name in (agents, claude) if (root / name).is_symlink()}
     for name, wanted in check_project.ENTRY_FILES:
-        if name in linked:
+        real = _other_case(root, name)
+        if real is not None:
+            print(f"left: {name} — it is there under the name {real}: rename it, and add the line {wanted}")
+        elif name in linked:
             why = f"it is a link to {linked[name]}: make it a file of its own, with the line {wanted}"
             print(f"left: {name} — {why}")
         elif agents in linked:
@@ -530,7 +588,7 @@ def _commit(root: Path) -> None:
     no harness, and never again."""
     if _committed(root):
         return
-    paths = [path for path in _changed(root, *_own_paths()) if path != RIGHTS]
+    paths = [path for path in _changed(root, *_own_paths()) if path != sync_project.SETTINGS]
     add = ["add", "--", *paths]
     commit = ["commit", "-m", MESSAGE, "--", *paths]
     for command in (add, commit):
@@ -548,8 +606,9 @@ def _say_uncommitted(root: Path) -> None:
     hidden = _ignored(root)
     for path, by in hidden.items():
         print(f"not committed: {path} — git ignores it, by {by}")
-    if RIGHTS in hidden or _changed(root, RIGHTS):
-        print(f"not committed: {RIGHTS} — it holds the agents' rights: read it first, then commit it")
+    rights = sync_project.SETTINGS
+    if rights in hidden or _changed(root, rights):
+        print(f"not committed: {rights} — it holds the agents' rights: read it first, then commit it")
 
 
 def _project_check(root: Path) -> None:

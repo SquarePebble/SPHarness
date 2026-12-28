@@ -67,12 +67,16 @@ or `yes` is a no, and changes nothing. No option answers for you, and with no te
 - the labels of the lanes and of the epics, in the project's repository on GitHub. One that
   cannot be made is a `warning:` line;
 - `.claude/settings.json`, **not committed**: it holds the rights. Read it
-  (`git diff .claude/settings.json`), then commit it.
+  (`git diff .claude/settings.json`, or the whole file when it is new), then commit it.
 
 It replaces no file of the project. `.gitignore` and `.claude/settings.json` receive the harness's
 part. An `AGENTS.md` or a `CLAUDE.md` that exists receives its line at its end. One that is a link
-is left as it is, and named: make it a file of its own, then run the script again. When `AGENTS.md` is the link, both
-are left.
+is left as it is, and named, `left: …`: make it a file of its own, then run the script again. When `AGENTS.md` is
+the link, both are left. So is an entry file that cannot be read, that ends in a block of code that is not closed, or
+whose name has other capitals, such as `claude.md`: the line says what to do.
+
+It refuses, before its question, a project where `.claude`, `.github` or another directory that it writes
+in is a link or a submodule: git could not commit the files there.
 
 A file that the project's `.gitignore` hides is written, left out of the commit, and named with
 the pattern, `not committed: …`, by each run until the pattern is corrected.
@@ -106,6 +110,14 @@ git config --remove-section submodule.SPHarness
 ```
 
 The stash keeps what was not committed, in case you want it back: `git stash drop` deletes it.
+
+**These commands leave the files that git ignores**, those that the script named
+`not committed: … git ignores it`. Remove them by hand, `.claude/settings.json` first: while it is
+there, the agents keep the rights, and the hooks run a script that is gone. In a file that the project had
+before, take out the harness's part alone: in `.claude/settings.json`, the rules and the hooks that name `SPHarness/scripts/`,
+the `git` and `gh` rules that you do not want, `autoMemoryEnabled` and `BASH_MAX_TIMEOUT_MS`; in an entry
+file, its line.
+
 The labels made on GitHub stay: delete those that you do not want with `gh label delete <name>`.
 Once the adoption is merged, the project has the harness, and removing it is an ordinary change of the
 project.
