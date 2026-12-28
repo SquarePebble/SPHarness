@@ -51,10 +51,9 @@ def sub_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
 
 
 def _abandoning(env: Env, monkeypatch: pytest.MonkeyPatch) -> Env:
-    """The script is the worktree's own, and the run starts there, as in a task."""
+    """The run starts in the worktree, whose own script it is (``make_env``), as in a task."""
     import abandon_task  # type: ignore[import-not-found]
 
-    monkeypatch.setattr(abandon_task, "_SCRIPT", env.world.work / "SPHarness" / "scripts" / "abandon_task.py")
     monkeypatch.chdir(env.world.work)
     env.module = abandon_task
     env.gh.only = {*env.gh.only, "pr close"}
@@ -88,9 +87,7 @@ def assert_in_place(env: Env) -> None:
     assert env.world.work.is_dir() and BRANCH in env.world.origin_heads() and local_branch(env)
 
 
-def _process(
-    monkeypatch: pytest.MonkeyPatch, env: Env, session: str, *entries: dict[str, Any]
-) -> subprocess.Popen[bytes]:
+def _process(env: Env, session: str, *entries: dict[str, Any]) -> subprocess.Popen[bytes]:
     """A phase of the task that works as a process, in the task's record with the sessions ``entries``."""
     from launchers import sessions  # type: ignore[import-not-found]
 
@@ -176,12 +173,14 @@ def test_the_question_names_what_nothing_keeps(env: Env, capsys) -> None:
     """With no pull request, a commit that is pushed is lost with its branch too."""
     env.gh.prs.clear()
     theirs = env.world.push_from_elsewhere(BRANCH, "elsewhere.txt")
-    env.world.commit("here-only.txt")
+    many = [f"here-{number}.txt" for number in range(12)]
+    for name in many:
+        env.world.commit(name)
     (env.world.work / "new").mkdir()
     (env.world.work / "new" / "notes.txt").write_text("not committed\n")
     asked = abandon(env, capsys)
     assert asked["status"] == "question"
-    for name in ("new/notes.txt", "here-only.txt", "elsewhere.txt", "feature.txt"):
+    for name in ("new/notes.txt", *many, "elsewhere.txt", "feature.txt"):
         assert name in asked["message"], name
     assert env.world.branch_head() == theirs
     assert yes(env, capsys, asked)["status"] == "done"
@@ -298,12 +297,12 @@ def test_a_task_is_abandoned_by_its_number_from_the_main_checkout(env: Env, caps
     assert_cleaned(env)
 
 
-def test_a_phase_at_work_is_named_then_stopped(env: Env, capsys, fake_claude: FakeClaude, monkeypatch) -> None:
+def test_a_phase_at_work_is_named_then_stopped(env: Env, capsys, fake_claude: FakeClaude) -> None:
     """A process, a session of the record and one started by hand in the worktree."""
     by_hand = {"id": "dddd4444", "kind": "background", "name": "SMP_42 sph-plan by hand", "pid": 1}
     recorded = {"id": PLAN["id"], "kind": "background", "name": PLAN["title"], "pid": 2}
     fake_claude.agents([{**entry, "cwd": str(env.world.work)} for entry in (by_hand, recorded)])
-    process = _process(monkeypatch, env, "5e21-run", PLAN)
+    process = _process(env, "5e21-run", PLAN)
     try:
         asked = abandon(env, capsys)
         for name in ("SMP_42 sph-plan by hand", PLAN["title"], "the phase implement-task, run as a process"):
@@ -320,7 +319,7 @@ def test_a_phase_at_work_is_named_then_stopped(env: Env, capsys, fake_claude: Fa
 def test_the_phase_that_runs_it_is_not_stopped(env: Env, capsys, monkeypatch) -> None:
     """A diagnosis run as a process abandons its own task."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "5e21-run")
-    process = _process(monkeypatch, env, "5e21-run")
+    process = _process(env, "5e21-run")
     try:
         asked = abandon(env, capsys)
         assert "works now" not in asked["message"]
@@ -442,6 +441,40 @@ def test_a_worktree_that_cannot_be_removed_is_removed_by_the_next_run(env: Env, 
     monkeypatch.setattr(cleanup_worktree, "remove_worktree", remove)
     asked = abandon(env, capsys, "--issue", str(ISSUE), cwd=env.world.main)
     assert yes(env, capsys, asked, "abandon the task", cwd=env.world.main)["status"] == "done"
+    assert_cleaned(env)
+
+
+def test_a_directory_that_cannot_be_deleted_is_left_to_the_user_and_named(env: Env, capsys) -> None:
+    """Git and the fallback deleted what they could, the proof that it was the task's worktree included."""
+    stuck = env.world.work / "stuck"
+    stuck.mkdir()
+    (stuck / "output.txt").write_text("x")
+    stuck.chmod(0o555)
+    try:
+        assert yes(env, capsys, abandon(env, capsys))["status"] == "error"
+        main = env.world.main
+        asked = abandon(env, capsys, "--issue", str(ISSUE), cwd=main)
+        assert asked["status"] == "question" and f"The directory {env.world.work}" in asked["message"]
+        out = yes(env, capsys, asked, cwd=main)
+        assert out["status"] == "done" and not local_branch(env)
+        [warning] = [line for line in out["message"].splitlines() if line.startswith("Warning:")]
+        assert str(env.world.work) in warning and stuck.is_dir()
+    finally:
+        stuck.chmod(0o755)
+
+
+@pytest.mark.parametrize("locked", [False, True])
+@pytest.mark.parametrize("there", [False, True])
+def test_a_worktree_locked_or_out_of_reach_gives_its_branch_back(env: Env, capsys, locked: bool, there: bool) -> None:
+    """On a disk that is not mounted, say: its files cannot be read, and the question says it."""
+    if locked:
+        env.world.git("worktree", "lock", str(env.world.work))
+    if not there:
+        env.world.work.rename(env.world.root / "unmounted")
+    asked = abandon(env, capsys, "--issue", str(ISSUE), cwd=env.world.main)
+    assert ("which is not there" in asked["message"]) is not there
+    out = yes(env, capsys, asked, cwd=env.world.main)
+    assert out["status"] == "done" and "Warning:" not in out["message"], out
     assert_cleaned(env)
 
 

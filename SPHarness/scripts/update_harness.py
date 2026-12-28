@@ -92,7 +92,8 @@ a version with no ``steps`` started is picked up that way after ``move``.
 
 **move**, in the task's worktree: reads the tag from the issue, fetches it in ``SPHarness/``, checks it out and stages
 ``SPHarness``. JSON ``from``, ``to``, ``notes`` (the sections of the new ``docs/upgrade-notes.md`` whose title the old
-one lacks, each ``{"title", "text"}``) and ``moved`` (false when it was already there: a rerun changes nothing). Exit
+one lacks, each ``{"title", "text"}``) and ``moved`` (false when it was already there: a rerun changes nothing). It also
+writes the rights that ``kept_rights`` tells of, below, when the project's settings lack them. Exit
 0; 1 the issue holds no such line or the tag is gone; 2 git or ``gh`` failed.
 
 **sync**, in the task's worktree: when ``SPHarness/`` holds exactly the commit that the origin publishes under the
@@ -783,6 +784,8 @@ def move(args: argparse.Namespace) -> dict[str, Any]:
         answer(task.inside, "checkout", "-q", "--detach", target, what=f"the checkout of {task.tag}")
     if staged != target:
         answer(task.tree, "add", NAME, what="the staging of the harness")
+    # Before `sync` writes the new version's rights: the user may abandon the move at the card of the notes.
+    _keep_own_rights(task.tree)
     notes = new_notes(task.inside, source, target)
     return {
         "from": _point(task.inside, source),
@@ -831,10 +834,11 @@ def own_rights() -> list[str]:
 
 
 def _keep_own_rights(tree: Path) -> list[str]:
-    """Write in the worktree's ``.claude/settings.local.json``, which git ignores, the rights of
-    :func:`own_rights` that the version moved to took out of ``.claude/settings.json``: a rollback below this command. The session runs this
-    script again after it, a new ``sync`` or the hand-off, with no question that only a terminal answers. Returns
-    the rights written; the worktree goes with them at the finish."""
+    """Write in the worktree's ``.claude/settings.local.json``, which git ignores, the rights of :func:`own_rights` that
+    its ``.claude/settings.json`` lacks: the version left had none for ``abandon_task.py``, or the one moved to took them
+    out, a rollback below this command. The session then runs these scripts, to abandon the move, for a new ``sync`` or
+    the hand-off, with no question that only a terminal answers. Returns the rights written; the worktree goes with them
+    at the finish."""
     _, allow = _allow(_settings(_read(tree / SETTINGS)))
     lacking = [rule for rule in own_rights() if rule not in allow]
     if not lacking:

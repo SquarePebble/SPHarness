@@ -277,6 +277,13 @@ def _result(
     }
 
 
+def typed(name: str, where: Path) -> str:
+    """How a command typed in ``where`` names the script ``name`` of this harness: by its whole path when that is not the
+    one of ``where``, which may be of another version and not know a flag."""
+    script, own = f"SPHarness/scripts/{name}", _SCRIPT.with_name(name)
+    return script if (where / script).resolve() == own else str(own)
+
+
 def _command(
     task: Task,
     args: argparse.Namespace,
@@ -300,9 +307,7 @@ def _command(
     pushed = delete_pushed or args.delete_pushed
     flags += [] if pushed is None else ["--delete-pushed", pushed]
     wait = [] if args.wait == WAIT_S else ["--wait", str(args.wait)]
-    # By its whole path when it is not the worktree's own: that one may be of another version, which does not know a flag.
-    script = "SPHarness/scripts/finish_task.py"
-    script = script if (task.work_dir / script).resolve() == _SCRIPT else str(_SCRIPT)
+    script = typed("finish_task.py", task.work_dir)
     return shlex.join(["python", script, "--work-dir", str(task.work_dir), *wait, *flags])
 
 
@@ -878,12 +883,7 @@ def nothing_to_merge(task: Task, pr: dict[str, Any] | None, note: str = "") -> d
     ``note`` is what the report says of the merged PR of earlier work."""
     what = f"{task.branch} has no PR." if pr is None else f"PR #{pr['number']} was closed without being merged."
     opened = "open its PR" if pr is None else f"open a PR again (gh pr reopen {pr['number']}, or a new one)"
-    script = "SPHarness/scripts/abandon_task.py"
-    script = (
-        script
-        if (task.work_dir / script).resolve().parent == _SCRIPT.parent
-        else str(_SCRIPT.with_name("abandon_task.py"))
-    )
+    script = typed("abandon_task.py", task.work_dir)
     command = shlex.join(["python", script, "--work-dir", str(task.work_dir)])
     lines = [
         f"{what}{f' {note}' if note else ''} There is nothing to merge, and nothing was changed.",

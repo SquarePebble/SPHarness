@@ -157,6 +157,13 @@ def move(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaud
     return Move(_installed(tmp_path, monkeypatch, fake_claude, submodule=True))
 
 
+def _local_rights(work: Path) -> list[str]:
+    """The rights of the worktree's own settings, which git ignores."""
+    path = work / ".claude" / "settings.local.json"
+    settings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    return settings.get("permissions", {}).get("allow", [])
+
+
 def _version_line(tag: str) -> str:
     return f"Harness version: {tag}"
 
@@ -344,6 +351,7 @@ def test_sync_runs_on_the_published_files_alone_and_sums_the_move_up(move: Move)
     assert moved["moved"] is True
     assert (moved["from"]["version"], moved["to"]["version"], moved["to"]["commit"]) == (FIRST, SECOND, target)
     assert moved["notes"] == [{"title": NOTE, "text": NOTE_TEXT}]
+    assert _local_rights(work) == []
     assert move.git("rev-parse", "HEAD", cwd=work / "SPHarness").strip() == target
     assert move.git("ls-files", "-s", "SPHarness", cwd=work).split()[1] == target
     status = move.git("status", "--porcelain", cwd=work)
@@ -499,7 +507,14 @@ def test_a_version_in_place_with_no_abandon_removes_the_worktree_by_its_finish(m
     assert not move.worktree(first).exists()
 
     work = move.worktree(replaced["issue"])
+    # The settings of a version that has no such script give it no right: `sync` would come too late for a user who
+    # abandons the move at the card of the notes.
+    settings = work / ".claude" / "settings.json"
+    data = json.loads(settings.read_text(encoding="utf-8"))
+    data["permissions"]["allow"] = [rule for rule in data["permissions"]["allow"] if "abandon_task" not in rule]
+    settings.write_text(json.dumps(data), encoding="utf-8")
     move.verb(work, "move")
+    assert _local_rights(work) == [rule for rule in OWN_RIGHTS if "abandon_task" in rule]
     if closed:
         move.closed_by_hand(work.name, move.git("rev-parse", "HEAD", cwd=work).strip())
     done = move.run(move.verb(work, "handoff", "--notes")["finish"])

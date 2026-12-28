@@ -400,7 +400,8 @@ stopped by then. Else: the PR closed unmerged, the issue closed when asked, the
 branch on GitHub deleted at the commit that was read, the conversations archived,
 the worktree and the local branch removed.
 **When a step fails**, the report says what was done, and the same command, run
-again, reads what is left, asks, and ends the abandon. A PR of the task that is
+again, reads what is left, asks, and ends the abandon. A directory that cannot be
+deleted is left to you, named in a warning. A PR of the task that is
 merged is refused: the finish cleans up after it.
 **Output**: what was closed and removed. The session closes itself as after a
 finish.

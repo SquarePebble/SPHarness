@@ -33,7 +33,8 @@ question, ``next_step.py --launch --resume <id>`` goes on with it.
 
 **Failures.** An issue that could not be closed, or a local branch that could not be deleted, is a ``Warning:`` line with
 the command to run by hand. Any other step that fails ends the run ``error``, with what was done before it: a new run
-reads what is left, asks, and ends the abandon, with a worktree or without. A PR of the task that is merged is
+reads what is left, asks, and ends the abandon, with a worktree or without. What is left of a worktree that could not be deleted, once git
+knows it no more, is named, and ends on a ``Warning:`` too: it is deleted by hand. A PR of the task that is merged is
 ``blocked``: the finish cleans up after it. When nothing tells whose a merged PR is, the task's or earlier work's
 (``finish_task.py``), the question names it. ``error`` too, nothing changed: a number with no worktree, branch nor PR; the
 main checkout with no number; what the finish refuses to take for a task's worktree; a session record that cannot be
@@ -78,7 +79,6 @@ from utils import (  # type: ignore[import-not-found]
     run_gh,
 )
 
-_SCRIPT = Path(__file__).resolve()
 COMMENT = "The task was abandoned."
 
 
@@ -212,6 +212,8 @@ class State:
     note: str
     worktree: bool
     leftover: bool  # git forgot the worktree, and its directory is still there
+    missing: bool  # git records the worktree, and its directory is not there
+    stray: bool  # a directory is at its place, and nothing proves it the task's worktree
     local: str | None  # the commit of the local branch
     remote: str | None  # the commit of the branch on GitHub
     files: list[str]
@@ -232,7 +234,7 @@ class State:
         """What ``--yes`` stands for."""
         shown = [
             sorted((pr["number"], pr["state"]) for pr in self.prs),
-            [self.closed, self.worktree, self.local, self.remote],
+            [self.closed, self.worktree, self.leftover, self.missing, self.stray, self.local, self.remote],
             self.files,
             sorted(self.commits),
             sorted(self.inside),
@@ -285,10 +287,11 @@ def read(task: Task) -> State:
     here = git_in(task.main_dir, "rev-parse", "--verify", "--quiet", f"refs/heads/{task.branch}^{{commit}}")
     local = here.stdout.strip() if here.returncode == 0 else None
     leftover = cleanup_worktree._abandoned_worktree_gitdir(task.main_dir, task.work_dir)
-    worktree = not leftover and any(
-        each.path.resolve() == task.work_dir.resolve() and each.path.is_dir()
-        for each in project_settings.listed_worktrees(task.main_dir)[1:]
+    listed = any(
+        each.path.resolve() == task.work_dir.resolve() for each in project_settings.listed_worktrees(task.main_dir)[1:]
     )
+    there = task.work_dir.is_dir()
+    worktree = listed and there and not leftover
     if not (worktree or leftover or local or remote or prs):
         raise Stop(
             "error", f"task #{task.issue} has no worktree, no branch {task.branch} and no PR: nothing to abandon"
@@ -297,7 +300,7 @@ def read(task: Task) -> State:
     kept = _kept_by_prs(task, prs)
     commits = {
         **finish_task._beyond(task, origin, local, *kept),
-        **finish_task._beyond(task, origin, remote, *kept),
+        **finish_task._beyond(task, origin, remote, local, *kept),
     }
     base = (pr["base"] if pr else "") or task.setting
     return State(
@@ -308,6 +311,8 @@ def read(task: Task) -> State:
         note=note,
         worktree=worktree,
         leftover=leftover,
+        missing=listed and not there,
+        stray=there and not listed and not leftover,
         local=local,
         remote=remote,
         files=_files(task) if worktree else [],
@@ -324,6 +329,11 @@ def read(task: Task) -> State:
 def _command(task: Task, args: argparse.Namespace, seen: str, *issue: str) -> str:
     which = ["--issue", str(task.issue)] if args.issue is not None else ["--work-dir", str(task.work_dir)]
     return shlex.join(["python", args.script, *which, *issue, "--yes", seen])
+
+
+def _every(commits: dict[str, str]) -> str:
+    """All of ``commits``, never a part: nothing else keeps them."""
+    return ", ".join(f"{commit[:10]} {subject}" for commit, subject in commits.items())
 
 
 def _named_phases(phases: Phases) -> list[str]:
@@ -349,6 +359,13 @@ def _facts(task: Task, state: State, phases: Phases) -> list[str]:
         facts.append(
             "Git no longer knows that worktree, and cannot say whether it holds uncommitted files: they are lost."
         )
+    if state.missing:
+        facts.append(
+            f"Git records its worktree at {task.work_dir}, which is not there (deleted by hand, or on a disk that is not "
+            "mounted): the uncommitted files that it may hold could not be read, and git forgets it."
+        )
+    if state.stray:
+        facts.append(f"The directory {task.work_dir}, which is no worktree that git knows, is left for you to delete.")
     if state.files:
         facts.append(
             f"{len(state.files)} uncommitted or untracked file(s) are lost: {finish_task._shown(state.files)}."
@@ -356,15 +373,13 @@ def _facts(task: Task, state: State, phases: Phases) -> list[str]:
     if state.inside:
         facts.append(
             f"{len(state.inside)} commit(s) made inside {harness_submodule.NAME}/, on no branch of its origin, are lost: "
-            f"{finish_task._named(state.inside)}."
+            f"{_every(state.inside)}."
         )
     places = [*(["on this machine"] if state.local else []), *(["on GitHub"] if state.remote else [])]
     if places:
         facts.append(f"The branch {task.branch} is deleted {' and '.join(places)}.")
     if state.commits:
-        facts.append(
-            f"{len(state.commits)} commit(s) that nothing else keeps are lost: {finish_task._named(state.commits)}."
-        )
+        facts.append(f"{len(state.commits)} commit(s) that nothing else keeps are lost: {_every(state.commits)}.")
     elif places:
         facts.append("No commit of the branch is lost: GitHub keeps them all without it.")
     named = _named_phases(phases)
@@ -436,8 +451,8 @@ def _delete_local_branch(task: Task, tip: str | None, done: list[str]) -> None:
         return
     for each in project_settings.listed_worktrees(task.main_dir)[1:]:
         if each.branch == task.branch and not each.path.exists():
-            # Its directory is gone, and it still holds its branch.
-            git_in(task.main_dir, "worktree", "remove", "--force", str(each.path))
+            # Its directory is gone, and it still holds its branch. Twice: one that is locked asks for it.
+            git_in(task.main_dir, "worktree", "remove", "--force", "--force", str(each.path))
     deleted = git_in(task.main_dir, "branch", "-D", task.branch)
     if deleted.returncode != 0:
         why = last_line(deleted)
@@ -473,14 +488,18 @@ def _remove(task: Task, state: State, phases: Phases, close_issue: bool, done: l
     if state.worktree or state.leftover:
         finish_task._remove_worktree(task, done)
     _delete_local_branch(task, state.local, done)
+    if state.stray:
+        by_hand = shlex.join(["rm", "-rf", str(task.work_dir)])
+        done.append(
+            f"Warning: {task.work_dir} is still there, and git does not know it: delete it by hand ({by_hand})."
+        )
     return close
 
 
 def abandon(args: argparse.Namespace) -> dict[str, Any]:
     task = resolve(args)
-    # As the session types it: by its whole path when that is not the script of the directory it is in.
-    script = "SPHarness/scripts/abandon_task.py"
-    args.script = script if os.path.realpath(script) == str(_SCRIPT) else str(_SCRIPT)
+    # As the session types it, where it is now.
+    args.script = finish_task.typed("abandon_task.py", Path.cwd())
     # The scripts used below read git and gh from the process's directory, which the worktree would take with it.
     os.chdir(task.main_dir)
     try:
