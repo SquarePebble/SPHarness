@@ -1,7 +1,7 @@
 [% extends "_planner.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
 [% set planner = "plan" %]
-[% set next_phase = {"factory": "implement-setup-task", "product": "implement-task"}.get(target, "{{NEXT_PHASE}}") %]
+[% set next_phase = implement_phases.get(target, "{{NEXT_PHASE}}") %]
 [% set roster = "sph-plan-concrete-planner,sph-plan-scope-guardian" ~ ("" if target == "factory" else ",sph-plan-dev-proxy") %]
 [% block frontmatter %]
 name: sph-create-plan
@@ -102,22 +102,19 @@ What three of the sections hold:
 [% block exit %]
 ### Next phase
 
-[% if target == "factory" %]
-The next phase is `implement-setup-task`: the task's target is
-`factory`.
-[% elif target == "product" %]
-The next phase is `implement-task`: the task's target is `product`.
+[% if target %]
+The next phase is `[[ next_phase ]]`: the task's target is `[[ target ]]`.
 [% else %]
 The next phase follows the task's declared target, which was not known
 when this prompt was rendered. Run `python SPHarness/scripts/context.py` again
-and take `target`: `factory` → `NEXT_PHASE` is `implement-setup-task`,
-`product` → `implement-task`. An empty `target` — no `target:*` label,
+and take `target`: `factory` → `NEXT_PHASE` is `[[ implement_phases["factory"] ]]`,
+`product` → `[[ implement_phases["product"] ]]`. An empty `target` — no `target:*` label,
 two of them, or one whose value is neither — is not yours to settle:
 the target is the user's declaration, never inferred from the files the
 plan touches. Say what is wrong, and ask in one question which target
 the task has, options `factory` (the development harness:
-`implement-setup-task`) and `product` (the project's product:
-`implement-task`). The answer is the declaration: add the label it
+`[[ implement_phases["factory"] ]]`) and `product` (the project's product:
+`[[ implement_phases["product"] ]]`). The answer is the declaration: add the label it
 names and remove every other `target:*` label of the issue
 (`gh issue view [[ task_issue ]] --json labels`), then take its phase:
 

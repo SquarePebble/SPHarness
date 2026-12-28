@@ -55,7 +55,7 @@ LABEL_CACHE_FILE = REPO_ROOT / ".lane_check_cache"
 LABEL_CACHE_TTL_S = 600.0
 
 # Bound on the `gh issue view` label read: on a half-dead network and a cold cache an unbounded call would hang the
-# pre-commit run. A timeout is exit 124, read as "the labels could not be read".
+# pre-commit run. A limit reached is read as "the labels could not be read".
 GH_TIMEOUT_S = 10.0
 
 # Bound on the fetch of the base: a dead or slow remote leaves a stale base and a warning, never a run that hangs.
@@ -176,16 +176,8 @@ def _read_labels(issue: int, branch: str) -> list[str] | None:
     if cached is not None:
         return cached
     try:
-        result = run(["gh", "issue", "view", str(issue), "--json", "labels"], timeout=GH_TIMEOUT_S)
-    except OSError:
-        return None
-    if result.returncode != 0:
-        return None
-    try:
-        # `"labels": null` is readable: no labels, which the declaration check fails on its own merits. A value
-        # that is no object, or an entry with no name, cannot be read.
-        labels = [label["name"] for label in json.loads(result.stdout).get("labels") or []]
-    except json.JSONDecodeError, TypeError, KeyError, AttributeError:
+        labels: list[str] = utils.read_issue(issue, cwd=str(REPO_ROOT), timeout=GH_TIMEOUT_S)["labels"]
+    except utils.IssueReadError:
         return None
     ok, _missing, _message = targets.validate_declaration(labels)
     if ok and not is_ci():

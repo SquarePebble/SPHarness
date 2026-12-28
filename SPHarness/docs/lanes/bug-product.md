@@ -6,9 +6,9 @@ diagnose-first.
 
 `setup → diagnose → fix (implement + review loop) → finish`
 
-`setup-task` routes the lane to `diagnose-task`, which replaces
-`create-plan`. The fix is implemented by `implement-task`, whose review
-loop runs a bug roster.
+Its two phases are in the table of [overview.md](../overview.md), "The phases of
+each lane": the diagnosis replaces the plan. The review loop of the fix runs a
+bug roster.
 
 ---
 

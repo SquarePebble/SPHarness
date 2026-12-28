@@ -1,0 +1,203 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "1814de205cf1c32e3f9fa1317f3e27bf3219f914",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "dadd8d0cb27b0c43c2d50c8986cc06e6010e671d",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-001": "resolved",
+        "F-002": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/setup_task.py:953",
+      "title": "`main` — unhandled: the `<python>` handed to `worktree-setup.sh` lives inside the worktree that the script removes to rebuild",
+      "note": "Traced in the code: the recovery removes the worktree (line 1218), then calls the Python that was reached through its link before `--link` puts it back, so the setup fails and drops the rebuilt worktree. Not must-fix: setups are run from the main checkout, a run from there recovers, and no commit is lost. Choice: `setup_task.py` passes the main checkout's path of the same environment (`harness_env.interpreter(main_dir)`) when it runs on that environment, else `sys.executable`; the sentence of C-8 on `<python>` is corrected to say so. Set aside: keeping C-8 as written and swapping the path inside `worktree-setup.sh`, which would put a rule on the environment's place back in the shell.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:1278",
+      "reproduces_when": "The first setup of task N built the worktree but its push failed, so the branch has no upstream; `python3 SPHarness/scripts/setup_task.py N` is then run again from that worktree, with a python3 that lacks jinja2: harness_env.reach re-runs it on <worktree>/.sph/venv/bin/python, which the recovery removes before it is called",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/setup_task.py:954"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_worktree_setup.py:2280",
+      "title": "`test_a_python_without_any_package_is_enough` builds the main checkout's `.sph/venv/bin/python` by hand, where the conftest has helpers",
+      "note": "Duplicates: SPHarness/tests/conftest.py:710 — `write_harness_python(tree, body)` writes `<tree>/.sph/venv/bin/python`, executable, parents created, with the given body: exactly lines 2280-2283 of the test. `write_step(directory, relative, body)` (conftest.py:689) writes an executable script and returns its path, which is what the new helper `_python` (line 2260) does by hand. Fix: import and call both.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/conftest.py:710",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_worktree_setup.py:2264"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/what_next.py:251",
+      "title": "`ready` rebuilds the `warnings` list and three dicts where a simple append is enough",
+      "note": "Simpler: append the warning, then `return {**result, \"table\": render_table(result, unblocked_by)}`. Refuted: that form puts `table` after `warnings`, and test_what_next.py:402 pins the order of the keys (`table`, then `warnings`); AC-4 keeps that test unchanged and the answers as before. The `pop` and the last dict are what keep that order.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/tests/test_what_next.py:402",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/harness_submodule.py:320",
+      "title": "Hypothetical: `main` (`empty`), a leftover file whose name is not valid UTF-8, under a strict UTF-8 stdout",
+      "note": "Hypothetical: no real use leaves a file with a name that is not UTF-8 in SPHarness/. If one did, the setup would still stop with an error and nothing removed; only the list of the files would be missing.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

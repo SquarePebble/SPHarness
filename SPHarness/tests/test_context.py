@@ -148,6 +148,7 @@ def _make_fake_run(
         capture: bool = True,
         cwd: str | None = None,
         stdin: int | None = None,
+        timeout: float | None = None,
     ) -> subprocess.CompletedProcess[str]:
         with lock:
             recorder.append(_Call(list(cmd), stdin))

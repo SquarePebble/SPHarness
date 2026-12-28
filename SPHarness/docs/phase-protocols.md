@@ -122,8 +122,12 @@ it up anyway, close the task, reopen a blocker and set it up, wait): the
 agent asks them in one question and runs the one chosen, with no second
 confirmation. A failed launch, and any failure a rerun can get past,
 end on `Try again` / `Stop here`.
-**Next phase**: from the lane — `diagnose-task` for `bug-product`,
-`create-plan` for the other lanes.
+**Next phase**: the first one of the task's lane ([overview.md](overview.md),
+"The phases of each lane"), or the one that `--next-cmd` names. A plan or an
+implementation phase of another lane is refused (exit 1, `not a phase of the lane`), before `--new`
+files the issue and before anything is created: the labels declare the lane, so
+changing the phase is changing them. The phases of no lane, such as
+`update-harness`, are never refused.
 
 The agent does not analyse the request: the user's text goes into the
 issue as it is, and the planner studies it with the full context. It
@@ -155,8 +159,8 @@ any. Each `docs/product/` doc the plan makes stale gets an acceptance
 criterion to update it or a `Doc-OK: <doc> — <reason>` line. Each section
 of a story, a diagnosis's too, has a target size, a guide and not a limit:
 the planners' prompts give it.
-**Next phase**: from the declared target — `implement-task` for
-`target:product`, `implement-setup-task` for `target:factory`.
+**Next phase**: the implementation phase of the task's lane, which follows from
+its declared target ([overview.md](overview.md), "The phases of each lane").
 
 The planner drives a loop the user steers:
 

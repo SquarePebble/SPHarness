@@ -566,15 +566,10 @@ def _delete_local_branch(task: Task, head: str, own: int, done: list[str]) -> No
 def _unblocked(task: Task) -> str:
     """What the merge of this task unblocked, as text; never stops the clean-up."""
     try:
-        issues = issue_links.read_open_issues()
-        in_progress, warning = what_next.in_progress_branches()
-        result = what_next.rank(issues, in_progress, task.issue, what_next._now())
-        if warning:
-            result["warnings"].append(warning)
-        table = what_next.render_table(result, task.issue)
+        result = what_next.ready(task.issue)
     except Exception as exc:  # noqa: BLE001 — a report line, never worth stopping the clean-up
         return f"What this merge unblocked could not be read: {str(exc) or repr(exc)}"
-    text = f"What this merge unblocked:\n\n{table}"
+    text = f"What this merge unblocked:\n\n{result['table']}"
     if result["unblocked"]:
         text += "\n\nTo start one, from the main checkout: /sph-setup-task --issue <N>"
     return text

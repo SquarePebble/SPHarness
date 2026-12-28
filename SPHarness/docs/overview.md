@@ -86,14 +86,23 @@ project to a published version of the harness, with no plan and no review loop
   another round — then offers the finish, which it runs as a
   `sph-finish-task` sub-agent. See
   [adversarial-review.md](adversarial-review.md) "The code-review loop".
-- The implement variant follows the task's declared target:
-  `implement-task` for `target:product`, `implement-setup-task` for
-  `target:factory`.
-- The `bug-product` lane diagnoses before it fixes: `diagnose-task`
-  replaces `create-plan`, and the review loop runs a bug roster. See
-  [lanes/bug-product.md](lanes/bug-product.md). The other three lanes
-  share the default flow. Lane rules: [rules.md](rules.md)
-  "Lanes"; their reasons: [lane-model.md](lane-model.md).
+
+**The phases of each lane.** The lane, which the labels of the issue declare,
+decides the first phase after the setup and the implementation phase:
+
+| Lane | After the setup | Implementation |
+|---|---|---|
+| `feature-product` | `create-plan` | `implement-task` |
+| `feature-factory` | `create-plan` | `implement-setup-task` |
+| `bug-product` | `diagnose-task` | `implement-task` |
+| `bug-factory` | `create-plan` | `implement-setup-task` |
+
+`SPHarness/scripts/launchers/phases.py` holds this table for the scripts and the
+agents. The setup and the hand-off refuse to start a plan or an implementation
+phase of another lane. `bug-product` diagnoses before it fixes, and its review
+loop runs a bug roster ([lanes/bug-product.md](lanes/bug-product.md)); the three
+others share the default flow. Lane rules: [rules.md](rules.md)
+"Lanes"; their reasons: [lane-model.md](lane-model.md).
 
 ## Commands
 

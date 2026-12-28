@@ -74,7 +74,9 @@ Exit shapes:
 - **A bad phase** (exit 2, JSON ``{"error": "unknown phase", "detail": ...}``
   on stdout, its line on stderr) — an unknown or empty ``--next-cmd``; ``detail`` gives it and the known phases. Checked first.
 - **Refusals** (exit 1, JSON ``{"error", "detail"}``
-  on stdout) — a phase agent with no model policy row; ``--account
+  on stdout) — a plan or an implementation phase that is not of the
+  task's lane (``"not a phase of the lane"``), when the labels give one:
+  nothing rendered, pinned or started; a phase agent with no model policy row; ``--account
   credits`` with no key command set (``"no key"``); for ``--resume``,
   ``"no such session"`` (the task's record holds none of that id),
   ``"another phase"`` (it is not of the phase of ``--next-cmd``) and
@@ -95,7 +97,9 @@ import task_names  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
+    NOT_OF_LANE,
     UnknownPhaseError,
+    not_of_lane,
     resolve_agent_for_next_cmd,
 )
 from models import ModelPolicyError  # type: ignore[import-not-found]
@@ -223,6 +227,9 @@ def main() -> None:
         lane = render_context.get("lane")
         if render_context.get("issue") == args.issue:  # else its title is another task's, or there is none
             title = title or render_context.get("title")
+            refused = not_of_lane(args.next_cmd, lane)
+            if refused is not None:
+                _refuse(NOT_OF_LANE, refused)
         # The phase's own agent is rendered, even by a worktree whose version predates the phase.
         templates = render_agents.templates_for(args.work_dir, agent)
         render_agents.render_all(args.work_dir, context=render_context, templates_dir=templates)

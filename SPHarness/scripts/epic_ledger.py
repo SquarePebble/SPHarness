@@ -130,7 +130,6 @@ from __future__ import annotations
 import argparse
 import copy
 import json
-import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -152,7 +151,7 @@ from launchers.phases import (  # type: ignore[import-not-found]
     without_ending,
 )
 
-from utils import atomic_write, get_main_worktree, last_line, output_json, run_git  # type: ignore[import-not-found]
+from utils import atomic_write, get_main_worktree, last_line, run_git  # type: ignore[import-not-found]
 
 LEDGER = epic_docs.LEDGER
 VERSION = 1
@@ -881,14 +880,11 @@ def _rests_on(entry: Entry) -> str | None:
 # --------------------------------------------------------------------------- #
 
 
-class _Parser(argparse.ArgumentParser):
-    def error(self, message: str) -> Any:  # type: ignore[override]
-        raise Failure("bad arguments", message)
-
-
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
-    parser = _Parser(description="The ledger of an epic: what is under way between the user and the orchestrator.")
-    verbs = parser.add_subparsers(dest="verb", required=True, parser_class=_Parser)
+    parser = epic_docs.Parser(
+        description="The ledger of an epic: what is under way between the user and the orchestrator."
+    )
+    verbs = parser.add_subparsers(dest="verb", required=True, parser_class=epic_docs.Parser)
 
     def verb(name: str, what: str) -> argparse.ArgumentParser:
         made = verbs.add_parser(name, help=what, description=what)
@@ -990,20 +986,12 @@ def _run(epic: Epic, args: argparse.Namespace) -> dict[str, Any]:
     return _show(ledger, args)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    try:
-        args = _arguments(argv)
-        names = task_names.require_names()
-        main_dir = get_main_worktree()
-        result = _run(Epic(args.issue, names, main_dir, task_base.require_setting(main_dir, names)), args)
-    except Failure as failure:
-        output_json({"error": failure.error, "detail": failure.detail})
-        return failure.code
-    except (OSError, subprocess.SubprocessError) as exc:
-        output_json({"error": "git or gh could not be run", "detail": str(exc) or repr(exc)})
-        return 2
-    output_json(result)
-    return 0
+@epic_docs.answers()
+def main(argv: Sequence[str] | None = None) -> dict[str, Any]:
+    args = _arguments(argv)
+    names = task_names.require_names()
+    main_dir = get_main_worktree()
+    return _run(Epic(args.issue, names, main_dir, task_base.require_setting(main_dir, names)), args)
 
 
 if __name__ == "__main__":

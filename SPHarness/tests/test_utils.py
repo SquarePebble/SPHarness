@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -81,6 +82,23 @@ def test_read_issue_defaults_to_the_labels_and_takes_null_labels(monkeypatch: py
 
     assert utils.read_issue(7) == {"labels": []}
     assert calls[0][0][-1] == "labels"
+
+
+def test_read_issue_takes_a_directory_and_a_time_limit(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A limit reached is a failed read, as any other."""
+    import utils
+
+    calls = _gh_answers(monkeypatch, '{"labels": []}')
+    utils.read_issue(7, cwd=str(tmp_path), timeout=10.0)
+    assert (calls[0][1]["cwd"], calls[0][1]["timeout"]) == (str(tmp_path), 10.0)
+
+    def hangs(cmd: list[str], **_kwargs: Any) -> None:
+        raise subprocess.TimeoutExpired(cmd, 10.0)
+
+    monkeypatch.setattr(utils, "run", hangs)
+    with pytest.raises(utils.IssueReadError) as exc:
+        utils.read_issue(7, timeout=10.0)
+    assert exc.value.error == "Failed to fetch issue #7" and "timed out" in exc.value.detail
 
 
 @pytest.mark.parametrize(

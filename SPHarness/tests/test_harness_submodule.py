@@ -485,3 +485,58 @@ def test_a_project_without_the_line_is_told_the_command(hs: Any, project: Sample
 def test_a_project_without_the_file_is_told_to_write_it(hs: Any, project: Sample) -> None:
     (project.main / ".gitmodules").unlink()
     assert "submodule.SPHarness.fetchRecurseSubmodules" in hs.fetches_alone(project.main)
+
+
+# --------------------------------------------------------------------------- #
+# As a command, for worktree-setup.sh
+# --------------------------------------------------------------------------- #
+
+
+def _command(hs: Any, capsys: pytest.CaptureFixture[str], *args: object) -> tuple[int, str, str]:
+    code = hs.main([str(arg) for arg in args])
+    out, err = capsys.readouterr()
+    return code, out, err
+
+
+def test_the_command_says_whether_the_harness_is_a_submodule(
+    hs: Any, plain: Sample, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """In the index, or in a commit; what git cannot answer is neither."""
+    before = plain.git("rev-parse", "HEAD").stdout.strip()
+    assert _command(hs, capsys, "recorded", plain.main) == (0, "no\n", "")
+    make_submodule(plain.root, plain.main)
+    assert _command(hs, capsys, "recorded", plain.main) == (0, "yes\n", "")
+    assert _command(hs, capsys, "recorded", plain.main, "HEAD") == (0, "yes\n", "")
+    assert _command(hs, capsys, "recorded", plain.main, before) == (0, "no\n", "")
+    for asked in ((plain.main, "no-such-commit"), (tmp_path / "nowhere",)):
+        code, out, err = _command(hs, capsys, "recorded", *asked)
+        assert (code, out) == (2, "") and err.startswith("error: ")
+
+
+def test_the_command_empties_what_python_alone_wrote(
+    hs: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Every other file is listed, with nothing removed; a directory that is not there has nothing to remove."""
+    where = tmp_path / NAME
+    assert _command(hs, capsys, "empty", tmp_path) == (0, "emptied\n", "")
+    write_files(where, {"scripts/__pycache__/a.pyc": "x", "notes.md": "mine\n", "a.pyc": "x", "docs/b/c.md": "mine\n"})
+    before = sorted(where.rglob("*"))
+    assert _command(hs, capsys, "empty", tmp_path) == (0, "held\na.pyc\ndocs/b/c.md\nnotes.md\n", "")
+    assert sorted(where.rglob("*")) == before
+    for name in ("notes.md", "a.pyc", "docs/b/c.md"):
+        (where / name).unlink()
+    assert _command(hs, capsys, "empty", tmp_path) == (0, "emptied\n", "")
+    assert list(where.iterdir()) == []
+
+
+def test_the_command_says_that_it_could_not_empty(hs: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    if os.geteuid() == 0:
+        pytest.skip("root reads any directory")
+    closed = tmp_path / NAME / "closed"
+    closed.mkdir(parents=True)
+    closed.chmod(0)
+    try:
+        code, out, err = _command(hs, capsys, "empty", tmp_path)
+    finally:
+        closed.chmod(0o755)
+    assert (code, out) == (2, "") and str(closed) in err

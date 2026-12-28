@@ -17,6 +17,7 @@ import pytest
 from SPHarness.tests.agents._rendered import agents_for, collapsed, holders, plan_roster, section
 
 import plan_review  # type: ignore[import-not-found]  # isort: skip
+from launchers.phases import LANE_PHASES, PHASE_WORD  # type: ignore[import-not-found]  # isort: skip
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
 LABEL_SETS = [
@@ -56,6 +57,21 @@ def test_the_plan_hands_off_to_the_phase_of_the_declared_target(labels: list[str
     plan = _render(labels)["sph-create-plan"]
     assert _NEXT_CMD_RE.findall(plan) == [phase]
     assert ("--add-label target:" in plan) is (labels == [])
+
+
+@pytest.mark.parametrize(
+    "labels", [*LABEL_SETS, None], ids=lambda labels: "+".join(labels or ["unbound"]) or "no-labels"
+)
+def test_the_phases_of_a_lane_are_those_of_the_launchers(labels: list[str] | None) -> None:
+    """The diagnosis hands off to the fix; the setup asks its question with the word of each
+    lane's first phase."""
+    agents = agents_for(labels)
+    diagnosis = (agents / "sph-diagnose-task.md").read_text(encoding="utf-8")
+    assert _NEXT_CMD_RE.findall(diagnosis) == [LANE_PHASES["bug-product"][1]]
+    setup = collapsed((agents / "sph-setup-task.md").read_text(encoding="utf-8"))
+    for lane, (first, _) in LANE_PHASES.items():
+        named = "`" + lane.replace("-", "` · `") + "`"
+        assert f"`{PHASE_WORD[first]}` for {named}" in setup
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")

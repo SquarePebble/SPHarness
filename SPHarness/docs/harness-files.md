@@ -75,6 +75,18 @@ reads `git worktree list`.
 itself. It sees a command as a list that starts with `"git"`: write that
 list in the call of the shared function, not in a variable first.
 
+## Reading an issue
+
+What is read of an issue decides how a script of `SPHarness/scripts/` reads it:
+
+- **its links**, its parent or its blockers: `SPHarness/scripts/issue_links.py`,
+  whose answer also holds the title, the state and the labels;
+- **its fields alone**, the labels included: `utils.read_issue`, never the query
+  of the links. That query fails when the token cannot see one blocker, and a
+  read of the labels must not.
+
+No other function runs `gh issue view`.
+
 ## The project's traces
 
 No pipeline file holds a trace of the project: a term of the setting

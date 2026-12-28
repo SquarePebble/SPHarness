@@ -71,17 +71,19 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import functools
 import json
 import re
 import subprocess
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, NoReturn
 from urllib.parse import quote
 
 import issue_links  # type: ignore[import-not-found]
 import pr_ready  # type: ignore[import-not-found]
+import project_settings  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
@@ -643,9 +645,37 @@ def merge_documents(epic: Epic, seen: str, wait: int) -> dict[str, Any]:
 EXIT_CODES = {"refused": 1, "conflict": 1, "unmerged": 1, "changed": 1, "blocked": 1, "waiting": 4}
 
 
-class _Parser(argparse.ArgumentParser):
-    def error(self, message: str) -> Any:  # type: ignore[override]
+class Parser(argparse.ArgumentParser):
+    """A parser whose error is a :class:`Failure`: for this script and the others whose errors are."""
+
+    def error(self, message: str) -> NoReturn:
         raise Failure("bad arguments", message)
+
+
+def answers(codes: Mapping[str, int] | None = None) -> Callable[[Callable[..., dict[str, Any]]], Callable[..., int]]:
+    """Make of a ``main`` that returns its JSON one that prints it, or its error, ``{"error", "detail"}``, and returns
+    the exit code: the one of the JSON's ``status`` in ``codes``, else 0; that of a :class:`Failure`; 2 when git or ``gh`` could
+    not be run, or the project's settings cannot be used. For the scripts whose errors are failures."""
+
+    def wrap(main: Callable[..., dict[str, Any]]) -> Callable[..., int]:
+        @functools.wraps(main)
+        def answered(argv: Sequence[str] | None = None) -> int:
+            try:
+                result = main(argv)
+            except Failure as failure:
+                output_json({"error": failure.error, "detail": failure.detail})
+                return failure.code
+            except project_settings.SettingsError as exc:
+                raise task_names.stop(exc) from None
+            except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+                output_json({"error": "git or gh could not be run", "detail": str(exc) or repr(exc)})
+                return 2
+            output_json(result)
+            return (codes or {}).get(result.get("status", ""), 0)
+
+        return answered
+
+    return wrap
 
 
 def _text(value: str) -> str:
@@ -661,7 +691,7 @@ def _sha(value: str) -> str:
 
 
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
-    parser = _Parser(description="Change the documents of an epic on the project's base branch.")
+    parser = Parser(description="Change the documents of an epic on the project's base branch.")
     verbs = parser.add_subparsers(dest="verb", required=True)
     for name, what in (
         ("open", "Make the directory where the documents are edited, or give back the one that is there."),
@@ -680,28 +710,16 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    try:
-        args = _arguments(argv)
-        names = task_names.require_names()
-        main_dir = get_main_worktree()
-        epic = Epic(args.issue, names, main_dir, task_base.require_setting(main_dir, names))
-        if args.verb == "open":
-            with locked(epic):
-                result = open_documents(epic)
-        elif args.verb == "push":
-            with locked(epic):
-                result = push_documents(epic, args.message)
-        else:
-            result = merge_documents(epic, args.head, args.wait)
-    except Failure as failure:
-        output_json({"error": failure.error, "detail": failure.detail})
-        return failure.code
-    except (OSError, subprocess.SubprocessError) as exc:
-        output_json({"error": "git or gh could not be run", "detail": str(exc) or repr(exc)})
-        return 2
-    output_json(result)
-    return EXIT_CODES.get(result["status"], 0)
+@answers(EXIT_CODES)
+def main(argv: Sequence[str] | None = None) -> dict[str, Any]:
+    args = _arguments(argv)
+    names = task_names.require_names()
+    main_dir = get_main_worktree()
+    epic = Epic(args.issue, names, main_dir, task_base.require_setting(main_dir, names))
+    if args.verb == "merge":
+        return merge_documents(epic, args.head, args.wait)
+    with locked(epic):
+        return open_documents(epic) if args.verb == "open" else push_documents(epic, args.message)
 
 
 if __name__ == "__main__":
