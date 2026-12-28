@@ -52,8 +52,9 @@ last ``/clear``; ``guard/<id>.pid``, the session's process; and
 ``notices.jsonl``, one line per session the guard found archived,
 which each sweep reads, and leaves there while its phase can be resumed.
 
-Nothing here knows about Claude Code: ``launchers/claude.py`` starts the
-sessions and sweeps the ghosts, ``finish_task.py`` removes them,
+Nothing here knows about Claude Code: ``launchers/phase_launch.py`` starts
+the sessions, ``launchers/sweep.py`` sweeps the ghosts, ``finish_task.py``
+removes the sessions of its task,
 ``session_guard.py`` writes the guard's files.
 """
 

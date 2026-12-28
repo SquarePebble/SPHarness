@@ -1,6 +1,6 @@
 """The phases: the agent of each, and the two phases of each lane (single source of truth).
 
-Both ``launchers/claude.py`` (used by ``setup_task.py`` and friends) and
+Both ``launchers/phase_launch.py`` (used by ``setup_task.py`` and friends) and
 ``next_step.py`` import this module to validate ``--next-cmd`` values and
 resolve them to the ``sph-<phase>`` agent that lives under
 ``.claude/agents/``.
@@ -17,7 +17,7 @@ scripts and the agent templates take a next phase from it.
 
 Public names (``PHASE_TO_AGENT``, ``PHASE_WORD``, ``phase_name``,
 ``phase_word``, ``resolve_agent_for_next_cmd``, ``UnknownPhaseError``, ``phase_lines``, ``deciding_line``,
-``read_message``, ``WAITING_LINES``…) are intentional — they are imported across modules (``claude.py``,
+``read_message``, ``WAITING_LINES``…) are intentional — they are imported across modules (``phase_launch.py``,
 ``next_step.py``, ``epic_ledger.py``, tests). Ruff's ``PLC2701`` would
 flag underscore-prefixed names as private-import violations.
 """

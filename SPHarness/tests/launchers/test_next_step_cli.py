@@ -34,9 +34,9 @@ def work_dir(sample_worktree: Path) -> str:
 
 def _title_in(message: str, phase: str, issue: int, short_name: str) -> bool:
     """The manual command of ``message`` names the session of the sample's prefix (``-n <title>``)."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
-    session = SAMPLE_NAMES.session_name(issue, claude_launcher.phase_word(phase), short_name)
+    session = SAMPLE_NAMES.session_name(issue, phase_launch.phase_word(phase), short_name)
     return f"-n {shlex.quote(session)}" in message
 
 
@@ -212,7 +212,7 @@ def test_render_render_error_warns_and_still_emits_payload(
     def _boom(*_a: object, **_k: object) -> None:
         raise render_agents.RenderError("boom")
 
-    real_build_payload = next_step.claude_launcher.build_payload
+    real_build_payload = next_step.phase_launch.build_payload
     seen: dict = {}
 
     def _recording(*args: object, **kwargs: object) -> dict:
@@ -220,7 +220,7 @@ def test_render_render_error_warns_and_still_emits_payload(
         return real_build_payload(*args, **kwargs)
 
     monkeypatch.setattr(render_agents, "build_render_context", _boom)
-    monkeypatch.setattr(next_step.claude_launcher, "build_payload", _recording)
+    monkeypatch.setattr(next_step.phase_launch, "build_payload", _recording)
     monkeypatch.setattr(sys, "argv", _handoff_argv(str(tmp_path)))
     with pytest.raises(SystemExit) as exc:
         next_step.main()
@@ -273,7 +273,7 @@ def test_handoff_passes_render_context_lane(monkeypatch: pytest.MonkeyPatch, tmp
     monkeypatch.setattr(render_agents, "build_render_context", lambda *a, **k: ctx)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
     seen: dict = {}
-    monkeypatch.setattr(next_step.claude_launcher, "build_payload", _capturing_build_payload(seen))
+    monkeypatch.setattr(next_step.phase_launch, "build_payload", _capturing_build_payload(seen))
     monkeypatch.setattr(sys, "argv", _handoff_argv(str(tmp_path)))
 
     with pytest.raises(SystemExit) as exc:
@@ -309,7 +309,7 @@ def test_a_phase_of_another_lane_is_refused(
     context = {"facts_state": "bound", "issue": 42, "lane": lane}
     monkeypatch.setattr(render_agents, "build_render_context", lambda *a, **k: context)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: done.append("rendered"))
-    monkeypatch.setattr(next_step.claude_launcher, "build_payload", build_payload)
+    monkeypatch.setattr(next_step.phase_launch, "build_payload", build_payload)
     monkeypatch.setattr(sys, "argv", [*_handoff_argv(str(tmp_path), phase), "--launch"])
     with pytest.raises(SystemExit) as exc:
         next_step.main()
@@ -331,7 +331,7 @@ def test_the_lane_of_another_task_refuses_nothing(monkeypatch: pytest.MonkeyPatc
     context = {"facts_state": "bound", "issue": 41, "lane": "bug-product"}
     monkeypatch.setattr(render_agents, "build_render_context", lambda *a, **k: context)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
-    monkeypatch.setattr(next_step.claude_launcher, "build_payload", _capturing_build_payload({}))
+    monkeypatch.setattr(next_step.phase_launch, "build_payload", _capturing_build_payload({}))
     monkeypatch.setattr(sys, "argv", _handoff_argv(str(tmp_path)))
     with pytest.raises(SystemExit) as exc:
         next_step.main()
@@ -343,7 +343,7 @@ def test_a_led_launch_is_passed_to_the_launcher(work_dir: str, monkeypatch: pyte
     import next_step
 
     seen: dict = {}
-    monkeypatch.setattr(next_step.claude_launcher, "build_payload", _capturing_build_payload(seen))
+    monkeypatch.setattr(next_step.phase_launch, "build_payload", _capturing_build_payload(seen))
     given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42"]
     monkeypatch.setattr(sys, "argv", [*given, "--launch", "--led", "--model", "claude-x"])
     with pytest.raises(SystemExit) as done:
@@ -367,7 +367,7 @@ def test_launch_flag_is_passed_to_the_launcher(
     monkeypatch.setattr(render_agents, "build_render_context", lambda *a, **k: {"facts_state": "bound", "lane": None})
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
     seen: dict = {}
-    monkeypatch.setattr(next_step.claude_launcher, "build_payload", _capturing_build_payload(seen))
+    monkeypatch.setattr(next_step.phase_launch, "build_payload", _capturing_build_payload(seen))
     monkeypatch.setattr(sys, "argv", [*_handoff_argv(str(tmp_path)), *flag])
     with pytest.raises(SystemExit) as exc:
         next_step.main()
@@ -386,7 +386,7 @@ def test_fresh_and_resume_are_passed_to_the_launcher(
     sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id="a-full", title="SMP_42 sph-plan t")
     sessions.save(_record_under_tmp / "SMP_42.json", record)
     seen: dict = {}
-    monkeypatch.setattr(next_step.claude_launcher, "build_payload", _capturing_build_payload(seen))
+    monkeypatch.setattr(next_step.phase_launch, "build_payload", _capturing_build_payload(seen))
     given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42"]
     for flags, expected in ((["--fresh"], (True, None)), (["--resume", "aaaa1111"], (False, "aaaa1111"))):
         monkeypatch.setattr(sys, "argv", [*given, "--launch", *flags])
@@ -436,7 +436,7 @@ def test_a_resume_that_the_record_cannot_give_stops_before_anything(
     sessions.save(_record_under_tmp / "SMP_42.json", record)
     touched: list[str] = []
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: touched.append("render"))
-    monkeypatch.setattr(next_step.claude_launcher, "build_payload", lambda *a, **k: touched.append("payload"))
+    monkeypatch.setattr(next_step.phase_launch, "build_payload", lambda *a, **k: touched.append("payload"))
     given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42"]
     monkeypatch.setattr(sys, "argv", [*given, "--launch", "--resume", named])
     with pytest.raises(SystemExit) as refused:

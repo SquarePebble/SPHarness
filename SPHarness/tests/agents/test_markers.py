@@ -26,7 +26,7 @@ import led_phase  # type: ignore[import-not-found]  # isort: skip
 import plan_review  # type: ignore[import-not-found]  # isort: skip
 import release  # type: ignore[import-not-found]  # isort: skip
 import run_phase  # type: ignore[import-not-found]  # isort: skip
-from launchers import claude, phases, sessions  # type: ignore[import-not-found]  # isort: skip
+from launchers import phase_launch, phases, sessions  # type: ignore[import-not-found]  # isort: skip
 from review_loop import changes  # type: ignore[import-not-found]  # isort: skip
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
@@ -106,13 +106,13 @@ MARKERS = (
     Marker("(orchestrator's answer)", (), (LED_PAGE,)),
     Marker("orchestrator's answer:", (), (LED_PAGE,)),
     # The openings of what a script tells a phase that was stopped.
-    Marker("You were resumed:", (), (LED_PAGE,), (lambda it: claude.RESUMED_LINE.startswith(it),)),
-    Marker("Your worktree was moved forward:", (), (LED_PAGE,), (lambda it: claude.MOVED_LINE.startswith(it),)),
+    Marker("You were resumed:", (), (LED_PAGE,), (lambda it: phase_launch.RESUMED_LINE.startswith(it),)),
+    Marker("Your worktree was moved forward:", (), (LED_PAGE,), (lambda it: phase_launch.MOVED_LINE.startswith(it),)),
     Marker(
         "Your turn was cut when your process stopped:",
         (),
         (LED_PAGE,),
-        (lambda it: claude.TURN_CUT_LINE.startswith(it),),
+        (lambda it: phase_launch.TURN_CUT_LINE.startswith(it),),
     ),
     Marker("Your turn was cut by this take-over.", (), (LED_PAGE,), (lambda it: it == run_phase.CUT_LINE,)),
     Marker("a take-over stopped it", (), (LEADING_PAGE,), (lambda it: it == sessions.TAKEN_OVER,)),

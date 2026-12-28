@@ -66,8 +66,7 @@ import run_phase  # type: ignore[import-not-found]
 from finish_task import Stop, Task  # type: ignore[import-not-found]
 
 # Imported here, never once the worktree is gone: this script may have been loaded from it.
-from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-from launchers import sessions  # type: ignore[import-not-found]
+from launchers import claude_cli, phase_launch, sessions, sweep, transcripts  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     GhFailed,
@@ -128,7 +127,7 @@ class Phases:
 
 def _works(entry: dict[str, Any] | None) -> bool:
     """Whether the listed session ``entry``, one that has a process, is in the middle of a turn."""
-    return entry is not None and not claude_launcher.turn_ended(entry.get("sessionId"))
+    return entry is not None and not transcripts.turn_ended(entry.get("sessionId"))
 
 
 def read_phases(task: Task) -> Phases:
@@ -138,18 +137,18 @@ def read_phases(task: Task) -> Phases:
     except sessions.UnusableRecord as exc:
         raise Stop("error", str(exc)) from None
     found = Phases(record=path if path is not None and path.exists() else None)
-    listed = claude_launcher.listing()
+    listed = claude_cli.listing()
     found.unread = listed is None
-    opened = claude_launcher.with_process(listed or [])
+    opened = claude_cli.with_process(listed or [])
     directory = None if path is None else path.parent
     recorded = [*record["sessions"], *sessions.earlier_sessions(record)]
     known = set()
     for entry in recorded:
         known.add(entry["id"])
-        if claude_launcher.is_current_session(entry["id"]):
+        if claude_cli.is_current_session(entry["id"]):
             found.own = entry["id"]
             continue
-        there = claude_launcher.open_as(opened, entry, sessions.conversation(directory, entry))
+        there = phase_launch.open_as(opened, entry, sessions.conversation(directory, entry))
         if there is not None and there.get("id") != entry["id"]:
             continue  # its conversation is open under another id: found below, in the worktree
         if there is not None or entry in record["sessions"]:
@@ -157,11 +156,11 @@ def read_phases(task: Task) -> Phases:
     found.runs = [
         run
         for run in [*sessions.runs(record), *sessions.earlier_runs(record)]
-        if sessions.run_works(run) and not claude_launcher.is_current_session(run["session_id"])
+        if sessions.run_works(run) and not claude_cli.is_current_session(run["session_id"])
     ]
     # A process that works is listed too. A run that has ended may have been opened again: that one is a session.
     of_runs = {run["session_id"] for run in found.runs}
-    for entry, _word in claude_launcher.sessions_beside(opened, str(task.work_dir), {"sessions": []}):
+    for entry, _word in phase_launch.sessions_beside(opened, str(task.work_dir), {"sessions": []}):
         short, name = entry.get("id"), entry.get("name")
         if short in known or entry.get("sessionId") in of_runs:
             continue
@@ -180,7 +179,7 @@ def stop_phases(task: Task, phases: Phases, done: list[str]) -> None:
             raise Stop("error", f"the process of the phase {run['phase']} (process {run['pid']}) could not be stopped")
         done.append(f"Process stopped: the phase {run['phase']}, its conversation kept.")
     ids = [short for short, _title, _works_now in phases.sessions]
-    errors = claude_launcher.remove_sessions(ids)
+    errors = claude_cli.remove_sessions(ids)
     removed = [short for short, error in zip(ids, errors, strict=True) if error is None]
     done.extend(f"Session removed: {title}." for short, title, _works_now in phases.sessions if short in removed)
     directory = sessions.sessions_dir(task.main_dir)
@@ -563,7 +562,7 @@ def abandon(args: argparse.Namespace) -> dict[str, Any]:
     if phases.own is not None and phases.record is not None:
         sessions.forget_guard_state(phases.record.parent, phases.own)
     finish_task._delete_record(phases.record, done)
-    done.extend(claude_launcher.sweep_and_warn(task.main_dir))
+    done.extend(sweep.sweep_and_warn(task.main_dir))
     if not state.closed and not args.close_issue:
         done.append(f"Issue #{task.issue} stays open.")
     earlier = ", ".join(f"#{pr['number']}" for pr in state.merged_prs)

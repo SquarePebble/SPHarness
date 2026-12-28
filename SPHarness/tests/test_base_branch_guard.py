@@ -77,7 +77,7 @@ def test_the_tree_names_no_base_branch() -> None:
 def test_the_guard_reads_what_it_must() -> None:
     files = {harness_relative(path) for path, _ in guarded()}
     assert {"SPHarness/scripts/verify.py", "SPHarness/scripts/change_set.py"} <= files
-    assert "SPHarness/scripts/launchers/claude.py" in files
+    assert "SPHarness/scripts/launchers/phase_launch.py" in files
     assert "SPHarness/scripts/agent_templates/_implement.md.j2" in files
     assert "SPHarness/scripts/worktree-setup.sh" in files
     assert "SPHarness/scripts/release.py" in files  # no longer exempt

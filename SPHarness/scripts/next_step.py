@@ -4,7 +4,7 @@
 A phase ends by calling this script. Without ``--launch`` it renders the
 worktree's agents, writes the phase pin and starts nothing; with it, it
 then starts the next phase's session in the background and records it
-(``launchers/claude.py``).
+(``launchers/phase_launch.py``).
 
 Usage::
 
@@ -94,8 +94,7 @@ from typing import NoReturn
 import api_mode  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
-from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-from launchers import sessions  # type: ignore[import-not-found]
+from launchers import phase_launch, sessions, sweep  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     NOT_OF_LANE,
     UnknownPhaseError,
@@ -136,7 +135,7 @@ def _check_resumable(args: argparse.Namespace) -> None:
         record = sessions.load(sessions.record_path(args.work_dir, args.issue))
     except sessions.UnusableRecord as exc:
         _refuse(sessions.UNUSABLE, str(exc))
-    _found, error = claude_launcher.named_session(record, args.resume, args.next_cmd)
+    _found, error = phase_launch.named_session(record, args.resume, args.next_cmd)
     if error is not None:
         _refuse(error, f"--resume {args.resume}, for the phase {args.next_cmd} of task #{args.issue}")
 
@@ -251,7 +250,7 @@ def main() -> None:
 
     title = title or _issue_title(args.work_dir, args.issue)
     try:
-        payload = claude_launcher.build_payload(
+        payload = phase_launch.build_payload(
             args.work_dir,
             args.issue,
             title or f"Issue #{args.issue}",
@@ -269,7 +268,7 @@ def main() -> None:
         _refuse("no model policy row", str(exc))
     if unread is not None:
         payload["message"] += f"\nWarning: {unread}"
-    swept = claude_launcher.sweep_and_warn(main_checkout_of(args.work_dir))
+    swept = sweep.sweep_and_warn(main_checkout_of(args.work_dir))
     if swept:
         payload["message"] = "\n\n".join([payload["message"], "\n".join(swept)])
     output_json(payload)

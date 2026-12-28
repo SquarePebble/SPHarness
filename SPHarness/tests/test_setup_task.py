@@ -317,7 +317,7 @@ def test_setup_task_passes_labels_lane(
     monkeypatch.setattr(utils, "run", _fake_run_success(labels))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
-    monkeypatch.setattr(setup_task.claude_launcher, "build_payload", build_payload)
+    monkeypatch.setattr(setup_task.phase_launch, "build_payload", build_payload)
     monkeypatch.setattr(
         "sys.argv",
         ["setup_task.py", "42", "--no-worktree", "--title", "T"],
@@ -724,7 +724,7 @@ def _main(
     monkeypatch.setattr(utils, "run", run or _fake_world(gh))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
-    monkeypatch.setattr(setup_task.claude_launcher, "build_payload", build_payload)
+    monkeypatch.setattr(setup_task.phase_launch, "build_payload", build_payload)
     monkeypatch.setattr("sys.argv", ["setup_task.py", *argv])
     setup_task.main()
     return seen
@@ -1052,7 +1052,7 @@ def test_no_launch_sets_the_task_up_and_starts_nothing(
 ) -> None:
     """The real launcher: the worktree is made and pinned to the phase, the short name stored, and no session starts:
     the session that asked for the setup starts the phase itself."""
-    import setup_task
+    from launchers import pin as phase_pin
 
     claude_calls: list[list[str]] = []
 
@@ -1067,7 +1067,7 @@ def test_no_launch_sets_the_task_up_and_starts_nothing(
         pinned.append(args)
         return True
 
-    monkeypatch.setattr(setup_task.claude_launcher, "_write_phase_agent", pin)
+    monkeypatch.setattr(phase_pin, "_write_phase_agent", pin)
     work_dir = _launch_for_real(monkeypatch, tmp_path, github, claude, "--no-launch", calls=made)
     out = json.loads(capsys.readouterr().out)
     assert len(made) == 1
@@ -1460,13 +1460,13 @@ def test_a_setup_on_a_kept_worktree_resumes_the_stopped_session(
 ) -> None:
     """The real launcher: the worktree was there, its plan session stopped with its conversation kept; the setup's
     launch resumes it rather than start the phase again. The worktree did not move: it is told nothing more."""
-    from launchers import claude as claude_launcher
+    from launchers import phase_launch
 
     _stopped_plan(_records)
     claude = _Launches()
     _launch_for_real(monkeypatch, tmp_path, github, claude, stdout=_kept_output(tmp_path))
     assert claude.seen == [["claude", "--bg", "--resume", "a-full", *claude.seen[0][4:]]]
-    assert claude.seen[0][-1] == claude_launcher.RESUMED_LINE
+    assert claude.seen[0][-1] == phase_launch.RESUMED_LINE
     assert 'Resumed "SMP_42 sph-plan a b" (session bbbb2222)' in json.loads(capsys.readouterr().out)["message"]
 
 
@@ -1488,7 +1488,7 @@ def test_the_move_is_told_by_the_launch_that_resumes_the_session(
 ) -> None:
     """The setup moved the worktree, then its launch was refused, or it stopped on something else: the next launch tells
     it, and the one after does not."""
-    from launchers import claude as claude_launcher
+    from launchers import phase_launch
 
     _stopped_plan(_records)
     claude = _Launches()
@@ -1504,10 +1504,10 @@ def test_the_move_is_told_by_the_launch_that_resumes_the_session(
     claude.refuses = False
     claude.seen.clear()
     for _launch in range(2):
-        claude_launcher.build_payload(str(tmp_path / "SMP_42"), 42, "T", next_cmd="create-plan", launch=True)
+        phase_launch.build_payload(str(tmp_path / "SMP_42"), 42, "T", next_cmd="create-plan", launch=True)
     first, second = (cmd[-1] for cmd in claude.seen)
     assert "1111111" in first and "2222222" in first
-    assert second == claude_launcher.RESUMED_LINE
+    assert second == phase_launch.RESUMED_LINE
 
 
 @pytest.mark.parametrize("state", ["absent", "worktree", "no-git", "unreadable"])

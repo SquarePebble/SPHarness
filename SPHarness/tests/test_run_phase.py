@@ -791,9 +791,9 @@ def _cut_and_gone(phases: Phases, script: list, said: str) -> dict:
 
 
 def _resumed_lines() -> str:
-    from launchers import claude as launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
-    return f"\n\n{launcher.RESUMED_LINE}\n\n{launcher.TURN_CUT_LINE}"
+    return f"\n\n{phase_launch.RESUMED_LINE}\n\n{phase_launch.TURN_CUT_LINE}"
 
 
 def test_start_refuses_beside_a_set_aside_run_that_works(phases: Phases) -> None:

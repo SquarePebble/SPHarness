@@ -56,12 +56,11 @@ class _Parser(argparse.ArgumentParser):
 def close(main: Path, issue: int, session: str) -> int:
     """Close ``session`` when it is one of the task ``issue``'s, in the repository of the main checkout ``main``; the
     exit code."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]  # noqa: PLC0415
-    from launchers import sessions  # type: ignore[import-not-found]  # noqa: PLC0415
+    from launchers import claude_cli, sessions, sweep  # type: ignore[import-not-found]  # noqa: PLC0415
 
     record, _problem = sessions.read(sessions.record_path(main, issue))
     recorded = any(entry["id"] == session for entry in [*record["sessions"], *sessions.earlier_sessions(record)])
-    jobs, why = claude_launcher.background_sessions()
+    jobs, why = claude_cli.background_sessions()
     if jobs is None:
         return _answer(f"Nothing was closed: the sessions could not be read (claude agents --json --all: {why}).")
     job = next((job for job in jobs if job["id"] == session), None)
@@ -69,12 +68,12 @@ def close(main: Path, issue: int, session: str) -> int:
         if recorded:
             return _answer(f"The session {session} was closed already.", closed=True)
         return _answer(f"Nothing was closed: no such session is listed, {session!r}, and task #{issue} records none.")
-    if not recorded and not claude_launcher.in_worktree_of(main, issue, job):
+    if not recorded and not sweep.in_worktree_of(main, issue, job):
         return _answer(f"Nothing was closed: the session {session} is not one of task #{issue}: {job.get('name')!r}.")
-    if claude_launcher.is_current_session(session):
-        claude_launcher.remove_session_detached(session)
+    if claude_cli.is_current_session(session):
+        claude_cli.remove_session_detached(session)
         return _answer(f"The session {session}, which this runs in, is closing.", closed=True)
-    failed = claude_launcher.remove_session(session)
+    failed = claude_cli.remove_session(session)
     if failed is not None:
         return _answer(f"The session {session} could not be closed: {failed}.")
     return _answer(f"The session {session} is closed; its conversation is kept.", closed=True)

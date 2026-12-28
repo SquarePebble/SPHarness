@@ -123,10 +123,10 @@ def test_a_removal_that_fails_is_said(closing: Closing) -> None:
 
 def test_its_own_session_is_closed_detached(closing: Closing, monkeypatch: pytest.MonkeyPatch) -> None:
     """A child of the session would die with it, before the session has left the list."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import claude_cli  # type: ignore[import-not-found]
 
     detached: list[str] = []
-    monkeypatch.setattr(claude_launcher, "remove_session_detached", detached.append)
+    monkeypatch.setattr(claude_cli, "remove_session_detached", detached.append)
     monkeypatch.setenv("CLAUDE_JOB_DIR", "/x/.claude/jobs/aaaa1111")
     closing.claude.agents([closing.listed("aaaa1111", closing.worktree)])
     assert closing.call("aaaa1111")[0] == 0

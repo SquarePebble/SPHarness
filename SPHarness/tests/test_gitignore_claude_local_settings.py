@@ -6,7 +6,7 @@ ignores a file that a project must commit.
 
 The launcher writes the per-worktree GUI phase pin into
 `<worktree>/.claude/settings.local.json` (see
-`SPHarness/scripts/launchers/claude.py::_write_phase_agent`). That file is
+`SPHarness/scripts/launchers/pin.py::_write_phase_agent`). That file is
 per-developer and must never be committed. The agent files
 (`.claude/agents/sph-*.md`) are rendered per
 worktree and gitignored too — the templates under

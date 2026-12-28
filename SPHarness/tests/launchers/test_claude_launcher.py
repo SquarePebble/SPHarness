@@ -1,4 +1,4 @@
-"""Tests for ``SPHarness/scripts/launchers/claude.py`` ``build_payload``.
+"""Tests for ``SPHarness/scripts/launchers/phase_launch.py`` ``build_payload``.
 
 The phase pin and the launch of the next
 phase's session and its record. No test starts a real session: the
@@ -44,10 +44,10 @@ def test_is_worktree_semantics_are_not_containment(
 def test_manual_command_quotes_every_part() -> None:
     import shlex
 
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
-    argv = claude_launcher.launch_argv("sph-test agent's-name", "SMP_1 sph-plan it's", "create-plan")
-    line = claude_launcher.manual_command("/tmp/a dir", argv)
+    argv = phase_launch.launch_argv("sph-test agent's-name", "SMP_1 sph-plan it's", "create-plan")
+    line = phase_launch.manual_command("/tmp/a dir", argv)
     assert line.startswith("cd '/tmp/a dir' && claude --bg")
     assert shlex.split(line) == ["cd", "/tmp/a dir", "&&", *argv]
 
@@ -118,10 +118,10 @@ def _settings(work_dir: Path) -> dict:
 @pytest.mark.usefixtures("in_sample")
 def test_writes_agent_key_into_new_settings_file(tmp_path: Path) -> None:
     """No settings file yet → one is created, its owner's only, with the phase's two keys; the pin is reported."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir),
         311,
         "Title",
@@ -141,7 +141,7 @@ def test_writes_agent_key_into_new_settings_file(tmp_path: Path) -> None:
 @pytest.mark.usefixtures("in_sample")
 def test_merges_and_preserves_existing_keys(tmp_path: Path) -> None:
     """Every other top-level key in the user's local settings survives."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     (work_dir / SETTINGS_REL).write_text(
@@ -149,7 +149,7 @@ def test_merges_and_preserves_existing_keys(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    claude_launcher.build_payload(
+    phase_launch.build_payload(
         str(work_dir),
         311,
         "Title",
@@ -169,13 +169,13 @@ def test_skips_when_destination_is_main_checkout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Guard 2: the main checkout is never pinned (``--no-worktree``, release)."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch, pin  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     # Patch the name imported INTO the launcher module, not utils'.
-    monkeypatch.setattr(claude_launcher, "is_worktree", lambda _work_dir: False)
+    monkeypatch.setattr(pin, "is_worktree", lambda _work_dir: False)
 
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir),
         311,
         "Title",
@@ -194,9 +194,9 @@ def test_skips_when_agent_file_absent(tmp_path: Path, capsys: pytest.CaptureFixt
     no pin at all. The skip is reported, on stderr only (stdout carries the
     JSON), and the payload still names the phase's model.
     """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(tmp_path),
         311,
         "Title",
@@ -245,14 +245,14 @@ def test_unparseable_settings_are_left_untouched_and_pin_skipped(
     body: str,
 ) -> None:
     """An unusable body: bytes preserved, a warning on stderr only, no pin, no `.bak`."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     target = work_dir / SETTINGS_REL
     target.write_text(body, encoding="utf-8")
     before = target.read_bytes()
 
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir),
         311,
         "Title",
@@ -285,7 +285,7 @@ def test_bom_prefixed_settings_are_parsed_and_merged(
     re-refuses. ``utf-8-sig`` strips a leading BOM and is a no-op without
     one, so it is the correct codec for both.
     """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     (work_dir / SETTINGS_REL).write_text(
@@ -293,7 +293,7 @@ def test_bom_prefixed_settings_are_parsed_and_merged(
         encoding="utf-8",
     )
 
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir),
         311,
         "Title",
@@ -347,7 +347,7 @@ def test_read_oserror_does_not_write(
     skip the pin — but only ``OSError`` is the transient case, so the two
     keep distinct warning text.
     """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     original = json.dumps({"permissions": {"allow": ["Bash(git status)"]}})
@@ -362,7 +362,7 @@ def test_read_oserror_does_not_write(
 
     monkeypatch.setattr(Path, "read_bytes", _boom)
 
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir),
         311,
         "Title",
@@ -381,7 +381,7 @@ def test_write_failure_reports_unpinned_and_survives(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A write that fails: a warning, no pin, the file as it was with no temporary one, and the hand-off goes on."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     target = work_dir / SETTINGS_REL
@@ -395,7 +395,7 @@ def test_write_failure_reports_unpinned_and_survives(
 
     monkeypatch.setattr(os, "replace", _boom)
 
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir),
         311,
         "Title",
@@ -420,7 +420,7 @@ def test_file_mode_is_preserved_across_replace(tmp_path: Path) -> None:
     ``022`` is neither the mode of a new file (``0o600``) nor the one
     a plain ``open`` gives (``0o644``): only a copy of the mode passes.
     """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     target = work_dir / SETTINGS_REL
@@ -429,7 +429,7 @@ def test_file_mode_is_preserved_across_replace(tmp_path: Path) -> None:
 
     previous_umask = os.umask(0o022)
     try:
-        payload = claude_launcher.build_payload(
+        payload = phase_launch.build_payload(
             str(work_dir),
             311,
             "Title",
@@ -454,13 +454,13 @@ def test_second_clone_is_not_pinned(tmp_path: Path) -> None:
     compares unequal → ``True``. A clone's ``.git`` is a *directory*, which
     is what guard 2 now checks.
     """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     (work_dir / ".git").unlink()
     (work_dir / ".git").mkdir()
 
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir),
         311,
         "Title",
@@ -495,7 +495,7 @@ def test_symlinked_target_is_refused_not_followed(
     unconditional: every destination is a literal path inside
     ``work_dir/.claude``.
     """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     shared = tmp_path / "shared-settings.json"
@@ -504,7 +504,7 @@ def test_symlinked_target_is_refused_not_followed(
     link = work_dir / SETTINGS_REL
     link.symlink_to(shared)
 
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir),
         311,
         "Title",
@@ -537,7 +537,7 @@ def test_symlinked_claude_dir_is_refused(
     Traps, which promises the main checkout is never pinned. The same shape
     reaches ``~/.claude``.
     """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     # A stand-in "main checkout" .claude, complete with the agent file so
     # guard 1 is satisfied through the link.
@@ -552,7 +552,7 @@ def test_symlinked_claude_dir_is_refused(
     (work_dir / ".git").write_text("gitdir: /nowhere/.git/worktrees/wt\n")
     (work_dir / ".claude").symlink_to(shared)
 
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir),
         311,
         "Title",
@@ -576,7 +576,7 @@ def test_mode_failure_still_publishes_the_pin(tmp_path: Path, monkeypatch: pytes
     volumes), a refusal would make the worktree unpinnable *forever*, and
     per `harness.md` Traps the resulting stale pin looks intentional.
     """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     target = work_dir / SETTINGS_REL
@@ -588,7 +588,7 @@ def test_mode_failure_still_publishes_the_pin(tmp_path: Path, monkeypatch: pytes
 
     monkeypatch.setattr(os, "chmod", _boom)
 
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir),
         311,
         "Title",
@@ -613,7 +613,7 @@ def test_mode_failure_still_publishes_the_pin(tmp_path: Path, monkeypatch: pytes
 def test_fast_phase_drops_stale_effort_level(tmp_path: Path) -> None:
     """``finish-task`` (``fast``) pins no ``effortLevel`` and removes a stale one,
     while foreign keys — including the user's own ``model`` — survive."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path, agent="sph-finish-task")
     (work_dir / SETTINGS_REL).write_text(
@@ -627,7 +627,7 @@ def test_fast_phase_drops_stale_effort_level(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir),
         358,
         "Title",
@@ -644,10 +644,10 @@ def test_fast_phase_drops_stale_effort_level(tmp_path: Path) -> None:
 @pytest.mark.usefixtures("in_sample")
 def test_fast_phase_without_prior_effort_level(tmp_path: Path) -> None:
     """Removing an absent ``effortLevel`` is a no-op, not an error."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path, agent="sph-finish-task")
-    claude_launcher.build_payload(str(work_dir), 358, "Title", next_cmd="finish-task")
+    phase_launch.build_payload(str(work_dir), 358, "Title", next_cmd="finish-task")
     assert _settings(work_dir) == {"agent": "sph-finish-task"}
 
 
@@ -760,24 +760,24 @@ def test_payload_phase_model_follows_lane_class_even_when_rows_coincide(
     ``create-plan`` resolves through the lane — independent of whether the
     real ``frontier`` and ``deep`` rows happen to share a model."""
     import models  # type: ignore[import-not-found]
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     monkeypatch.setitem(models.MODELS, "frontier", "sentinel-frontier")
     monkeypatch.setitem(models.MODELS, "deep", "sentinel-deep")
     work_dir = _fake_worktree(tmp_path)
-    payload = claude_launcher.build_payload(str(work_dir), 367, "Title", next_cmd="create-plan", lane=lane)
+    payload = phase_launch.build_payload(str(work_dir), 367, "Title", next_cmd="create-plan", lane=lane)
     assert payload["phase_model"] == f"sentinel-{cls}"
 
 
 def test_unknown_next_cmd_raises_before_anything_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """An unknown ``next_cmd`` raises ``ValueError`` before the pin is written or any command runs."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import claude_cli, phase_launch  # type: ignore[import-not-found]
 
     ran: list[object] = []
-    monkeypatch.setattr(claude_launcher.subprocess, "run", lambda cmd, *a, **k: ran.append(cmd))
+    monkeypatch.setattr(claude_cli.subprocess, "run", lambda cmd, *a, **k: ran.append(cmd))
     work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
     with pytest.raises(ValueError):
-        claude_launcher.build_payload(
+        phase_launch.build_payload(
             str(work_dir),
             367,
             "Title",
@@ -809,7 +809,7 @@ class _Claude:
     def __init__(
         self, monkeypatch: pytest.MonkeyPatch, *, bg: object = None, agents: object = None, stopped: object = None
     ) -> None:
-        from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+        from launchers import claude_cli  # type: ignore[import-not-found]
 
         self.calls: list[tuple[list[str], dict]] = []
         self.bg = bg
@@ -822,7 +822,7 @@ class _Claude:
         self.stopped = stopped if stopped is not None else []
         self.on_bg = None
         self.rm = _proc(0)
-        real_run = claude_launcher.subprocess.run
+        real_run = claude_cli.subprocess.run
 
         def fake_run(cmd, *args, **kwargs):
             if not (isinstance(cmd, list) and cmd[:1] == ["claude"]):
@@ -844,7 +844,7 @@ class _Claude:
                 return _proc(0, stdout=answer)
             raise AssertionError(f"unexpected claude call {cmd}")
 
-        monkeypatch.setattr(claude_launcher.subprocess, "run", fake_run)
+        monkeypatch.setattr(claude_cli.subprocess, "run", fake_run)
 
     def _backgrounded(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
         listed = [*(self.agents if isinstance(self.agents, list) else []), *self.stopped]
@@ -869,14 +869,14 @@ def test_launch_runs_the_background_command_in_the_work_dir(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Exactly the launch command's argv, the work dir as cwd, stdin closed — from another directory."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path / "wt")
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
     fake = _Claude(monkeypatch)
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir),
         466,
         "Ignored title",
@@ -910,10 +910,10 @@ def test_launch_runs_the_background_command_in_the_work_dir(
 
 def test_a_launch_is_recorded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path) -> None:
     """Phase, short id, full session id and title are appended; the short name is stored."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     _Claude(monkeypatch)
-    claude_launcher.build_payload(
+    phase_launch.build_payload(
         str(tmp_path),
         466,
         "Weekly Menu printer paper sizes",
@@ -954,20 +954,18 @@ def test_a_failed_launch_gives_the_manual_command(
     error: str,
 ) -> None:
     """A failed launch is a ``launch_error`` and the fourth form; nothing is recorded."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = tmp_path / "missing" if bg is None else tmp_path
     fake = _Claude(monkeypatch, bg=bg if bg is not None else _proc(0, stdout="backgrounded · x"))
-    payload = claude_launcher.build_payload(
-        str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n", launch=True
-    )
+    payload = phase_launch.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n", launch=True)
     assert payload["launch_error"] is not None and error in payload["launch_error"]
-    argv = claude_launcher.launch_argv("sph-create-plan", "SMP_5 sph-plan s n", "create-plan")
+    argv = phase_launch.launch_argv("sph-create-plan", "SMP_5 sph-plan s n", "create-plan")
     assert payload["message"] == (
         f"The session did not start: {payload['launch_error']}\n"
         "It may have started anyway: look for it with claude agents before starting it by hand.\n"
         "To start it by hand (such a session is not recorded: archiving it does not stop it):\n"
-        f"  {claude_launcher.manual_command(str(work_dir), argv)}"
+        f"  {phase_launch.manual_command(str(work_dir), argv)}"
     )
     assert _record(_record_under_tmp, 5)["sessions"] == []
     if bg is None:
@@ -977,19 +975,19 @@ def test_a_failed_launch_gives_the_manual_command(
 @pytest.mark.usefixtures("in_sample")
 def test_without_launch_nothing_is_started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """No ``claude --bg``; the pin is written; the "Not started" form, a session of another directory left out."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     fake = _Claude(monkeypatch, agents=[_listed("SMP_5 sph-plan s n", tmp_path.parent)])
-    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
+    payload = phase_launch.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
     assert [call for call, _ in fake.calls] == [["claude", "agents", "--json"]]
     assert payload["phase_agent_pinned"] is True
     assert _settings(work_dir)["agent"] == "sph-create-plan"
     assert payload["launch_error"] is None
-    argv = claude_launcher.launch_argv("sph-create-plan", "SMP_5 sph-plan s n", "create-plan")
+    argv = phase_launch.launch_argv("sph-create-plan", "SMP_5 sph-plan s n", "create-plan")
     assert payload["message"] == (
         "Not started. To start it by hand (such a session is not recorded: archiving it does not stop it):\n"
-        f"  {claude_launcher.manual_command(str(work_dir), argv)}"
+        f"  {phase_launch.manual_command(str(work_dir), argv)}"
     )
 
 
@@ -1015,8 +1013,7 @@ def test_without_launch_a_phase_already_running_is_said(
 ) -> None:
     """Who prepares a phase to lead it must not start a second session of it: the one the pipeline recorded, and the
     one started by hand with the manual line, which only its name and its directory tell."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     if recorded:
@@ -1024,7 +1021,7 @@ def test_without_launch_a_phase_already_running_is_said(
         sessions.add_session(record, phase="create-plan", id="d689aff2", session_id=None, title="SMP_5 sph-plan s n")
         sessions.save(_record_under_tmp / "SMP_5.json", record)
     _Claude(monkeypatch, agents=[_listed("renamed by the user" if recorded else "SMP_5 sph-plan s n", work_dir)])
-    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
+    payload = phase_launch.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
     assert payload["message"].startswith('"SMP_5 sph-plan s n" is already running (session d689aff2).')
     assert payload["launch_error"] is None
 
@@ -1036,7 +1033,7 @@ def test_without_launch_another_session_of_the_worktree_is_named(
     """Each one is named, for the caller to look: the implementation that already works where a plan is prepared, with
     its phase, and a session opened in a terminal or in the app, which does not say its own. The session that runs
     the hand-off is left out."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "0c2847aa-own")
@@ -1046,7 +1043,7 @@ def test_without_launch_another_session_of_the_worktree_is_named(
         _listed("a plan of mine", work_dir, id=None, kind="interactive"),
     ]
     _Claude(monkeypatch, agents=entries)
-    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
+    payload = phase_launch.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
     assert payload["message"].startswith("Not started.")
     implementation, mine = payload["message"].split("\nWarning: ")[1:]
     assert "sph-implem session" in implementation and "0000aaaa" in implementation
@@ -1058,7 +1055,7 @@ def test_without_launch_another_session_of_the_worktree_is_named(
 def test_without_launch_a_session_below_the_worktree_is_seen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """One opened in a subdirectory commits in the same worktree; one whose worktree's name only starts the same
     does not."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     (work_dir / "docs").mkdir()
@@ -1067,20 +1064,20 @@ def test_without_launch_a_session_below_the_worktree_is_seen(tmp_path: Path, mon
     beside = work_dir.with_name(f"{work_dir.name}0")
     beside.mkdir()
     fake = _Claude(monkeypatch, agents=[_listed("SMP_5 sph-plan s n", link)])
-    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
+    payload = phase_launch.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
     assert "is already running (session d689aff2)" in payload["message"]
     fake.agents = [_listed("SMP_5 sph-plan s n", beside)]
-    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
+    payload = phase_launch.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
     assert payload["message"].startswith("Not started.") and "Warning" not in payload["message"]
 
 
 @pytest.mark.usefixtures("in_sample")
 def test_without_launch_an_unreadable_listing_is_said(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Never taken for "nothing is running"; no launch was tried, so no launch failed."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     _Claude(monkeypatch, agents="not a list")
-    payload = claude_launcher.build_payload(str(_fake_worktree(tmp_path)), 5, "T", next_cmd="create-plan")
+    payload = phase_launch.build_payload(str(_fake_worktree(tmp_path)), 5, "T", next_cmd="create-plan")
     assert payload["launch_error"] is None
     assert payload["message"].startswith("Not started.")
     assert "\nWarning: the running sessions could not be read" in payload["message"]
@@ -1089,13 +1086,13 @@ def test_without_launch_an_unreadable_listing_is_said(tmp_path: Path, monkeypatc
 @pytest.mark.usefixtures("in_sample")
 def test_the_pin_is_written_before_the_launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A session reads its pin when it starts, so the pin is there first."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path, agent="sph-implement-task")
     fake = _Claude(monkeypatch)
     seen: list[str] = []
     fake.on_bg = lambda: seen.append(_settings(work_dir)["agent"])
-    claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="implement-task", launch=True)
+    phase_launch.build_payload(str(work_dir), 5, "T", next_cmd="implement-task", launch=True)
     assert seen == ["sph-implement-task"]
 
 
@@ -1115,12 +1112,11 @@ def test_a_led_phase_is_launched_with_the_address_of_the_one_that_leads_it(
 ) -> None:
     """Its first message makes it led, and names the session that ran the hand-off: what it asks comes back there."""
     import led_phase  # type: ignore[import-not-found]
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     fake = _Claude(monkeypatch, agents=[_leader(monkeypatch), _listed("SMP_5 sph-diag s n", work_dir, id="0000aaaa")])
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n", launch=True, led=True, model="claude-x"
     )
     assert payload["launch_error"] is None
@@ -1145,7 +1141,7 @@ def test_a_led_phase_that_could_not_answer_is_not_launched(
 ) -> None:
     """With no address that is its leader's alone, its questions would reach nobody, or another session. The message
     gives no line to start it by hand, which nobody would lead, and no launch was tried."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     mine = _leader(monkeypatch)
@@ -1161,7 +1157,7 @@ def test_a_led_phase_that_could_not_answer_is_not_launched(
     else:
         listing = "not a list"
     fake = _Claude(monkeypatch, agents=listing)
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n", launch=True, led=True
     )
     assert fake.bg_calls() == []
@@ -1176,11 +1172,11 @@ def test_a_led_phase_is_not_launched_beside_one_opened_by_hand(
 ) -> None:
     """Both would commit in the worktree. One opened in the app or in a terminal has no short id: its full one names
     it, and ``claude rm``, which would not take it, is not proposed."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     fake = _Claude(monkeypatch, agents=[_leader(monkeypatch), _listed("SMP_5 sph-plan by hand", work_dir, id=short)])
-    payload = claude_launcher.build_payload(
+    payload = phase_launch.build_payload(
         str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n", launch=True, led=True
     )
     assert fake.bg_calls() == [] and payload["launch_error"] is None
@@ -1195,8 +1191,7 @@ def test_a_led_launch_names_a_stopped_session_of_the_worktree_that_no_record_hol
     """Started by hand, then stopped by Claude Code while it waited for the user: it holds nothing back, and its
     question is not lost; one whose name does not say its phase too. One that the record holds, current or set aside,
     is no surprise."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     record = sessions.empty()
@@ -1216,7 +1211,7 @@ def test_a_led_launch_names_a_stopped_session_of_the_worktree_that_no_record_hol
     of_another_phase = _waiting("SMP_5 sph-implem s n", work_dir, id="0000dddd", sessionId="0000dddd-x")
     unknown = _waiting("a name of the user", work_dir, id="0000eeee", sessionId="0000eeee-x")
     fake = _Claude(monkeypatch, agents=[_leader(monkeypatch), *recorded, by_hand, of_another_phase, unknown])
-    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", launch=True, led=True)
+    payload = phase_launch.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", launch=True, led=True)
     assert len(fake.bg_calls()) == 1 and payload["launch_error"] is None
     assert payload["message"].startswith("Resumed ")
     named, other = [line for line in payload["message"].splitlines() if line.startswith("Warning: ")]
@@ -1231,15 +1226,15 @@ def test_without_launch_the_phases_own_stopped_session_is_named(
 ) -> None:
     """The line to start the phase by hand starts a new session: the one that stopped, its conversation kept, would be
     forgotten with the question it may wait on. One whose conversation is gone has nothing to come back to."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     _stopped_record(_record_under_tmp)
     _Claude(monkeypatch, agents=[_waiting(_TITLE, work_dir, id="gone0000")])
-    payload = claude_launcher.build_payload(str(work_dir), 6, "T", next_cmd="create-plan")
+    payload = phase_launch.build_payload(str(work_dir), 6, "T", next_cmd="create-plan")
     assert payload["message"].startswith("Not started.") and "Warning: " not in payload["message"]
     conversations(_FULL_ID, _ENDED)
-    payload = claude_launcher.build_payload(str(work_dir), 6, "T", next_cmd="create-plan")
+    payload = phase_launch.build_payload(str(work_dir), 6, "T", next_cmd="create-plan")
     assert payload["message"].startswith("Not started.") and "claude --bg --agent sph-create-plan" in payload["message"]
     [warning] = [line for line in payload["message"].splitlines() if line.startswith("Warning: ")]
     assert _TITLE in warning and "gone0000" in warning
@@ -1257,14 +1252,14 @@ def test_without_launch_a_phase_that_runs_beside_its_stopped_session_gives_one_a
 ) -> None:
     """Started again by hand, it runs: nothing starts, and the launch would refuse to resume the recorded session. That
     one is still named, since its conversation may hold a question."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     _stopped_record(_record_under_tmp)
     conversations(_FULL_ID, _ENDED)
     by_hand = _listed(_TITLE, work_dir, id="hand0000", sessionId="hand-full")
     _Claude(monkeypatch, agents=[_waiting(_TITLE, work_dir, id="gone0000"), by_hand])
-    payload = claude_launcher.build_payload(str(work_dir), 6, "T", next_cmd="create-plan")
+    payload = phase_launch.build_payload(str(work_dir), 6, "T", next_cmd="create-plan")
     assert payload["message"].startswith(f'"{_TITLE}" is already running (session hand0000)')
     [warning] = [line for line in payload["message"].splitlines() if line.startswith("Warning: ")]
     assert "gone0000" in warning and "conversation is kept" in warning
@@ -1277,7 +1272,7 @@ def test_a_stopped_session_that_no_record_holds_is_named_when_nothing_starts_too
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, case: str
 ) -> None:
     """A phase that already runs needs no other launch, which would say it."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     _stopped_record(_record_under_tmp)
@@ -1287,7 +1282,7 @@ def test_a_stopped_session_that_no_record_holds_is_named_when_nothing_starts_too
     elif case == "refused":
         listed.append({**listed[0], "sessionId": "another"})
     _Claude(monkeypatch, agents=listed, bg=_proc(1, stderr="boom\n"))
-    payload = claude_launcher.build_payload(str(work_dir), 6, "T", next_cmd="create-plan", launch=True, led=True)
+    payload = phase_launch.build_payload(str(work_dir), 6, "T", next_cmd="create-plan", launch=True, led=True)
     opens = {"running": f'"{_TITLE}" is already running', "refused": "Not started: ", "failed": "The session did not"}
     assert payload["message"].startswith(opens[case])
     assert '"by hand" (session 0000cccc)' in payload["message"].split("\nWarning: ", 1)[1]
@@ -1298,8 +1293,7 @@ def test_a_led_launch_names_every_other_session_of_the_worktree(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path
 ) -> None:
     """The phase starts, and the one who leads hears of them: the plan that the pipeline recorded may still work."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path, agent="sph-implement-task")
     record = sessions.empty()
@@ -1307,7 +1301,7 @@ def test_a_led_launch_names_every_other_session_of_the_worktree(
     sessions.save(_record_under_tmp / "SMP_5.json", record)
     plan, other = (_listed("SMP_5 sph-plan s n", work_dir, id="0000aaaa"), _listed("mine", work_dir, id=None))
     fake = _Claude(monkeypatch, agents=[_leader(monkeypatch), plan, other])
-    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="implement-task", launch=True, led=True)
+    payload = phase_launch.build_payload(str(work_dir), 5, "T", next_cmd="implement-task", launch=True, led=True)
     assert len(fake.bg_calls()) == 1
     recorded, unknown = payload["message"].split("\nWarning: ")[1:]
     assert "sph-plan session" in recorded and "0000aaaa" in recorded
@@ -1322,8 +1316,7 @@ def test_a_phase_already_running_is_not_started_twice(
     _record_under_tmp: Path,
 ) -> None:
     """A recorded session of this phase that is still listed is pointed to, not doubled."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     path = _record_under_tmp / "SMP_6.json"
     record = sessions.empty()
@@ -1334,7 +1327,7 @@ def test_a_phase_already_running_is_not_started_twice(
     )
     sessions.save(path, record)
     fake = _Claude(monkeypatch)
-    payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="/implement-task", launch=True)
+    payload = phase_launch.build_payload(str(tmp_path), 6, "T", next_cmd="/implement-task", launch=True)
     assert fake.bg_calls() == []
     assert payload["launch_error"] is None
     assert payload["message"] == (
@@ -1350,14 +1343,13 @@ def test_a_recorded_session_with_no_full_id_is_started_again(
     _record_under_tmp: Path,
 ) -> None:
     """With no conversation to resume, the phase starts again, and says why it did not resume."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     record = sessions.empty()
     sessions.add_session(record, phase="create-plan", id="gone0000", session_id=None, title="SMP_6 sph-plan s n")
     sessions.save(_record_under_tmp / "SMP_6.json", record)
     fake = _Claude(monkeypatch)
-    payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
+    payload = phase_launch.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
     [(argv, _kwargs)] = fake.bg_calls()
     assert "--resume" not in argv
     assert [s["id"] for s in _record(_record_under_tmp, 6)["sessions"]] == ["gone0000", "d689aff2"]
@@ -1374,8 +1366,7 @@ def test_a_session_started_but_not_recorded_says_so(
     monkeypatch: pytest.MonkeyPatch,
     where: str,
 ) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     if where == "no record path":
         monkeypatch.setattr(sessions, "record_path", lambda _w, _i: None)
@@ -1384,7 +1375,7 @@ def test_a_session_started_but_not_recorded_says_so(
         blocker.write_text("x")
         monkeypatch.setattr(sessions, "record_path", lambda _w, _i: blocker / "SMP_1.json")
     _Claude(monkeypatch)
-    payload = claude_launcher.build_payload(str(tmp_path), 1, "T", next_cmd="create-plan", launch=True)
+    payload = phase_launch.build_payload(str(tmp_path), 1, "T", next_cmd="create-plan", launch=True)
     assert payload["launch_error"] is None
     assert payload["message"].endswith("Not recorded: archiving it does not stop it (claude rm d689aff2).")
 
@@ -1400,19 +1391,19 @@ def test_a_session_started_but_not_recorded_says_so(
 )
 def test_listed_sessions_is_none_on_any_failure(monkeypatch: pytest.MonkeyPatch, answer: object) -> None:
     """A listing that cannot be read is ``None``, never taken for "nothing is running"."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import claude_cli  # type: ignore[import-not-found]
 
     def fake_run(cmd, *a, **k):
         if isinstance(answer, BaseException):
             raise answer
         return answer
 
-    monkeypatch.setattr(claude_launcher.subprocess, "run", fake_run)
-    assert claude_launcher.listed_sessions() is None
+    monkeypatch.setattr(claude_cli.subprocess, "run", fake_run)
+    assert claude_cli.listed_sessions() is None
 
 
 def test_listed_sessions_keeps_the_background_ones(monkeypatch: pytest.MonkeyPatch) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import claude_cli  # type: ignore[import-not-found]
 
     entries = [
         {"kind": "interactive", "sessionId": "i-full"},
@@ -1426,8 +1417,8 @@ def test_listed_sessions_keeps_the_background_ones(monkeypatch: pytest.MonkeyPat
         seen.update(cmd=cmd, **k)
         return _proc(0, stdout=json.dumps(entries))
 
-    monkeypatch.setattr(claude_launcher.subprocess, "run", fake_run)
-    assert claude_launcher.listed_sessions() == {"aaaa1111": "aaaa1111-full", "bbbb2222": None}
+    monkeypatch.setattr(claude_cli.subprocess, "run", fake_run)
+    assert claude_cli.listed_sessions() == {"aaaa1111": "aaaa1111-full", "bbbb2222": None}
     assert seen["cmd"] == ["claude", "agents", "--json"]
     assert seen["stdin"] is subprocess.DEVNULL and seen["timeout"] == 30
 
@@ -1443,7 +1434,7 @@ def test_listed_sessions_keeps_the_background_ones(monkeypatch: pytest.MonkeyPat
     ],
 )
 def test_remove_session(monkeypatch: pytest.MonkeyPatch, answer: object, expected: str | None) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import claude_cli  # type: ignore[import-not-found]
 
     seen: dict = {}
 
@@ -1453,8 +1444,8 @@ def test_remove_session(monkeypatch: pytest.MonkeyPatch, answer: object, expecte
             raise answer
         return answer
 
-    monkeypatch.setattr(claude_launcher.subprocess, "run", fake_run)
-    assert claude_launcher.remove_session("abcd1234") == expected
+    monkeypatch.setattr(claude_cli.subprocess, "run", fake_run)
+    assert claude_cli.remove_session("abcd1234") == expected
     assert seen["cmd"] == ["claude", "rm", "abcd1234"]
     assert seen["stdin"] is subprocess.DEVNULL
 
@@ -1465,14 +1456,13 @@ def test_a_phase_whose_listing_cannot_be_read_is_not_started(
     _record_under_tmp: Path,
 ) -> None:
     """A recorded session of this phase and an unreadable listing: nothing starts, a launch_error says why."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     record = sessions.empty()
     sessions.add_session(record, phase="implement-task", id="d689aff2", session_id=None, title="SMP_6 sph-implem s n")
     sessions.save(_record_under_tmp / "SMP_6.json", record)
     fake = _Claude(monkeypatch, agents="not a list")
-    payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="implement-task", launch=True)
+    payload = phase_launch.build_payload(str(tmp_path), 6, "T", next_cmd="implement-task", launch=True)
     assert fake.bg_calls() == []
     assert payload["launch_error"] == (
         "the running sessions could not be read (claude agents --json), and a session of the task "
@@ -1486,10 +1476,10 @@ def test_an_unreadable_listing_after_the_launch_records_no_full_id(
     monkeypatch: pytest.MonkeyPatch,
     _record_under_tmp: Path,
 ) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     _Claude(monkeypatch, agents="not a list")
-    payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
+    payload = phase_launch.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
     assert payload["launch_error"] is None
     assert _record(_record_under_tmp, 6)["sessions"][0]["session_id"] is None
 
@@ -1500,8 +1490,7 @@ def test_the_other_implement_phase_counts_as_running(
     _record_under_tmp: Path,
 ) -> None:
     """The guard compares phase words: implement-setup-task running blocks implement-task."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     record = sessions.empty()
     sessions.add_session(
@@ -1509,7 +1498,7 @@ def test_the_other_implement_phase_counts_as_running(
     )
     sessions.save(_record_under_tmp / "SMP_6.json", record)
     fake = _Claude(monkeypatch)
-    payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="implement-task", launch=True)
+    payload = phase_launch.build_payload(str(tmp_path), 6, "T", next_cmd="implement-task", launch=True)
     assert fake.bg_calls() == []
     assert "is already running (session d689aff2)" in payload["message"]
 
@@ -1522,8 +1511,7 @@ def test_the_record_is_locked_during_the_launch(
     """Load, launch and save run under the record's lock, so two hand-offs cannot both launch."""
     import fcntl
 
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     fake = _Claude(monkeypatch)
     held: list[bool] = []
@@ -1539,7 +1527,7 @@ def test_the_record_is_locked_during_the_launch(
                 fcntl.flock(other, fcntl.LOCK_UN)
 
     fake.on_bg = try_the_lock
-    claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
+    phase_launch.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
     assert held == [True]
 
 
@@ -1549,16 +1537,16 @@ def test_a_record_that_cannot_be_used_starts_nothing_and_is_kept(
 ) -> None:
     """The sessions that it names may still work: none starts beside them, and what it holds is not lost. Without a
     launch, the one who prepares the phase is told the same."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     path = _record_under_tmp / "SMP_6.json"
     path.write_text(content, encoding="utf-8")
     fake = _Claude(monkeypatch)
-    payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
+    payload = phase_launch.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
     assert _changes(fake) == []
     assert str(path) in payload["launch_error"]
     assert payload["message"] == f"Not started: {payload['launch_error']}."
-    prepared = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan")
+    prepared = phase_launch.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan")
     assert prepared["launch_error"] is None and prepared["message"].startswith("Not started.")
     assert _warnings(prepared) == [f"Warning: {payload['launch_error']}."]
     assert path.read_text(encoding="utf-8") == content
@@ -1572,8 +1560,7 @@ def test_a_launch_that_started_late_is_found_by_the_next_one(
     """The launch passed its time limit and its session started all the same: "Try again" finds it, whether the record
     holds nothing or the session of another phase. A plain launch says nothing of the other open sessions, and names a
     stopped one that no record holds, unless its name says another phase."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions, transcripts  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path, agent=f"sph-{phase}")
     if phase == "implement-task":
@@ -1588,10 +1575,10 @@ def test_a_launch_that_started_late_is_found_by_the_next_one(
     ]
     fake = _Claude(monkeypatch, agents=others, bg=subprocess.TimeoutExpired(cmd="claude", timeout=60))
     # Nothing is said of the other sessions, so none of their conversations, hours of work each, is read.
-    monkeypatch.setattr(claude_launcher, "last_turn", lambda session: pytest.fail("a conversation was read"))
+    monkeypatch.setattr(transcripts, "last_turn", lambda session: pytest.fail("a conversation was read"))
 
     def launch() -> dict:
-        return claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd=phase, short_name="s n", launch=True)
+        return phase_launch.build_payload(str(work_dir), 5, "T", next_cmd=phase, short_name="s n", launch=True)
 
     first = launch()
     assert first["launch_error"] == "timed out after 60 s" and len(fake.bg_calls()) == 1
@@ -1609,10 +1596,10 @@ def test_a_plain_launch_starts_with_a_warning_when_the_sessions_cannot_be_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Refused, the first launch of a phase would never go on a machine where the listing fails."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     fake = _Claude(monkeypatch, agents="not a list")
-    payload = claude_launcher.build_payload(str(_fake_worktree(tmp_path)), 5, "T", next_cmd="create-plan", launch=True)
+    payload = phase_launch.build_payload(str(_fake_worktree(tmp_path)), 5, "T", next_cmd="create-plan", launch=True)
     assert len(fake.bg_calls()) == 1 and payload["launch_error"] is None
     [warning] = _warnings(payload)
     assert "the running sessions could not be read" in warning
@@ -1623,10 +1610,10 @@ def test_a_launch_cut_after_it_printed_its_id_is_recorded(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, printed: str | bytes
 ) -> None:
     """The session runs: a command that is cut does not cut it. What a cut command printed comes as bytes."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     _Claude(monkeypatch, bg=subprocess.TimeoutExpired(cmd="claude", timeout=60, output=printed))
-    payload = claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
+    payload = phase_launch.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True)
     assert payload["launch_error"] is None
     assert payload["message"].startswith('Started "SMP_6 sph-plan t" (session d689aff2).')
     assert [entry["id"] for entry in _record(_record_under_tmp, 6)["sessions"]] == ["d689aff2"]
@@ -1656,8 +1643,7 @@ def test_a_led_launch_does_not_name_a_finished_phase(
 ) -> None:
     """The plan that has just reported commits nothing more. Claude Code may list it as blocked, reading in its report
     that the next phase waits for a go: the report itself tells that it is over."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path, agent="sph-implement-task")
     record = sessions.empty()
@@ -1669,7 +1655,7 @@ def test_a_led_launch_does_not_name_a_finished_phase(
         conversations("plan-full", {"type": "assistant", "message": message})
     plan = _listed("SMP_5 sph-plan s n", work_dir, id="0000aaaa", sessionId="plan-full", **fields)
     fake = _Claude(monkeypatch, agents=[_leader(monkeypatch), plan])
-    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="implement-task", launch=True, led=True)
+    payload = phase_launch.build_payload(str(work_dir), 5, "T", next_cmd="implement-task", launch=True, led=True)
     assert len(fake.bg_calls()) == 1
     assert [("0000aaaa" in line) for line in _warnings(payload)] == ([True] if named else [])
 
@@ -1683,12 +1669,12 @@ KEY_RULES = [f"Bash({KEY_COMMAND})", f"Bash({KEY_COMMAND}:*)"]
 
 
 def _pin(worktree: Path, agent: str = "sph-create-plan") -> dict:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     agents = worktree / ".claude" / "agents"
     agents.mkdir(parents=True, exist_ok=True)
     (agents / f"{agent}.md").write_text("# stub agent body\n", encoding="utf-8")
-    return claude_launcher.build_payload(str(worktree), 311, "Title", next_cmd=agent.removeprefix("sph-"))
+    return phase_launch.build_payload(str(worktree), 311, "Title", next_cmd=agent.removeprefix("sph-"))
 
 
 def test_pin_write_denies_the_key_command(
@@ -1788,9 +1774,9 @@ def test_quota_sources_are_read() -> None:
     error."""
     from datetime import UTC, datetime, timedelta
 
-    from launchers import claude as launcher  # type: ignore[import-not-found]
+    from launchers import claude_cli  # type: ignore[import-not-found]
 
-    assert launcher.read_usage(USAGE) == (42.0, 31.5, 2)
+    assert claude_cli.read_usage(USAGE) == (42.0, 31.5, 2)
     for text in (
         "",
         USAGE.replace("Current session", "Session"),
@@ -1799,13 +1785,13 @@ def test_quota_sources_are_read() -> None:
         USAGE.replace("day 2 of 7", "day 9 of 7"),
         USAGE.replace("42%", "much"),
     ):
-        assert launcher.read_usage(text) is None, text
+        assert claude_cli.read_usage(text) is None, text
     line = "Current session: 42% used · {}resets at 10pm (Europe/Paris)"
     for given, minutes in (("3h 25m of 5h · ", 205), ("1h of 5h · ", 60), ("25m of 5h · ", 25), ("", None)):
-        assert launcher.session_elapsed(line.format(given)) == (minutes and timedelta(minutes=minutes)), given
+        assert claude_cli.session_elapsed(line.format(given)) == (minutes and timedelta(minutes=minutes)), given
 
     def read(info: object) -> object:
-        return launcher.read_event(json.dumps({"type": "rate_limit_event", "rate_limit_info": info}))
+        return claude_cli.read_event(json.dumps({"type": "rate_limit_event", "rate_limit_info": info}))
 
     event = read(LIMITS)
     assert (event.reading.five_hour.used, event.reading.seven_day.used) == (77.0, 24.0)
@@ -1826,17 +1812,17 @@ def test_quota_sources_are_read() -> None:
     ):
         assert read(info).reading is None, info
     for line in ("", "not json", "[]", "3", '{"type": 7}'):
-        assert launcher.read_event(line) == launcher.RunEvent(), line
+        assert claude_cli.read_event(line) == claude_cli.RunEvent(), line
 
 
 def test_a_sub_agents_answer_is_not_the_agents() -> None:
     """A sub-agent's answer comes in the run's stream with the tool call that started it: the agent's last words
     are its own."""
-    from launchers import claude as launcher  # type: ignore[import-not-found]
+    from launchers import claude_cli  # type: ignore[import-not-found]
 
     def said(**more: object) -> str | None:
         answer = {"type": "assistant", "message": {"content": [{"type": "text", "text": "Done."}]}, **more}
-        return launcher.read_event(json.dumps(answer)).text
+        return claude_cli.read_event(json.dumps(answer)).text
 
     assert said() == "Done."
     assert said(parent_tool_use_id=None) == "Done."
@@ -1914,9 +1900,9 @@ def _job(sid: str = "gone0000", **fields: object) -> dict:
 
 
 def _launch(tmp_path: Path, **given: object) -> dict:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
-    return claude_launcher.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True, **given)
+    return phase_launch.build_payload(str(tmp_path), 6, "T", next_cmd="create-plan", launch=True, **given)
 
 
 def test_a_stopped_session_whose_job_is_listed_is_woken_with_no_flag(
@@ -1924,14 +1910,14 @@ def test_a_stopped_session_whose_job_is_listed_is_woken_with_no_flag(
 ) -> None:
     """Its job keeps its agent, its name and Remote Control: any other flag would start a copy of it. One entry is
     kept, with the id that the resume printed; the message says it was resumed, with its conversation."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     _stopped_record(_record_under_tmp)
     conversations(_FULL_ID, _TOLD, _ENDED, *_NOISE)
     fake = _Claude(monkeypatch, agents=[], stopped=[_job()])
     payload = _launch(tmp_path)
     [(argv, kwargs)] = fake.bg_calls()
-    assert argv == ["claude", "--bg", "--resume", _FULL_ID, claude_launcher.RESUMED_LINE]
+    assert argv == ["claude", "--bg", "--resume", _FULL_ID, phase_launch.RESUMED_LINE]
     assert kwargs["cwd"] == str(tmp_path)
     assert _record(_record_under_tmp, 6)["sessions"] == [
         {"phase": "create-plan", "id": "gone0000", "session_id": _FULL_ID, "title": _TITLE}
@@ -1957,7 +1943,7 @@ def test_a_session_still_listed_with_no_process_is_woken(
     """Claude Code stops the process of a session left idle for hours and still lists it: without a ``pid``, it does
     not run. With one, it does, and nothing starts. The full id that the record lacks, the listing having failed at the
     first launch, is the listing's."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     _stopped_record(_record_under_tmp, full=full)
     conversations(_FULL_ID, _TOLD, _ENDED)
@@ -1965,7 +1951,7 @@ def test_a_session_still_listed_with_no_process_is_woken(
     fake = _Claude(monkeypatch, agents=[job])
     payload = _launch(tmp_path)
     assert [argv for argv, _kwargs in fake.bg_calls()] == [
-        ["claude", "--bg", "--resume", _FULL_ID, claude_launcher.RESUMED_LINE]
+        ["claude", "--bg", "--resume", _FULL_ID, phase_launch.RESUMED_LINE]
     ]
     assert payload["launch_error"] is None
     assert payload["message"].startswith(f'Resumed "{_TITLE}" (session gone0000)')
@@ -2008,8 +1994,7 @@ def test_a_stopped_job_that_holds_the_phases_conversation_under_another_id_is_wo
 ) -> None:
     """A resume that timed out but started all the same, or one done by hand, is a job that the record does not hold:
     it is the phase as it stands, never doubled, and the record takes its id."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     _stopped_record(_record_under_tmp)
     assert sessions.write_cleared_session(_record_under_tmp, "gone0000", "cleared-0000")
@@ -2018,7 +2003,7 @@ def test_a_stopped_job_that_holds_the_phases_conversation_under_another_id_is_wo
     fake = _Claude(monkeypatch, agents=[other], stopped=[_job()] if recorded_job else [])
     payload = _launch(tmp_path)
     [(argv, _kwargs)] = fake.bg_calls()
-    assert argv == ["claude", "--bg", "--resume", "cleared-0000", claude_launcher.RESUMED_LINE]
+    assert argv == ["claude", "--bg", "--resume", "cleared-0000", phase_launch.RESUMED_LINE]
     assert payload["message"].startswith(f'Resumed "{_TITLE}" (session bbbb0000)')
     [entry] = _record(_record_under_tmp, 6)["sessions"]
     assert (entry["id"], entry["session_id"]) == ("bbbb0000", "cleared-0000")
@@ -2105,8 +2090,7 @@ def test_a_job_without_the_phases_name_is_put_back_as_the_phases(
     go on under both. It is removed, its conversation resumed as the phase's, and the message says the name it had. Under
     the recorded id, after a ``/clear``, it may be one made by hand from the conversation before it, with work of its own:
     the message gives that conversation too."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     _stopped_record(_record_under_tmp)
     sessions.write_leader(_record_under_tmp, "gone0000", "someone", "claude-x")
@@ -2122,8 +2106,8 @@ def test_a_job_without_the_phases_name_is_put_back_as_the_phases(
     fake = _Claude(monkeypatch, agents=[], stopped=jobs)
     payload = _launch(tmp_path)
     [(argv, _kwargs)] = fake.bg_calls()
-    assert argv == claude_launcher.session_argv(
-        "sph-create-plan", _TITLE, claude_launcher.RESUMED_LINE, model="claude-x", resume=held
+    assert argv == phase_launch.session_argv(
+        "sph-create-plan", _TITLE, phase_launch.RESUMED_LINE, model="claude-x", resume=held
     )
     assert _changes(fake) == [f"rm {short}", "--bg", *(["rm gone0000"] if case == "another id" else [])]
     assert payload["launch_error"] is None
@@ -2162,7 +2146,7 @@ def test_a_resume_that_fails_once_the_job_is_removed_loses_no_conversation(
 ) -> None:
     """The record lacked the conversation, which the listing alone gave: written before the job goes, a later launch
     resumes it. The line by hand is the one with the flags."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     _stopped_record(_record_under_tmp, full=None)
     conversations(_FULL_ID, _ENDED)
@@ -2171,8 +2155,8 @@ def test_a_resume_that_fails_once_the_job_is_removed_loses_no_conversation(
     payload = _launch(tmp_path)
     assert payload["launch_error"] == "boom"
     assert _changes(fake) == ["rm gone0000", "--bg"]
-    argv = claude_launcher.session_argv("sph-create-plan", _TITLE, claude_launcher.RESUMED_LINE, resume=_FULL_ID)
-    assert f"\n  {claude_launcher.manual_command(str(tmp_path), argv)}" in payload["message"]
+    argv = phase_launch.session_argv("sph-create-plan", _TITLE, phase_launch.RESUMED_LINE, resume=_FULL_ID)
+    assert f"\n  {phase_launch.manual_command(str(tmp_path), argv)}" in payload["message"]
     [warning] = _warnings(payload)
     assert "gone0000" in warning and "removed" in warning and "conversation" in warning
     assert _record(_record_under_tmp, 6)["sessions"][0]["session_id"] == _FULL_ID
@@ -2202,18 +2186,17 @@ def test_a_session_whose_job_was_removed_is_resumed_as_a_take_over_is(
 ) -> None:
     """Only its conversation is left: its agent, its title as name and Remote Control, and the model of its first
     launch, are given again. Led, the first message names the one who leads, and the leader is recorded again."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     _stopped_record(_record_under_tmp)
     sessions.write_leader(_record_under_tmp, "gone0000", LEADER, "claude-x")
     conversations(_FULL_ID, _ENDED)
     fake = _Claude(monkeypatch, agents=[_leader(monkeypatch)])
-    payload = claude_launcher.build_payload(str(work_dir), 6, "T", next_cmd="create-plan", launch=True, led=True)
-    message = f"[orchestrator] session {LEADER}\n\n{claude_launcher.RESUMED_LINE}"
+    payload = phase_launch.build_payload(str(work_dir), 6, "T", next_cmd="create-plan", launch=True, led=True)
+    message = f"[orchestrator] session {LEADER}\n\n{phase_launch.RESUMED_LINE}"
     [(argv, _kwargs)] = fake.bg_calls()
-    assert argv == claude_launcher.session_argv("sph-create-plan", _TITLE, message, model="claude-x", resume=_FULL_ID)
+    assert argv == phase_launch.session_argv("sph-create-plan", _TITLE, message, model="claude-x", resume=_FULL_ID)
     assert payload["launch_error"] is None and payload["message"].startswith(f'Resumed "{_TITLE}" (session d689aff2)')
     assert sessions.leaders(_record_under_tmp)["d689aff2"] == {"leader": LEADER, "model": "claude-x"}
 
@@ -2249,14 +2232,14 @@ def test_the_cut_line_follows_when_the_turn_did_not_end(
 ) -> None:
     """A turn ended on the assistant's ``end_turn``, or on a question that waits for its answer; anything else, a
     conversation that cannot be read included, adds the cut line."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     _stopped_record(_record_under_tmp)
     conversations(_FULL_ID, *events)
     fake = _Claude(monkeypatch, agents=[], stopped=[_job()])
     _launch(tmp_path)
     [(argv, _kwargs)] = fake.bg_calls()
-    lines = [claude_launcher.RESUMED_LINE, *([claude_launcher.TURN_CUT_LINE] if cut else [])]
+    lines = [phase_launch.RESUMED_LINE, *([phase_launch.TURN_CUT_LINE] if cut else [])]
     assert argv[-1] == "\n\n".join(lines)
 
 
@@ -2305,34 +2288,34 @@ _READ = {"type": "tool_result", "tool_use_id": "t-2", "content": [{"type": "text
          "a message that did not arrive"],
 )  # fmt: skip
 def test_a_phase_waits_until_it_is_answered(conversations, events: list[dict], waits: bool) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import transcripts  # type: ignore[import-not-found]
 
     conversations(_FULL_ID, *events)
-    assert claude_launcher.waits(_FULL_ID, lambda text: text.startswith("[orchestrator]")) is waits
+    assert transcripts.waits(_FULL_ID, lambda text: text.startswith("[orchestrator]")) is waits
 
 
 def test_the_last_turn_says_what_the_agent_ended_it_on(conversations) -> None:
     """The text of the last message alone, with the message's own id and time: what Claude Code writes later, or the
     same words said again, never look the same."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import transcripts  # type: ignore[import-not-found]
 
     thought = says("m-2", {"type": "thinking", "thinking": ""}, at="2026-12-25T10:00:01Z")
     late = {"type": "pr-link", "timestamp": "2026-12-25T11:00:00Z"}
     conversations(_FULL_ID, _TOLD, thought, says("m-2", _TEXT, at="2026-12-25T10:00:02Z"), *_NOISE, late)
-    turn = claude_launcher.last_turn(_FULL_ID)
+    turn = transcripts.last_turn(_FULL_ID)
     assert (turn.ended, turn.asked, turn.text) == (True, False, _FORM)
     assert (turn.mark, turn.at) == ("m-2", "2026-12-25T10:00:02Z")
     conversations(_FULL_ID, _TOLD, says("m-2", _TEXT), _TOLD, says("m-3", _TEXT))
-    assert claude_launcher.last_turn(_FULL_ID).mark == "m-3"
+    assert transcripts.last_turn(_FULL_ID).mark == "m-3"
     # The text of an earlier message is not what the turn ended on.
     conversations(_FULL_ID, _TOLD, says("m-2", _TEXT, stop="tool_use"), says("m-3", {"type": "thinking"}))
-    assert claude_launcher.last_turn(_FULL_ID).text is None
+    assert transcripts.last_turn(_FULL_ID).text is None
     conversations(_FULL_ID, _TOLD, _ASKED)
-    assert claude_launcher.last_turn(_FULL_ID).asked is True
+    assert transcripts.last_turn(_FULL_ID).asked is True
     conversations(_FULL_ID, says("m-2", _TEXT), _TOLD, _WORKING)
-    turn = claude_launcher.last_turn(_FULL_ID)
+    turn = transcripts.last_turn(_FULL_ID)
     assert (turn.ended, turn.text) == (False, None)
-    assert claude_launcher.last_turn("no-conversation") is None
+    assert transcripts.last_turn("no-conversation") is None
 
 
 _SUMMARY = [{"type": "system", "subtype": "compact_boundary"}, _hears("This session continues from a summary.")]
@@ -2350,16 +2333,16 @@ _SUMMARY = [{"type": "system", "subtype": "compact_boundary"}, _hears("This sess
     ids=["the last request, once", "a sub-agent's", "answers with no count", "after a summary", "no count at all"],
 )
 def test_the_size_of_a_conversation(conversations, events: list, size: int | None) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import transcripts  # type: ignore[import-not-found]
 
     conversations(_FULL_ID, *events)
-    assert claude_launcher.context_size(_FULL_ID) == size
+    assert transcripts.context_size(_FULL_ID) == size
 
 
 def test_a_conversation_that_is_not_kept_has_no_size(conversations) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import transcripts  # type: ignore[import-not-found]
 
-    assert claude_launcher.context_size("no-conversation") is None
+    assert transcripts.context_size("no-conversation") is None
 
 
 _CARD = says("m-1", {"type": "tool_use", "id": "t-9", "name": "AskUserQuestion", "input": {}}, stop="tool_use")
@@ -2388,18 +2371,18 @@ _REFUSED = {
 )  # fmt: skip
 def test_the_last_turn_says_whether_its_message_was_delivered(conversations, before: list, delivered: bool) -> None:
     """A tool that found nobody answers with no error, and says so in its result."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import transcripts  # type: ignore[import-not-found]
 
     conversations(_FULL_ID, _TOLD, *before, says("m-9", _TEXT))
-    assert claude_launcher.last_turn(_FULL_ID).delivered is delivered
+    assert transcripts.last_turn(_FULL_ID).delivered is delivered
 
 
 def test_a_give_back_sent_alone_says_nothing_of_the_question_that_follows(conversations) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import transcripts  # type: ignore[import-not-found]
 
     both = {"type": "text", "text": f"{_FORM}\n\n{_BACK}"}
     conversations(_FULL_ID, _TOLD, *sent(_BACK, **ARRIVED), says("m-9", both))
-    assert claude_launcher.last_turn(_FULL_ID).delivered is False
+    assert transcripts.last_turn(_FULL_ID).delivered is False
 
 
 _REPORT = {"type": "text", "text": "[phase: report] create-plan · #6\nDone."}
@@ -2433,10 +2416,10 @@ _REPORT = {"type": "text", "text": "[phase: report] create-plan · #6\nDone."}
 )  # fmt: skip
 def test_the_messages_since_a_mark(conversations, events: list[dict], after: str, marks: list[str]) -> None:
     """The oldest first: each one that asked or reported at the end of a turn, and was not handled by hand."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import transcripts  # type: ignore[import-not-found]
 
     conversations(_FULL_ID, *events)
-    found = claude_launcher.messages(_FULL_ID, after, lambda text: text.startswith("[orchestrator]"))
+    found = transcripts.messages(_FULL_ID, after, lambda text: text.startswith("[orchestrator]"))
     assert [turn.mark for turn in found] == marks
     assert all(turn.ended and turn.text and turn.at for turn in found)
 
@@ -2453,25 +2436,25 @@ def test_the_messages_since_a_mark(conversations, events: list[dict], after: str
     ids=["asked since", "answered", "started", "never written to", "nothing"],
 )
 def test_the_mark_from_which_a_conversation_is_followed(conversations, events: list[dict], mark: str) -> None:
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import transcripts  # type: ignore[import-not-found]
 
     conversations(_FULL_ID, *events)
-    assert claude_launcher.starting_mark(_FULL_ID, lambda text: text.startswith("[orchestrator]")) == mark
+    assert transcripts.starting_mark(_FULL_ID, lambda text: text.startswith("[orchestrator]")) == mark
 
 
 def test_a_failed_resume_gives_the_resume_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations
 ) -> None:
     """Never a new session's: by hand, the conversation is resumed too. The record is left as it was."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     _stopped_record(_record_under_tmp)
     conversations(_FULL_ID, _ENDED)
     _Claude(monkeypatch, agents=[], stopped=[_job()], bg=_proc(1, stderr="no such conversation\n"))
     payload = _launch(tmp_path)
     assert payload["launch_error"] == "no such conversation"
-    argv = ["claude", "--bg", "--resume", _FULL_ID, claude_launcher.RESUMED_LINE]
-    assert payload["message"].endswith(f"\n  {claude_launcher.manual_command(str(tmp_path), argv)}")
+    argv = ["claude", "--bg", "--resume", _FULL_ID, phase_launch.RESUMED_LINE]
+    assert payload["message"].endswith(f"\n  {phase_launch.manual_command(str(tmp_path), argv)}")
     assert [entry["id"] for entry in _record(_record_under_tmp, 6)["sessions"]] == ["gone0000"]
 
 
@@ -2694,7 +2677,7 @@ def test_a_set_aside_session_named_is_resumed_and_brought_back(
 ) -> None:
     """Named by either of its ids. Its resume refuses nothing for its being set aside; once it started, it is the
     task's current session again."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     earlier = {"phase": "create-plan", "id": "oldd0000", "session_id": "old-full", "title": "SMP_6 sph-plan old"}
     _stopped_record(_record_under_tmp, earlier_sessions=[earlier])
@@ -2702,8 +2685,8 @@ def test_a_set_aside_session_named_is_resumed_and_brought_back(
     fake = _Claude(monkeypatch, agents=[])
     payload = _launch(tmp_path, resume="old-full")
     [(argv, _kwargs)] = fake.bg_calls()
-    assert argv == claude_launcher.session_argv(
-        "sph-create-plan", "SMP_6 sph-plan old", claude_launcher.RESUMED_LINE, resume="old-full"
+    assert argv == phase_launch.session_argv(
+        "sph-create-plan", "SMP_6 sph-plan old", phase_launch.RESUMED_LINE, resume="old-full"
     )
     assert payload["message"].startswith('Resumed "SMP_6 sph-plan old" (session d689aff2)')
     saved = _record(_record_under_tmp, 6)
@@ -2787,8 +2770,7 @@ def test_a_cleared_session_whose_job_is_listed_is_woken_by_the_jobs_own_id(
     """A stopped job is woken by the session id it was started with, which ``claude agents --json --all`` gives it: it
     then continues the conversation of its last ``/clear``. Woken by that conversation's id, Claude Code would start
     another job, with no name. The entry keeps the conversation of the ``/clear``."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     _stopped_record(_record_under_tmp)
     assert sessions.write_cleared_session(_record_under_tmp, "gone0000", "cleared-0000")
@@ -2796,7 +2778,7 @@ def test_a_cleared_session_whose_job_is_listed_is_woken_by_the_jobs_own_id(
     fake = _Claude(monkeypatch, agents=[], stopped=[_job()])
     _launch(tmp_path)
     [(argv, _kwargs)] = fake.bg_calls()
-    assert argv == ["claude", "--bg", "--resume", _FULL_ID, claude_launcher.RESUMED_LINE]
+    assert argv == ["claude", "--bg", "--resume", _FULL_ID, phase_launch.RESUMED_LINE]
     assert _record(_record_under_tmp, 6)["sessions"][0]["session_id"] == "cleared-0000"
 
 
@@ -2832,8 +2814,7 @@ def test_without_launch_an_open_set_aside_session_is_not_the_phase_running(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path
 ) -> None:
     """An earlier setup's session open in the worktree is named as such, never as the task's current one."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     record = sessions.empty()
@@ -2842,7 +2823,7 @@ def test_without_launch_an_open_set_aside_session_is_not_the_phase_running(
     ]
     sessions.save(_record_under_tmp / "SMP_5.json", record)
     _Claude(monkeypatch, agents=[_listed("SMP_5 sph-plan old", work_dir, id="oldd0000", sessionId="old-full")])
-    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
+    payload = phase_launch.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
     assert "already running" not in payload["message"]
     assert (
         'Warning: "SMP_5 sph-plan old", a session that an earlier setup of the task left, set aside, is open in this '
@@ -2855,7 +2836,7 @@ def test_a_taken_over_session_with_no_job_is_resumed_in_its_runs_mode(
 ) -> None:
     """A take-over made the session from a run, in that run's permission mode: its job removed, it comes back in that
     mode, not in the user's default one, where it would stop on a prompt that nobody sees."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     run = {"phase": "create-plan", "session_id": _FULL_ID, "pid": None, "started": None, "model": None,
            "permission_mode": "acceptEdits", "taken_over": _FULL_ID}  # fmt: skip
@@ -2864,8 +2845,8 @@ def test_a_taken_over_session_with_no_job_is_resumed_in_its_runs_mode(
     fake = _Claude(monkeypatch, agents=[])
     _launch(tmp_path)
     [(argv, _kwargs)] = fake.bg_calls()
-    assert argv == claude_launcher.session_argv(
-        "sph-create-plan", _TITLE, claude_launcher.RESUMED_LINE, resume=_FULL_ID, permission_mode="acceptEdits"
+    assert argv == phase_launch.session_argv(
+        "sph-create-plan", _TITLE, phase_launch.RESUMED_LINE, resume=_FULL_ID, permission_mode="acceptEdits"
     )
 
 
@@ -2908,11 +2889,11 @@ _UNARCHIVED = {"archived": False, "at": "2026-12-22T13:14:48.219Z", "by": "cli"}
 @pytest.mark.parametrize("mark", [None, _UNARCHIVED])
 def test_a_conversation_is_marked_as_the_desktop_app_does(tmp_path: Path, mark: dict | None) -> None:
     """The three keys that the app writes; the conversation itself is left as it is."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import transcripts  # type: ignore[import-not-found]
 
     conversation = write_conversation(tmp_path, _FULL_ID, mark)
     before = conversation.read_bytes()
-    assert claude_launcher.archive_conversation(conversation) is None
+    assert transcripts.archive_conversation(conversation) is None
     written = json.loads(mark_file(conversation).read_text(encoding="utf-8"))
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", written.pop("at"))
     assert written == {"archived": True, "by": "sdk"}
@@ -2934,18 +2915,18 @@ def test_a_conversation_is_marked_as_the_desktop_app_does(tmp_path: Path, mark: 
 def test_a_mark_already_set_or_of_another_shape_is_left_as_it_is(tmp_path: Path, mark: str, archived: bool) -> None:
     """The format is Claude Code's, and not promised: a file that the harness does not know is never written over, and
     the reason names the conversation; one that says archived needs nothing."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import transcripts  # type: ignore[import-not-found]
 
     conversation = write_conversation(tmp_path, _FULL_ID, mark)
-    reason = claude_launcher.archive_conversation(conversation)
+    reason = transcripts.archive_conversation(conversation)
     assert mark_file(conversation).read_text(encoding="utf-8") == mark
     assert reason is None if archived else _FULL_ID in reason
 
 
 def test_a_mark_that_cannot_be_written_is_a_reason(tmp_path: Path) -> None:
     """Never an exception: no finish, sweep or session fails on it."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import transcripts  # type: ignore[import-not-found]
 
     conversation = write_conversation(tmp_path, _FULL_ID)
     conversation.with_suffix("").write_text("a file where the directory goes", encoding="utf-8")
-    assert _FULL_ID in claude_launcher.archive_conversation(conversation)
+    assert _FULL_ID in transcripts.archive_conversation(conversation)

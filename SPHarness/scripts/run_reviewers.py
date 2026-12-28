@@ -108,7 +108,7 @@ import quota  # type: ignore[import-not-found]
 import review_ledger  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
-from launchers import claude as launcher  # type: ignore[import-not-found]
+from launchers import claude_cli, pin  # type: ignore[import-not-found]
 from review_loop import recording, rounds, store  # type: ignore[import-not-found]
 
 import utils  # type: ignore[import-not-found]
@@ -143,7 +143,7 @@ class _Process:
             self._popen = subprocess.Popen(
                 argv,
                 cwd=cwd,
-                env={**os.environ, **launcher.REVIEWER_ENV},
+                env={**os.environ, **claude_cli.REVIEWER_ENV},
                 stdin=stdin,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
@@ -246,7 +246,7 @@ class _Reviewers:
                 "this phase is on the API credits and reviewer_api_key_helper is not in .sph/settings.local.json"
             )
         if command is not None:
-            launcher.deny_key_command(command, work, main)
+            pin.deny_key_command(command, work, main)
         self._settings: Path | None = None
         self._process: _Process | None = None
         self._keyed: bool | None = None
@@ -268,7 +268,7 @@ class _Reviewers:
         others = [
             f"Paid by {key}, which Claude Code takes before your setting: {', '.join(agents)}."
             for key, agents in sorted(self._paid.items())
-            if key not in launcher.KEY_SOURCES.values()
+            if key not in claude_cli.KEY_SOURCES.values()
         ]
         return " ".join([*self._said, *others])
 
@@ -352,7 +352,7 @@ class _Reviewers:
             handle, name = tempfile.mkstemp(prefix="sph-reviewer-", suffix=".json")  # mode 0600
             self._settings = Path(name)
             with os.fdopen(handle, "w", encoding="utf-8") as file:
-                json.dump({**launcher.REVIEWER_SETTINGS, **launcher.keyed_run_settings(self._command)}, file)
+                json.dump({**claude_cli.REVIEWER_SETTINGS, **pin.keyed_run_settings(self._command)}, file)
         return str(self._settings)
 
     # -- what runs -----------------------------------------------------------
@@ -427,7 +427,7 @@ class _Reviewers:
             return _End(error=f"the settings of the runs on the credits could not be written ({exc})")
         effort = models.effort_for(models.resolve(None, agent))
         try:
-            self._process = _Process(launcher.reviewer_argv(agent, effort, settings), self._work, prompt)
+            self._process = _Process(claude_cli.reviewer_argv(agent, effort, settings), self._work, prompt)
         except OSError as exc:
             return _End(error=f"claude could not be run ({exc})")
         started = _left(jobs)
@@ -457,11 +457,11 @@ class _Reviewers:
                 break
             if line is None:
                 return _End(error=f"the run ended without a report (exit {process.end(EXIT_S)})")
-            event = launcher.read_event(line)
+            event = claude_cli.read_event(line)
             if event.answered:
                 first_answer = None
             if event.key_source is not None:
-                self._pays(launcher.KEY_SOURCES.get(event.key_source, event.key_source), jobs)
+                self._pays(claude_cli.KEY_SOURCES.get(event.key_source, event.key_source), jobs)
             why = quota.refusal(event.retry_status, ended=False) if self._keyed else None
             if why is not None:
                 return self._refuse(why)
@@ -482,7 +482,7 @@ class _Reviewers:
         paid += [job.agent for job in jobs if job.agent not in paid]
 
     def _hear(
-        self, said: launcher.SubagentEvent, calls: dict[str, _Job], jobs: list[_Job], limited: bool
+        self, said: claude_cli.SubagentEvent, calls: dict[str, _Job], jobs: list[_Job], limited: bool
     ) -> _End | None:
         """What an event says of a sub-agent: its report is written as it comes. The end of the process, when the
         account refuses the sub-agent; a limit, which may be of one model, leaves the others finish when there is no
@@ -528,7 +528,7 @@ class _Reviewers:
         utils.atomic_write(job.report, report)
         job.error = None
 
-    def _ended(self, result: launcher.RunResult, limited: bool) -> _End:
+    def _ended(self, result: claude_cli.RunResult, limited: bool) -> _End:
         self._cost += result.cost or 0
         for each in result.denials:
             if each not in self.denied:

@@ -106,7 +106,7 @@ import quota  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from epic_docs import Epic, Failure, Parser  # type: ignore[import-not-found]
-from launchers import claude, sessions  # type: ignore[import-not-found]
+from launchers import sessions, transcripts  # type: ignore[import-not-found]
 from launchers.phases import REPORT_LINE, WAITING_LINES, deciding_line  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
@@ -339,7 +339,7 @@ def _at_work(work: str | None, session: dict[str, Any], launched: dict[str, Any]
     leader = None if work is None else led_phase.leader(Path(work), session["session_id"])
     if leader == "user" or (leader is None and session["id"] not in launched):
         return False
-    return not claude.waits(session["session_id"], led_phase.of_the_orchestrator)
+    return not transcripts.waits(session["session_id"], led_phase.of_the_orchestrator)
 
 
 def _is_silent(last: str, *since: str | None) -> bool:
@@ -390,7 +390,7 @@ def _compare_session(
     first = known["first"] if same else now
     # A session that spoke since the last look has a new silence, or a new stop, to tell.
     told = same and known["quiet"] and known["last"] == last
-    turn = None if process else claude.last_turn(session["session_id"])
+    turn = None if process else transcripts.last_turn(session["session_id"])
     named = _named(task["number"], session["session_id"], session["name"], process)
     since = "it said nothing" if last is None else f"its last event was at {last}"
     working, stops = None, False
@@ -483,11 +483,11 @@ def _followed(task: dict[str, Any], old: dict[str, Any] | None) -> dict[str, dic
             named = _named(task["number"], conversation, entry["name"], process)
             kept[conversation] = {**kept.get(conversation, new), "named": named, "process": process}
     for conversation, one in kept.items():
-        turn = claude.last_turn(conversation) if conversation == late else None
+        turn = transcripts.last_turn(conversation) if conversation == late else None
         if turn is not None and turn.delivered:
             one["mark"] = turn.mark
         if one["mark"] is None:
-            one["mark"] = claude.starting_mark(conversation, led_phase.of_the_orchestrator)
+            one["mark"] = transcripts.starting_mark(conversation, led_phase.of_the_orchestrator)
         one["listed"] = conversation in listed
         one["report"] = one["report"] and not one["listed"]
         one["read"] = not listed[conversation]["set_aside"] if conversation in listed else not one["report"]
@@ -518,7 +518,7 @@ def _record(watch: Watch, data: dict[str, Any], failed: str | None) -> None:
         (number, kept, turns, [epic_ledger.Received(number, turn.mark, turn.text, phases) for turn in turns])
         for number, task, conversation, kept in _to_read(data)
         for phases in [(task["phase"], task["last_phase"])]
-        if (turns := claude.messages(conversation, kept["mark"], led_phase.of_the_orchestrator))
+        if (turns := transcripts.messages(conversation, kept["mark"], led_phase.of_the_orchestrator))
     ]
     if not found:
         return
@@ -566,7 +566,7 @@ class _Sizes:
         try:
             return self._paths[conversation].stat().st_size
         except KeyError, OSError:
-            path = claude.conversation_file(conversation)
+            path = transcripts.conversation_file(conversation)
         if path is None:
             return -1
         self._paths[conversation] = path
@@ -585,7 +585,7 @@ class _Sizes:
             if not rests or self._read.get(conversation) == size:
                 continue
             self._read[conversation] = size
-            turn = claude.last_turn(conversation)
+            turn = transcripts.last_turn(conversation)
             if turn is not None and turn.ended and deciding_line(turn.text or "") in WAITING_LINES:
                 found = found or turn.mark not in (kept["mark"], *kept["told"])
         return found

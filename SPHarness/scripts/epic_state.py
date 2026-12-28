@@ -132,7 +132,7 @@ import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
 from epic_docs import Epic, Failure, changes  # type: ignore[import-not-found]
-from launchers import claude  # type: ignore[import-not-found]
+from launchers import claude_cli, phase_launch, pin, transcripts  # type: ignore[import-not-found]
 from launchers import sessions as records  # type: ignore[import-not-found]
 from launchers.phases import PHASE_WORD  # type: ignore[import-not-found]
 
@@ -276,7 +276,7 @@ def _context(limit: int | None, warnings: list[str]) -> dict[str, int | None] | 
     own = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if not own:
         return None
-    size = claude.context_size(own)
+    size = transcripts.context_size(own)
     if size is None:
         warnings.append("the size of this session's conversation could not be read")
         return None
@@ -350,10 +350,10 @@ def _stopped(
     found = []
     for index, (entry, set_aside) in enumerate([*((e, False) for e in current), *((e, True) for e in
                                                 records.earlier_sessions(record))]):  # fmt: skip
-        conversation = claude.kept_conversation(listing, guard, entry)
-        if claude.open_as(entries, entry, conversation) is not None:
+        conversation = phase_launch.kept_conversation(listing, guard, entry)
+        if phase_launch.open_as(entries, entry, conversation) is not None:
             continue
-        resumable = conversation is not None and claude.conversation_file(conversation) is not None
+        resumable = conversation is not None and transcripts.conversation_file(conversation) is not None
         found.append(
             {
                 "kind": "session",
@@ -361,10 +361,10 @@ def _stopped(
                 "session_id": conversation,
                 "name": entry["title"],
                 "status": "stopped",
-                "last": claude.last_message(conversation),
+                "last": transcripts.last_message(conversation),
                 "set_aside": set_aside,
                 "current": entry is where.latest(current),
-                "resume": claude.resume_command(str(where.work), where.issue, entry, led=True)
+                "resume": phase_launch.resume_command(str(where.work), where.issue, entry, led=True)
                 if resumable
                 and (
                     where.current(entry["phase"]) and (set_aside or latest.get(PHASE_WORD.get(entry["phase"])) == index)
@@ -385,7 +385,7 @@ def _processes(where: _Where, record: dict[str, Any], repo: api_mode.Repository)
         status = _run_status(run)
         resumable = (
             status == "ended"
-            and claude.conversation_file(run["session_id"]) is not None
+            and transcripts.conversation_file(run["session_id"]) is not None
             and not (where.record is not None and records.cut_by_take_over(where.record, run["session_id"]))
             and where.current(run["phase"])
             and (set_aside or latest.get(PHASE_WORD.get(run["phase"])) == index)
@@ -398,7 +398,7 @@ def _processes(where: _Where, record: dict[str, Any], repo: api_mode.Repository)
                 "name": None,
                 "status": status,
                 "account": api_mode.account_of(repo, run["session_id"]),
-                "last": claude.last_message(run["session_id"]),
+                "last": transcripts.last_message(run["session_id"]),
                 "set_aside": set_aside,
                 "current": run is where.latest(current) and run["taken_over"] is None,
                 "resume": _run_resume(where, run) if resumable else None,
@@ -425,7 +425,7 @@ def _sessions(
 ) -> list[dict[str, Any]] | None:
     if listing is None:
         return None
-    entries = claude.with_process(listing)
+    entries = claude_cli.with_process(listing)
     guard = None if where.record is None else where.record.parent
     # Claude Code lists a working ``claude -p`` among its sessions: it is the run, not a session opened by hand. A run
     # taken over is a session again, under the same id, and is listed as one.
@@ -434,7 +434,7 @@ def _sessions(
     }
     earlier = [(entry, records.conversation(guard, entry)) for entry in records.earlier_sessions(record)]
     latest = where.latest(record["sessions"])
-    conversation = None if latest is None else claude.kept_conversation(listing, guard, latest)
+    conversation = None if latest is None else phase_launch.kept_conversation(listing, guard, latest)
     opened = [
         {
             "kind": "session",
@@ -442,14 +442,14 @@ def _sessions(
             "session_id": spoken,
             "name": entry.get("name"),
             "status": entry.get("status"),
-            "last": claude.last_message(spoken),
-            "set_aside": any(claude.open_as([entry], each, kept) for each, kept in earlier),
+            "last": transcripts.last_message(spoken),
+            "set_aside": any(phase_launch.open_as([entry], each, kept) for each, kept in earlier),
             "current": current,
             "resume": None,
         }
         for entry in entries
-        if claude.open_in(str(where.work), entry) and entry.get("sessionId") not in own
-        for current in [latest is not None and claude.open_as([entry], latest, conversation) is not None]
+        if claude_cli.open_in(str(where.work), entry) and entry.get("sessionId") not in own
+        for current in [latest is not None and phase_launch.open_as([entry], latest, conversation) is not None]
         # The conversation it goes on in, which a ``/clear`` changes, and which the listing may not say.
         for spoken in [conversation if current else entry.get("sessionId")]
     ]
@@ -482,11 +482,11 @@ def state(
         raise Failure("the worktrees could not be read", "git worktree list failed")
     tasks = epic["tasks"] if whole else [epic["own"]]
     prs = _pull_requests([names.branch(task["number"]) for task in tasks])
-    listing = claude.listing()
+    listing = claude_cli.listing()
     warnings = [] if listing is not None else ["the open sessions could not be read (claude agents --json)"]
     if unread is not None:
         warnings.append(unread)
-    address, why = claude.leader_address(listing)
+    address, why = phase_launch.leader_address(listing)
     if why is not None and listing is not None:
         warnings.append(why)
 
@@ -504,7 +504,7 @@ def state(
         record = records.read(record_path)[0]
         warnings += [
             f"#{number}: {line}"
-            for line in claude.stopped_unrecorded(listing or [], str(work or places / branch), record, kept)
+            for line in phase_launch.stopped_unrecorded(listing or [], str(work or places / branch), record, kept)
         ]
         waits_for = [ref for ref in task["blocked_by"] if ref["number"] not in done]
         open_blockers = [ref["number"] for ref in waits_for if ref["state"] != "closed"]
@@ -530,7 +530,7 @@ def state(
                 "abandoned_blockers": abandoned,
                 "branch": branch if number in remote or work is not None else None,
                 "worktree": None if work is None else str(work),
-                "phase": None if work is None else claude.pinned_phase(work),
+                "phase": None if work is None else pin.pinned_phase(work),
                 "story": None if work is None else (work / names.story_path(number)).is_file(),
                 "pr": pr,
                 "changed": [] if brief or work is None else _changed(work, _base(task, setting, names)),
@@ -539,7 +539,7 @@ def state(
                         work or places / branch,
                         number,
                         record_path,
-                        None if work is None else claude.pinned_phase(work),
+                        None if work is None else pin.pinned_phase(work),
                     ),
                     listing,
                     record,
