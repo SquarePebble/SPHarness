@@ -85,6 +85,24 @@
         "F-014": "resolved",
         "F-015": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "7890f2e7f22cdcd87ad5bf7886b94f5e33282ba4",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-014": "reopened"
+      }
     }
   ],
   "findings": [
@@ -622,19 +640,19 @@
       "reported_severity": "should-fix",
       "severity_action": "keep",
       "severity": "should-fix",
-      "where": "SPHarness/scripts/abandon_task.py:519",
+      "where": "SPHarness/scripts/abandon_task.py:307",
       "title": "`abandon` / `State.merged` — unhandled: a rerun after a failed step, when the branch has an earlier merged PR as well as the one just closed",
-      "note": "The abandon is allowed while #2 is open, then refused once #2 is closed, so the new run that C-6 promises cannot end it. It stays should-fix: it needs a second PR on a branch already merged, which the story does not describe. Choice: in abandon_task.py alone, a PR closed unmerged that is newer than the merged one is the task's, and the merged one is named as a fact. Set aside: changing `find_pr` itself, which would also change what the finish does with such a branch.",
+      "note": "The fix of F-017 narrowed the one of F-014: an abandon that itself closed a later, empty PR and then failed is refused by the next run. If the worktree is already gone, the advice given (run the finish there) cannot be followed, and the local branch stays; no commit is lost. It stays should-fix: it needs a PR opened by mistake and a failed step together. To decide, since two entries of the story disagree: C-6 says that a new run ends the abandon, the progress note says that a closed PR which adds nothing gives `blocked`. Options: (1) recognise a PR that the abandon closed, for example by its comment \"The task was abandoned.\", and let the new run ask and finish; a PR closed by hand stays `blocked`; (2) ask instead of `blocked` whenever the task has no worktree here, which also offers to abandon a delivered task whose worktree is gone, and leaves the case where the worktree is still there to the finish; (3) keep the `blocked`, and write this exception in C-6 and in the \"Run it again\" message.",
       "verdict": "CONFIRMED",
-      "evidence": "SPHarness/scripts/finish_task.py:430",
-      "reproduces_when": "PR #1 of the branch is merged on GitHub, work goes on on the same branch without restarting from the base, PR #2 is opened, and the abandon closes #2 then fails on a later step; or #2 was closed by hand before the abandon",
-      "needs_user": false,
+      "evidence": "SPHarness/scripts/abandon_task.py:307",
+      "reproduces_when": "PR #7 of the branch is squash-merged, PR #8 is opened by mistake from the same head and is still open; `/sph-abandon-task` gets its yes and closes #8 (line 515), then the worktree cannot be removed or the run is cut right after its removal; the next `/sph-abandon-task <N>` answers `blocked` on #7 instead of asking",
+      "needs_user": true,
       "grave_if_true": false,
-      "settled": true,
+      "settled": false,
       "relation": null,
-      "state": "resolved",
-      "rejected_by": null,
-      "decided_round": 2,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
       "history": [
         {
           "round": 2,
@@ -653,6 +671,18 @@
           "from": "accepted",
           "to": "resolved",
           "note": "check RESOLVED: SPHarness/scripts/abandon_task.py:285"
+        },
+        {
+          "round": 4,
+          "from": "resolved",
+          "to": "open",
+          "note": "reopened: sph-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"SPHarness/scripts/abandon_task.py:519\", \"verdict\": \"CONFIRMED\", \"evidence\": \"SPHarness/scripts/finish_task.py:430\", \"reproduces_when\": \"PR #1 of the branch is merged on GitHub, work goes on on the same branch without restarting from the base, PR #2 is opened, and the abandon closes #2 then fails on a later step; or #2 was closed by hand before the abandon\", \"note\": \"The abandon is allowed while #2 is open, then refused once #2 is closed, so the new run that C-6 promises cannot end it. It stays should-fix: it needs a second PR on a branch already merged, which the story does not describe. Choice: in abandon_task.py alone, a PR closed unmerged that is newer than the merged one is the task's, and the merged one is named as a fact. Set aside: changing `find_pr` itself, which would also change what the finish does with such a branch.\", \"needs_user\": false, \"grave_if_true\": false, \"settled\": true}"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     },
