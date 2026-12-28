@@ -842,6 +842,13 @@
       ],
       "outcome": "dropped",
       "reason": "fixed in this pull request, on the user's word: no issue filed (commit 7135a76, read by the next round)"
+    },
+    {
+      "keys": [
+        "F-014"
+      ],
+      "outcome": "dropped",
+      "reason": "left as it is, the user's choice: it takes a pull request opened by mistake and a failed step together, loses no commit, and is cleaned up by one command"
     }
   ]
 }
