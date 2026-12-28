@@ -72,6 +72,29 @@
         "F-009": "resolved",
         "F-010": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "c4a40effb36dc4a0337ecf412c42b31ead13aff2",
+      "added": true,
+      "mode": "full",
+      "flags": [
+        "force-full"
+      ],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new"
+      }
     }
   ],
   "findings": [
@@ -531,6 +554,108 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/principles-interview.md:182",
+      "title": "\"Where each caller keeps it\", \"For a plan, also\" — unhandled: a kind of breach that the plan reviewer finds missing from the `Impact list`, after the interview has closed",
+      "note": "Traced for round 2 on: the planner's general triage rule makes such a finding a note, while the interview page asks the user about every kind. Kept at should-fix: in round 1 the page's own rule (\"ask what becomes of each kind\") still holds, and the message that ends a round tells the user what is new. Fix: one sentence beside line 182 of the page, saying that a kind or a place that a reviewer finds missing gets its row at any round, and that the user is asked what becomes of it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_planner.md.j2:245",
+      "reproduces_when": "in review round 2 of a plan that changes the principles page, sph-plan-dev-proxy reports as `improve` a kind of breach (an open issue, or a second kind of call site) that has no row in the `Impact list`: the triage rule turns it into one line of `Notes for the implementer`, with no row, no criterion, no task and no question to the user",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/install/commands/sph-principles.md:21",
+      "title": "Step 3 — unhandled: the page is on `origin/<base>`, but the main checkout is behind and does not hold it",
+      "note": "Real but harmless: the render stops before anything is filed, its message names the checkout and the missing page, and a pull solves it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/render_agents.py:416",
+      "reproduces_when": "the agents were never rendered, the first page was committed on the base through GitHub, and the main checkout was not pulled: step 2 passes on `origin/<base>`, then the render of step 3 stops with `required page missing in <main checkout>`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/plan_review.py:698",
+      "title": "Hypothetical: `_open_issues` — above 1,000 open issues, `--limit 1000` drops the rest without saying so",
+      "note": "Hypothetical: no real use is shown to reach more than 1,000 open issues in a project.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
