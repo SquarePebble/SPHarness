@@ -374,10 +374,26 @@ def test_a_pull_request_later_than_the_merged_one_is_the_tasks(env: Env, capsys,
     later = env.gh.add_pr(BRANCH, PR + 1, baseRefName=SAMPLE_BASE, headRefOid=env.world.branch_head(), state=state)
     asked = abandon(env, capsys)
     assert (asked["status"], asked["pr"]) == ("question", PR + 1)
-    assert (f"#{PR}, merged before it" in asked["message"]) is (state == "CLOSED")
-    assert yes(env, capsys, asked)["status"] == "done"
+    # The user decides on what is true: a part of the work is merged, and stays so.
+    assert f"PR #{PR} of this branch is merged into {SAMPLE_BASE}" in asked["message"]
+    out = yes(env, capsys, asked)
+    assert out["status"] == "done"
+    assert not [text for text in (asked["message"], out["message"]) if "othing of it" in text]
     assert (later["state"], env.pr["state"]) == ("CLOSED", "MERGED")
     assert_cleaned(env)
+
+
+@pytest.mark.parametrize("head", ["the merged one's", "the merge"])
+def test_a_later_pull_request_that_adds_nothing_is_not_the_tasks(env: Env, capsys, head: str) -> None:
+    """Opened by mistake once the task was delivered, then closed: the finish cleans up after the merged one."""
+    merged = env.world.branch_head()
+    env.gh.merge(PR)
+    base = env.world.git("rev-parse", f"refs/heads/{SAMPLE_BASE}", cwd=env.world.origin)
+    commit = merged if head == "the merged one's" else base
+    env.gh.add_pr(BRANCH, PR + 1, baseRefName="other", headRefOid=commit, state="CLOSED")
+    out = abandon(env, capsys)
+    assert (out["status"], out["pr"]) == ("blocked", PR), out["message"]
+    assert_in_place(env)
 
 
 def test_a_merged_pull_request_that_nothing_attributes_is_named(tmp_path: Path, monkeypatch, capsys) -> None:
@@ -387,6 +403,7 @@ def test_a_merged_pull_request_that_nothing_attributes_is_named(tmp_path: Path, 
     _on_the_merge(env)
     asked = abandon(env, capsys)
     assert asked["status"] == "question" and f"PR #{PR} of this branch is merged into integration" in asked["message"]
+    assert "othing of it" not in asked["message"]
     assert yes(env, capsys, asked)["status"] == "done"
     assert_cleaned(env)
 

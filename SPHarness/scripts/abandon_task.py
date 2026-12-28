@@ -231,6 +231,11 @@ class State:
         return [pr for pr in self.prs if pr["state"] == "OPEN"]
 
     @property
+    def merged_prs(self) -> list[dict[str, Any]]:
+        """Those of the branch, whosever they are: the abandon undoes none."""
+        return [pr for pr in self.prs if pr["state"] == "MERGED"]
+
+    @property
     def seen(self) -> str:
         """What ``--yes`` stands for."""
         shown = [
@@ -267,26 +272,41 @@ def _inside(task: Task, base: str) -> dict[str, str]:
     return {commit: subject for commit, subject in found.items() if subject is not None}
 
 
+def _here(task: Task, commit: str) -> bool:
+    return git_in(task.main_dir, "cat-file", "-e", f"{commit}^{{commit}}").returncode == 0
+
+
 def _kept_by_prs(task: Task, prs: list[dict[str, Any]]) -> list[str]:
-    """The commits that GitHub keeps with ``prs``: the head of each, brought here when it is not, and its merge."""
+    """The commits that GitHub keeps with ``prs``, brought here when they are not: the head of each, and its merge."""
     heads = [pr["headRefOid"] for pr in prs if pr["headRefOid"]]
-    for head in heads:
-        if git_in(task.main_dir, "cat-file", "-e", f"{head}^{{commit}}").returncode != 0:
-            git_in(task.main_dir, "fetch", "--no-recurse-submodules", "origin", head)
-    return [*heads, *(pr["mergeCommit"]["oid"] for pr in prs if pr["mergeCommit"])]
+    kept = [*heads, *(pr["mergeCommit"]["oid"] for pr in prs if pr["mergeCommit"])]
+    for commit in kept:
+        if not _here(task, commit):
+            git_in(task.main_dir, "fetch", "--no-recurse-submodules", "origin", commit)
+    return kept
+
+
+def _adds_nothing(task: Task, pr: dict[str, Any], merged: dict[str, Any]) -> bool:
+    """Whether the head of ``pr`` holds no commit that ``merged``, its head and its merge, does not; false when it
+    cannot be told: the question then names both."""
+    head = pr["headRefOid"]
+    if not head or not _here(task, head):
+        return False
+    known = [commit for commit in (merged["headRefOid"], (merged["mergeCommit"] or {}).get("oid")) if commit]
+    more = git_in(task.main_dir, "rev-list", "--ignore-missing", head, "--not", *known)
+    return more.returncode == 0 and not more.stdout.strip()
 
 
 def _pr_of(task: Task, prs: list[dict[str, Any]], tip: str | None) -> tuple[dict[str, Any] | None, str]:
-    """``finish_task.find_pr``, but that a PR closed unmerged after the merged one is the task's: this run, or one before
-    that did not end, closed it, and the merged one was no reason to refuse while it was open."""
+    """``finish_task.find_pr``, but that a PR closed unmerged after the merged one is the task's when it holds more work:
+    this run, or one before that did not end, closed it, and the merged one was no reason to refuse while it was open."""
     pr, note = finish_task.find_pr(task, prs, tip)
     if pr is None or pr["state"] != "MERGED" or pr["asked"]:
         return pr, note
-    newer = [each for each in prs if each["number"] > pr["number"]]
+    [merged] = [each for each in prs if each["number"] == pr["number"]]
+    newer = [each for each in prs if each["number"] > pr["number"] and not _adds_nothing(task, each, merged)]
     later, _ = finish_task.find_pr(task, newer, None)
-    if later is None:
-        return pr, note
-    return later, f"#{pr['number']}, merged before it, stays merged."
+    return (pr, note) if later is None else (later, "")
 
 
 def read(task: Task) -> State:
@@ -310,8 +330,8 @@ def read(task: Task) -> State:
         raise Stop(
             "error", f"task #{task.issue} has no worktree, no branch {task.branch} and no PR: nothing to abandon"
         )
-    pr, note = _pr_of(task, prs, local or remote)
     kept = _kept_by_prs(task, prs)
+    pr, note = _pr_of(task, prs, local or remote)
     commits = {
         **finish_task._beyond(task, origin, local, *kept),
         **finish_task._beyond(task, origin, remote, local, *kept),
@@ -362,10 +382,11 @@ def _facts(task: Task, state: State, phases: Phases) -> list[str]:
     if state.pr is None or state.pr["state"] == "CLOSED":
         what = "It has no PR." if state.pr is None else f"PR #{state.pr['number']} was already closed, not merged."
         facts.append(f"{what}{f' {state.note}' if state.note else ''}")
-    elif state.pr["asked"]:
+    for pr in state.merged_prs:
+        asked = state.pr is not None and state.pr["asked"] and state.pr["number"] == pr["number"]
+        whose = f", for this task or for earlier work, which nothing tells ({state.note})" if asked else ""
         facts.append(
-            f"PR #{state.pr['number']} of this branch is merged into {state.pr['base']}, for this task or for earlier "
-            f"work, which nothing tells ({state.note}): what it merged stays merged."
+            f"PR #{pr['number']} of this branch is merged into {pr['baseRefName']}{whose}: what it merged stays merged."
         )
     if state.worktree or state.leftover:
         facts.append(f"The worktree is removed: {task.work_dir}")
@@ -417,7 +438,8 @@ def ask(
             f"Nothing is abandoned yet: {why}. The phases of the task are stopped; nothing else was touched.",
             *stopped,
         ]
-    lines.append(f"Abandon task #{task.issue} ({state.title})? Nothing of it is merged.")
+    merges = "It merges nothing more." if state.merged_prs else "Nothing of it is merged."
+    lines.append(f"Abandon task #{task.issue} ({state.title})? {merges}")
     lines += [f"- {fact}" for fact in _facts(task, state, phases)]
     if state.closed:
         lines.append(f"- Issue #{task.issue} is already closed, and stays so.")
@@ -544,9 +566,11 @@ def abandon(args: argparse.Namespace) -> dict[str, Any]:
     done.extend(claude_launcher.sweep_and_warn(task.main_dir))
     if not state.closed and not args.close_issue:
         done.append(f"Issue #{task.issue} stays open.")
+    earlier = ", ".join(f"#{pr['number']}" for pr in state.merged_prs)
+    what = f"what {earlier} merged stays merged" if earlier else "nothing of it was merged"
     return finish_task._result(
         "done",
-        "\n".join([f"Task #{task.issue} is abandoned: nothing of it was merged.", *done]),
+        "\n".join([f"Task #{task.issue} is abandoned: {what}.", *done]),
         pr=state.pr,
         close_session=None if finish_task._to_act_on(done) else close,
     )
