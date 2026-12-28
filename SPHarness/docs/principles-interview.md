@@ -181,4 +181,7 @@ python SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --
   gone, whatever `plan_review.py next` answers before.
 - The agreed text is the user's: no finding of a reviewer changes it without
   their yes, asked as above.
+- A kind of breach, or a place, that a reviewer finds missing from the impact list
+  gets its row at any round, never a note for the implementer: ask the user what
+  becomes of it, as in "The impact list".
 - The alignment check does not ask again what the interview settled.
