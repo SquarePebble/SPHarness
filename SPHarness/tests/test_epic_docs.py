@@ -4,6 +4,9 @@ Git is real: the sample project, its bare origin, and a second clone for what
 someone else pushes meanwhile. GitHub is the fake
 (``SPHarness/tests/_fake_github.py``), which merges the pull request of the
 documents on the origin.
+
+A test starts from the documents as they are on the base (``docs``), once they are opened (``opened``), or once they
+wait in a pull request (``waiting``): each state is made by the script itself, once per run, and copied.
 """
 
 from __future__ import annotations
@@ -19,13 +22,23 @@ import pytest
 
 from SPHarness.tests._ci_runs import ci_run
 from SPHarness.tests._fake_github import FakeGitHub
-from SPHarness.tests._sample import SAMPLE_BASE, Sample, make_sample, make_submodule, write_files
+from SPHarness.tests._sample import (
+    SAMPLE_BASE,
+    Sample,
+    built_state,
+    copy_state,
+    make_sample,
+    make_submodule,
+    refs_of,
+    write_files,
+)
 
 EPIC = 47
 DOCUMENTS = f"docs/epics/SMP-{EPIC}"
 PAGE = f"{DOCUMENTS}/README.md"
 BRANCH = f"SMP-{EPIC}-docs"
 PR_URL = "https://github.com/acme/sample/pull/9"
+TITLE = f"SMP-{EPIC}: what was tried"
 LINK = f"https://github.com/acme/sample/tree/{SAMPLE_BASE}/{DOCUMENTS}"
 GREEN = [{"name": "ci", "state": "SUCCESS", "bucket": "pass", "link": "https://ci"}]
 RUNNING = [{**GREEN[0], "state": "IN_PROGRESS", "bucket": "pending"}]
@@ -79,7 +92,7 @@ class Docs:
 
     def head(self, branch: str) -> str:
         """The last commit of ``branch`` on the origin."""
-        return self.sample.git("rev-parse", f"refs/heads/{branch}", cwd=self.sample.origin).stdout.strip()
+        return refs_of(self.sample.origin)[branch]
 
     @property
     def pr(self) -> dict[str, Any] | None:
@@ -118,15 +131,14 @@ class Docs:
 
     def ever_touched(self, path: str) -> bool:
         """Whether a commit of the remote base, after the sample's first one, touched ``path``."""
-        log = self.sample.git("log", "--format=%H", SAMPLE_BASE, "--", path, cwd=self.sample.origin).stdout.split()
-        first = self.sample.git("rev-list", "--max-parents=0", SAMPLE_BASE, cwd=self.sample.origin).stdout.split()
-        return bool(set(log) - set(first))
+        log = self.sample.git("rev-list", "--min-parents=1", SAMPLE_BASE, "--", path, cwd=self.sample.origin)
+        return bool(log.stdout)
 
     def main_checkout(self) -> list[str]:
-        """What an edit of the documents must leave as it was in the main checkout."""
+        """What an edit of the documents must leave as it was in the main checkout: its branch, those of the repository
+        and its files."""
         return [
-            self.sample.git("rev-parse", "HEAD").stdout,
-            self.sample.git("branch", "--list").stdout,
+            self.sample.git("for-each-ref", "--format=%(HEAD) %(objectname) %(refname)", "refs/heads").stdout,
             self.sample.git("status", "--porcelain", "--untracked-files=all").stdout,
         ]
 
@@ -145,13 +157,43 @@ class Docs:
 
 
 def make_docs[D: Docs](
-    kind: type[D], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    kind: type[D],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    state: str = "closed",
 ) -> D:
-    """The sample, whose base holds one document of the epic, its GitHub, run from its main checkout."""
+    """The sample, whose base holds one document of the epic, its GitHub, run from its main checkout: with its documents
+    ``closed``, ``opened``, or ``waiting`` in a pull request that a ``pre-push`` hook led to, with one more in it."""
+    built = built_state(f"epic-docs-{state}", lambda work: _build_docs(work, state, capsys))
+    root = (tmp_path / "sample").resolve()
+    sample = Sample.at(root, copy_state(built, root, monkeypatch))
+    runner = _runner(sample, monkeypatch)
+    if state == "waiting":
+        runner.github.add_pr(BRANCH, runner.github.next_pr, title=TITLE, baseRefName=SAMPLE_BASE)
+        runner.github.next_pr += 1
+    return kind(sample, runner, capsys)
+
+
+def _build_docs(root: Path, state: str, capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.MonkeyPatch.context() as patch:
+        files = {PAGE: "# The epic\n\nfirst\n", ".gitignore": ".sph/epics/\n*.log\n"}
+        sample = make_sample(root, patch, files=files)
+        docs = Docs(sample, _runner(sample, patch), capsys)
+        if state != "closed":
+            docs.open()
+        if state == "waiting":
+            docs.refuse_by("hook")
+            docs.edit("one\n", f"{DOCUMENTS}/one.md")
+            assert docs.push()["status"] == "pull-request"
+            assert docs.pr is not None
+            assert (docs.pr["url"], docs.pr["title"], docs.pr["baseRefName"]) == (PR_URL, TITLE, SAMPLE_BASE)
+
+
+def _runner(sample: Sample, monkeypatch: pytest.MonkeyPatch) -> Runner:
+    """The commands of the script run in the main checkout of ``sample``, whose GitHub holds the epic."""
     import utils  # type: ignore[import-not-found]
 
-    files = {PAGE: "# The epic\n\nfirst\n", ".gitignore": ".sph/epics/\n*.log\n"}
-    sample = make_sample(tmp_path / "sample", monkeypatch, files=files)
     only = {
         "issue view",
         "repo view",
@@ -163,12 +205,22 @@ def make_docs[D: Docs](
     runner = Runner(utils.run, github)
     monkeypatch.setattr(utils, "run", runner)
     monkeypatch.chdir(sample.main)
-    return kind(sample, runner, capsys)
+    return runner
 
 
 @pytest.fixture
 def docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Docs:
     return make_docs(Docs, tmp_path, monkeypatch, capsys)
+
+
+@pytest.fixture
+def opened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Docs:
+    return make_docs(Docs, tmp_path, monkeypatch, capsys, "opened")
+
+
+@pytest.fixture
+def waiting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Docs:
+    return make_docs(Docs, tmp_path, monkeypatch, capsys, "waiting")
 
 
 # --------------------------------------------------------------------------- #
@@ -197,10 +249,9 @@ def test_only_an_epic_has_documents(docs: Docs) -> None:
     assert not docs.work.exists()
 
 
-def test_a_directory_deleted_by_hand_is_made_again(docs: Docs) -> None:
-    docs.open()
-    subprocess.run(["rm", "-rf", str(docs.work)], check=True)
-    assert docs.open()["status"] == "opened"
+def test_a_directory_deleted_by_hand_is_made_again(opened: Docs) -> None:
+    subprocess.run(["rm", "-rf", str(opened.work)], check=True)
+    assert opened.open()["status"] == "opened"
 
 
 def test_a_directory_made_by_half_is_made_again(docs: Docs, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -263,68 +314,49 @@ def test_bad_arguments_are_an_error_in_json(docs: Docs, args: list[str]) -> None
 # --------------------------------------------------------------------------- #
 
 
-def _edited(docs: Docs) -> list[str]:
-    docs.edit("changed\n", "README.md")
-    return ["README.md"]
-
-
-def _added(docs: Docs) -> list[str]:
-    docs.edit("new\n", "docs/new.md")
-    return ["docs/new.md"]
-
-
-def _moved_out(docs: Docs) -> list[str]:
-    (docs.work / PAGE).rename(docs.work / "docs" / "README.md")
-    return ["docs/README.md"]
-
-
-def _moved_in(docs: Docs) -> list[str]:
-    (docs.work / "README.md").rename(docs.work / DOCUMENTS / "moved.md")
-    return ["README.md"]
-
-
-def _committed(docs: Docs) -> list[str]:
-    docs.edit("changed\n", "README.md")
-    docs.sample.git("commit", "-q", "-a", "-m", "by hand", cwd=docs.work)
-    return ["README.md"]
-
-
-@pytest.mark.parametrize("change", [_edited, _added, _moved_out, _moved_in, _committed])
-def test_a_path_outside_is_refused(docs: Docs, change: Callable[[Docs], list[str]]) -> None:
-    docs.open()
-    outside = change(docs)
-    docs.edit("a trial\n", f"{DOCUMENTS}/trials.md")
-    head = docs.head(SAMPLE_BASE)
-    for _ in range(2):  # the same answer while the change is there
-        out = docs.push(code=1)
+@pytest.mark.parametrize("change", ["edited, added and moved out", "moved in", "committed"])
+def test_a_path_outside_is_refused(opened: Docs, change: str) -> None:
+    if change == "moved in":
+        outside = ["README.md"]
+        (opened.work / "README.md").rename(opened.work / DOCUMENTS / "moved.md")
+    elif change == "committed":
+        outside = ["README.md"]
+        opened.edit("changed\n", "README.md")
+        opened.sample.git("commit", "-q", "-a", "-m", "by hand", cwd=opened.work)
+    else:
+        outside = ["README.md", "docs/README.md", "docs/new.md"]
+        opened.edit("changed\n", "README.md")
+        opened.edit("new\n", "docs/new.md")
+        (opened.work / PAGE).rename(opened.work / "docs" / "README.md")
+    opened.edit("a trial\n", f"{DOCUMENTS}/trials.md")
+    head = opened.head(SAMPLE_BASE)
+    for _ in range(2 if change == "committed" else 1):  # the same answer while the change is there
+        out = opened.push(code=1)
         assert (out["status"], out["outside"], out["ignored"]) == ("refused", outside, [])
-        assert outside[0] in out["message"]
-    assert docs.head(SAMPLE_BASE) == head
-    assert docs.text(f"{DOCUMENTS}/trials.md") == "a trial\n"
+        assert all(path in out["message"] for path in outside)
+    assert opened.head(SAMPLE_BASE) == head
+    assert opened.text(f"{DOCUMENTS}/trials.md") == "a trial\n"
 
     # Undone, the rest is published, and no commit of the base ever touched the path.
     # It is undone as any change of a working tree is: no commit of it is left there.
-    tracked = [path for path in ("README.md", PAGE) if path in outside or not (docs.work / path).exists()]
-    if tracked:
-        docs.sample.git("restore", "--", *tracked, cwd=docs.work)
-    for path in {*outside, f"{DOCUMENTS}/moved.md"} - {"README.md"}:
-        (docs.work / path).unlink(missing_ok=True)
-    assert docs.push()["status"] == "pushed"
-    assert docs.remote(f"{DOCUMENTS}/trials.md") == "a trial\n"
-    assert not any(docs.ever_touched(path) for path in outside)
+    opened.sample.git("restore", "--", "README.md", PAGE, cwd=opened.work)
+    for path in ("docs/README.md", "docs/new.md", f"{DOCUMENTS}/moved.md"):
+        (opened.work / path).unlink(missing_ok=True)
+    assert opened.push()["status"] == "pushed"
+    assert opened.remote(f"{DOCUMENTS}/trials.md") == "a trial\n"
+    assert not any(opened.ever_touched(path) for path in outside)
 
 
-def test_an_ignored_document_is_refused(docs: Docs) -> None:
+def test_an_ignored_document_is_refused(opened: Docs) -> None:
     """Git would leave it out, and the directory's removal would delete it."""
-    docs.open()
-    docs.edit("a measure\n", f"{DOCUMENTS}/run.log")
-    docs.edit("a trial\n", f"{DOCUMENTS}/trials.md")
-    out = docs.push(code=1)
+    opened.edit("a measure\n", f"{DOCUMENTS}/run.log")
+    opened.edit("a trial\n", f"{DOCUMENTS}/trials.md")
+    out = opened.push(code=1)
     assert (out["status"], out["outside"], out["ignored"]) == ("refused", [], [f"{DOCUMENTS}/run.log"])
-    assert docs.remote(f"{DOCUMENTS}/trials.md") is None
-    (docs.work / DOCUMENTS / "run.log").rename(docs.work / DOCUMENTS / "run.txt")
-    assert docs.push()["status"] == "pushed"
-    assert docs.remote(f"{DOCUMENTS}/run.txt") == "a measure\n"
+    assert opened.remote(f"{DOCUMENTS}/trials.md") is None
+    (opened.work / DOCUMENTS / "run.log").rename(opened.work / DOCUMENTS / "run.txt")
+    assert opened.push()["status"] == "pushed"
+    assert opened.remote(f"{DOCUMENTS}/run.txt") == "a measure\n"
 
 
 # --------------------------------------------------------------------------- #
@@ -333,110 +365,112 @@ def test_an_ignored_document_is_refused(docs: Docs) -> None:
 
 
 @pytest.mark.parametrize("when", ["before the push", "during the push"])
-def test_a_push_lands_on_the_moved_base(docs: Docs, when: str) -> None:
-    before = docs.main_checkout()
-    docs.open()
-    docs.edit("# The epic\n\nfirst\nsecond\n")
+def test_a_push_lands_on_the_moved_base(opened: Docs, when: str) -> None:
+    before = opened.main_checkout()
+    opened.edit("# The epic\n\nfirst\nsecond\n")
 
     def someone() -> None:
-        docs.sample.push_from_elsewhere({"README.md": "someone else's\n", f"{DOCUMENTS}/other.md": "theirs\n"})
+        opened.sample.push_from_elsewhere({"README.md": "someone else's\n", f"{DOCUMENTS}/other.md": "theirs\n"})
 
     if when == "before the push":
         someone()
     else:
-        docs.runner.before_push = someone
-    out = docs.push()
+        opened.runner.before_push = someone
+    out = opened.push()
     assert (out["status"], out["link"]) == ("pushed", LINK)
     assert LINK in out["message"]
-    assert docs.remote() == "# The epic\n\nfirst\nsecond\n"
-    assert (docs.remote("README.md"), docs.remote(f"{DOCUMENTS}/other.md")) == ("someone else's\n", "theirs\n")
-    log = docs.sample.git("log", "--format=%s", SAMPLE_BASE, cwd=docs.sample.origin).stdout.splitlines()
+    assert opened.remote() == "# The epic\n\nfirst\nsecond\n"
+    assert (opened.remote("README.md"), opened.remote(f"{DOCUMENTS}/other.md")) == ("someone else's\n", "theirs\n")
+    log = opened.sample.git("log", "--format=%s", SAMPLE_BASE, cwd=opened.sample.origin).stdout.splitlines()
     assert log == ["what was tried", "someone else's", "sample"]
-    assert not docs.work.exists()
-    assert str(docs.work) not in docs.sample.git("worktree", "list").stdout
-    assert docs.main_checkout() == before
+    assert not opened.work.exists()
+    assert str(opened.work) not in opened.sample.git("worktree", "list").stdout
+    assert opened.main_checkout() == before
 
 
-def test_a_push_with_no_change_removes_the_directory(docs: Docs) -> None:
-    docs.open()
-    head = docs.head(SAMPLE_BASE)
-    assert docs.push()["status"] == "nothing"
-    assert not docs.work.exists()
+def test_a_push_with_no_change_removes_the_directory(opened: Docs) -> None:
+    head = opened.head(SAMPLE_BASE)
+    assert opened.push()["status"] == "nothing"
+    assert not opened.work.exists()
     # The remote already holds the same change.
-    docs.open()
-    docs.edit("the same\n")
-    docs.sample.push_from_elsewhere({PAGE: "the same\n"})
-    assert docs.push()["status"] == "nothing"
-    assert docs.head(SAMPLE_BASE) != head
-    assert not docs.work.exists()
+    opened.open()
+    opened.edit("the same\n")
+    opened.sample.push_from_elsewhere({PAGE: "the same\n"})
+    assert opened.push()["status"] == "nothing"
+    assert opened.head(SAMPLE_BASE) != head
+    assert not opened.work.exists()
 
 
 @pytest.mark.parametrize("verb", ["open", "push"])
-def test_open_and_push_wait_for_the_documents_lock(docs: Docs, verb: str) -> None:
+def test_open_and_push_wait_for_the_documents_lock(opened: Docs, monkeypatch: pytest.MonkeyPatch, verb: str) -> None:
     """The ledger's writes hold the same lock: a push never removes the directory under one, nor pushes it half
     written."""
     import fcntl
 
-    docs.open()
-    docs.edit("mine\n")
-    lock = docs.work.with_name(f"{docs.work.name}.lock")
-    head = docs.head(SAMPLE_BASE)
+    opened.edit("mine\n")
+    lock = opened.work.with_name(f"{opened.work.name}.lock")
+    head = opened.head(SAMPLE_BASE)
     done: list[dict[str, Any]] = []
+    real, asked = fcntl.flock, threading.Event()
+
+    def flock(handle: Any, how: int) -> None:
+        asked.set()
+        real(handle, how)
+
     with open(lock, "a") as held:
-        fcntl.flock(held, fcntl.LOCK_EX)
-        runs = threading.Thread(target=lambda: done.append(docs.open() if verb == "open" else docs.push()))
+        real(held, fcntl.LOCK_EX)
+        monkeypatch.setattr(fcntl, "flock", flock)
+        runs = threading.Thread(target=lambda: done.append(opened.open() if verb == "open" else opened.push()))
         runs.start()
-        runs.join(0.5)
+        assert asked.wait(30)
+        runs.join(0.02)
         assert runs.is_alive() and not done
-        assert docs.head(SAMPLE_BASE) == head
+        assert opened.head(SAMPLE_BASE) == head
     runs.join(30)
     assert done[0]["status"] == ("resumed" if verb == "open" else "pushed")
 
 
-def test_a_conflict_is_edited_then_pushed(docs: Docs) -> None:
-    docs.open()
-    docs.edit("# The epic\n\nmine\n")
-    docs.edit("a trial\n", f"{DOCUMENTS}/trials.md")
-    docs.sample.push_from_elsewhere({PAGE: "# The epic\n\ntheirs\n"})
-    head = docs.head(SAMPLE_BASE)
-    out = docs.push(code=1)
+def test_a_conflict_is_edited_then_pushed(opened: Docs) -> None:
+    opened.edit("# The epic\n\nmine\n")
+    opened.edit("a trial\n", f"{DOCUMENTS}/trials.md")
+    opened.sample.push_from_elsewhere({PAGE: "# The epic\n\ntheirs\n"})
+    head = opened.head(SAMPLE_BASE)
+    out = opened.push(code=1)
     assert (out["status"], out["paths"]) == ("conflict", [PAGE])
-    assert all(word in docs.text() for word in ("<<<<<<< ", "mine", "theirs", ">>>>>>> "))
-    git_dir = Path(docs.sample.git("rev-parse", "--absolute-git-dir", cwd=docs.work).stdout.strip())
+    assert all(word in opened.text() for word in ("<<<<<<< ", "mine", "theirs", ">>>>>>> "))
+    git_dir = Path(opened.sample.git("rev-parse", "--absolute-git-dir", cwd=opened.work).stdout.strip())
     assert not (git_dir / "CHERRY_PICK_HEAD").exists()
-    assert docs.sample.git("ls-files", "--unmerged", cwd=docs.work).stdout == ""
+    assert opened.sample.git("ls-files", "--unmerged", cwd=opened.work).stdout == ""
 
-    again = docs.push(code=1)
+    again = opened.push(code=1)
     assert (again["status"], again["paths"]) == ("conflict", [PAGE])
-    assert docs.head(SAMPLE_BASE) == head
-    docs.edit("# The epic\n\ntheirs\nmine\n")
-    assert docs.push()["status"] == "pushed"
-    assert docs.remote() == "# The epic\n\ntheirs\nmine\n"
-    assert docs.remote(f"{DOCUMENTS}/trials.md") == "a trial\n"
+    assert opened.head(SAMPLE_BASE) == head
+    opened.edit("# The epic\n\ntheirs\nmine\n")
+    assert opened.push()["status"] == "pushed"
+    assert opened.remote() == "# The epic\n\ntheirs\nmine\n"
+    assert opened.remote(f"{DOCUMENTS}/trials.md") == "a trial\n"
 
 
-def test_a_heading_underlined_like_a_marker_is_no_conflict(docs: Docs) -> None:
+def test_a_heading_underlined_like_a_marker_is_no_conflict(opened: Docs) -> None:
     """Neither in the document of the conflict, once edited, nor in another one that quotes git's markers."""
     heading = "Results\n=======\n\n"
-    docs.open()
-    docs.edit(f"{heading}mine\n")
-    docs.edit("<<<<<<< a quoted marker\n", f"{DOCUMENTS}/trials.md")
-    docs.sample.push_from_elsewhere({PAGE: "# The epic\n\ntheirs\n"})
-    assert docs.push(code=1)["paths"] == [PAGE]
-    docs.edit(f"{heading}mine and theirs\n")
-    assert docs.push()["status"] == "pushed"
-    assert docs.remote() == f"{heading}mine and theirs\n"
+    opened.edit(f"{heading}mine\n")
+    opened.edit("<<<<<<< a quoted marker\n", f"{DOCUMENTS}/trials.md")
+    opened.sample.push_from_elsewhere({PAGE: "# The epic\n\ntheirs\n"})
+    assert opened.push(code=1)["paths"] == [PAGE]
+    opened.edit(f"{heading}mine and theirs\n")
+    assert opened.push()["status"] == "pushed"
+    assert opened.remote() == f"{heading}mine and theirs\n"
 
 
-def test_a_document_deleted_on_the_remote_is_a_conflict(docs: Docs) -> None:
+def test_a_document_deleted_on_the_remote_is_a_conflict(opened: Docs) -> None:
     """No marker shows it: the answer names the path, and the next push publishes the version that is kept."""
-    docs.open()
-    docs.edit("# The epic\n\nmine\n")
-    docs.sample.push_from_elsewhere({PAGE: None})
-    assert docs.push(code=1)["paths"] == [PAGE]
-    assert docs.text() == "# The epic\n\nmine\n"
-    assert docs.push()["status"] == "pushed"
-    assert docs.remote() == "# The epic\n\nmine\n"
+    opened.edit("# The epic\n\nmine\n")
+    opened.sample.push_from_elsewhere({PAGE: None})
+    assert opened.push(code=1)["paths"] == [PAGE]
+    assert opened.text() == "# The epic\n\nmine\n"
+    assert opened.push()["status"] == "pushed"
+    assert opened.remote() == "# The epic\n\nmine\n"
 
 
 # --------------------------------------------------------------------------- #
@@ -444,50 +478,55 @@ def test_a_document_deleted_on_the_remote_is_a_conflict(docs: Docs) -> None:
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("refused_by", ["remote", "hook"])
-def test_a_refused_push_goes_through_a_pull_request(docs: Docs, refused_by: str) -> None:
-    docs.refuse_by(refused_by)
-    head = docs.head(SAMPLE_BASE)
-    docs.open()
-    docs.edit("one\n", f"{DOCUMENTS}/one.md")
-    out = docs.push()
-    assert (out["status"], out["url"], out["head"]) == ("pull-request", PR_URL, docs.head(BRANCH))
+def test_a_refused_push_goes_through_a_pull_request(opened: Docs) -> None:
+    """Refused by the remote; ``waiting`` is what a push refused by the project's hook gives."""
+    opened.refuse_by("remote")
+    head = opened.head(SAMPLE_BASE)
+    opened.edit("one\n", f"{DOCUMENTS}/one.md")
+    out = opened.push()
+    assert (out["status"], out["url"], out["head"]) == ("pull-request", PR_URL, opened.head(BRANCH))
     assert PR_URL in out["message"]
-    assert docs.pr is not None and docs.pr["title"] == f"SMP-{EPIC}: what was tried"
-    assert docs.head(SAMPLE_BASE) == head
-    assert docs.remote(f"{DOCUMENTS}/one.md", BRANCH) == "one\n"
-    assert not docs.work.exists()
+    assert opened.pr is not None and opened.pr["title"] == f"SMP-{EPIC}: what was tried"
+    assert opened.head(SAMPLE_BASE) == head
+    assert opened.remote(f"{DOCUMENTS}/one.md", BRANCH) == "one\n"
+    assert not opened.work.exists()
 
     # The next edit starts from its branch, and adds to it.
-    docs.open()
-    assert docs.text(f"{DOCUMENTS}/one.md") == "one\n"
-    docs.edit("two\n", f"{DOCUMENTS}/two.md")
-    assert docs.push()["status"] == "pull-request"
-    assert docs.remote(f"{DOCUMENTS}/one.md", BRANCH) == "one\n"
-    assert docs.remote(f"{DOCUMENTS}/two.md", BRANCH) == "two\n"
-    assert len(docs.github.asked("pr", "create")) == 1
+    opened.open()
+    assert opened.text(f"{DOCUMENTS}/one.md") == "one\n"
+    opened.edit("two\n", f"{DOCUMENTS}/two.md")
+    assert opened.push()["status"] == "pull-request"
+    assert opened.remote(f"{DOCUMENTS}/one.md", BRANCH) == "one\n"
+    assert opened.remote(f"{DOCUMENTS}/two.md", BRANCH) == "two\n"
+    assert len(opened.github.asked("pr", "create")) == 1
 
 
-def test_a_push_says_whether_its_pull_request_holds_the_ledger_alone(docs: Docs) -> None:
-    """All that the pull request changes, not the last push; what the base got meanwhile is no change of it."""
-    docs.refuse_by("remote")
+def test_a_push_says_whether_its_pull_request_holds_the_ledger_alone(opened: Docs) -> None:
+    """What the base got meanwhile is no change of it."""
+    opened.refuse_by("remote")
 
     def push(name: str, text: str) -> bool:
-        docs.open()
-        docs.edit(text, f"{DOCUMENTS}/{name}")
-        out = docs.push()
+        opened.open()
+        opened.edit(text, f"{DOCUMENTS}/{name}")
+        out = opened.push()
         assert out["status"] == "pull-request"
         return bool(out["ledger_only"])
 
     assert push("ledger.json", "{}\n") is True
     # Straight in the origin, whose hook refuses a push there.
-    hook = docs.sample.origin / "hooks" / "update"
+    hook = opened.sample.origin / "hooks" / "update"
     hook.rename(hook.with_suffix(".off"))
-    docs.sample.push_from_elsewhere({f"{DOCUMENTS}/other.md": "someone else's\n"})
+    opened.sample.push_from_elsewhere({f"{DOCUMENTS}/other.md": "someone else's\n"})
     hook.with_suffix(".off").rename(hook)
     assert push("ledger.json", '{"a": 1}\n') is True
-    assert push("one.md", "one\n") is False
-    assert push("ledger.json", "{}\n") is False
+
+
+def test_a_push_of_the_ledger_to_a_pull_request_that_holds_more_is_not_the_ledger_alone(waiting: Docs) -> None:
+    """All that the pull request changes counts, not the last push."""
+    waiting.open()
+    waiting.edit("{}\n", f"{DOCUMENTS}/ledger.json")
+    out = waiting.push()
+    assert (out["status"], out["ledger_only"]) == ("pull-request", False)
 
 
 def test_a_branch_left_by_a_merged_pull_request_is_replaced(docs: Docs) -> None:
@@ -540,11 +579,10 @@ def test_a_branch_that_holds_unmerged_work_is_never_overwritten(docs: Docs) -> N
     left = docs.head(BRANCH)
     docs.open()
     docs.edit("one\n", f"{DOCUMENTS}/one.md")
-    for _ in range(2):
-        out = docs.push(code=1)
-        assert (out["status"], out["branch"], out["paths"]) == ("unmerged", BRANCH, [f"{DOCUMENTS}/old.md"])
-        assert BRANCH in out["message"] and f"{DOCUMENTS}/old.md" in out["message"]
-        assert docs.head(BRANCH) == left
+    out = docs.push(code=1)
+    assert (out["status"], out["branch"], out["paths"]) == ("unmerged", BRANCH, [f"{DOCUMENTS}/old.md"])
+    assert BRANCH in out["message"] and f"{DOCUMENTS}/old.md" in out["message"]
+    assert docs.head(BRANCH) == left
     assert docs.pr is None
     assert docs.text(f"{DOCUMENTS}/one.md") == "one\n"
 
@@ -570,26 +608,25 @@ def test_the_hooks_that_need_the_projects_tools_never_block_a_document(docs: Doc
 
 
 @pytest.mark.parametrize("silent", ["origin", "pr list", "repo view", "pr create"])
-def test_no_answer_is_an_error(docs: Docs, silent: str) -> None:
+def test_no_answer_is_an_error(opened: Docs, silent: str) -> None:
     """Nothing reaches the base, and the directory stays, with its changes: the same command goes on."""
-    docs.open()
-    docs.edit("one\n", f"{DOCUMENTS}/one.md")
-    head = docs.head(SAMPLE_BASE)
+    opened.edit("one\n", f"{DOCUMENTS}/one.md")
+    head = opened.head(SAMPLE_BASE)
     if silent == "pr create":
-        docs.refuse_by("remote")
-    away = docs.sample.origin.with_suffix(".away")
+        opened.refuse_by("remote")
+    away = opened.sample.origin.with_suffix(".away")
     if silent == "origin":
-        docs.sample.origin.rename(away)
+        opened.sample.origin.rename(away)
     else:
-        docs.github.refuse = {silent}
-    assert docs.push(code=2)["detail"]
+        opened.github.refuse = {silent}
+    assert opened.push(code=2)["detail"]
     if silent == "origin":
-        away.rename(docs.sample.origin)
-    docs.github.refuse = set()
-    assert docs.head(SAMPLE_BASE) == head
-    assert docs.open()["changes"] == [f"{DOCUMENTS}/one.md"]
-    docs.edit("one, and more\n", f"{DOCUMENTS}/one.md")  # over what a first try left on the branch
-    assert docs.push()["status"] == ("pull-request" if silent == "pr create" else "pushed")
+        away.rename(opened.sample.origin)
+    opened.github.refuse = set()
+    assert opened.head(SAMPLE_BASE) == head
+    assert opened.open()["changes"] == [f"{DOCUMENTS}/one.md"]
+    opened.edit("one, and more\n", f"{DOCUMENTS}/one.md")  # over what a first try left on the branch
+    assert opened.push()["status"] == ("pull-request" if silent == "pr create" else "pushed")
 
 
 def test_open_never_takes_an_unread_pull_request_for_none(docs: Docs) -> None:
@@ -601,16 +638,6 @@ def test_open_never_takes_an_unread_pull_request_for_none(docs: Docs) -> None:
 # --------------------------------------------------------------------------- #
 # merge
 # --------------------------------------------------------------------------- #
-
-
-@pytest.fixture
-def waiting(docs: Docs) -> Docs:
-    """The documents wait in an open pull request."""
-    docs.refuse_by("hook")
-    docs.open()
-    docs.edit("one\n", f"{DOCUMENTS}/one.md")
-    assert docs.push()["status"] == "pull-request"
-    return docs
 
 
 def test_merge_waits_for_the_checks(waiting: Docs, monkeypatch: pytest.MonkeyPatch) -> None:

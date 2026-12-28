@@ -494,16 +494,7 @@ class HarnessOrigin:
 
     def version(self, files: dict[str, str], *, branch: str = SAMPLE_BASE) -> str:
         """Publish a new version, ``files`` written over the last one, on ``branch``; its commit."""
-        if branch != SAMPLE_BASE:
-            known = self.git("branch", "--list", branch)
-            self.git("checkout", "-q", *([] if known else ["-b"]), branch)
-        write_files(self.clone, files)
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", "a version")
-        self.git("push", "-q", "origin", branch)
-        commit = self.git("rev-parse", "HEAD")
-        self.git("checkout", "-q", SAMPLE_BASE)
-        return commit
+        return commit_on(self.origin, branch, files, message="a version")
 
     def publish(self, number: str, files: dict[str, str] | None = None, *, removed: tuple[str, ...] = ()) -> str:
         """Publish the version ``number`` (``YYYY.MM.DD.N``) as the harness's repository does: one commit on its
@@ -532,16 +523,9 @@ class HarnessOrigin:
         return self.git("rev-parse", "HEAD", cwd=inside)
 
     def recorded_elsewhere(self, commit: str, *, branch: str = SAMPLE_BASE) -> None:
-        """``branch`` of the project's origin, beside the harness's, records ``commit``: pushed from another checkout,
-        which holds no file of the submodule."""
-        other = self.clone.parent / "elsewhere"
-        if not other.exists():
-            self.git("clone", "-q", str(self.origin.parent / "origin.git"), str(other), cwd=other.parent)
-        self.git("fetch", "-q", "origin", cwd=other)
-        self.git("checkout", "-q", "-B", branch, f"origin/{branch}", cwd=other)
-        self.git("update-index", "--cacheinfo", f"160000,{commit},SPHarness", cwd=other)
-        self.git("commit", "-q", "-m", "move the harness", cwd=other)
-        self.git("push", "-q", "origin", branch, cwd=other)
+        """``branch`` of the project's origin, beside the harness's, records ``commit``: pushed from another computer."""
+        project = self.origin.parent / "origin.git"
+        commit_on(project, branch, {"SPHarness": Recorded(commit)}, message="move the harness")
 
     def drop(self, branch: str) -> None:
         """Delete ``branch`` on the origin: its commits stay there, on no branch."""
