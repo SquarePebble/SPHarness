@@ -119,8 +119,7 @@ created to be claimed (`O_EXCL`) are no state files.
 ## The errors of a script
 
 A script of a task's life cycle — `setup_task.py`, `next_step.py`,
-`run_phase.py`, `led_phase.py`, `fetch_issue.py`, `create_pr.py`,
-`cleanup_worktree.py` — says a failure in one way, on stdout:
+`run_phase.py`, `led_phase.py`, `fetch_issue.py`, `create_pr.py` — says a failure in one way, on stdout:
 `{"error": <what failed>, "detail": <why, or what to do>}`, both always
 there. It may add keys, such as `missing` or `filed_issue`.
 
@@ -133,7 +132,7 @@ there. It may add keys, such as `missing` or `filed_issue`.
   of the script gives.
 
 **A script that gives every outcome in one form keeps it for its errors**:
-`finish_task.py`, `abandon_task.py` and `pr_ready.py` with their `status`, `close_session.py`
+`finish_task.py` and `abandon_task.py` with their `status`, `close_session.py`
 with `closed` and `message`. Its reader acts on that form, whatever the
 outcome. A bad argument exits with 2 there too.
 

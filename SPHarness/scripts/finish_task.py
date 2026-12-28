@@ -3,7 +3,7 @@
 
 Usage::
 
-    python SPHarness/scripts/finish_task.py [--work-dir PATH] [--wait SECONDS]
+    python SPHarness/scripts/finish_task.py [--work-dir PATH]
         [--merge-anyway] [--discard-local-work] [--delete-pushed COMMIT] [--keep-worktree]
         [--merged-pr task|earlier]
 
@@ -20,7 +20,7 @@ What a run does, by the state it finds:
 - **an open PR** — reads its task's base, the issue's ``base:`` label, else
   the setting. A PR that goes to another base, whose green checks may be those
   of the base before, is ``blocked`` at once, and so is an issue whose labels
-  give no base. Else it waits for CI up to ``--wait`` seconds (``pr_ready.py``
+  give no base. Else it waits for CI up to :data:`WAIT_S` seconds (``pr_ready.py``
   is the wait and the verdict). ``ready``: merges exactly the validated
   head (``gh pr merge --merge --match-head-commit``), reads the PR until
   GitHub says that it is merged, then cleans up. On a base with a merge
@@ -186,7 +186,7 @@ WAIT_S = 180
 ASK_AFTER_S = 1800
 # Whose a merged PR is that the task's branch goes on from: the values of --merged-pr.
 OURS, EARLIER = "task", "earlier"
-MERGE_S = 30  # how long a merge that GitHub accepted is followed at least, whatever --wait is
+MERGE_S = 30  # how long a merge that GitHub accepted is followed at least, whatever is left of WAIT_S
 _QUEUE_QUERY = (
     "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) "
     "{ pullRequest(number: $number) { state headRefOid isInMergeQueue } } }"
@@ -247,13 +247,6 @@ class _Parser(argparse.ArgumentParser):
         raise _BadArguments(message)
 
 
-def _non_negative(value: str) -> int:
-    number = int(value)
-    if number < 0:
-        raise argparse.ArgumentTypeError(f"must be ≥ 0, got {value}")
-    return number
-
-
 def _result(
     status: str,
     message: str,
@@ -305,9 +298,8 @@ def _command(
     flags += [] if whose is None else ["--merged-pr", whose]
     pushed = delete_pushed or args.delete_pushed
     flags += [] if pushed is None else ["--delete-pushed", pushed]
-    wait = [] if args.wait == WAIT_S else ["--wait", str(args.wait)]
     script = typed("finish_task.py", task.work_dir)
-    return shlex.join(["python", script, "--work-dir", str(task.work_dir), *wait, *flags])
+    return shlex.join(["python", script, "--work-dir", str(task.work_dir), *flags])
 
 
 # --------------------------------------------------------------------------- #
@@ -1274,7 +1266,7 @@ def finish(args: argparse.Namespace) -> dict[str, Any]:
     task = resolve_task(args.work_dir)
     # The scripts used below read git and gh from the process's directory.
     os.chdir(task.work_dir)
-    deadline = pr_ready._now() + args.wait
+    deadline = pr_ready._now() + WAIT_S
     pr, note = find_pr(task, read_prs(task), f"refs/heads/{task.branch}", args.merged_pr)
     if pr is None:
         return nothing_to_merge(task, None, note)
@@ -1318,7 +1310,6 @@ def finish(args: argparse.Namespace) -> dict[str, Any]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _Parser(description="Finish a task: merge its PR once CI is green, then clean up.")
     parser.add_argument("--work-dir", default=None, help="The task's worktree (default: the current directory).")
-    parser.add_argument("--wait", type=_non_negative, default=WAIT_S, help="Seconds to wait for CI in this run.")
     parser.add_argument("--merge-anyway", action="store_true", help="Merge without green checks.")
     parser.add_argument("--discard-local-work", action="store_true", help="Remove a worktree that holds local work.")
     parser.add_argument(

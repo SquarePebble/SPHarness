@@ -284,6 +284,6 @@ def test_the_main_reads_the_setting(
     from SPHarness.tests.conftest import write_settings
 
     write_settings(led.repo, {"base_branch": "beta-test"})
-    monkeypatch.setitem(mod._COMMANDS, "show", lambda ctx, args: {"protected": sorted(ctx.protected)})
-    assert mod.main(["show", "--issue", str(ISSUE), "--root", str(led.repo)]) == 0
+    monkeypatch.setitem(mod._COMMANDS, "next-round", lambda ctx, args: {"protected": sorted(ctx.protected)})
+    assert mod.main(["next-round", "--issue", str(ISSUE), "--root", str(led.repo)]) == 0
     assert json.loads(capsys.readouterr().out) == {"protected": ["beta-test", "main", "master"]}

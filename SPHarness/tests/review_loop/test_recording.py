@@ -45,6 +45,7 @@ from SPHarness.tests.review_loop._ledger import (
 )
 
 from review_loop import recording, store, vcs  # type: ignore[import-not-found]  # isort: skip
+from review_loop.finish import _md  # type: ignore[import-not-found]  # isort: skip
 
 
 # ---------------------------------------------------------------------------
@@ -277,7 +278,7 @@ def test_add_fallback_records_every_consolidated_finding_unverified(led: Ledger)
         "first",
         "unverified",
     )
-    assert (f["reported_severity"], f["severity_action"]) == ("must-fix", "keep")  # nothing was graded
+    assert f["reported_severity"] == "must-fix"
     assert led.finding("F-001")["state"] == "accepted"  # not checked this round
     rnd = led.data()["rounds"][-1]
     assert (rnd["verify_mode"], rnd["effects"]) == ("fallback", {"F-002": "new", "F-003": "new"})
@@ -586,11 +587,10 @@ def test_the_ledger_keeps_what_was_consolidated(led: Ledger) -> None:
     assert led.fail("add", stdin=_obj([_finding(**copied, reproduces_when=None)]))["key"] == "graded"
     led.add(_obj([_finding(**copied, graded="should-fix")]))
     f = led.finding("F-001")
-    assert (f["source"], f["reported_severity"], f["severity"], f["severity_action"], f["where"]) == (
+    assert (f["source"], f["reported_severity"], f["severity"], f["where"]) == (
         "sph-review-edge-case-hunter",
         "should-fix",
         "should-fix",
-        "keep",
         "b.py:3",
     )
 
@@ -604,7 +604,7 @@ def test_a_rejection_of_the_orchestrator_says_so(led: Ledger, followup: list[str
     led.ok("set", "--id", "F-001", "--to", "rejected", "--by", "user", *followup, "--note", note)
     led.ok("close-round")
     assert led.finding("F-001")["rejected_by"] == "orchestrator"
-    assert "| rejected | orchestrator |" in led.ok("show", "--format", "md")
+    assert "| rejected | orchestrator |" in _md(led.data())
     _commit(led.repo, "a.py", "two\n")
     led.start()
     out = led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001")]))

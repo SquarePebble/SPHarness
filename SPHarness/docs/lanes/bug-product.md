@@ -69,7 +69,7 @@ The loop is the shared one ([adversarial-review.md](../adversarial-review.md)
 "The code-review loop"), with the product lanes' rounds and cap; only
 the roster differs. `review_ledger.py start-round` reads the lane from
 the issue's labels at round 1, records it in the ledger and returns the
-roster (`--bug-product` / `--no-bug-product` override it):
+roster:
 
 - **full round**: `sph-review-edge-case-hunter` (regression is the main
   risk), `sph-review-correctness-hunter` (what the fix breaks elsewhere

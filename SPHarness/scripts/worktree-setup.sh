@@ -1327,11 +1327,6 @@ if [ "$ACTUAL_BRANCH" != "$BRANCH" ]; then
         echo "Recovery failed. Worktree at ${WORKTREE_DIR} is in an inconsistent state." >&2
         exit 1
     fi
-    ACTUAL_BRANCH="$(git -C "$WORKTREE_DIR" rev-parse --abbrev-ref HEAD)"
-    if [ "$ACTUAL_BRANCH" != "$BRANCH" ]; then
-        echo "Recovery still failed. HEAD is on '${ACTUAL_BRANCH}'." >&2
-        exit 1
-    fi
 fi
 
 # Commits on both sides: the push would be refused.

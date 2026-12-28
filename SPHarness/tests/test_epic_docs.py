@@ -97,9 +97,13 @@ class Docs:
         return self.run("push", "--issue", str(EPIC), "--message", "what was tried", **kwargs)
 
     def merge(self, head: str | None = None, wait: int = 0, **kwargs: int) -> dict[str, Any]:
-        """On a yes to the commit ``head``, the branch's one by default."""
+        """On a yes to the commit ``head``, the branch's one by default; it waits ``wait`` seconds for its checks."""
+        import epic_docs  # type: ignore[import-not-found]
+
         seen = head or self.head(BRANCH)
-        return self.run("merge", "--issue", str(EPIC), "--head", seen, "--wait", str(wait), **kwargs)
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(epic_docs, "WAIT_S", wait)
+            return self.run("merge", "--issue", str(EPIC), "--head", seen, **kwargs)
 
     def edit(self, text: str, path: str = PAGE) -> None:
         write_files(self.work, {path: text})

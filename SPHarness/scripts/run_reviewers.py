@@ -862,7 +862,7 @@ def _parse(argv: list[str] | None) -> tuple[argparse.Namespace, list[str]]:
     )
     flags = [
         parser.add_argument(flag, action="store_true", help="with --round: the flag of review_ledger.py start-round")
-        for flag in ("--force-full", "--fixed-no-commit", "--bug-product", "--no-bug-product")
+        for flag in ("--force-full", "--fixed-no-commit")
     ]
     args = parser.parse_args(argv)
     given = [flag.option_strings[0] for flag in flags if getattr(args, flag.dest)]
