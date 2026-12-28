@@ -56,11 +56,7 @@ class _Parser(argparse.ArgumentParser):
 def close(main: Path, issue: int, session: str) -> int:
     """Close ``session`` when it is one of the task ``issue``'s, in the repository of the main checkout ``main``; the
     exit code."""
-    from launchers import (  # type: ignore[import-not-found]  # noqa: PLC0415
-        claude_cli,
-        sessions,  # type: ignore[import-not-found]  # noqa: PLC0415
-        sweep,
-    )
+    from launchers import claude_cli, sessions, sweep  # type: ignore[import-not-found]  # noqa: PLC0415
 
     record, _problem = sessions.read(sessions.record_path(main, issue))
     recorded = any(entry["id"] == session for entry in [*record["sessions"], *sessions.earlier_sessions(record)])

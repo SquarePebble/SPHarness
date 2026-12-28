@@ -1013,10 +1013,7 @@ def test_without_launch_a_phase_already_running_is_said(
 ) -> None:
     """Who prepares a phase to lead it must not start a second session of it: the one the pipeline recorded, and the
     one started by hand with the manual line, which only its name and its directory tell."""
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     if recorded:
@@ -1115,10 +1112,7 @@ def test_a_led_phase_is_launched_with_the_address_of_the_one_that_leads_it(
 ) -> None:
     """Its first message makes it led, and names the session that ran the hand-off: what it asks comes back there."""
     import led_phase  # type: ignore[import-not-found]
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     fake = _Claude(monkeypatch, agents=[_leader(monkeypatch), _listed("SMP_5 sph-diag s n", work_dir, id="0000aaaa")])
@@ -1197,10 +1191,7 @@ def test_a_led_launch_names_a_stopped_session_of_the_worktree_that_no_record_hol
     """Started by hand, then stopped by Claude Code while it waited for the user: it holds nothing back, and its
     question is not lost; one whose name does not say its phase too. One that the record holds, current or set aside,
     is no surprise."""
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     record = sessions.empty()
@@ -1302,10 +1293,7 @@ def test_a_led_launch_names_every_other_session_of_the_worktree(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path
 ) -> None:
     """The phase starts, and the one who leads hears of them: the plan that the pipeline recorded may still work."""
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path, agent="sph-implement-task")
     record = sessions.empty()
@@ -1328,10 +1316,7 @@ def test_a_phase_already_running_is_not_started_twice(
     _record_under_tmp: Path,
 ) -> None:
     """A recorded session of this phase that is still listed is pointed to, not doubled."""
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     path = _record_under_tmp / "SMP_6.json"
     record = sessions.empty()
@@ -1358,10 +1343,7 @@ def test_a_recorded_session_with_no_full_id_is_started_again(
     _record_under_tmp: Path,
 ) -> None:
     """With no conversation to resume, the phase starts again, and says why it did not resume."""
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     record = sessions.empty()
     sessions.add_session(record, phase="create-plan", id="gone0000", session_id=None, title="SMP_6 sph-plan s n")
@@ -1384,10 +1366,7 @@ def test_a_session_started_but_not_recorded_says_so(
     monkeypatch: pytest.MonkeyPatch,
     where: str,
 ) -> None:
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     if where == "no record path":
         monkeypatch.setattr(sessions, "record_path", lambda _w, _i: None)
@@ -1477,10 +1456,7 @@ def test_a_phase_whose_listing_cannot_be_read_is_not_started(
     _record_under_tmp: Path,
 ) -> None:
     """A recorded session of this phase and an unreadable listing: nothing starts, a launch_error says why."""
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     record = sessions.empty()
     sessions.add_session(record, phase="implement-task", id="d689aff2", session_id=None, title="SMP_6 sph-implem s n")
@@ -1514,10 +1490,7 @@ def test_the_other_implement_phase_counts_as_running(
     _record_under_tmp: Path,
 ) -> None:
     """The guard compares phase words: implement-setup-task running blocks implement-task."""
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     record = sessions.empty()
     sessions.add_session(
@@ -1538,10 +1511,7 @@ def test_the_record_is_locked_during_the_launch(
     """Load, launch and save run under the record's lock, so two hand-offs cannot both launch."""
     import fcntl
 
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     fake = _Claude(monkeypatch)
     held: list[bool] = []
@@ -1590,11 +1560,7 @@ def test_a_launch_that_started_late_is_found_by_the_next_one(
     """The launch passed its time limit and its session started all the same: "Try again" finds it, whether the record
     holds nothing or the session of another phase. A plain launch says nothing of the other open sessions, and names a
     stopped one that no record holds, unless its name says another phase."""
-    from launchers import (  # type: ignore[import-not-found]
-        phase_launch,
-        sessions,  # type: ignore[import-not-found]
-        transcripts,
-    )
+    from launchers import phase_launch, sessions, transcripts  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path, agent=f"sph-{phase}")
     if phase == "implement-task":
@@ -1677,10 +1643,7 @@ def test_a_led_launch_does_not_name_a_finished_phase(
 ) -> None:
     """The plan that has just reported commits nothing more. Claude Code may list it as blocked, reading in its report
     that the next phase waits for a go: the report itself tells that it is over."""
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path, agent="sph-implement-task")
     record = sessions.empty()
@@ -2031,10 +1994,7 @@ def test_a_stopped_job_that_holds_the_phases_conversation_under_another_id_is_wo
 ) -> None:
     """A resume that timed out but started all the same, or one done by hand, is a job that the record does not hold:
     it is the phase as it stands, never doubled, and the record takes its id."""
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     _stopped_record(_record_under_tmp)
     assert sessions.write_cleared_session(_record_under_tmp, "gone0000", "cleared-0000")
@@ -2130,10 +2090,7 @@ def test_a_job_without_the_phases_name_is_put_back_as_the_phases(
     go on under both. It is removed, its conversation resumed as the phase's, and the message says the name it had. Under
     the recorded id, after a ``/clear``, it may be one made by hand from the conversation before it, with work of its own:
     the message gives that conversation too."""
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     _stopped_record(_record_under_tmp)
     sessions.write_leader(_record_under_tmp, "gone0000", "someone", "claude-x")
@@ -2229,10 +2186,7 @@ def test_a_session_whose_job_was_removed_is_resumed_as_a_take_over_is(
 ) -> None:
     """Only its conversation is left: its agent, its title as name and Remote Control, and the model of its first
     launch, are given again. Led, the first message names the one who leads, and the leader is recorded again."""
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     _stopped_record(_record_under_tmp)
@@ -2816,10 +2770,7 @@ def test_a_cleared_session_whose_job_is_listed_is_woken_by_the_jobs_own_id(
     """A stopped job is woken by the session id it was started with, which ``claude agents --json --all`` gives it: it
     then continues the conversation of its last ``/clear``. Woken by that conversation's id, Claude Code would start
     another job, with no name. The entry keeps the conversation of the ``/clear``."""
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     _stopped_record(_record_under_tmp)
     assert sessions.write_cleared_session(_record_under_tmp, "gone0000", "cleared-0000")
@@ -2863,10 +2814,7 @@ def test_without_launch_an_open_set_aside_session_is_not_the_phase_running(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path
 ) -> None:
     """An earlier setup's session open in the worktree is named as such, never as the task's current one."""
-    from launchers import (
-        phase_launch,  # type: ignore[import-not-found]
-        sessions,  # type: ignore[import-not-found]
-    )
+    from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     record = sessions.empty()

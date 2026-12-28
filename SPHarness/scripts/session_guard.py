@@ -97,11 +97,7 @@ def main() -> int:
         return 0
 
     # Only for a task's session, past the cheap checks.
-    from launchers import (  # type: ignore[import-not-found]  # noqa: PLC0415
-        claude_cli,
-        sessions,  # type: ignore[import-not-found]  # noqa: PLC0415
-        transcripts,
-    )
+    from launchers import claude_cli, sessions, transcripts  # type: ignore[import-not-found]  # noqa: PLC0415
 
     # Read without the lock: the launcher replaces the file atomically.
     path = sessions.record_path(project, issue)

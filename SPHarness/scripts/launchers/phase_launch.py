@@ -206,8 +206,8 @@ def _beside(
 
 
 def _phase_over(entry: dict[str, Any]) -> bool:
-    """Whether the phase of the listed session ``entry`` is over: Claude Code lists it as done, or its last turn ended
-    on its report, which Claude Code, reading its state in what the session says, may take for a question."""
+    """Whether the phase of the listed session ``entry`` is over (``SPHarness/docs/harness.md``, "The launch"). Its state
+    alone does not tell: Claude Code reads it in what the session says, and may take a report for a question."""
     if entry.get("state") == "done":
         return True
     turn = transcripts.last_turn(entry.get("sessionId"))

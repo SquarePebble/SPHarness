@@ -139,13 +139,7 @@ import project_settings  # type: ignore[import-not-found]
 import quota  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
-from launchers import (  # type: ignore[import-not-found]
-    claude_cli,
-    phase_launch,
-    pin,
-    sessions,  # type: ignore[import-not-found]
-    transcripts,
-)
+from launchers import claude_cli, phase_launch, pin, sessions, transcripts  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     UnknownPhaseError,
     phase_lines,

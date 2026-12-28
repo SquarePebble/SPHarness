@@ -107,12 +107,8 @@ def _archive_removed_worktrees(main_dir: str | Path) -> list[str]:
 
 def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, Any] | None) -> tuple[str, bool]:
     """The line of a notice, with the command that resumes its phase while it is not over; and whether the notice waits:
-    its phase is not over, or a record that cannot be used does not tell. ``led``, when another session led it, says
-    which one and on what model.
-
-    The phase is over (``SPHarness/docs/sessions.md``, "Archiving a session") when the worktree is gone, when the task's
-    record does not end with this session, or when it holds a run of the implementation, which follows the other phases.
-    """
+    its phase is not over (``SPHarness/docs/sessions.md``, "Archiving a session"), or a record that cannot be used does
+    not tell. ``led``, when another session led it, says which one and on what model."""
     when = datetime.fromisoformat(notice["at"]).astimezone().strftime("%Y-%m-%d %H:%M")
     line = (
         f"{notice['title']} ({notice['id']}) was archived on {when} while its task was running: "

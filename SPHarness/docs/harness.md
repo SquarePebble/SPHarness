@@ -28,6 +28,10 @@ started — its resume, its record, its end — is in
   - `sweep.py`: the sessions whose worktree is gone, and the notices of the
     archived ones.
 
+  Three scripts start `claude` themselves: `run_phase.py` and
+  `run_reviewers.py`, with the command lines of `claude_cli.py`, and
+  `epic_session.py`, which writes its own.
+
 ## The launch
 
 The hand-off runs

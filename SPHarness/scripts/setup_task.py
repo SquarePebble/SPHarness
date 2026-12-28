@@ -161,11 +161,7 @@ import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
-from launchers import (  # type: ignore[import-not-found]
-    phase_launch,
-    sessions,  # type: ignore[import-not-found]
-    sweep,
-)
+from launchers import phase_launch, sessions, sweep  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     NOT_OF_LANE,
     UnknownPhaseError,

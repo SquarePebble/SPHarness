@@ -589,8 +589,8 @@ def is_current_session(short_id: str) -> bool:
     """Whether the session that this runs in is the one listed as ``short_id``: ``$CLAUDE_JOB_DIR`` ends with that id, a
     ``/clear`` or not, and ``CLAUDE_CODE_SESSION_ID`` starts with it until a ``/clear``.
 
-    A ``claude`` started from that session's shell inherits its job directory and is taken for it, on purpose: the
-    finish and the sweep then spare its parent. The archive guard has a stricter test, :func:`is_guarded_session`.
+    A ``claude`` started from that session's shell is taken for it, on purpose (``SPHarness/docs/sessions.md``,
+    "Archiving a session"). The archive guard has a stricter test, :func:`is_guarded_session`.
     """
     by_job, by_id, _current = _session_match(short_id)
     return by_job or by_id

@@ -66,13 +66,7 @@ import run_phase  # type: ignore[import-not-found]
 from finish_task import Stop, Task  # type: ignore[import-not-found]
 
 # Imported here, never once the worktree is gone: this script may have been loaded from it.
-from launchers import (  # type: ignore[import-not-found]
-    claude_cli,
-    phase_launch,
-    sessions,  # type: ignore[import-not-found]
-    sweep,
-    transcripts,
-)
+from launchers import claude_cli, phase_launch, sessions, sweep, transcripts  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     GhFailed,

@@ -166,12 +166,7 @@ import what_next  # type: ignore[import-not-found]
 
 # Imported here, never inside ``_remove_sessions`` or ``_delete_record``: by
 # then the worktree this script was loaded from may be removed.
-from launchers import (  # type: ignore[import-not-found]
-    claude_cli,
-    sessions,  # type: ignore[import-not-found]
-    sweep,
-    transcripts,
-)
+from launchers import claude_cli, sessions, sweep, transcripts  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,

@@ -46,11 +46,7 @@ from pathlib import Path
 
 import task_names  # type: ignore[import-not-found]
 from issue_links import positive  # type: ignore[import-not-found]
-from launchers import (  # type: ignore[import-not-found]
-    claude_cli,
-    phase_launch,
-    sessions,  # type: ignore[import-not-found]
-)
+from launchers import claude_cli, phase_launch, sessions  # type: ignore[import-not-found]
 
 from utils import main_checkout_of, output_json  # type: ignore[import-not-found]
 
