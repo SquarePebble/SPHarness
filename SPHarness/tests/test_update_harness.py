@@ -440,7 +440,7 @@ def test_a_move_goes_from_its_steps_to_its_summary(move: Move, tmp_path: Path) -
     assert move.git("status", "--porcelain", cwd=work) == status
     body = move.issue(FILED).body
     move.rewrite(FILED, "No line.")
-    assert move.inside(work, "move", code=1)["error"] == "no version to move to"
+    assert move.inside(work, "move", code=1, script=move.script)["error"] == "no version to move to"
     move.rewrite(FILED, body)
 
     synced = move.verb(work, "sync")
@@ -486,6 +486,15 @@ def test_a_move_goes_from_its_steps_to_its_summary(move: Move, tmp_path: Path) -
         del project["paths"]
         path.write_text(json.dumps(project), encoding="utf-8")
     assert OF_THE_SECOND in move.call(work, "steps")
+
+
+def test_a_move_that_changes_no_right_says_so() -> None:
+    """The rights are what the user reads before the merge."""
+    import update_harness  # type: ignore[import-not-found]
+
+    versions = [{"version": number, "tag": f"release-v{number}"} for number in (FIRST, SECOND)]
+    said = update_harness.summary(*versions, False, [], [], {"added": [], "removed": []}, [])
+    assert "- none added or removed" in said.splitlines()
 
 
 def test_a_failed_check_stops_the_sync_and_is_handed_off(move: Move, monkeypatch: pytest.MonkeyPatch) -> None:

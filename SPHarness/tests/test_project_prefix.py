@@ -2,9 +2,9 @@
 
 Each script runs on a project, a main checkout ``repo`` and its task worktree
 ``repo-worktrees/ZZ_7``, built once per run, with a fake ``gh`` first on
-``PATH`` that logs its calls: in this process, with the real readers of the
-settings; the ones that delete or merge something, as the command that a user
-runs. The settings that cannot give the prefix are in the main checkout: the
+``PATH`` that logs its calls: once as the command that a user or an agent runs, then
+in this process, with the real readers of the settings; the ones that delete or merge
+something, as the command each time. The settings that cannot give the prefix are in the main checkout: the
 key in the local file. Which settings are bad is decided in one place,
 ``task_names.require_names`` and ``task_base.require_setting``, which have
 their own tests. A directory that does not exist stops the scripts that are
@@ -54,11 +54,11 @@ class Repo:
         self.gh_log = sample.root / "gh-calls.jsonl"
         self._monkeypatch, self._capsys = monkeypatch, capsys
 
-    def run(self, script: str, *args: str) -> Result:
-        """The script with ``args``, in the worktree."""
-        if script in _AS_COMMANDS:
-            command = [sys.executable, str(HARNESS_SCRIPTS / script), *args]
-            done = subprocess.run(command, cwd=self.work, capture_output=True, text=True, check=False)
+    def run(self, script: str, *args: str, command: bool = False) -> Result:
+        """The script with ``args``, in the worktree; as a ``command``, or in this process."""
+        if command or script in _AS_COMMANDS:
+            argv = [sys.executable, str(HARNESS_SCRIPTS / script), *args]
+            done = subprocess.run(argv, cwd=self.work, capture_output=True, text=True, check=False)
             return Result(done.returncode, done.stdout, done.stderr)
         self._monkeypatch.chdir(self.work)
         self._monkeypatch.setattr(sys, "argv", [script, *args])
@@ -170,7 +170,7 @@ def test_every_script_stops_before_its_first_side_effect(repo: Repo, script: str
     """Exit 2, the stop naming the file, no ``gh`` call, nothing changed in the repository."""
     path = write_settings(repo.main, {"project_prefix": "ZZ"}, "settings.local.json")
     before = repo.state()
-    result = repo.run(script, *_scripts(repo)[script])
+    result = repo.run(script, *_scripts(repo)[script], command=True)
     assert result.returncode == 2, (result.stdout, result.stderr)
     out = json.loads(result.stdout)
     assert out["error"] == "bad project settings"
@@ -226,7 +226,7 @@ def test_a_directory_that_does_not_exist_stops_the_script(
 def test_the_help_works_with_a_broken_settings_file(repo: Repo, script: str) -> None:
     """``--help`` reads no setting."""
     write_settings(repo.main, "not json")
-    result = repo.run(script, "--help")
+    result = repo.run(script, "--help", command=True)
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("usage:")
 

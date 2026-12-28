@@ -854,14 +854,15 @@ def test_the_commit_where_a_rebase_or_a_bisect_started_is_named(task: tuple[Repo
     """Started from a commit made on no branch, it leaves ``HEAD`` elsewhere: git's directory of the deleted worktree
     alone holds that commit, which is named once."""
     repo, wt = task
-    _commit(repo, wt, "0.txt")
+    for name in ("0.txt", "1.txt"):
+        _commit(repo, wt, name)
     repo.git("checkout", "-q", "--detach", cwd=wt)
     mine = _commit(repo, wt, "mine.txt")
     if operation == "rebase":
-        repo.git("rebase", "--onto", "HEAD~2", "HEAD~1", "--exec", "false", cwd=wt, check=False)
+        repo.git("rebase", "--onto", "HEAD~3", "HEAD~1", "--exec", "false", cwd=wt, check=False)
         repo.git("reset", "-q", "--hard", BRANCH, cwd=wt)
     else:
-        _start_a_bisect(repo, wt)
+        repo.git("bisect", "start", "HEAD~1", "HEAD~3", cwd=wt)  # that commit is none of those marked
     assert _head(wt) != mine
     shutil.rmtree(wt)
     (saved,) = _save_each(repo, _refused(repo.setup(BRANCH)))
@@ -1806,4 +1807,5 @@ def test_a_moved_worktree_that_holds_the_submodule_stops_the_setup(
 
 
 def _head_of_registration(repo: Repo) -> str:
-    return (_registration(repo) / "HEAD").read_text(encoding="utf-8")
+    """The commit of the task's worktree, asked in git's own directory of it: git cannot read a moved one."""
+    return repo.git("--git-dir", str(_registration(repo)), "rev-parse", "HEAD").stdout
