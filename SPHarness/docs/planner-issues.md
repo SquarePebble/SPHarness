@@ -56,10 +56,11 @@ another task — is ignored.
 
 ## Leaving a bug without a fix
 
-`sph-diagnose-task` ends without a fix in two cases. Both offer the
-finish ("Finish the task? It removes the worktree and the remote
-branch."), run as an `sph-finish-task` sub-agent on the user's yes, which
-then only cleans up.
+`sph-diagnose-task` ends without a fix in two cases. Both abandon the task, as
+`/sph-abandon-task` does: its question, which says what is lost, takes the place of
+"Finish the task?". A fix may already have been tried, the user coming back to
+diagnose after its review: its pull request, when it is open, is named in the
+question and closed unmerged.
 
 - **Superseded** — the Iceberg issue replaces this bug. Close this issue
   with a comment that links the superseding one
@@ -67,23 +68,14 @@ then only cleans up.
   the durable record of the diagnosis.
 - **No defect, or cannot diagnose** — works as intended, a duplicate, or
   the evidence is exhausted. The user decides: close the issue, with the
-  rationale as its comment, or leave it open, awaiting evidence. Either
+  rationale as its comment, or leave it open, awaiting evidence
+  (`--keep-issue`, so that the question does not ask it again). Either
   way, first post the diagnosis so far as an issue comment: cleanup
   removes the worktree that holds the story.
 
-**An open fix PR.** A fix may already have been tried, the user coming
-back to diagnose after its review. Run `python SPHarness/scripts/context.py`:
-when `pr_number` is not null, close that PR before offering the finish —
-`gh pr close <pr_number> --comment "superseded — see issue"` — because
-`finish-task` merges an open PR as soon as its CI is green. If the close
-fails, tell the user that the PR is still open and would be merged, and
-stop before offering the finish. When `pr_lookup` is `unknown`, GitHub could
-not say whether there is one: run the script again, and offer no finish until
-it answers `github`.
-
 **The commit.** When no story was written (an early exit), skip the
 commit: the issue comment, or the superseding issue, is the record. The
-line printed before the finish offer is then
+line printed before the abandon is then
 `✅ Diagnosis posted to the issue (no story file).`
 
 ## Finalize before a review

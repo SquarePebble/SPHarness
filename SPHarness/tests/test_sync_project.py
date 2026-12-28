@@ -478,7 +478,7 @@ def test_a_path_that_cannot_be_written_is_named(project: Project, monkeypatch: p
     monkeypatch.setattr(sync_project, "atomic_write", refuse)
     code, out, [line] = project.sync()
     assert (code, out) == (2, [])
-    assert line.startswith("error: .claude/commands/sph-create-plan.md: cannot be written (")
+    assert line.startswith("error: .claude/commands/sph-abandon-task.md: cannot be written (")
 
 
 def test_check_says_every_difference_and_writes_nothing(project: Project) -> None:

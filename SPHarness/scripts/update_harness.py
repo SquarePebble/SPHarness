@@ -46,10 +46,11 @@ between the two leads, though ``start`` calls that move a rollback. So this vers
   lack: the steps then say nothing with it;
 - it runs from any directory, with the standard library and the ``jinja2`` of the environment in place, on a project
   that has not adapted to it yet: until ``sync``, it needs no page and no setting that its upgrade notes ask for;
-- it calls the ``setup_task.py`` and the ``finish_task.py`` in place, and gives the command of the ``next_step.py`` in
+- it calls the ``setup_task.py`` and the ``abandon_task.py`` in place, or, when that version has none, its
+  ``finish_task.py``, and gives the command of the ``next_step.py`` in
   place ("Pick it up"), with the options that it uses today, and no other. The version asked for could refuse a project
-  that lacks what its own upgrade notes ask for, before showing them. ``/sph-finish-task``, typed in the worktree, runs
-  that worktree's own script, as in every task: the version moved to's, once ``move`` has run.
+  that lacks what its own upgrade notes ask for, before showing them. ``/sph-finish-task`` and ``/sph-abandon-task``,
+  typed in the worktree, run that worktree's own script, as in every task: the version moved to's, once ``move`` has run.
 
 The version a project is at is the commit that ``origin/<base>`` records for ``SPHarness``, never the index nor the
 files: the main checkout may be behind the base, and the index holds the new commit once ``move`` has staged it. A
@@ -70,8 +71,9 @@ version is shown as the ``VERSION`` file of its commit, else its ``release-v*`` 
   ``target:factory``) whose body holds the line ``Harness version:`` outside a code fence; with ``issue`` and
   ``answers``, a list of ``{"label", "run"}``: pick it up, its session started again, or its setup run again when it has
   no worktree; or abandon it and start this one. ``--replace-open N`` abandons that move first: its PR closed unmerged
-  when one is open, its worktree removed by ``finish_task.py --discard-local-work``, N closed as not planned. When that
-  finish asks something, about commits that only the branch on GitHub holds for instance, the answer is ``error``, with
+  when one is open, its worktree and its branches removed by ``abandon_task.py --agreed --keep-issue``, or, when the
+  version in place has none, by its ``finish_task.py --discard-local-work``, N closed as not planned. When that script
+  asks something, about commits that nothing else keeps for instance, the answer is ``error``, with
   its JSON under ``finish``: the session asks its question, runs the answer, then the same ``start`` again. On a no, N
   stays open, its PR already closed;
 - ``error`` (exit 2): the harness's origin does not answer, a commit cannot be found, the settings cannot be used,
@@ -102,8 +104,9 @@ issue's tag, with nothing that ``git status`` reports in it, runs ``harness_env.
 ``permissions`` of ``.claude/settings.json``) and ``settings`` (its other keys that changed). Exit 0 every step
 passed; 1 a step failed, or ``refused`` (why ``SPHarness/`` is not the published tag untouched; no step run); 2 git
 failed. The summary comes out of this verb, not of one run after it: a rollback to a version without this script
-removes its right. Once ``sync_project.py`` has run, ``kept_rights`` lists the rights of this script that the version
-moved to took out: they are written in the worktree's ``.claude/settings.local.json``, which git ignores, so that the
+removes its right. Once ``sync_project.py`` has run, ``kept_rights`` lists the rights of this script, and of
+``abandon_task.py``, which the hand-off calls, that the version moved to took out: they are written in
+the worktree's ``.claude/settings.local.json``, which git ignores, so that the
 session runs this script again, a new ``sync`` or the hand-off, with no question that only a terminal answers.
 
 **handoff**, in the task's worktree: files an issue of the project for the work the move cannot do, labelled
@@ -144,14 +147,14 @@ import task_names  # type: ignore[import-not-found]
 from harness_submodule import GitError, answer  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
+    GhFailed,
     IssueReadError,
-    PrReadError,
     atomic_write,
+    close_prs,
     git_in,
     last_line,
     output_json,
     private_mode,
-    prs_of,
     read_issue,
     run_gh,
     worktree_of_branch,
@@ -576,24 +579,15 @@ def _in_place(main: Path, script: str) -> Path:
     return main / NAME / "scripts" / script
 
 
-class GhFailed(Exception):
-    """``gh`` could not do it."""
-
-
-def close_prs(branch: str, comment: str) -> bool:
-    """Close the open PRs of ``branch`` unmerged, that of the user's own fork included, with ``comment``; whether it now has one closed unmerged, an earlier
-    one included: the finish then needs ``--cleanup-closed-pr``. Raises :class:`GhFailed`."""
-    try:
-        listed = prs_of(branch, ("number", "state"), "--state", "all", forks=True)
-    except PrReadError as exc:
-        raise GhFailed(f"the PRs of {branch} could not be read: {exc}") from None
-    states = [(pr["number"], pr["state"]) for pr in listed]
-    for number, state in states:
-        if state == "OPEN":
-            closed = run_gh(["pr", "close", str(number), "--comment", comment], check=False)
-            if closed.returncode != 0:
-                raise GhFailed(f"the PR #{number} could not be closed: {last_line(closed)}")
-    return any(state in ("OPEN", "CLOSED") for _, state in states)
+def _removal(main: Path, worktree: Path, closed_pr: bool) -> list[str]:
+    """What removes the ``worktree`` of an abandoned move and its branches, its PR and its issue being this script's to
+    close: the script of the version in place and its arguments. A version that has no ``abandon_task.py`` does it with
+    its ``finish_task.py``, which then still abandons; ``closed_pr`` is for that one."""
+    script = _in_place(main, "abandon_task.py")
+    if script.is_file():
+        return [str(script), "--work-dir", str(worktree), "--agreed", "--keep-issue"]
+    older = [str(_in_place(main, "finish_task.py")), "--work-dir", str(worktree), "--discard-local-work"]
+    return [*older, *(["--cleanup-closed-pr"] if closed_pr else [])]
 
 
 def _replace(main: Path, number: int, names: Any) -> None:
@@ -605,15 +599,8 @@ def _replace(main: Path, number: int, names: Any) -> None:
         _stop("error", f"#{number}: {exc}", 2)
     worktree = worktree_of_branch(branch, main)
     if worktree is not None and worktree.is_dir():
-        finish = [
-            sys.executable,
-            str(_in_place(main, "finish_task.py")),
-            "--work-dir",
-            str(worktree),
-            "--discard-local-work",
-        ]
-        finish += ["--cleanup-closed-pr"] if closed_pr else []
-        ran = subprocess.run(finish, cwd=str(main), capture_output=True, text=True, check=False)
+        remove = [sys.executable, *_removal(main, worktree, closed_pr)]
+        ran = subprocess.run(remove, cwd=str(main), capture_output=True, text=True, check=False)
         try:
             done = json.loads(ran.stdout)
         except ValueError:
@@ -718,7 +705,8 @@ def start(args: argparse.Namespace) -> dict[str, Any]:
         _stop(
             "open-move",
             f"A move of the harness is still open: #{move['number']} — {move['title']}. Pick it up, or abandon it "
-            "and start this one.",
+            "and start this one. Abandoned, it loses its worktree, with the files that are not committed there, and its "
+            "branch, and a phase at work there is stopped.",
             0,
             issue=int(move["number"]),
             answers=_answers(main, move, names, args),
@@ -743,13 +731,15 @@ def start(args: argparse.Namespace) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 
-def render_steps(names: Any, issue: int | str, worktree: str | Path, script: str) -> str:
-    """What the move's agent does, for the task ``issue`` in ``worktree``, its commands run through ``script``. These
+def render_steps(names: Any, issue: int | str, worktree: str | Path, script: str, abandoner: str) -> str:
+    """What the move's agent does, for the task ``issue`` in ``worktree``, its commands run through ``script``, and
+    ``abandoner``, the ``abandon_task.py`` that abandons the move when the user asks for it. These
     variables alone: a whole render context reads settings that the project may not have yet."""
     import render_agents  # type: ignore[import-not-found]  # noqa: PLC0415 - it needs jinja2, which `steps` reaches
 
     variables = {
         "mover": script,
+        "abandoner": abandoner,
         "task_issue": str(issue),
         "task_ref": names.ref(issue),
         "task_worktree": str(worktree),
@@ -771,7 +761,10 @@ def steps(args: argparse.Namespace) -> str:
         script = f"{NAME}/scripts/{Path(__file__).name}"
     else:
         script = str(_in_place(place.main, Path(__file__).name))
-    return render_steps(place.names, task.issue, task.tree, script)
+    # The version in place may have none: the worktree has the version moved to's once ``move`` has run.
+    abandoner = _in_place(place.main, "abandon_task.py")
+    abandoner = str(abandoner) if abandoner.is_file() else f"{NAME}/scripts/{abandoner.name}"
+    return render_steps(place.names, task.issue, task.tree, script, abandoner)
 
 
 # --------------------------------------------------------------------------- #
@@ -829,14 +822,16 @@ def _steps(tree: Path) -> list[tuple[str, list[str]]]:
 
 
 def own_rights() -> list[str]:
-    """The rights of this script, as the settings original of the harness that runs it gives them."""
+    """The rights of this script, and of ``abandon_task.py``, which its hand-off calls, as the settings original of the
+    harness that runs it gives them."""
     original = json.loads((HERE.parent / "install" / "claude-settings.json").read_text(encoding="utf-8"))
-    return [rule for rule in original["permissions"]["allow"] if "/update_harness.py" in rule]
+    called = ("/update_harness.py", "/abandon_task.py")
+    return [rule for rule in original["permissions"]["allow"] if any(script in rule for script in called)]
 
 
 def _keep_own_rights(tree: Path) -> list[str]:
-    """Write in the worktree's ``.claude/settings.local.json``, which git ignores, the rights of this script that the
-    version moved to took out of ``.claude/settings.json``: a rollback below this command. The session runs this
+    """Write in the worktree's ``.claude/settings.local.json``, which git ignores, the rights of
+    :func:`own_rights` that the version moved to took out of ``.claude/settings.json``: a rollback below this command. The session runs this
     script again after it, a new ``sync`` or the hand-off, with no question that only a terminal answers. Returns
     the rights written; the worktree goes with them at the finish."""
     _, allow = _allow(_settings(_read(tree / SETTINGS)))
@@ -1084,9 +1079,7 @@ def handoff(args: argparse.Namespace) -> dict[str, Any]:
         if closed.returncode != 0:
             _error("gh failed", f"#{task.issue} could not be closed: {last_line(closed)}", issue=new)
     # By its whole path: in the worktree, where the agent runs it, another one would be the version moved to's.
-    script = str(_in_place(task.main, "finish_task.py"))
-    finish = ["python", script, "--work-dir", str(task.tree), "--discard-local-work"]
-    finish += ["--cleanup-closed-pr"] if closed_pr else []
+    finish = ["python", *_removal(task.main, task.tree, closed_pr)]
     return {"issue": new, "url": filed.get("url", ""), "finish": shlex.join(finish)}
 
 

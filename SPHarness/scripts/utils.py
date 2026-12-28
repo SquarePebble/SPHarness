@@ -397,3 +397,23 @@ def find_pr_for_branch(branch: str) -> dict | None:
         return open_pr(branch, forks=True)
     except PrReadError:
         return None
+
+
+class GhFailed(Exception):
+    """``gh`` could not do it."""
+
+
+def close_prs(branch: str, comment: str, *, cwd: str | None = None) -> bool:
+    """Close the open PRs of ``branch`` unmerged, that of the user's own fork included, with ``comment``; whether it now
+    has one closed unmerged, an earlier one included. Raises :class:`GhFailed`."""
+    try:
+        listed = prs_of(branch, ("number", "state"), "--state", "all", forks=True, cwd=cwd)
+    except PrReadError as exc:
+        raise GhFailed(f"the PRs of {branch} could not be read: {exc}") from None
+    states = [(pr["number"], pr["state"]) for pr in listed]
+    for number, state in states:
+        if state == "OPEN":
+            closed = run_gh(["pr", "close", str(number), "--comment", comment], check=False, cwd=cwd)
+            if closed.returncode != 0:
+                raise GhFailed(f"the PR #{number} could not be closed: {last_line(closed)}")
+    return any(state in ("OPEN", "CLOSED") for _, state in states)

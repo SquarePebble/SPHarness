@@ -25,9 +25,9 @@ blast radius), red-test spec, or a `Fallback accepted: <reason>` line
 when no unit test can reproduce the bug.
 **Next phase**: `implement-task` (a fix: finalizing starts the implem
 session), chosen at FINALIZE. When the bug is superseded by the Iceberg issue, or
-is no defect, there is no next phase: the diagnosis offers the finish
-("Finish the task? It removes the worktree and the remote branch.") and
-runs it as an `sph-finish-task` sub-agent. A bug never becomes an epic
+is no defect, there is no next phase: the diagnosis abandons the task, as
+`/sph-abandon-task` does, whose question says what is lost
+([phase-protocols.md](../phase-protocols.md), "Abandoning a task"). A bug never becomes an epic
 ([rules.md](../rules.md), "Issues from a task").
 
 The diagnose prompt holds the whole protocol; it does not read this

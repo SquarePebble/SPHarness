@@ -12,7 +12,7 @@ submodule. It answers even when the directory is empty.
 
 - :func:`is_submodule`, :func:`recorded` and :func:`checked_out`: which case,
   and which commit is recorded, and is there;
-- :func:`unpublished`: how many commits only this tree holds, and
+- :func:`unpublished`: the commits that only this tree holds, and
   :func:`describe`, the words for them;
 - :func:`update`: bring the files to the recorded commit, in the main
   checkout, also over what a plain directory left there;
@@ -111,35 +111,39 @@ def _ever_recorded(tree: Path) -> set[str]:
     return {entry[3] for entry in entries if entry[1] == _MODE}
 
 
-def _count(inside: Path, wanted: str | None, known: Collection[str]) -> int:
+def _commits(inside: Path, wanted: str | None, known: Collection[str]) -> dict[str, str | None]:
     """The commits of the submodule ``inside`` that no branch of its origin holds, as far as its local copy knows: its
-    ``HEAD``, its branches, its stashes and ``wanted``, less the ones of ``known`` and what precedes them."""
+    ``HEAD``, its branches, its stashes and ``wanted``, less the ones of ``known`` and what precedes them. The subject of
+    each by its hash, the newest first; ``None`` for a ``wanted`` that is not here."""
     # The reference of the stashes holds the last one only.
     tips = ["HEAD", "--branches", *answer(inside, "stash", "list", "--format=%H").split()]
-    absent = 0
+    absent: dict[str, str | None] = {}
     if wanted is not None and wanted not in known:
         if git_in(inside, "cat-file", "-e", f"{wanted}^{{commit}}").returncode == 0:
             tips.append(wanted)
         else:
-            absent = 1
+            absent = {wanted: None}
     # `--ignore-missing`: a known commit that is not here precedes none that is.
     less = ["--remotes=origin", *known]
-    return absent + int(answer(inside, "rev-list", "--count", "--ignore-missing", *tips, "--not", *less))
+    listed = answer(inside, "rev-list", "--pretty=oneline", "--ignore-missing", *tips, "--not", *less)
+    lines = (line.partition(" ") for line in listed.splitlines())
+    return {**absent, **{commit: subject for commit, _, subject in lines}}
 
 
-def _checked_count(inside: Path, wanted: str | None, known: Collection[str]) -> int:
-    """:func:`_count`, again after a fetch of the origin when it finds a commit: one may have been pushed from
-    elsewhere. A fetch that fails keeps the first answer."""
-    count = _count(inside, wanted, known)
+def _checked_commits(inside: Path, wanted: str | None, known: Collection[str]) -> dict[str, str | None]:
+    """:func:`_commits`, again after a fetch of the origin when it finds one: it may have been pushed from elsewhere. A
+    fetch that fails keeps the first answer."""
+    found = _commits(inside, wanted, known)
     # Every branch: the copy may follow one alone, as a shallow one does.
     every = "+refs/heads/*:refs/remotes/origin/*"
-    if count and git_in(inside, "fetch", "--quiet", "--no-recurse-submodules", "origin", every).returncode == 0:
-        count = _count(inside, wanted, known)
-    return count
+    if found and git_in(inside, "fetch", "--quiet", "--no-recurse-submodules", "origin", every).returncode == 0:
+        found = _commits(inside, wanted, known)
+    return found
 
 
-def unpublished(tree: Path, *, head: str, base: str | None) -> int:
-    """How many commits of the submodule of ``tree`` are on no branch of its origin; 0 for a directory.
+def unpublished(tree: Path, *, head: str, base: str | None) -> dict[str, str | None]:
+    """The commits of the submodule of ``tree`` that are on no branch of its origin, the subject of each by its hash,
+    ``None`` for one that is not here; empty for a directory.
 
     The ones made inside, stashes included, and the one that the project's commit ``head`` records. The commit that
     the project's commit ``base`` already records, and those before it, never count: a branch of the harness can be
@@ -148,13 +152,13 @@ def unpublished(tree: Path, *, head: str, base: str | None) -> int:
     The local copy answers; its origin is fetched only when it finds such a commit. Raises :class:`GitError`.
     """
     if recorded(tree) is None:
-        return 0
+        return {}
     wanted = recorded(tree, head)
     left = recorded(tree, base) if base is not None else None
     if is_empty(tree):
         # Nothing was made in an empty directory, and it cannot tell where the recorded commit is.
-        return int(wanted not in (None, left))
-    return _checked_count(tree / NAME, wanted, [left] if left is not None else [])
+        return {} if wanted is None or wanted == left else {wanted: None}
+    return _checked_commits(tree / NAME, wanted, [left] if left is not None else [])
 
 
 def describe(tree: Path, count: int) -> str:
@@ -242,7 +246,7 @@ def _held(tree: Path, *, unfilled: bool) -> str | None:
     has no file yet, and git would call them all deleted."""
     inside = tree / NAME
     files = 0 if unfilled else len(answer(inside, "status", "--porcelain").splitlines())
-    commits = _checked_count(inside, None, _ever_recorded(tree))
+    commits = len(_checked_commits(inside, None, _ever_recorded(tree)))
     parts = [
         *([f"{files} file(s) not committed"] if files else []),
         *([f"{commits} commit(s) that are on no branch of its origin"] if commits else []),

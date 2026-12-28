@@ -159,7 +159,8 @@ the question for them, with your own view signed as yours, `My view:`
 
 "Finish the task?" is always the user's. Pass their yes on as
 [lead-epic.md](lead-epic.md), "Before a merge", says, for a task outside an
-epic too.
+epic too. So is the question of an abandon, whose words, the script's, say what is
+lost: never answer it yourself.
 
 **When the user takes over**, stop waiting for the phase's questions.
 A take-over is for one phase: at its report, start the next one, lead it,
@@ -187,8 +188,8 @@ When none runs, lead from the next one.
   removes the session of its plan, as by hand. A process is there too, among
   its runs; its conversation is kept, never removed, and there is no session
   of it to close: `claude --resume <session_id>` opens it again. No led phase closes itself: you
-  close the one that ran the finish, with the command of its report, once the
-  task is merged, for the user may want to read it until then. The sweep of the
+  close the one that ran the finish, or the abandon, with the command of its report, once the
+  task is merged or abandoned, for the user may want to read it until then. The sweep of the
   sessions whose worktree is gone leaves it to you.
 - A session opened by hand in the worktree is in no record. A `--launch`, with
   `--led` or not, sees it when its name says the phase: it starts

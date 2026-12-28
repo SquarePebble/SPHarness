@@ -265,38 +265,38 @@ goes against one ([rules.md](rules.md), "Sources of truth").
 ## `finish-task` (`sph-finish-task`)
 
 **Runs on**: the worktree, which it removes — as a sub-agent of the
-implement session (or of a diagnosis that leaves the bug without a fix),
-or by hand with `/sph-finish-task`.
-**Input**: the task's PR, if any. One of a fork is the task's only when the fork
+implement session, or by hand with `/sph-finish-task`. It only merges: what
+abandons a task is "Abandoning a task", below.
+**Input**: the task's PR. One of a fork is the task's only when the fork
 is the user's, the owner of `origin`: anyone may give a branch the task's name.
 A branch may go on from the merge of its own PR: a setup started it again from
 the base, the issue being reopened, or the user brought it there by hand. The
 finish looks at the issue, and says which case it took: closed, the PR is the
-task's; open, it is the earlier work's, and the task has no PR until a new one.
+task's; open, or closed as not planned, it is the earlier work's, and the task has
+no PR until a new one.
 It asks when the PR was merged into another branch than the repository's default
 one, where GitHub leaves the issue open.
-**Does**: a script owns the sequence. With an open PR it waits for CI,
+**Does**: a script owns the sequence. With no PR, or a PR closed unmerged, it
+answers `blocked`, changes nothing and names `/sph-abandon-task`. With an open PR it waits for CI,
 checks that the PR is ready (every CI run of its head ended well, every check
 green or skipped, not a draft,
 no conflict, nothing in the worktree that is not in the PR), merges the
 head it validated and waits until GitHub says that the PR is merged. Then comes the
-clean-up, which after a merge starts with the issue: its `base:` label is set to the
+clean-up, which starts with the issue: its `base:` label is set to the
 PR's base, and it is closed when that base is not the repository's default branch,
 where GitHub leaves it open. The finish then updates the main checkout, its submodule `SPHarness/`
 included ("When the harness is a submodule", below), re-renders its agents and
 runs the project's after-merge step there. The removals come last, in this
 order: the remote branch; the task's sessions, but the one it runs in; the
 worktree, its conversations marked archived first (`--keep-worktree` keeps it);
-after a merge, the local branch when the merged PR holds all of it, else kept,
+the local branch when the merged PR holds all of it, else kept,
 and the report says so; the sessions' record. What becomes of the sessions, that
 last one included, is in [sessions.md](sessions.md), "The record, and the
-sessions' end". Without a PR, it only cleans up,
-and keeps the local branch. With a PR closed unmerged, it does the same once the user
-has said yes to a question, or at once with `--cleanup-closed-pr`. On a base with a merge queue,
+sessions' end". On a base with a merge queue,
 GitHub only queues the PR: the finish answers `waiting`, as for CI, and cleans
 nothing before the merge; a PR that leaves the queue unmerged is `blocked`, and
 the next run asks for the merge again.
-**Output**: what was merged and removed; after a merge, the issues it
+**Output**: what was merged and removed; the issues that the merge
 unblocked with the command to start one, and a reminder to release when
 production code changed.
 **Next phase**: none. `release` is a separate decision, from the main
@@ -327,15 +327,12 @@ names both bases and the ways out ([implement-cases.md](implement-cases.md),
 
 **Before the branch on GitHub is deleted**, the finish looks for commits
 that would go with it, such as a push from another computer. A commit that
-another branch there holds, or the PR, which GitHub keeps, is not one. It asks,
-with how many there are and the first ones by name:
-
-- after a merge, about every commit of that branch that is not in the PR; the
-  question says which of them the worktree does not have, the ones that a yes
-  loses. "No, keep the worktree" (`--keep-worktree`) then keeps the branch on
-  GitHub too; with no such commit, that branch is deleted all the same;
-- with no PR, or a closed one, about those that the worktree does not have: the
-  local branch, which is kept, holds the others.
+another branch there holds, or the PR, which GitHub keeps, is not one. It asks
+about every commit of that branch that is not in the PR, with how many there are
+and the first ones by name; the question says which of them the worktree does not
+have, the ones that a yes loses. "No, keep the worktree" (`--keep-worktree`) then
+keeps the branch on GitHub too; with no such commit, that branch is deleted all
+the same.
 
 The yes (`--delete-pushed <commit>`) covers the commits that the question
 showed, and not the worktree's local work, whose yes is its own
@@ -371,6 +368,40 @@ commit that was read.
   finish or release.
 - A merge of the base moves the recorded commit, not the files: the
   advice on a conflict, and on a worktree left so, names that command.
+
+---
+
+## Abandoning a task (`/sph-abandon-task`)
+
+One command abandons a task and can merge nothing. It is no phase: it has no
+agent, and runs in the session that receives it, for it must ask.
+
+**Started by**: `/sph-abandon-task` in the task's worktree, or
+`/sph-abandon-task <N>` on the main checkout, the way from the phone when every
+session of the task is closed, and for a task that has no worktree on this
+machine; a diagnosis that ends with no fix, in place of "Finish the task?"; a
+move of the harness that is replaced or handed off, whose own card is the yes.
+**Does**: a script, `SPHarness/scripts/abandon_task.py`, says what an abandon
+destroys, asks once, then does it. The question names the PR that is closed, the
+uncommitted files, the commits that nothing else keeps, those made inside
+`SPHarness/` when it is a submodule included, and the phases that are stopped, with
+those that work now. The local branch goes too, so a pushed commit with no PR is
+one that is lost; the head of a PR, even closed, is kept by GitHub. The answers:
+abandon and leave the issue open, abandon and close it as not planned, or stop,
+which changes nothing.
+On the yes, it first stops the phases of the task, sessions and processes, but the
+one that it runs in, then reads everything again. When a file, a commit, a PR or
+the issue changed since the question, it asks again, and only the phases are
+stopped by then. Else: the PR closed unmerged, the issue closed when asked, the
+branch on GitHub deleted at the commit that was read, the conversations archived,
+the worktree and the local branch removed.
+**When a step fails**, the report says what was done, and the same command, run
+again, reads what is left, asks, and ends the abandon. A PR of the task that is
+merged is refused: the finish cleans up after it.
+**Output**: what was closed and removed. The session closes itself as after a
+finish.
+**Next phase**: none. A task set up again starts from its base, with nothing of the
+work that was refused.
 
 ---
 
@@ -450,8 +481,8 @@ the two versions does what: the docstring of
 `SPHarness/scripts/update_harness.py`, and the agent's steps,
 `SPHarness/scripts/agent_templates/_move_steps.md.j2`.
 **A stop** ("Stop here", at any card) keeps the task as it stands. Starting its
-session again picks the move up; `/sph-finish-task` abandons it, once its PR, if
-one is open, is closed: the finish would merge it.
+session again picks the move up; "abandon the move", said in its session,
+abandons it ("Abandoning a task", above).
 **Output**: a merged PR that moves the project's harness, or an issue of
 the project that holds the work the move needs.
 **Next phase**: the finish, as a sub-agent.
