@@ -132,11 +132,18 @@ acts on `blocked` as its own prompt says):
   changes, the gate, a commit, a push. After a conflict with the base, run
   `next-round` and do its action, down to `finish`, before anything else:
   what was solved by hand is code that no round read. Then ask "Finish the
-  task?" again. A changed base has its own steps, below.
+  task?" again. A changed base has its own steps, below, and so does a finish with
+  nothing to merge.
 - **`question`** — ask the user its `message`, with the `answers` as the
   options. Then spawn the sub-agent again with the `run` command of the
   answer chosen as `<command>`; a `null` command means stop and leave
   everything as it is.
+
+**Nothing to merge**: the task has no pull request, or a closed one. The finish
+changes nothing and abandons nothing. Ask the user which they want: open the pull
+request (`create_pr.py`, or `gh pr reopen <N>` for a closed one), then "Finish the
+task?" again; or abandon the task, by following
+`.claude/commands/sph-abandon-task.md` in this session.
 
 **A changed base** (`base-changed`): the pull request no longer goes to its task's
 base, and its green checks may be those of the base before. The message gives

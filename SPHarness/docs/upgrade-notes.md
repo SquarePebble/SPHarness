@@ -29,3 +29,12 @@ doubled `/`, ignored until now, is followed too: a change of its file asks for
 the page. It is done when
 `python SPHarness/scripts/check_doc_drift.py --paths` prints no
 `missing covers path` line.
+
+## A task is abandoned by `/sph-abandon-task`
+
+`/sph-finish-task` only merges: with no open pull request it refuses, and the
+option `--cleanup-closed-pr` of `finish_task.py` is gone. Where a page, a prompt, a
+script or a workflow of the project abandons a task by the finish, name
+`/sph-abandon-task` instead. A project that has none has nothing to do. It is done
+when a search of the project's own files for `finish-task` and `finish_task.py`
+finds none that abandons a task.

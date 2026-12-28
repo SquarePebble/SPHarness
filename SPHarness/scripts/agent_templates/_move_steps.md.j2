@@ -31,8 +31,30 @@ run them yourself, by name. `sync` runs them on the published files alone.
 **A stop keeps the task.** "Stop here", at any card below, ends your work
 and leaves the task as it stands: its issue, its branch, its worktree,
 nothing committed. The user picks it up later by starting this session
-again (the move is then done again, and changes nothing), or abandons it
-with `/sph-finish-task`.
+again (the move is then done again, and changes nothing), or abandons it.
+
+**Abandoning the move.** The finish only merges. When the user asks, at any
+moment and in any words, to abandon the move, run this yourself, in this
+session, with a timeout of 300000 ms:
+
+```bash
+python [[ m.command_path(abandoner) ]] --work-dir "[[ task_worktree ]]"
+```
+
+It merges nothing, and changes nothing before its question has its yes. When
+the file does not exist, neither version has it here yet: nothing was
+changed, and `/sph-finish-task`, in the version in place, abandons the move
+once its PR, if one is open, is closed. Else it prints one JSON object; act on
+its `status`:
+
+- `question` — ask `message`, its `answers` as the options, then run the `run`
+  of the one chosen, and act on its answer here again; a `null` one means
+  stop, and leave the rest as it is;
+- `done` — print `message` as it is. [[ m.worktree_removed() ]] Then run
+  `close_session`, without asking, when it is not `null`;
+- `blocked` — the PR is merged, and nothing was removed: print `message`, then
+  run the finish as step 4 runs it, which cleans up;
+- `error` — print `message`: an error (point 4).
 
 ## 1. Move
 
@@ -49,7 +71,8 @@ show each note, its `title` and its `text`, then ask one question, **"The
 new version asks this of the project. What now?"**, with the options:
 
 - `File an issue and abandon this move` — the hand-off (below), with
-  `--notes`;
+  `--notes`; the files of this worktree that are not committed are lost, and
+  the card says it;
 - `Go on` — the project needs nothing for them: step 2;
 - `Stop here` — the task stays as it is.
 
@@ -78,7 +101,8 @@ the foreground: it may first wait for another heavy run of the machine.
 
 For a refused `sync` or a `missing:` line, which a new run cannot change,
 ask **"The move cannot go on. What now?"**, options `File an issue and
-abandon this move` · `Stop here`. For any other failure, ask the same
+abandon this move` (the files of this worktree that are not committed are
+lost, and the card says it) · `Stop here`. For any other failure, ask the same
 question with a first option, `Try again` (a cause that passes, such as
 a lock given up or an origin that did not answer): it runs this step 2
 again from `sync`.

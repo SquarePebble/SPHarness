@@ -105,6 +105,10 @@ From the user: <what they said in this session since the last message, and what 
   principle, a change of the user's surface, a merge.
 - "Finish the task?" always has the three lines: `Whose: the user's`,
   `Blocks: merge` and `Always the user's: merge`.
+- The question of an abandon (`/sph-abandon-task`, and the end of a diagnosis with
+  no fix) is always the user's too: it destroys a branch and closes a pull
+  request. It has `Whose: the user's` and `Always the user's: publication`, for
+  others see what it closes.
 - In the alignment check, `Story's choice: <option>` stands in place of
   `Recommended:`. How the orchestrator shows it: [lead-epic.md](lead-epic.md),
   "Answer or ask".
@@ -324,7 +328,8 @@ this phase → without `--launch` too; the whole task → with `--launch`, as
 by hand. "Finish the task?" is a question like the others, always the
 user's; on the yes, the finish runs as your prompt says, but for its last
 step: never run its `close_session`, which would end the session before its
-report. Put that command in your report: the orchestrator runs it.
+report. Put that command in your report: the orchestrator runs it. The
+`close_session` of an abandon goes in the report the same way.
 
 After a `/clear`, the session has a new id, and nobody leads it until the
 next line of the orchestrator.

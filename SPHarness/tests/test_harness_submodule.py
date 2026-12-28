@@ -82,7 +82,7 @@ def test_a_directory_is_no_submodule(hs: Any, plain: Sample) -> None:
     assert hs.recorded(plain.main) is None
     assert hs.recorded(plain.main, "HEAD") is None
     assert not hs.is_submodule(plain.main)
-    assert hs.unpublished(plain.main, head="HEAD", base="HEAD") == 0
+    assert len(hs.unpublished(plain.main, head="HEAD", base="HEAD")) == 0
     assert hs.update(plain.main) is None
     assert hs.off_record(plain.main) is None
 
@@ -106,7 +106,7 @@ def test_an_empty_directory_has_no_commit(hs: Any, project: Sample) -> None:
     assert list((empty / NAME).iterdir()) == []
     assert hs.recorded(empty) == _recorded(project)
     assert hs.checked_out(empty) is None
-    assert hs.unpublished(empty, head="HEAD", base=f"origin/{SAMPLE_BASE}") == 0
+    assert len(hs.unpublished(empty, head="HEAD", base=f"origin/{SAMPLE_BASE}")) == 0
     assert COMMAND in hs.off_record(empty)
 
 
@@ -155,19 +155,19 @@ def test_the_commits_made_inside_are_counted(
             # Staged, so that the two commits of each stash are its own.
             harness.git("add", "tool.py", cwd=inside)
             harness.git("stash", "-q", cwd=inside)
-    assert hs.unpublished(project.main, head="HEAD", base="HEAD") == count
+    assert len(hs.unpublished(project.main, head="HEAD", base="HEAD")) == count
 
 
 def test_a_commit_pushed_from_elsewhere_is_found_by_a_fetch(hs: Any, project: Sample, harness: HarnessOrigin) -> None:
     inside = project.main / NAME
     commit = harness.commit_inside(project.main)
-    assert hs.unpublished(project.main, head="HEAD", base="HEAD") == 1
+    assert len(hs.unpublished(project.main, head="HEAD", base="HEAD")) == 1
     harness.git("fetch", "-q", str(inside), commit)
     harness.git("push", "-q", "origin", f"{commit}:refs/heads/theirs")
     harness.gone()
-    assert hs.unpublished(project.main, head="HEAD", base="HEAD") == 1  # a failed fetch keeps the first answer
+    assert len(hs.unpublished(project.main, head="HEAD", base="HEAD")) == 1  # a failed fetch keeps the first answer
     harness.back()
-    assert hs.unpublished(project.main, head="HEAD", base="HEAD") == 0
+    assert len(hs.unpublished(project.main, head="HEAD", base="HEAD")) == 0
 
 
 def test_a_commit_pushed_to_a_new_branch_is_found_in_a_copy_of_one_branch(
@@ -179,9 +179,9 @@ def test_a_commit_pushed_to_a_new_branch_is_found_in_a_copy_of_one_branch(
     harness.git("config", "remote.origin.fetch", one, cwd=inside)
     harness.commit_inside(project.main)
     _record(project)
-    assert hs.unpublished(project.main, head="HEAD", base="HEAD~1") == 1
+    assert len(hs.unpublished(project.main, head="HEAD", base="HEAD~1")) == 1
     harness.git("push", "-q", "origin", "HEAD:refs/heads/mine", cwd=inside)
-    assert hs.unpublished(project.main, head="HEAD", base="HEAD~1") == 0
+    assert len(hs.unpublished(project.main, head="HEAD", base="HEAD~1")) == 0
 
 
 def test_nothing_to_doubt_fetches_nothing(hs: Any, project: Sample, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -194,7 +194,7 @@ def test_nothing_to_doubt_fetches_nothing(hs: Any, project: Sample, monkeypatch:
         return real(where, *args)
 
     monkeypatch.setattr(hs, "git_in", git_in)
-    assert hs.unpublished(project.main, head="HEAD", base="HEAD") == 0
+    assert len(hs.unpublished(project.main, head="HEAD", base="HEAD")) == 0
     assert calls and "fetch" not in calls
 
 
@@ -209,10 +209,10 @@ def test_what_the_base_records_is_no_work_of_the_task(hs: Any, project: Sample, 
     _record(project)
     harness.drop("side")
     harness.git("fetch", "-q", "--prune", "origin", cwd=inside)
-    assert hs.unpublished(project.main, head="HEAD", base="HEAD") == 0
-    assert hs.unpublished(project.main, head="HEAD", base="HEAD~1") == 2
+    assert len(hs.unpublished(project.main, head="HEAD", base="HEAD")) == 0
+    assert len(hs.unpublished(project.main, head="HEAD", base="HEAD~1")) == 2
     harness.commit_inside(project.main)
-    assert hs.unpublished(project.main, head="HEAD", base="HEAD") == 1
+    assert len(hs.unpublished(project.main, head="HEAD", base="HEAD")) == 1
 
 
 def test_a_recorded_commit_that_is_not_here_counts(hs: Any, plain: Sample) -> None:
@@ -226,11 +226,11 @@ def test_a_recorded_commit_that_is_not_here_counts(hs: Any, plain: Sample) -> No
     plain.git("push", "-q", cwd=other)
     plain.git("fetch", "-q", "--no-recurse-submodules", "origin")
     head = f"origin/{SAMPLE_BASE}"
-    assert hs.unpublished(plain.main, head=head, base="HEAD") == 1
-    assert hs.unpublished(plain.main, head=head, base=head) == 0
+    assert len(hs.unpublished(plain.main, head=head, base="HEAD")) == 1
+    assert len(hs.unpublished(plain.main, head=head, base=head)) == 0
     # Pushed to its origin since, it counts no more.
     harness.git("push", "-q", "origin", "HEAD:refs/heads/theirs", cwd=other / NAME)
-    assert hs.unpublished(plain.main, head=head, base="HEAD") == 0
+    assert len(hs.unpublished(plain.main, head=head, base="HEAD")) == 0
 
 
 # --------------------------------------------------------------------------- #

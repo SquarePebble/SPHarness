@@ -19,8 +19,9 @@ Run to its end, the phase diagnoses the bug (bug × product lane) into the story
 with its file and function, the fix plan, the red-test spec — has the
 diagnosis reviewers attack it once it is stable, and at finalize commits and
 pushes it. For the fix it starts the `implement-task` session;
-when the bug is superseded or is no defect, it offers the finish
-instead, run as an `sph-finish-task` sub-agent.
+when the bug is superseded or is no defect, it abandons the task
+instead, as `/sph-abandon-task` does, on your yes: run by this command, it
+stops at that question.
 
 User request:
 $ARGUMENTS

@@ -103,7 +103,7 @@ PULL_REQUEST: dict[str, Any] = {
     "comments": [],
     "files": [],
 }
-ISSUE_FIELDS = ("number", "title", "body", "state", "labels", "url")
+ISSUE_FIELDS = ("number", "title", "body", "state", "stateReason", "labels", "url")
 RUN_FIELDS = ("name", "workflowName", "status", "conclusion", "databaseId", "workflowDatabaseId", "event", "url")
 CHECK_FIELDS = ("name", "state", "bucket", "link")
 # The fields that the `--json` of each command may ask: it asks at least one.
@@ -859,7 +859,8 @@ def _named(names: list[str]) -> list[dict[str, str]]:
 
 
 def _issue_fields(issue: FakeIssue, asked: _Asked) -> dict[str, Any]:
-    return {name: _named(issue.labels) if name == "labels" else getattr(issue, name) for name in asked.fields}
+    shown = {"labels": _named(issue.labels), "stateReason": issue.state_reason or ""}
+    return {name: shown[name] if name in shown else getattr(issue, name) for name in asked.fields}
 
 
 def flag_of(cmd: list[str], prefix: str) -> str:

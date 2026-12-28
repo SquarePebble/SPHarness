@@ -23,6 +23,7 @@ from SPHarness.tests.conftest import write_harness_python, write_step
 TRACES = "SPHarness/scripts/project_traces.py"
 
 SCRIPTS = (
+    "abandon_task.py",
     "api_mode.py",
     "before_merge.py",
     "check_doc_drift.py",

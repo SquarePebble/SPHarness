@@ -124,6 +124,7 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
         ("render_agents.py", ["--work-dir", work], None),
         ("check_doc_drift.py", ["--repo-root", str(repo.main), "--branch", "ZZ_7", "--paths", _source()], None),
         ("finish_task.py", ["--work-dir", work, "--wait", "0"], None),
+        ("abandon_task.py", ["--issue", "7", "--agreed", "--close-issue"], None),
         ("run_reviewers.py", ["--issue", "7", "--run", "sph-review-fit-auditor", _source()], None),
         ("run_phase.py", ["--work-dir", work, "--issue", "7", "--start", "create-plan"], None),
         ("api_mode.py", ["set", "subscription"], None),
@@ -150,6 +151,7 @@ SCRIPT_NAMES = [
     "render_agents.py",
     "check_doc_drift.py",
     "finish_task.py",
+    "abandon_task.py",
     "run_reviewers.py",
     "run_phase.py",
     "api_mode.py",
@@ -172,7 +174,7 @@ def test_every_script_stops_before_its_first_side_effect(repo: Repo, script: str
     out = json.loads(result.stdout)
     assert out["error"] == "bad project settings"
     assert str(path) in out["detail"]
-    if script == "finish_task.py":
+    if script in ("finish_task.py", "abandon_task.py"):
         assert out["status"] == "error"
         assert str(path) in out["message"]
         assert result.stderr == ""
@@ -190,8 +192,11 @@ def test_every_script_of_the_contract_is_run() -> None:
         if "require_names(" in path.read_text(encoding="utf-8") and path.name != "task_names.py"
     )
     # setup_task.py is checked in-process (SPHarness/tests/test_setup_task.py), and close_session.py, whose project is the
-    # one that holds it, in its own tests; finish_task.py reads the names itself.
-    assert sorted((set(SCRIPT_NAMES) - {"finish_task.py"}) | {"setup_task.py", "close_session.py"}) == callers
+    # one that holds it, in its own tests; finish_task.py reads the names itself, and abandon_task.py by it.
+    assert (
+        sorted((set(SCRIPT_NAMES) - {"finish_task.py", "abandon_task.py"}) | {"setup_task.py", "close_session.py"})
+        == callers
+    )
     assert "task_names.names(main=" in (HARNESS_SCRIPTS / "finish_task.py").read_text(encoding="utf-8")
 
 
@@ -277,6 +282,7 @@ BASE_READERS = [
     "run_reviewers.py",
     "before_merge.py",
     "finish_task.py",
+    "abandon_task.py",
 ]
 BAD_VALUE = {"project_prefix": "ZZ", "base_branch": "a..b"}
 TASK_BRANCH = {"project_prefix": "ZZ", "base_branch": "ZZ_3"}
@@ -318,8 +324,9 @@ def test_every_base_reader_of_the_contract_is_run() -> None:
         for path in HARNESS_SCRIPTS.glob("*.py")
         if "require_setting(" in path.read_text(encoding="utf-8") and path.name != "task_base.py"
     )
-    # setup_task.py is checked in-process (SPHarness/tests/test_setup_task.py); finish_task.py reads the setting itself.
-    assert sorted((set(BASE_READERS) - {"finish_task.py"}) | {"setup_task.py"}) == callers
+    # setup_task.py is checked in-process (SPHarness/tests/test_setup_task.py); finish_task.py reads the setting itself, and
+    # abandon_task.py by it.
+    assert sorted((set(BASE_READERS) - {"finish_task.py", "abandon_task.py"}) | {"setup_task.py"}) == callers
     assert "task_base.setting(main_dir, names)" in (HARNESS_SCRIPTS / "finish_task.py").read_text(encoding="utf-8")
 
 

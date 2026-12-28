@@ -307,24 +307,30 @@ def _read_checks(pr: int, work_dir: str) -> list[dict[str, Any]]:
 
 
 def harness_unpushed(work_dir: str, head: str, base: str | None, *, branch: str | None = None) -> int:
+    """How many :func:`harness_commits` there are."""
+    return len(harness_commits(work_dir, head, base, branch=branch))
+
+
+def harness_commits(work_dir: str, head: str, base: str | None, *, branch: str | None = None) -> dict[str, str | None]:
     """The commits of the submodule ``SPHarness/`` of ``work_dir`` that are on no branch of its origin, less what the
-    commit where ``head`` left ``base`` records; 0 for a directory. Raises ``harness_submodule.GitError``.
+    commit where ``head`` left ``base`` records, as ``harness_submodule.unpublished`` gives them; empty for a
+    directory. Raises ``harness_submodule.GitError``.
 
     ``branch`` names the branch of origin that ``base`` is: it is fetched, and the commits counted again, when some
     count. With no ``base``, or none that shares history, every one counts: a doubt blocks.
     """
     tree = Path(work_dir)
     if harness_submodule.recorded(tree) is None:
-        return 0
+        return {}
 
-    def count() -> int:
+    def read() -> dict[str, str | None]:
         fork = git_in(work_dir, "merge-base", head, base) if base is not None else None
         left = fork.stdout.strip() if fork is not None and fork.returncode == 0 else None
         return harness_submodule.unpublished(tree, head=head, base=left)
 
-    found = count()
+    found = read()
     if found and branch and git_in(work_dir, "fetch", "--quiet", "origin", branch).returncode == 0:
-        found = count()
+        found = read()
     return found
 
 

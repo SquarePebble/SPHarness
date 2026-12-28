@@ -133,7 +133,7 @@ there. It may add keys, such as `missing` or `filed_issue`.
   of the script gives.
 
 **A script that gives every outcome in one form keeps it for its errors**:
-`finish_task.py` and `pr_ready.py` with their `status`, `close_session.py`
+`finish_task.py`, `abandon_task.py` and `pr_ready.py` with their `status`, `close_session.py`
 with `closed` and `message`. Its reader acts on that form, whatever the
 outcome. A bad argument exits with 2 there too.
 

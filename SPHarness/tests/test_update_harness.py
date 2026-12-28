@@ -33,6 +33,8 @@ NOTES_PAGE = "# Upgrade notes\n\nWhat a version asks of the projects.\n"
 ADDED = "Bash(python SPHarness/scripts/newer.py:*)"
 REMOVED = "Bash(python **/SPHarness/scripts/sweep_sessions.py:*)"
 OWN_RIGHTS = [
+    "Bash(python SPHarness/scripts/abandon_task.py:*)",
+    "Bash(python **/SPHarness/scripts/abandon_task.py:*)",
     "Bash(python SPHarness/scripts/update_harness.py:*)",
     "Bash(python **/SPHarness/scripts/update_harness.py:*)",
 ]
@@ -155,6 +157,13 @@ def move(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaud
     return Move(_installed(tmp_path, monkeypatch, fake_claude, submodule=True))
 
 
+def _local_rights(work: Path) -> list[str]:
+    """The rights of the worktree's own settings, which git ignores."""
+    path = work / ".claude" / "settings.local.json"
+    settings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    return settings.get("permissions", {}).get("allow", [])
+
+
 def _version_line(tag: str) -> str:
     return f"Harness version: {tag}"
 
@@ -217,7 +226,7 @@ def test_start_sets_a_move_up_and_finds_it_open_until_it_is_abandoned(move: Move
 
 
 def test_an_abandoned_move_asks_about_the_commits_that_only_its_branch_holds(move: Move) -> None:
-    """The question of the finish comes back with its answers; after its yes, the same command goes on."""
+    """The question of the abandon comes back with its answers; after its yes, the same command goes on."""
     move.record(move.publish(FIRST))
     move.publish(SECOND)
     first = move.start()["issue"]
@@ -234,9 +243,7 @@ def test_an_abandoned_move_asks_about_the_commits_that_only_its_branch_holds(mov
     assert move.git("ls-remote", "--heads", "origin", branch).split()[0] == theirs
     assert move.issue(first).state == "OPEN"
 
-    [yes] = [answer["run"] for answer in stopped["finish"]["answers"] if answer["answer"] == "yes"]
-    # By its whole path: the finish of the worktree may be of a version that does not know this question.
-    assert Path(shlex.split(yes)[1]).resolve() == move.script.with_name("finish_task.py").resolve()
+    [yes] = [answer["run"] for answer in stopped["finish"]["answers"] if answer["run"] is not None]
     assert move.run(yes)["status"] == "done"
     assert not move.git("ls-remote", "--heads", "origin", branch).strip()
     assert move.run(abandon)["status"] == "started"
@@ -344,6 +351,7 @@ def test_sync_runs_on_the_published_files_alone_and_sums_the_move_up(move: Move)
     assert moved["moved"] is True
     assert (moved["from"]["version"], moved["to"]["version"], moved["to"]["commit"]) == (FIRST, SECOND, target)
     assert moved["notes"] == [{"title": NOTE, "text": NOTE_TEXT}]
+    assert _local_rights(work) == []
     assert move.git("rev-parse", "HEAD", cwd=work / "SPHarness").strip() == target
     assert move.git("ls-files", "-s", "SPHarness", cwd=work).split()[1] == target
     status = move.git("status", "--porcelain", cwd=work)
@@ -461,19 +469,61 @@ def test_the_hand_off_files_the_notes_once_and_abandons_the_move(move: Move) -> 
     assert (closed.state, closed.state_reason) == ("CLOSED", "NOT_PLANNED")
     assert f"#{new}" in closed.comments[-1]["body"]
 
-    assert "--discard-local-work" in handed["finish"] and "--cleanup-closed-pr" not in handed["finish"]
-    # The finish of the version in place, wherever the command is run: the worktree holds the version moved to.
-    assert shlex.split(handed["finish"])[1] == str(move.script.with_name("finish_task.py"))
+    # The script of the version in place, wherever the command is run: the worktree holds the version moved to.
+    script = str(move.script.with_name("abandon_task.py"))
+    assert shlex.split(handed["finish"])[1:] == [script, "--work-dir", str(work), "--agreed", "--keep-issue"]
     done = move.run(handed["finish"])
     assert done["status"] == "done", done
     assert not work.exists()
     assert not move.git("ls-remote", "--heads", "origin", SAMPLE_NAMES.branch(issue)).strip()
 
 
+# A finish of before ``abandon_task.py``: it abandons, with the options that it had then.
+OLDER_FINISH = """
+import argparse, json, subprocess
+parser = argparse.ArgumentParser()
+parser.add_argument("--work-dir", required=True)
+parser.add_argument("--discard-local-work", action="store_true", required=True)
+parser.add_argument("--cleanup-closed-pr", action="store_true")
+args = parser.parse_args()
+subprocess.run(["git", "worktree", "remove", "--force", args.work_dir], check=True)
+print(json.dumps({"status": "done", "message": "by the older finish", "closed": args.cleanup_closed_pr}))
+"""
+
+
+@pytest.mark.parametrize("closed", [True, False])
+def test_a_version_in_place_with_no_abandon_removes_the_worktree_by_its_finish(move: Move, closed: bool) -> None:
+    """The script leads the move from a newer version than the one in place."""
+    kept = {path: move.original(path) for path in ("scripts/abandon_task.py", "scripts/finish_task.py")}
+    move.record(move.publish(FIRST, {"scripts/finish_task.py": OLDER_FINISH}, removed=("scripts/abandon_task.py",)))
+    move.publish(SECOND, kept)
+    first = move.start()["issue"]
+    branch = SAMPLE_NAMES.branch(first)
+    if closed:
+        move.closed_by_hand(branch, move.git("ls-remote", "--heads", "origin", branch).split()[0])
+    move.publish(THIRD)
+    replaced = move.run(move.start()["answers"][1]["run"])
+    assert replaced["status"] == "started", replaced
+    assert not move.worktree(first).exists()
+
+    work = move.worktree(replaced["issue"])
+    # The settings of a version that has no such script give it no right: `sync` would come too late for a user who
+    # abandons the move at the card of the notes.
+    settings = work / ".claude" / "settings.json"
+    data = json.loads(settings.read_text(encoding="utf-8"))
+    data["permissions"]["allow"] = [rule for rule in data["permissions"]["allow"] if "abandon_task" not in rule]
+    settings.write_text(json.dumps(data), encoding="utf-8")
+    move.verb(work, "move")
+    assert _local_rights(work) == [rule for rule in OWN_RIGHTS if "abandon_task" in rule]
+    if closed:
+        move.closed_by_hand(work.name, move.git("rev-parse", "HEAD", cwd=work).strip())
+    done = move.run(move.verb(work, "handoff", "--notes")["finish"])
+    assert done == {"status": "done", "message": "by the older finish", "closed": closed}
+    assert not work.exists()
+
+
 def test_the_moves_own_pull_requests_are_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     """That of the repository, and that of the user's own fork, from which they may work."""
-    import update_harness  # type: ignore[import-not-found]
-
     import utils  # type: ignore[import-not-found]
 
     github = FakeGitHub()
@@ -489,13 +539,13 @@ def test_the_moves_own_pull_requests_are_closed(monkeypatch: pytest.MonkeyPatch)
 
     monkeypatch.setattr(utils, "run", run)
     prs = [pr(1, None), pr(2, "Me"), pr(3, "stranger")]
-    assert update_harness.close_prs("a-branch", "Abandoned.") is True
+    assert utils.close_prs("a-branch", "Abandoned.") is True
     assert [each["state"] for each in prs] == ["CLOSED", "CLOSED", "OPEN"]
     assert [cmd[3] for cmd in github.asked("pr", "close")] == ["2", "1"]
     [listed] = github.asked("pr", "list")
     assert listed[listed.index("--state") + 1] == "all"
     github.prs["a-branch"] = [prs[2]]
-    assert update_harness.close_prs("a-branch", "Abandoned.") is False
+    assert utils.close_prs("a-branch", "Abandoned.") is False
 
 
 def test_a_commit_is_found_in_a_copy_that_follows_one_branch(move: Move, tmp_path: Path) -> None:
@@ -547,6 +597,7 @@ def test_a_rollback_below_this_command_runs_from_the_main_checkouts_harness(move
     the summary says the rights go, and the move's session can still be started again."""
     own = (
         "scripts/update_harness.py",
+        "scripts/abandon_task.py",
         "install/commands/sph-update-harness.md",
         "scripts/agent_templates/sph-update-harness.md.j2",
     )
@@ -654,7 +705,7 @@ def test_the_installed_scripts_set_the_move_up(move: Move) -> None:
     starts, and says what it asks."""
     broken = 'raise SystemExit("refused by the version moved to")\n'
     move.record(move.publish(FIRST))
-    move.publish(SECOND, {"scripts/setup_task.py": broken, "scripts/finish_task.py": broken})
+    move.publish(SECOND, dict.fromkeys(("scripts/setup_task.py", "scripts/abandon_task.py"), broken))
     first = move.start()["issue"]
     move.publish(THIRD)
     replaced = move.start("--replace-open", str(first))
@@ -822,12 +873,13 @@ def test_what_an_older_version_calls_is_there() -> None:
 
     # The three installed scripts, with the options that the older ones have.
     setup = {"--new", "--title", "--body-file", "--labels", "--short-name", "--next-cmd"}
-    finish = {"--work-dir", "--discard-local-work", "--cleanup-closed-pr"}
+    # Of ``abandon_task.py``, and of the ``finish_task.py`` of a version that has none.
+    remove = {"--work-dir", "--agreed", "--keep-issue", "--discard-local-work", "--cleanup-closed-pr"}
     pick = {"--next-cmd", "--work-dir", "--issue", "--title", "--launch"}
     own = {"--tag", "--rollback", "--replace-open"}
     for functions, options in (
         ((update_harness._setup, update_harness._setup_again), setup),
-        ((update_harness._replace, update_harness.handoff), finish),
+        ((update_harness._removal, update_harness._replace, update_harness.handoff), remove),
         ((update_harness._answers,), pick | own),
     ):
         used = {flag for function in functions for flag in re.findall(r'"(--[a-z-]+)"', inspect.getsource(function))}
