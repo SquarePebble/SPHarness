@@ -147,7 +147,7 @@ def test_malformed_frontmatter_exits_2(tmp_path: Path) -> None:
 def test_ignores_paths_outside_the_tracked_product(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A ``covers:`` entry outside the tracked product → warning only.
 
-    The off-tree path must NOT be added to ``missing_covers`` (which
+    The off-tree path must NOT be reported as missing (which
     would trigger exit 2). A warning lands on stderr instead.
     """
     repo = _setup_repo(tmp_path)

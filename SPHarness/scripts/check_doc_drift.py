@@ -109,8 +109,8 @@ def _parse_frontmatter(path: Path) -> dict[str, Any] | None:
     """Return the YAML frontmatter of ``path`` as a dict, or ``None`` when its first line is not ``---``.
 
     Raises ``ValueError`` (or ``yaml.YAMLError``) if the frontmatter
-    can't be parsed — main()'s scan loop turns those into the
-    ``malformed_frontmatter`` bucket.
+    can't be parsed — the scan of the docs counts the page as
+    malformed.
 
     Robust to:
     - UTF-8 BOM (``utf-8-sig``).
