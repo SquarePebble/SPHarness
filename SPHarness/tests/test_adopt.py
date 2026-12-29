@@ -393,25 +393,28 @@ def _printed(said: list[str], after: str) -> str:
 
 
 @pytest.mark.parametrize(
-    ("way", "again", "other"),
+    ("way", "read", "again", "other"),
     [
-        ("go on", False, False),
-        ("go on", True, False),
-        ("go on", True, True),
-        ("start another one", False, False),
-        ("start another one", True, False),
+        ("go on", False, False, False),
+        ("go on", True, True, False),
+        ("go on", False, True, True),
+        ("start another one", False, False, False),
+        ("start another one", False, True, False),
+        ("start another one", True, False, False),
     ],
 )
-def test_an_adoption_started_on_its_branch(make: Make, way: str, again: bool, other: bool) -> None:
-    """Back on the branch of the project, each of the two ways that the refusal prints works, also when the line was
-    typed ``again``, and beside an ``other`` submodule. Deleting the branch loses what was written there: it says so."""
+def test_an_adoption_started_on_its_branch(make: Make, way: str, read: bool, again: bool, other: bool) -> None:
+    """Back on the branch of the project, each of the two ways that the refusal prints works: with the rights ``read``
+    and committed, or left as a run leaves them, which git carries along; when the line was typed ``again``; beside an
+    ``other`` submodule. Deleting the branch loses what was written there: it says so."""
     bare = make("bare" if other else "adopted")
     if other:
         bare.shell(f"git submodule add file://{bare.harness.origin} lib")
         bare.commit()
         bare.add()
         bare.run()
-    bare.commit("the rights, read")
+    if read:
+        bare.commit("the rights, read")
     bare.git("switch", "-q", SAMPLE_BASE)
     if again:
         bare.add()
@@ -425,7 +428,7 @@ def test_an_adoption_started_on_its_branch(make: Make, way: str, again: bool, ot
     bare.run()
     assert bare.git("branch", "--show-current") == BRANCH
     assert bare.git("log", "--format=%s", f"{SAMPLE_BASE}..{BRANCH}").splitlines() == (
-        ["the rights, read", "Add the harness"] if way == "go on" else ["Add the harness"]
+        ["the rights, read", "Add the harness"] if read and way == "go on" else ["Add the harness"]
     )
 
 
@@ -439,14 +442,24 @@ def _rights_elsewhere(adoption: Adoption) -> None:
     (adoption.root / RIGHTS).symlink_to("../rights.json")
 
 
+def _ignore_elsewhere(adoption: Adoption) -> None:
+    (adoption.root / ".gitignore").rename(adoption.root / "ignored.txt")
+    (adoption.root / ".gitignore").symlink_to("ignored.txt")
+
+
 def _docs_a_submodule(adoption: Adoption) -> None:
     adoption.shell(f"git submodule add file://{adoption.harness.origin} docs")
 
 
 @pytest.mark.parametrize(
     ("change", "named"),
-    [(_claude_elsewhere, ".claude"), (_rights_elsewhere, RIGHTS), (_docs_a_submodule, "docs")],
-    ids=["linked-directory", "linked-settings", "submodule"],
+    [
+        (_claude_elsewhere, ".claude"),
+        (_rights_elsewhere, RIGHTS),
+        (_ignore_elsewhere, ".gitignore"),
+        (_docs_a_submodule, "docs"),
+    ],
+    ids=["linked-directory", "linked-settings", "linked-gitignore", "submodule"],
 )
 def test_a_place_that_git_cannot_commit_is_refused(
     bare: Adoption, change: Callable[[Adoption], None], named: str
@@ -546,6 +559,38 @@ def test_a_change_of_ones_own_on_the_branch(adoption: Adoption) -> None:
     adoption.run()
     _untracked(adoption)
     assert GIVE_UP not in adoption.refused()
+
+
+def test_a_change_inside_another_submodule_is_put_aside_there(bare: Adoption) -> None:
+    """A stash of the project would keep nothing of it, and the next run would be refused the same."""
+    bare.shell(f"git submodule add file://{bare.harness.origin} lib")
+    bare.commit()
+    bare.add()
+    bare.git("switch", "-q", "-c", BRANCH)
+    bare.put("lib/built.txt", "a product\n")
+    said = bare.refused()
+    assert "the tree is not clean: lib" in said[0]
+    assert not [line for line in said if "git stash" in line]
+    assert any(line.startswith("  lib is a submodule: ") for line in said)
+
+
+@pytest.mark.on_machine
+def test_a_directory_whose_name_has_other_capitals(bare: Adoption) -> None:
+    """On a disk that ignores them, git would not see the skeletons written there. What is printed, followed, works."""
+    bare.put("Docs/guide.md", "A guide.\n")
+    if not (bare.root / "docs").exists():
+        pytest.skip("this disk tells capitals apart: the two are two directories")
+    bare.commit()
+    bare.add()
+    said = bare.refused()
+    assert said[0].startswith("error: Docs: its name must be docs")
+    [rename] = [line.partition(": ")[2] for line in said if line.startswith("Then rename Docs: ")]
+    bare.shell("\n".join([*_commands(said), rename]))
+    bare.commit()
+    bare.add()
+    bare.run()
+    assert "docs/project/rules.md" in bare.committed()
+    assert bare.status() == [f" M {RIGHTS}"]
 
 
 # --------------------------------------------------------------------------- #

@@ -76,7 +76,8 @@ the link, both are left. So is an entry file that cannot be read, that ends in a
 whose name has other capitals, such as `claude.md`: the line says what to do.
 
 It refuses, before its question, a project where `.claude`, `.github` or another directory that it writes
-in is a link or a submodule: git could not commit the files there.
+in is a link or a submodule, or has other capitals in its name, such as `Docs`: git could not commit the
+files there.
 
 A file that the project's `.gitignore` hides is written, left out of the commit, and named with
 the pattern, `not committed: …`, by each run until the pattern is corrected.

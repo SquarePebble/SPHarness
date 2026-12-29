@@ -220,8 +220,11 @@ def _another_adoption(root: Path) -> Refused:
         go_on += ["To go on with it:", f"  git switch {BRANCH} && {COMMAND}"]
     go_on += [
         f'To start another one, delete it, which loses all that was written on it ({PAGE}, "Give an adoption up"), then go on:',
-        f"  git branch -D {BRANCH}",
     ]
+    if _changed(root, sync_project.SETTINGS):
+        # A run leaves the rights out of its commit, and git carries them from branch to branch: the tree is not clean.
+        go_on.append(f"  git stash push --include-untracked -m 'the rights of the adoption' -- {sync_project.SETTINGS}")
+    go_on.append(f"  git branch -D {BRANCH}")
     go_on.append(f"  {COMMAND if staged else _line(root)}")
     return Refused([f"the branch {BRANCH} exists, and it is not the current one: an adoption was started there"], go_on)
 
@@ -317,6 +320,23 @@ def _foreign(root: Path) -> list[str]:
     return [path for path in _changed(root, ".", f":(exclude){harness_env.VENV.as_posix()}") if path not in own]
 
 
+def _real_name(directory: Path, name: str) -> str | None:
+    """The real name of what answers to ``name`` in ``directory`` on a disk that ignores the case of letters, when it is
+    another."""
+    if not (directory / name).exists():
+        return None
+    names = os.listdir(directory)
+    return None if name in names else next((there for there in names if there.lower() == name.lower()), None)
+
+
+def _other_capitals(root: Path) -> dict[str, str]:
+    """The directories in which the script writes and that are there under a name with other capitals, each with the name
+    that they must have: git would not see the files under the name that the script gives them."""
+    parents = {parent for path in _own_paths() for parent in Path(path).parents if parent.name}
+    real = ((parent, _real_name(root / parent.parent, parent.name)) for parent in sorted(parents))
+    return {(parent.parent / name).as_posix(): parent.as_posix() for parent, name in real if name is not None}
+
+
 def _out_of_reach(root: Path) -> dict[str, str]:
     """What stands between the project and the files that the script writes, each with why: git follows no link to a
     directory, and commits nothing of the project inside another submodule. The files that the sync changes in place must
@@ -372,22 +392,34 @@ def _check(root: Path) -> Ready:
         causes.append(
             "the agents' rights need a yes typed in a terminal, and the input is not one: run this in a terminal"
         )
+    capitals = _other_capitals(root)
+    causes += [f"{real}: its name must be {wanted}, where the harness writes" for real, wanted in capitals.items()]
     foreign = _foreign(root)
     if foreign:
         causes.append(f"the tree is not clean: {_some(foreign)}")
-        if adopting:
-            alone = "" if committed else ", and nothing else, for the harness is not committed yet"
-            go_on = [
-                f"Commit or stash these changes{alone}, for example:",
-                f"  git stash push --include-untracked -- {shlex.join(foreign)}",
-                f"Then run: {COMMAND}",
-            ]
-        else:
-            go_on = [
-                "Undo the line first, with the commands below: a commit or a stash made before would take the harness too.",
-                "Then commit or stash your changes, and type the line again:",
-                f"  {_line(root)}",
-            ]
+    # Git keeps no change of what is inside another submodule: it is put aside there.
+    inside = [path for path in foreign if path in _sections(root)]
+    within = [f"  {path} is a submodule: commit, stash or clean its changes inside it" for path in inside]
+    if foreign and adopting:
+        ours = [path for path in foreign if path not in inside]
+        alone = "" if committed else ", and nothing else, for the harness is not committed yet"
+        go_on = [
+            f"Commit or stash these changes{alone}, for example:",
+            *([f"  git stash push --include-untracked -- {shlex.join(ours)}"] if ours else []),
+            *within,
+            f"Then run: {COMMAND}",
+        ]
+    elif foreign or (capitals and not committed):
+        go_on = [
+            "Undo the line first, with the commands below: a commit or a stash made before would take the harness too.",
+            *(
+                f"Then rename {real}: git mv {real} {real}.new && git mv {real}.new {wanted}"
+                for real, wanted in capitals.items()
+            ),
+            "Then commit or stash your changes, and type the line again:",
+            *within,
+            f"  {_line(root)}",
+        ]
     if causes:
         raise Refused(causes, go_on)
     return Ready(repository, rights)
@@ -549,21 +581,12 @@ def _entry_file(root: Path, name: str, wanted: str) -> None:
         print(f"left: {name} — it ends inside a block of code that is not closed: close it, and add the line {wanted}")
 
 
-def _other_case(root: Path, name: str) -> str | None:
-    """The real name of the file that answers to ``name`` on a disk that ignores the case of letters, when it is
-    another."""
-    names = os.listdir(root)
-    if name in names or not (root / name).exists():
-        return None
-    return next((there for there in names if there.lower() == name.lower()), None)
-
-
 def _entry_files(root: Path) -> None:
     """A link is left, and named: the page that it leads to is another tool's, or would import itself."""
     agents, claude = (name for name, _ in check_project.ENTRY_FILES)
     linked = {name: os.readlink(root / name) for name in (agents, claude) if (root / name).is_symlink()}
     for name, wanted in check_project.ENTRY_FILES:
-        real = _other_case(root, name)
+        real = _real_name(root, name)
         if real is not None:
             print(f"left: {name} — it is there under the name {real}: rename it, and add the line {wanted}")
         elif name in linked:
