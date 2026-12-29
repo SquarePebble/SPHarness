@@ -488,10 +488,11 @@ def _unfinished_merge(path: str) -> list[str]:
     return [f"  {path} is a submodule in a merge that is not finished: finish the merge, or give it up, first"]
 
 
-def _settle_inside(root: Path, holder: str) -> list[str]:
+def _settle_inside(root: Path, holder: str, *, moving: bool) -> list[str]:
     """What to do with the changes inside the submodule ``holder``, in lines: its own files, then the submodules that it
     has, which nothing done in ``holder`` alone reaches. Each goes back to what ``holder`` records. Nothing when it is
-    clean, or not there."""
+    clean, or not there. ``moving``: ``holder`` itself may go to another commit next, which one that is missing, filled
+    again, could be in the way of."""
     if not (root / holder / ".git").exists():
         return []
     # What the project hides would still stop an update.
@@ -519,9 +520,11 @@ def _settle_inside(root: Path, holder: str) -> list[str]:
         if module.merging:
             lines += _unfinished_merge(path)
         elif module.known:
-            lines += _settle_inside(root, path)
-            if module.moved or module.staged != "." or module.there != "M":
-                lines += _put_back(root, holder, name, module, sections.get(name))
+            elsewhere = module.moved or module.staged != "."
+            lines += _settle_inside(root, path, moving=moving or elsewhere)
+            if elsewhere or module.there != "M":
+                missing = not os.path.lexists(str(root / path))
+                lines += _put_back(root, holder, name, module, None if moving and missing else sections.get(name))
     return lines
 
 
@@ -576,17 +579,20 @@ def _way_back(root: Path, holder: str, name: str, module: Module, section: str |
     for nested, commit in now.items():
         inside = f"{path}/{nested}"
         if then is None:
+            brought = _registered(root / path, _sections(root / path).get(nested))
+            other = "or delete it" if brought else "for no command brings it back"
             first += [
-                f"  First empty {inside}: move what it holds out of the project, or delete it. The recorded commit of {path}",
-                "  is not known there, and may hold something else in that place; else the command fills it again.",
+                f"  First empty {inside}, and keep its directory: move what it holds out of the project, {other}.",
+                f"  The recorded commit of {path} is not known there, and may hold something else in that place"
+                + ("; else the command fills it again." if brought else "."),
             ]
         elif nested in then:
             if then[nested] != commit and not _registered(root / path, sections.get(nested)):
                 steps += _checkout(root, inside, then[nested])
         elif _in_the_way(root / path, module.recorded, nested):
             first += [
-                f"  First empty {inside}: move what it holds out of the project, or delete it. The recorded commit of {path}",
-                "  holds something else in that place, which git does not write over it.",
+                f"  First empty {inside}, and keep its directory: move what it holds out of the project, or delete it.",
+                f"  The recorded commit of {path} holds something else in that place, which git does not write over it.",
             ]
         else:
             last += [
@@ -660,7 +666,7 @@ def _settle(root: Path, path: str, module: Module, *, alone: bool) -> list[str]:
             f"  {path} is a submodule, and something else is in its place. To commit that:",
             _shown_command(_in("", "commit", "-m", f"Replace {path}", "--", *paths)),
         ]
-    lines = _settle_inside(root, path)
+    lines = _settle_inside(root, path, moving=module.moved or module.staged != ".")
     if gone or replaced:
         lines += _put_back(root, "", path, module, section)
     if not module.known:

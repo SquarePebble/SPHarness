@@ -766,6 +766,20 @@ def _behind_a_known_one_with_files_there(bare: Adoption) -> None:
     bare.shell("git -C lib fetch -q")
 
 
+def _behind_one_with_files_there_and_nothing_here(bare: Adoption) -> None:
+    """Filled again, ``sub`` would be in the way of the files."""
+    _behind_one_with_files_there(bare)
+    shutil.rmtree(bare.root / "lib/sub")
+
+
+def _undeclared_nested_and_behind(bare: Adoption) -> None:
+    """What ``lib/sub`` holds is nowhere else: no command brings it back."""
+    _undeclared_nested_in_lib(bare)
+    newer = bare.harness.version({"newer.txt": "newer\n"})
+    bare.git("update-index", "--cacheinfo", f"160000,{newer},lib")
+    bare.git("commit", "-q", "-m", "move lib")
+
+
 def _behind_one_that_moves_an_undeclared_nested_one(bare: Adoption) -> None:
     """A recursive update passes over ``sub``."""
     _undeclared_nested_in_lib(bare)
@@ -822,6 +836,8 @@ KEEP, BACK, CHECKOUT = ["commit"], ["submodule update"], ["checkout"]
         (_behind_one_that_moves_the_nested_one, True, True, BACK, BACK),
         (_behind_one_with_files_there, True, True, BACK, BACK),
         (_behind_a_known_one_with_files_there, True, True, BACK, BACK),
+        (_behind_one_with_files_there_and_nothing_here, True, True, ["mkdir", *BACK], ["mkdir", *BACK]),
+        (_undeclared_nested_and_behind, True, True, BACK, BACK),
         (_behind_one_that_moves_an_undeclared_nested_one, True, True, CHECKOUT, CHECKOUT),
         (_behind_with_an_edit_that_git_hides, True, True, ["stash", *BACK], ["stash", *BACK]),
         (_lib_replaced, True, True, BACK, BACK),
@@ -844,7 +860,14 @@ KEEP, BACK, CHECKOUT = ["commit"], ["submodule update"], ["checkout"]
             "edited-and-removal-staged",
         ),
         *("nested-one-kept", "nested-one-left", "nested-one-dropped", "nested-one-moved"),
-        *("nested-one-now-files", "nested-one-now-files-known", "nested-undeclared-moved", "edit-hidden"),
+        *(
+            "nested-one-now-files",
+            "nested-one-now-files-known",
+            "nested-one-now-files-and-missing",
+            "nested-undeclared-behind",
+            "nested-undeclared-moved",
+            "edit-hidden",
+        ),
         *("replaced", "removed", "removal-staged"),
         *("added", "added-on-the-project-s-branch", "added-then-removed"),
     ],
@@ -886,7 +909,8 @@ def test_another_submodule_is_settled_as_printed(
     recorded = bare.git("rev-parse", "HEAD:lib") if known else ""
     inside = bare.git("-C", "lib", "rev-parse", "HEAD") if (bare.root / "lib").is_dir() else ""
     # What is said to be done by hand, before the command or after it.
-    if any(line.startswith("  First empty lib/sub: ") for line in said):
+    if emptied := [line for line in said if line.startswith("  First empty lib/sub, and keep its directory: ")]:
+        assert ("or delete it" in emptied[0]) == (change is not _undeclared_nested_and_behind)
         shutil.rmtree(bare.root / "lib/sub")
         (bare.root / "lib/sub").mkdir()
     bare.shell("\n".join(command for kind, command in zip(kinds, commands, strict=True) if kind in followed))
