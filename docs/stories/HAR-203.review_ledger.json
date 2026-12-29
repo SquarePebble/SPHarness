@@ -108,6 +108,27 @@
         "F-020": "resolved",
         "F-021": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "19e3198782ca5e6859ed6ca010a45f58679eff4c",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-032": "new",
+        "F-033": "new",
+        "F-034": "new",
+        "F-029": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1241,7 +1262,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -1256,6 +1277,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:224"
         }
       ]
     },
@@ -1321,6 +1348,108 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:224",
+      "title": "`_another_adoption`: the new filter `path not in (NAME, MODULES)` never excludes the harness when the index does not hold it",
+      "note": "Brought by the fix of F-029, whose own case is solved. `_changed` keeps git's trailing slash, so the printed stash names SPHarness/ after every finished run, even when nothing is to set aside. Not must-fix: by the reviewer's own run, git skips that path, nothing is lost and the next printed commands work. Compare without the trailing slash, and test that no printed stash names SPHarness.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:224",
+      "reproduces_when": "a run ends normally on sph-adoption; the person does git switch main, where the index no longer holds SPHarness and git status shows it as `?? SPHarness/`, then runs python3 SPHarness/scripts/adopt.py",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-033",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:224",
+      "title": "`_another_adoption`: files that only the adoption's own `.gitignore` block hides are not set aside",
+      "note": "Not must-fix, unlike F-029: these files come from other commands run after the adoption, while the contract speaks of what the script left uncommitted; nothing is lost, and the refusal prints a way out (undo, stash, the line again). Choice: the printed stash also takes the untracked files that the harness's .gitignore block hides on the branch, .sph/venv aside, and the contract says so. Set aside: counting these files as the harness's own off the branch, which would change the contract's definition of a clean tree.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:322",
+      "reproduces_when": "on sph-adoption, with the harness committed, the person runs render_agents.py as install.md says; they do git switch main, run adopt.py, then follow the commands of \"To start another one\": the last one is refused, for .claude/agents/sph-*.md make the tree not clean",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-034",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/adopt.py:228",
+      "title": "`_another_adoption`: the person's own uncommitted edit of a shared file is stashed under the name \"files of the adoption\"",
+      "note": "Real but harmless: the printed command names the file before the person runs it, and the stash keeps the edit. Only its label is inexact.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:224",
+      "reproduces_when": "after a finished run, the person is back on main, edits CLAUDE.md there without committing, runs adopt.py, then follows the commands of \"To start another one\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
