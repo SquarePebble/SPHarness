@@ -221,9 +221,11 @@ def _another_adoption(root: Path) -> Refused:
     go_on += [
         f'To start another one, delete it, which loses all that was written on it ({PAGE}, "Give an adoption up"), then go on:',
     ]
-    if _changed(root, sync_project.SETTINGS):
-        # A run leaves the rights out of its commit, and git carries them from branch to branch: the tree is not clean.
-        go_on.append(f"  git stash push --include-untracked -m 'the rights of the adoption' -- {sync_project.SETTINGS}")
+    left = [path for path in _changed(root, *_own_paths()) if path not in (NAME, MODULES)]
+    if left:
+        # A run leaves the rights out of its commit, and one that stopped before it leaves all that it wrote: git carries
+        # them from branch to branch, and the tree is not clean.
+        go_on.append(f"  git stash push --include-untracked -m 'files of the adoption' -- {shlex.join(left)}")
     go_on.append(f"  git branch -D {BRANCH}")
     go_on.append(f"  {COMMAND if staged else _line(root)}")
     return Refused([f"the branch {BRANCH} exists, and it is not the current one: an adoption was started there"], go_on)

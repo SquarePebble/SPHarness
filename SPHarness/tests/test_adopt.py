@@ -316,11 +316,17 @@ def test_a_run_cut_in_the_middle_is_finished(adoption: Adoption, monkeypatch: py
     assert set(LABELS) <= set(adoption.github.labels)
 
 
-def test_a_commit_that_a_hook_refuses_is_made_by_hand(adoption: Adoption) -> None:
+def _wants_a_type(adoption: Adoption) -> Path:
+    """A hook of the project that refuses the message of the script."""
     hook = adoption.root / ".git" / "hooks" / "commit-msg"
     hook.parent.mkdir(exist_ok=True)
     hook.write_text('#!/bin/sh\ngrep -q "^chore: " "$1" || { echo "a type is missing" >&2; exit 1; }\n')
     hook.chmod(0o755)
+    return hook
+
+
+def test_a_commit_that_a_hook_refuses_is_made_by_hand(adoption: Adoption) -> None:
+    _wants_a_type(adoption)
     _, said = adoption.run(code=1)
     assert "a type is missing" in said[0]
     assert said[-1] == GIVE_UP
@@ -430,6 +436,20 @@ def test_an_adoption_started_on_its_branch(make: Make, way: str, read: bool, aga
     assert bare.git("log", "--format=%s", f"{SAMPLE_BASE}..{BRANCH}").splitlines() == (
         ["the rights, read", "Add the harness"] if read and way == "go on" else ["Add the harness"]
     )
+
+
+@pytest.mark.parametrize("way", ["go on", "start another one"])
+def test_an_adoption_that_stopped_before_its_commit(adoption: Adoption, way: str) -> None:
+    """Git carries all that the run wrote back to the branch of the project: each way that is printed still works."""
+    hook = _wants_a_type(adoption)
+    adoption.run(code=1)
+    hook.unlink()
+    adoption.git("switch", "-q", SAMPLE_BASE)
+    said = adoption.refused()
+    adoption.shell(_printed(said, f"To {way}"))
+    adoption.run()
+    assert SKELETONS | {"SPHarness", "CLAUDE.md", ".gitignore"} <= adoption.committed()
+    assert adoption.status() == [f" M {RIGHTS}"]
 
 
 def _claude_elsewhere(adoption: Adoption) -> None:
