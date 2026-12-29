@@ -196,6 +196,26 @@
         "F-044": "new",
         "F-039": "resolved"
       }
+    },
+    {
+      "n": 8,
+      "head": "9447d05fe728bbcf73e656817f6f7a840eb33929",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-045": "new",
+        "F-043": "resolved",
+        "F-032": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -1446,6 +1466,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 8,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-correctness-hunter (C-1)"
         }
       ]
     },
@@ -1823,7 +1849,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 7,
       "history": [
@@ -1838,6 +1864,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 8,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:526"
         }
       ]
     },
@@ -1869,6 +1901,40 @@
         },
         {
           "round": 7,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-045",
+      "round": 8,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/adopt.py:513",
+      "title": "`_settle_inside`: the script refuses a second time when `lib/sub` is not cloned but holds loose files and `lib` is behind",
+      "note": "Hypothetical: it needs a nested submodule whose clone was deleted and replaced by loose files, in a `lib` that is behind. It is close to F-044, but the effect differs: one more refusal, whose stash works, and nothing is lost.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 8,
+      "history": [
+        {
+          "round": 8,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 8,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
