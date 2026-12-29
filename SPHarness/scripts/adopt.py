@@ -138,9 +138,9 @@ def _branch_exists(root: Path) -> bool:
     return _git(root, "show-ref", "--verify", "--quiet", f"refs/heads/{BRANCH}").returncode == 0
 
 
-def _sections(top: Path, *, last: bool = False) -> dict[str, str]:
-    """The submodules that ``.gitmodules`` declares, or did in the ``last`` commit: the section of each, by its path."""
-    source = ["--blob", f"HEAD:{MODULES}"] if last else ["-f", str(top / MODULES)]
+def _sections(top: Path, commit: str = "") -> dict[str, str]:
+    """The submodules that ``.gitmodules`` declares, or the one of ``commit``: the section of each, by its path."""
+    source = ["--blob", f"{commit}:{MODULES}"] if commit else ["-f", str(top / MODULES)]
     listed = _git(top, "config", *source, "--get-regexp", r"^submodule\..*\.path$").stdout
     pairs = (line.partition(" ") for line in listed.splitlines())
     return {path: key[: -len(".path")] for key, _, path in pairs}
@@ -316,9 +316,13 @@ def _repository(root: Path) -> tuple[str, str]:
     )
 
 
-def _changed(root: Path, *paths: str) -> list[str]:
+# Shows what a project hides of its submodules, by the setting ``ignore`` of each.
+_ALL_INSIDE = "--ignore-submodules=none"
+
+
+def _changed(root: Path, *paths: str, options: tuple[str, ...] = ()) -> list[str]:
     """What ``git status`` shows of ``paths``, each file by its path."""
-    shown = _git(root, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--", *paths)
+    shown = _git(root, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", *options, "--", *paths)
     if shown.returncode != 0:
         raise StepFailed(f"git status failed: {_said(shown)}")
     return [entry[3:] for entry in shown.stdout.split("\0") if entry]
@@ -430,15 +434,14 @@ class Module(NamedTuple):
     staged: str  # what changed in the index, ``git status``'s letter, "." for nothing
     there: str  # what changed in the tree since
     moved: bool  # another commit is checked out than the one of the index
-    edited: str  # "M" when files of it changed, or a submodule of its own, then "U" when it has new files; ".", if not
     known: bool  # the last commit holds it as a submodule
     recorded: str  # the commit that the last commit holds
 
 
-def _submodules(where: Path) -> dict[str, Module]:
+def _submodules(where: Path, *options: str) -> dict[str, Module]:
     """The submodules that make the tree ``where`` not clean, by their path: what git holds as one in its index or its
     last commit, whatever ``.gitmodules`` declares."""
-    shown = _git(where, "status", "--porcelain=v2", "-z", "--untracked-files=all", "--no-renames")
+    shown = _git(where, "status", "--porcelain=v2", "-z", "--untracked-files=all", "--no-renames", *options)
     if shown.returncode != 0:
         raise StepFailed(f"git status failed: {_said(shown)}")
     found = {}
@@ -450,7 +453,7 @@ def _submodules(where: Path) -> dict[str, Module]:
         _, changed, inside, mode, _, _, recorded, *_, path = entry.split(" ", 10 if merging else 8)
         if inside.startswith("S"):
             known = mode == harness_submodule.MODE
-            found[path] = Module(merging, changed[0], changed[1], inside[1] == "C", inside[2:], known, recorded)
+            found[path] = Module(merging, changed[0], changed[1], inside[1] == "C", known, recorded)
     return found
 
 
@@ -480,11 +483,15 @@ def _unfinished_merge(path: str) -> list[str]:
 
 def _settle_inside(root: Path, holder: str) -> list[str]:
     """What to do with the changes inside the submodule ``holder``, in lines: its own files, then the submodules that it
-    has, which nothing done in ``holder`` alone reaches. Each goes back to what ``holder`` records."""
-    nested = _submodules(root / holder)
-    own = [path for path in _changed(root / holder) if path.rstrip("/") not in nested]
+    has, which nothing done in ``holder`` alone reaches. Each goes back to what ``holder`` records. Nothing when it is
+    clean, or not there."""
+    if not (root / holder / ".git").exists():
+        return []
+    # What the project hides would still stop an update.
+    nested = _submodules(root / holder, _ALL_INSIDE)
+    own = [path for path in _changed(root / holder, options=(_ALL_INSIDE,)) if path.rstrip("/") not in nested]
     # A stash puts back the .gitmodules of the last commit.
-    sections = _sections(root / holder, last=True)
+    sections = _sections(root / holder, "HEAD")
     lines = []
     for name, module in nested.items():
         if not module.known and not module.merging:
@@ -505,23 +512,39 @@ def _settle_inside(root: Path, holder: str) -> list[str]:
         if module.merging:
             lines += _unfinished_merge(path)
         elif module.known:
-            if _has_changes(root, path, module):
-                lines += _settle_inside(root, path)
+            lines += _settle_inside(root, path)
             if module.moved or module.staged != "." or module.there != "M":
                 lines += _put_back(root, holder, name, module, sections.get(name))
     return lines
 
 
-def _has_changes(root: Path, path: str, module: Module) -> bool:
-    """Whether the submodule ``path`` is to be settled inside. Git says nothing of the inside of one that its index holds
-    no more."""
-    return (root / path / ".git").exists() and (module.edited != ".." or module.staged == "D")
+def _held(where: Path, commit: str) -> dict[str, str] | None:
+    """The submodules that ``commit`` holds in the repository ``where``: the commit of each, by its path. ``None`` when
+    it is not known there."""
+    listed = _git(where, "ls-tree", "-r", "-z", commit)
+    if listed.returncode != 0:
+        return None
+    entries = [entry.partition("\t") for entry in listed.stdout.split("\0")]
+    return {path: entry.split()[2] for entry, _, path in entries if entry.startswith(f"{harness_submodule.MODE} ")}
 
 
-def _way_back(root: Path, holder: str, name: str, module: Module, section: str | None) -> str:
-    """The command that puts the submodule ``name`` of ``holder`` as the last commit there records it. ``section``: its
-    own in ``.gitmodules``, ``None`` when it is not declared: git then does not know where it comes from."""
+def _registered(where: Path, section: str | None) -> bool:
+    """Whether an update in ``where`` reaches the submodule of ``section``: it passes over the others."""
+    return section is not None and _git(where, "config", "--get", f"{section}.url").returncode == 0
+
+
+def _checkout(root: Path, path: str, commit: str) -> list[str]:
+    """The steps that check out ``commit`` in the repository ``path``, which may not know it yet."""
+    known = _git(root / path, "cat-file", "-e", f"{commit}^{{commit}}").returncode == 0
+    return [*([] if known else [_in(path, "fetch")]), _in(path, "checkout", commit)]
+
+
+def _way_back(root: Path, holder: str, name: str, module: Module, section: str | None) -> list[str]:
+    """The command that puts the submodule ``name`` of ``holder`` as the last commit there records it, then what it
+    leaves to do by hand, in lines. ``section``: its own in ``.gitmodules``, ``None`` when it is not declared: git then
+    does not know where it comes from."""
     path = f"{holder}/{name}" if holder else name
+    clone = (root / path / ".git").exists()
     steps = []
     if module.staged != "." and module.known:
         # An update obeys the index, where what is staged would stay.
@@ -530,18 +553,40 @@ def _way_back(root: Path, holder: str, name: str, module: Module, section: str |
         steps.append(shlex.join(["rm", "-rf", path]))
     if section is not None:
         # An update passes over one that the configuration does not know, and may be set to another way than a checkout.
-        if _git(root / holder, "config", "--get", f"{section}.url").returncode != 0:
+        if not _registered(root / holder, section):
             steps.append(_in(holder, "submodule", "init", "--", name))
         steps.append(_in(holder, "submodule", "update", "--checkout", "--recursive", "--", name))
-    elif (root / path / ".git").exists():
-        if _git(root / path, "cat-file", "-e", f"{module.recorded}^{{commit}}").returncode != 0:
-            steps.append(_in(path, "fetch"))
-        steps.append(_in(path, "checkout", module.recorded))
+    elif clone:
+        steps += _checkout(root, path, module.recorded)
         steps.append(_in(path, "submodule", "update", "--checkout", "--recursive"))
     else:
         # To git, an empty directory is a submodule that was not asked for.
         steps.append(shlex.join(["mkdir", "-p", path]))
-    return _shown_command(*steps)
+    now, then = _nested_clones(root, path), _held(root / path, module.recorded) if clone else {}
+    sections = _sections(root / path, module.recorded) if clone else {}
+    lines = []
+    for nested, commit in now.items():
+        if then is None or nested not in then:
+            said = (
+                f"does not hold {path}/{nested}: git"
+                if then is not None
+                else f"may not hold {path}/{nested}: if so, git"
+            )
+            lines += [
+                f"  The recorded commit of {path} {said} leaves it there. Once back,",
+                f"  move {path}/{nested} out of the project, or delete it.",
+            ]
+        elif then[nested] != commit and not _registered(root / path, sections.get(nested)):
+            steps += _checkout(root, f"{path}/{nested}", then[nested])
+    return [_shown_command(*steps), *lines]
+
+
+def _nested_clones(root: Path, path: str) -> dict[str, str]:
+    """The submodules that the commit checked out in ``path`` holds, and that are there: the commit of each."""
+    if not (root / path / ".git").exists():
+        return {}
+    held = _held(root / path, "HEAD") or {}
+    return {nested: commit for nested, commit in held.items() if (root / path / nested / ".git").exists()}
 
 
 def _put_back(root: Path, holder: str, name: str, module: Module, section: str | None) -> list[str]:
@@ -556,7 +601,7 @@ def _put_back(root: Path, holder: str, name: str, module: Module, section: str |
     else:
         said = f"{path} is a submodule at another commit than the one that {holder} records. To go back to that one"
     left = f", which leaves behind a commit made inside {path}" if clone else ""
-    return [f"  {said}{left}:", _way_back(root, holder, name, module, section)]
+    return [f"  {said}{left}:", *_way_back(root, holder, name, module, section)]
 
 
 def _settle(root: Path, path: str, module: Module, *, alone: bool) -> list[str]:
@@ -581,16 +626,19 @@ def _settle(root: Path, path: str, module: Module, *, alone: bool) -> list[str]:
             ]
         return [*said, _shown_command(_in("", "commit", "-m", f"Remove {path}", "--", *paths))]
     if gone and not section:
+        # Git takes nothing out of its index while .gitmodules has a change that is not staged. The undo may remove it.
+        changed = (alone or modules) and _git(root, "diff", "--quiet", "--", MODULES).returncode != 0
+        stage = [_in("", "add", "--", MODULES)] if changed else []
         return [
             f"  {path} is a submodule that was added, then removed. To forget it:",
-            _shown_command(_in("", "rm", "--cached", "--", path)),
+            _shown_command(*stage, _in("", "rm", "--cached", "--", path)),
         ]
     if replaced and not section:
         return [
             f"  {path} is a submodule, and something else is in its place. To commit that:",
             _shown_command(_in("", "commit", "-m", f"Replace {path}", "--", *paths)),
         ]
-    lines = _settle_inside(root, path) if _has_changes(root, path, module) else []
+    lines = _settle_inside(root, path)
     if gone or replaced:
         lines += _put_back(root, "", path, module, section)
     if not module.known:
@@ -605,7 +653,7 @@ def _settle(root: Path, path: str, module: Module, *, alone: bool) -> list[str]:
             lines += [
                 f"  {path} is a submodule behind the commit that the project records, a newer one. To go to that one, which",
                 f"  leaves behind a commit made inside {path}:",
-                back,
+                *back,
             ]
         else:
             lines += [
@@ -613,7 +661,7 @@ def _settle(root: Path, path: str, module: Module, *, alone: bool) -> list[str]:
                 "  its place:",
                 _shown_command(_in("", "commit", "-m", f"Move {path}", "--", path)),
                 f"  or to go back to the recorded one, which leaves behind a commit made inside {path}:",
-                back,
+                *back,
             ]
     return lines
 

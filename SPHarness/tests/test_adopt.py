@@ -735,6 +735,37 @@ def _edited_and_staged_as_removed(bare: Adoption) -> None:
     _lib_staged_as_removed(bare)
 
 
+def _commit_that_adds_a_nested_one(bare: Adoption) -> None:
+    """The recorded commit of ``lib`` does not hold ``sub``."""
+    bare.shell(f"git -C lib submodule --quiet add file://{bare.harness.origin} sub && git -C lib commit -q -m sub")
+
+
+def _behind_one_that_drops_the_nested_one(bare: Adoption) -> None:
+    """Nor does the newer one, which ``lib`` does not know yet."""
+    _nested_in_lib(bare)
+    newer = commit_on(bare.harness.origin, SAMPLE_BASE, {".gitmodules": None, "sub": None})
+    bare.git("update-index", "--cacheinfo", f"160000,{newer},lib")
+    bare.git("commit", "-q", "-m", "move lib")
+
+
+def _behind_one_that_moves_an_undeclared_nested_one(bare: Adoption) -> None:
+    """A recursive update passes over ``sub``."""
+    _undeclared_nested_in_lib(bare)
+    bare.shell("git -C lib/sub commit -q --allow-empty -m newer && git -C lib commit -q -m sub -- sub")
+    bare.git("commit", "-q", "-m", "move lib", "--", "lib")
+    bare.shell("git -C lib checkout -q HEAD^ && git -C lib/sub checkout -q HEAD^")
+
+
+def _behind_with_an_edit_that_git_hides(bare: Adoption) -> None:
+    """The newer commit changes the file that is edited: git refuses to update over it."""
+    bare.git("config", "-f", ".gitmodules", "submodule.lib.ignore", "dirty")
+    bare.git("add", ".gitmodules")
+    newer = bare.harness.version({"VERSION": "2\n"})
+    bare.git("update-index", "--cacheinfo", f"160000,{newer},lib")
+    bare.git("commit", "-q", "-m", "move lib")
+    bare.put("lib/VERSION", "mine\n")
+
+
 def _nothing(bare: Adoption) -> None:
     """``lib`` is what the case leaves out of the last commit."""
 
@@ -767,6 +798,11 @@ KEEP, BACK, CHECKOUT = ["commit"], ["submodule update"], ["checkout"]
         (_undeclared_nested_and_removed, True, True, ["mkdir"], ["mkdir"]),
         (_nested_just_added, True, True, ["rm", "stash"], ["rm", "stash"]),
         (_edited_and_staged_as_removed, True, True, ["stash", *BACK], ["stash", *BACK]),
+        (_commit_that_adds_a_nested_one, True, True, KEEP + BACK, KEEP),
+        (_commit_that_adds_a_nested_one, True, True, KEEP + BACK, BACK),
+        (_behind_one_that_drops_the_nested_one, True, True, BACK, BACK),
+        (_behind_one_that_moves_an_undeclared_nested_one, True, True, CHECKOUT, CHECKOUT),
+        (_behind_with_an_edit_that_git_hides, True, True, ["stash", *BACK], ["stash", *BACK]),
         (_lib_replaced, True, True, BACK, BACK),
         (_lib_removed, True, True, BACK, BACK),
         (_lib_staged_as_removed, True, True, BACK, BACK),
@@ -786,6 +822,7 @@ KEEP, BACK, CHECKOUT = ["commit"], ["submodule update"], ["checkout"]
             "nested-added",
             "edited-and-removal-staged",
         ),
+        *("nested-one-kept", "nested-one-left", "nested-one-dropped", "nested-undeclared-moved", "edit-hidden"),
         *("replaced", "removed", "removal-staged"),
         *("added", "added-on-the-project-s-branch", "added-then-removed"),
     ],
@@ -827,7 +864,8 @@ def test_another_submodule_is_settled_as_printed(
     recorded = bare.git("rev-parse", "HEAD:lib") if known else ""
     inside = bare.git("-C", "lib", "rev-parse", "HEAD") if (bare.root / "lib").is_dir() else ""
     bare.shell("\n".join(command for kind, command in zip(kinds, commands, strict=True) if kind in followed))
-    if change is _nested_just_added:
+    left = change in (_commit_that_adds_a_nested_one, _behind_one_that_drops_the_nested_one) and followed == BACK
+    if left or change is _nested_just_added:
         # What is said to be done by hand.
         assert any("move lib/sub out of the project, or delete it" in line for line in said)
         shutil.rmtree(bare.root / "lib/sub")
@@ -1001,6 +1039,20 @@ def test_a_repository_that_git_add_took(bare: Adoption, gone: bool) -> None:
     bare.run()
     assert bare.git("ls-files", "lib") == ("" if gone else "lib")
     assert bare.status() == [f" M {RIGHTS}"]
+
+
+def test_a_submodule_added_then_taken_out_by_hand(adoption: Adoption) -> None:
+    """Git takes nothing out of its index while the change of ``.gitmodules`` is not staged."""
+    adoption.git("switch", "-q", "-c", BRANCH)
+    adoption.shell(f"git submodule add file://{adoption.harness.origin} lib")
+    _lib_removed(adoption)
+    adoption.git("config", "-f", ".gitmodules", "--remove-section", "submodule.lib")
+    said = adoption.refused()
+    [command] = [line.strip() for line in said if line.startswith("      ")]
+    adoption.shell(command)
+    adoption.run()
+    assert adoption.git("ls-files", "lib") == ""
+    assert adoption.status() == [f" M {RIGHTS}"]
 
 
 @pytest.mark.parametrize("adopting", [False, True])
