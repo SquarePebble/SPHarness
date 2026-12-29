@@ -89,6 +89,25 @@
         "F-017": "resolved",
         "F-018": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "22da7196406c4d5d01ce595a601178027edcfd08",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-020": "new",
+        "F-019": "resolved"
+      }
     }
   ],
   "findings": [
@@ -816,7 +835,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -828,6 +847,46 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_update_harness.py:686"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_update_harness.py:398",
+      "title": "The forward move in `test_start_answers_for_the_version_asked` does not run on a cut (shallow) copy, though the review record says it does",
+      "note": "Raised to must-fix because AC-8 wants the list to say what is true of the code to merge, and the last entry of \"corrected after review round 3\" (docs/stories/HAR-196.plan-review.md:350) is false on this point. The risk is small: no script is wrong, and the list already says that the forward half on a cut copy is proven on the function. Smallest fix: in the record, say that this forward move runs on a copy whose history is complete by then. Cutting the copy again before line 404, with a check that it is shallow, also works.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:271",
+      "reproduces_when": "every run of test_start_answers_for_the_version_asked: its first command, `start --tag release-v{OLDEST}` (line 377), fetches the rest of the history with --unshallow, and nothing cuts the copy again before the forward `start` of line 404",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
