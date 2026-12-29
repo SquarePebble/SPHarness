@@ -67,6 +67,28 @@
         "F-013": "resolved",
         "F-014": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "e6f3574c7dc621a0ce9b67f82196306b3693955a",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-019": "new",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-017": "resolved",
+        "F-018": "resolved"
+      }
     }
   ],
   "findings": [
@@ -634,7 +656,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -649,6 +671,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Keep the tool as it is, and say in \"Finish the task?\" that the sentence is expected; the story says so"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-196.story.md:46"
         }
       ]
     },
@@ -668,7 +696,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -683,6 +711,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/harness-tests.md:286"
         }
       ]
     },
@@ -702,7 +736,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -717,6 +751,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_worktree_setup.py:872"
         }
       ]
     },
@@ -736,7 +776,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -748,6 +788,46 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_update_harness.py:393"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_update_harness.py:675",
+      "title": "The second reading still missed two cases that the base's tests ran inside their body",
+      "note": "Raised to must-fix, as F-018 was: contract C-2 lets no case go unless the list says so, and neither the list nor the story's table names these two. The risk is small: the scripts are correct today, only the proof is lost. Fix: run `move` again on the rollback once the worktree holds the broken version, and ask a plain `start` where the version in place is the newest; then correct the count in the story (\"a second reading six. All are given back\") and in the record.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_update_harness.py:673",
+      "reproduces_when": "(1) `move` fails, or is led by the worktree's own script, when it is run again on a rollback whose worktree already holds the older version; (2) a plain `start` with no --tag, on a project already at the newest version, does not answer `current`: the base's tests failed on both, the new ones pass",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
