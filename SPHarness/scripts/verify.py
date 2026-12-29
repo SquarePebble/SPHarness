@@ -13,7 +13,7 @@ stop before the tests, the harness's own tests and the verdict.
 Usage::
 
     python SPHarness/scripts/verify.py --quick PATH [PATH ...] [--tests-in docker|machine]
-    python SPHarness/scripts/verify.py --commit [--tests-in docker|machine]
+    python SPHarness/scripts/verify.py --commit [--branch B] [--tests-in docker|machine]
     python SPHarness/scripts/verify.py --full
     python SPHarness/scripts/verify.py --after-merge WORKTREE
     python SPHarness/scripts/verify.py --lane-check [--branch B]
@@ -37,7 +37,9 @@ Modes, exactly one per call:
   ``verify.sh check``, ``verify.sh test-impacted``, then the harness's tests
   the change set calls for (``harness_select``), whose first line says how
   many modules run and why. The two verbs get the base and the changed paths
-  (``bricks.handed``).
+  (``bricks.handed``). ``--branch`` names the task whose story may hold the
+  ``Doc-OK`` lines, on a branch that is not the task's, such as its base once
+  it is merged; the lane check does not read it, and passes there.
 - ``--full`` — every check and every test of the tree: ``verify.sh check``,
   ``verify.sh test-all``, then all the harness's tests, in two runs, as
   ``--harness-tests`` makes them. Not the lane check nor doc drift, which judge
@@ -89,6 +91,13 @@ output: <the file>`` once a part has run, the warning of a run without the
 lock, the rerun line, the verdict. A file that cannot be made: exit 2, before
 anything starts. In CI (``change_set.is_ci``), whose log is the only place
 where the output is read, all of it is shown as it comes, and there is no file.
+
+**The record of what passed.** A green ``--commit`` replaces
+``.sph/verify/passed.json`` of the checked tree (``gate_record.py``): the content
+that it checked, and the base that it was compared with. The finish merges no
+other content. It is not written, and the former one stays, in CI, when no base
+resolves, when the content changed during the run, and when a submodule holds
+files that are not committed.
 
 **The times.** A green ``--commit`` that ran all of the harness's tests adds one
 JSON line to ``.sph/verify/times.jsonl`` of the main checkout: ``at``, its end, in
@@ -195,6 +204,7 @@ from typing import IO, NamedTuple
 import bricks  # type: ignore[import-not-found]
 import change_set  # type: ignore[import-not-found]
 import gate_helpers  # type: ignore[import-not-found]
+import gate_record  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
 import harness_select  # type: ignore[import-not-found]
 import harness_submodule  # type: ignore[import-not-found]
@@ -528,8 +538,9 @@ def _doc_drift_cmd(python: str, paths: list[str], branch: str | None) -> list[st
     return [*cmd, "--paths", *paths]
 
 
-def _commit_doc_drift(changes: change_set.Changes | None) -> bool:
-    """The pre-commit run's doc drift, on its change set; True when it passes or skips."""
+def _commit_doc_drift(changes: change_set.Changes | None, branch: str | None) -> bool:
+    """The pre-commit run's doc drift, on its change set, with the story of ``branch`` (:func:`_doc_drift_cmd`); True
+    when it passes or skips."""
     try:
         python = harness_env.python(REPO_ROOT)
     except harness_env.Missing as exc:
@@ -540,7 +551,7 @@ def _commit_doc_drift(changes: change_set.Changes | None) -> bool:
         change_set.emit("doc-drift", "SKIP (the change set could not be computed)")
         return True
     result = subprocess.run(
-        _doc_drift_cmd(python, changes.paths, None),
+        _doc_drift_cmd(python, changes.paths, branch),
         cwd=str(REPO_ROOT),
         capture_output=True,
         encoding="utf-8",
@@ -555,16 +566,18 @@ def _commit_doc_drift(changes: change_set.Changes | None) -> bool:
     return passed
 
 
-def commit(output: _Output, choices: _Choices) -> int:
+def commit(output: _Output, choices: _Choices, branch: str | None) -> int:
     """``--commit``: the lane check, doc drift, ``check``, ``test-impacted``, then the harness's tests for the
-    change set. One base and one change set for all of them, computed first, after the fetch."""
+    change set. One base and one change set for all of them, computed first, after the fetch. ``branch`` is the task's,
+    for doc drift, when the tree is not on it."""
+    content = _content()
     changes = change_set.fetched_changes()
     paths = None if changes is None else changes.paths
     run = _Run(output, choices)
     with bricks.handed(changes) as variables:
         checked = (
             run.part("lane check", PASSED if lane_check.run(None, lambda: paths) == 0 else FAILED)
-            and run.part("doc drift", PASSED if _commit_doc_drift(changes) else FAILED)
+            and run.part("doc drift", PASSED if _commit_doc_drift(changes, branch) else FAILED)
             and run.part("check", _project(output, "check", variables=variables))
         )
         if not checked:
@@ -583,7 +596,20 @@ def commit(output: _Output, choices: _Choices) -> int:
             code = run.verdict()
             if code == PASSED and selected == [HARNESS_TESTS]:
                 _remember(where, alone, seconds)
+            if code == PASSED and changes is not None and content is not None and content == _content():
+                with contextlib.suppress(OSError):  # without it, the finish runs the gate once more
+                    gate_record.write(REPO_ROOT, content, change_set.gate_base())
             return code
+
+
+def _content() -> str | None:
+    """The content of the checked tree, for the record of a green run; ``None`` where it leaves none."""
+    if change_set.is_ci():
+        return None
+    try:
+        return str(gate_record.of_tree(REPO_ROOT))
+    except gate_record.Unreadable, project_settings.SettingsError, OSError:
+        return None
 
 
 def _remember(where: str, alone: bool, seconds: float) -> None:
@@ -1010,7 +1036,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--branch",
         metavar="BRANCH",
-        help='The task branch, with --lane-check or --doc-drift on CI\'s detached checkout ("${{ github.head_ref }}").',
+        help='The task branch, with --lane-check or --doc-drift on CI\'s detached checkout ("${{ github.head_ref }}"); '
+        "with --commit on another branch, the task whose story may hold Doc-OK lines.",
     )
     parser.add_argument(
         "--tests-in",
@@ -1024,8 +1051,8 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
-    if args.branch is not None and not (args.lane_check or args.doc_drift):
-        parser.error("--branch is only valid with --lane-check or --doc-drift")
+    if args.branch is not None and not (args.lane_check or args.doc_drift or args.commit):
+        parser.error("--branch is only valid with --lane-check, --doc-drift or --commit")
     if args.tests_in is not None and not (args.commit or args.quick):
         parser.error("--tests-in is only valid with --quick or --commit")
     for raw in args.quick or []:
@@ -1048,7 +1075,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return NOT_RUN
     modes: dict[str, Callable[[_Output, _Choices], int]] = {
-        "commit": commit,
+        "commit": lambda output, choices: commit(output, choices, args.branch),
         "full": full,
         "harness-tests": harness_tests,
         "harness-checks": harness_checks,

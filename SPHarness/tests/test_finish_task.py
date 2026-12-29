@@ -5,7 +5,9 @@ origin, a main checkout on its base, a task worktree on the sample's branch of
 issue 42), once per run for each of its variants and copied for each test
 (``SPHarness/tests/_sample.py``), and the fake GitHub (``SPHarness/tests/_fake_github.py``): ``utils.run`` is
 replaced by a runner that hands ``gh`` to it (a merge is a real merge in the throwaway
-origin), passes ``git`` on, and plays the main checkout's stub scripts in this process. The
+origin), passes ``git`` on, and plays the main checkout's stub scripts in this process. It plays the
+local gate too, which the finish starts by ``processes.run_group``: a green one unless the test says otherwise. The
+worktree starts with the record of a green run, for its first commit. The
 runner refuses any command that would work outside ``tmp_path``. ``claude agents`` is played in the process
 too (``SPHarness/tests/_in_process.py``).
 """
@@ -20,7 +22,7 @@ import runpy
 import shlex
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -189,7 +191,7 @@ def _build_world(
 ) -> None:
     """The world of :func:`make_world`, built under ``root``."""
     files = {
-        ".gitignore": ".testmondata*\n*.log\n.gate-*\n.rendered\n.sph/venv\n",
+        ".gitignore": ".testmondata*\n*.log\n.gate-*\n.rendered\n.sph/venv\n.sph/verify/\n",
         "SPHarness/scripts/verify.py": GATE_STUB,
         "SPHarness/scripts/render_agents.py": RENDER_STUB,
     }
@@ -213,11 +215,23 @@ def _build_world(
         world.git("fetch", "-q", "origin")
     write_harness_python(world.main)  # the main checkout's harness environment
     world.git("worktree", "add", "-q", "-b", branch, str(world.work), f"origin/{base}")
+    write_harness_python(world.work)
     if submodule:
         world.git("submodule", "--quiet", "update", "--init", "SPHarness", cwd=world.work)
     world.commit("feature.txt")
     world.git("push", "-q", "-u", "origin", branch, cwd=world.work)
     (world.work / ".testmondata").write_text("the worktree's baseline")
+    import project_settings  # type: ignore[import-not-found]
+
+    with contextlib.suppress(project_settings.SettingsError):  # a world whose settings are bad has no record
+        passed(world.work, base)
+
+
+def passed(tree: Path, base: str = SAMPLE_BASE) -> None:
+    """The local gate passed ``tree`` as it is."""
+    import gate_record  # type: ignore[import-not-found]
+
+    gate_record.write(tree, gate_record.of_tree(tree), base)
 
 
 # --------------------------------------------------------------------------- #
@@ -243,6 +257,42 @@ ASKED = {
     *("pr list", "pr view", "pr checks", "pr merge", "run list", "queue", "files", "repo view"),
     *("issue view", "issue edit", "issue close", "label list", "label create", "bulk", "read"),
 }
+
+
+@dataclass
+class Gates:
+    """The local gate, in the place of ``processes.run_group``: it passes, unless ``codes`` gives how the next runs end,
+    and leaves its record when it passes and ``records``. ``runs`` holds the tree, the options, the base and the commit
+    of each; ``during`` happens while the next one runs."""
+
+    world: World
+    codes: list[int] = field(default_factory=list)
+    records: bool = True
+    runs: list[tuple[Path, list[str], str, str]] = field(default_factory=list)
+    during: Callable[[], object] | None = None
+
+    def __call__(
+        self, cmd: list[str], *, cwd: str, env: Mapping[str, str], stdout: int, stderr: int
+    ) -> subprocess.CompletedProcess[bytes]:
+        tree = Path(cwd)
+        assert tree in (self.world.work, self.world.main) and stdout == stderr != 1
+        assert cmd[:3] == [str(tree / ".sph/venv/bin/python"), str(tree / "SPHarness/scripts/verify.py"), "--commit"]
+        self.runs.append((tree, cmd[3:], env["GITHUB_BASE_REF"], self.world.git("rev-parse", "HEAD", cwd=tree)))
+        during, self.during = self.during, None
+        if during is not None:
+            during()
+        code = self.codes.pop(0) if self.codes else 0
+        said = {0: "[verify] PASS", 1: "[verify] FAIL (check; no test was run)"}.get(
+            code, "[verify] FAIL (lock could not run)"
+        )
+        os.write(stdout, f"[verify] whole output: .sph/verify/commit.log\n{said}\n".encode())
+        if code == 0 and self.records:
+            passed(tree, env["GITHUB_BASE_REF"])
+        return subprocess.CompletedProcess(cmd, code)
+
+    def bases(self) -> list[tuple[Path, str]]:
+        """The tree and the base of each run."""
+        return [(tree, base) for tree, _options, base, _commit in self.runs]
 
 
 class Runner:
@@ -303,6 +353,7 @@ class Env:
     clock: Clock
     wall: dict[str, float]
     module: Any
+    gates: Gates
     # ``claude rm`` is faked: the ids it was given, and its answer per id (``None`` = removed).
     removed: list[str] = field(default_factory=list)
     rm_errors: dict[str, str] = field(default_factory=dict)
@@ -340,7 +391,9 @@ def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
     monkeypatch.setattr(pr_ready, "_now", clock.now)
     monkeypatch.setattr(pr_ready, "_sleep", clock.sleep)
     monkeypatch.setattr(finish_task, "_now", lambda: wall["t"])
-    env = Env(world=world, gh=github, pr=pr, runner=fake, clock=clock, wall=wall, module=finish_task)
+    gates = Gates(world)
+    monkeypatch.setattr(finish_task.processes, "run_group", gates)
+    env = Env(world=world, gh=github, pr=pr, runner=fake, clock=clock, wall=wall, module=finish_task, gates=gates)
     env.issue.labels = ["kind:feature", "target:factory"]
     # No test removes a real session, and none runs as the session that runs the tests.
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
@@ -457,7 +510,7 @@ def test_green_pr_is_merged_and_everything_follows(env: Env, capsys) -> None:
 
 def test_ci_that_finishes_during_the_wait_is_merged_in_the_same_run(env: Env, capsys, monkeypatch) -> None:
     """Run from a subdirectory of the worktree, with no ``--work-dir``."""
-    env.gh.answers["pr checks"] = [PENDING, PENDING, GREEN]
+    env.gh.answers["pr checks"] = [PENDING, PENDING, PENDING, GREEN]  # the first one before the local gate is looked at
     monkeypatch.chdir(env.world.work / "docs")
     rc = env.module.main([])
     out = json.loads(capsys.readouterr().out)
@@ -687,6 +740,360 @@ def test_what_merge_anyway_cannot_get_past(env: Env, capsys, blocker: str) -> No
     assert out["status"] == "blocked"
     assert f"- {blocker}:" in out["message"]
     assert_untouched(env)
+
+
+# --------------------------------------------------------------------------- #
+# The local gate, on what will land
+# --------------------------------------------------------------------------- #
+
+STORY = "docs/stories/SMP-9.story.md"
+
+
+def _state_of(env: Env) -> tuple[str, str, str]:
+    """What a run that merges nothing leaves as it was: the worktree's commit, its files, the branch on GitHub."""
+    git, work = env.world.git, env.world.work
+    return git("rev-parse", "HEAD", cwd=work), git("status", "--porcelain", cwd=work), env.world.branch_head()
+
+
+def _brought(out: dict[str, Any]) -> list[str]:
+    return [line for line in out["message"].splitlines() if line.startswith("Brought from")]
+
+
+def test_a_moved_base_is_merged_and_checked_before_the_merge(env: Env, capsys) -> None:
+    """The gate runs on the branch that holds the base; the merge of the base is pushed before CI is read on it."""
+    world, head = env.world, env.world.branch_head()
+    theirs = world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    pushed_first = []
+    env.gates.during = lambda: pushed_first.append(world.branch_head() != head)
+    out = finish(env, capsys)
+    assert out["status"] == "done", out
+    [(tree, options, base, commit)] = env.gates.runs
+    assert (tree, options, base, pushed_first) == (world.work, [], SAMPLE_BASE, [False])
+    assert world.git("rev-parse", f"{commit}^1", f"{commit}^2").split() == [head, theirs]
+    [merged] = env.gh.asked("pr", "merge")
+    assert merged[merged.index("--match-head-commit") + 1] == commit and "--admin" not in merged
+    # The checks were read again once GitHub had that commit.
+    assert [cmd[4] for cmd in env.gh.asked("run", "list")] == [head, commit]
+    [line] = _brought(out)
+    assert "theirs.txt" in line and commit[:10] in line and "[verify] PASS" in line
+    assert out["message"].splitlines()[1] == line  # it opens the report
+    assert_cleaned(env)
+
+
+def test_a_content_already_passed_runs_no_gate(env: Env, capsys) -> None:
+    write_files(env.world.work, {STORY: "# A story\n"})
+    env.world.git("add", "-A", cwd=env.world.work)
+    env.world.git("commit", "-q", "-m", "the ledger", cwd=env.world.work)
+    env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
+    head = env.world.branch_head()
+    out = finish(env, capsys)
+    assert out["status"] == "done" and env.gates.runs == []
+    assert env.gh.asked("pr", "merge")[0][6] == head
+
+
+def test_a_content_not_passed_yet_runs_the_gate(env: Env, capsys) -> None:
+    """Of a commit pushed from elsewhere, which the worktree takes first."""
+    head = env.world.push_from_elsewhere(BRANCH, "fix.txt")
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert env.gates.runs == [(env.world.work, [], SAMPLE_BASE, head)]
+    assert _brought(out) == [] and "[verify] PASS" in out["message"].splitlines()[1]
+
+
+def test_a_base_moved_by_neutral_paths_changes_nothing(env: Env, capsys) -> None:
+    head = env.world.branch_head()
+    env.world.push_from_elsewhere(SAMPLE_BASE, "README.md")
+    sample = Sample(root=env.world.root, origin=env.world.origin, main=env.world.main, env=dict(os.environ))
+    sample.push_from_elsewhere({STORY: "# A story\n"})
+    out = finish(env, capsys)
+    assert out["status"] == "done" and env.gates.runs == []
+    assert env.gh.asked("pr", "merge")[0][6] == head
+    assert "Warning" not in out["message"]
+
+
+@pytest.mark.parametrize("submodule", [False, True], ids=["directory", "submodule"])
+def test_a_red_gate_pushes_nothing_and_undoes_the_merge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, submodule: bool
+) -> None:
+    """Of the submodule too, when the base had moved it. The user's "merge anyway" then goes through."""
+    env = make_env(make_world(tmp_path, monkeypatch, submodule=submodule), monkeypatch)
+    inside = []
+    if submodule:
+        new = _harness(env).version({"base.py": "base\n"})
+        _harness(env).recorded_elsewhere(new)
+        old = _inside(env, env.world.work)
+        env.gates.during = lambda: inside.append(_inside(env, env.world.work))
+    else:
+        env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    before = _state_of(env)
+    env.gates.codes = [1]
+    out = finish(env, capsys)
+    assert (out["status"], out["failed"]) == ("blocked", [])
+    assert len(env.gates.runs) == 1 and env.gates.runs[0][3] != before[0]
+    assert _state_of(env) == before
+    for said in (
+        "[verify] FAIL (check; no test was run)",
+        str(env.world.work / ".sph/verify/commit.log"),
+        f"git merge origin/{SAMPLE_BASE}",
+        "python SPHarness/scripts/verify.py --commit",
+        '"merge anyway"',
+    ):
+        assert said in out["message"], said
+    if submodule:
+        assert inside == [new] and _inside(env, env.world.work) == old
+        assert UPDATE in out["message"]
+    assert_untouched(env)
+    assert finish(env, capsys, "--merge-anyway")["status"] == "done"
+    assert len(env.gates.runs) == 1
+
+
+def test_a_red_gate_without_a_moved_base_blocks_too(env: Env, capsys) -> None:
+    env.world.push_from_elsewhere(BRANCH, "fix.txt")
+    env.gates.codes = [1]
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and "git merge" not in out["message"]
+    assert_untouched(env)
+
+
+@pytest.mark.parametrize("case", ["could not run", "killed", "no record", "no environment", "stopped"])
+def test_a_gate_that_gives_no_answer_is_an_error(env: Env, capsys, case: str) -> None:
+    import processes  # type: ignore[import-not-found]
+
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    before = _state_of(env)
+    if case in ("could not run", "killed"):
+        env.gates.codes = [2 if case == "could not run" else -9]
+    elif case == "no record":
+        env.gates.records = False
+    elif case == "no environment":
+        (env.world.work / ".sph/venv/bin/python").unlink()
+    else:
+
+        def stop() -> None:
+            raise processes.Stopped(15)
+
+        env.gates.during = stop
+    out = finish(env, capsys)
+    assert out["status"] == "error"
+    assert "Nothing was merged or pushed." in out["message"]
+    assert ("SIGTERM" in out["message"]) is (case == "stopped")
+    assert _state_of(env) == before
+    assert_untouched(env)
+
+
+def test_a_base_that_moves_during_ci_starts_over(env: Env, capsys, monkeypatch) -> None:
+    """As often as it does; the report names what came each time, and how many times."""
+    import pr_ready  # type: ignore[import-not-found]
+
+    names = ["second.txt", "third.txt"]
+    env.world.push_from_elsewhere(SAMPLE_BASE, "first.txt")
+    env.pr["checks"] = PENDING
+
+    def sleep(seconds: float) -> None:
+        env.clock.sleep(seconds)
+        if names:
+            env.world.push_from_elsewhere(SAMPLE_BASE, names.pop(0))
+        env.pr["checks"] = GREEN
+
+    monkeypatch.setattr(pr_ready, "_sleep", sleep)
+    for _ in range(2):
+        out = finish(env, capsys)
+        assert out["status"] == "waiting" and "starts over" in out["message"]
+        assert out["run"] == f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
+        env.pr["checks"] = PENDING
+    out = finish(env, capsys)
+    assert out["status"] == "done", out
+    assert [name for line in _brought(out) for name in ("first", "second", "third") if name in line] == [
+        *("first", "second", "third")
+    ]
+    assert "3 times" in out["message"]
+    assert len(env.gates.runs) == 3 and len(env.gh.asked("pr", "merge")) == 1
+    assert "Warning" not in out["message"]
+
+
+def test_a_red_ci_on_the_pushed_merge_says_what_was_pushed(env: Env, capsys) -> None:
+    """The branch holds a commit that nobody here made by hand: the user is told, though nothing is merged."""
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    env.gh.answers["pr checks"] = [GREEN, RED]
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and [each["name"] for each in out["failed"]] == ["Tests"]
+    [line] = _brought(out)
+    assert "theirs.txt" in line and env.world.branch_head()[:10] in line
+    assert env.gh.asked("pr", "merge") == [] and env.world.work.is_dir()
+
+
+def test_a_branch_that_moves_while_the_gate_runs_starts_over(env: Env, capsys) -> None:
+    """The push of the merge is refused: it is undone, and the next run takes the new commit."""
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    before = env.world.git("rev-parse", "HEAD", cwd=env.world.work)
+    env.gates.during = lambda: env.world.push_from_elsewhere(BRANCH, "fix.txt")
+    out = finish(env, capsys)
+    assert out["status"] == "waiting" and _state_of(env)[:2] == (before, "")
+    assert env.gh.asked("pr", "merge") == []
+    out = finish(env, capsys)
+    assert out["status"] == "done" and len(_brought(out)) == 1
+    assert (env.world.main / "fix.txt").is_file() and (env.world.main / "theirs.txt").is_file()
+
+
+@pytest.mark.parametrize("failing", ["fetch", "push"])
+def test_a_base_that_cannot_be_fetched_nor_the_merge_pushed_is_an_error(env: Env, capsys, failing: str) -> None:
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    before = _state_of(env)
+    env.runner.fail_git = (failing,)
+    out = finish(env, capsys)
+    assert out["status"] == "error" and "the remote hung up" in out["message"]
+    assert "Nothing was merged or pushed." in out["message"]
+    assert _state_of(env) == before
+
+
+def test_a_pushed_merge_that_github_does_not_show_yet_is_waited_for(env: Env, capsys) -> None:
+    """By the run that pushed it, then by the next one: it is no local work."""
+    head = env.world.branch_head()
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    env.pr["headRefOid"] = head
+    for _ in range(2):
+        out = finish(env, capsys)
+        assert out["status"] == "waiting" and "does not show" in out["message"]
+        assert env.clock.sleeps
+        env.clock.sleeps.clear()
+    del env.pr["headRefOid"]
+    out = finish(env, capsys)
+    assert out["status"] == "done" and len(env.gates.runs) == 1 and len(_brought(out)) == 1
+
+
+def _slips_in(env: Env, name: str = "slipped.txt") -> None:
+    """Someone pushes ``name`` to the base right before GitHub makes the merge."""
+    env.gh.during("pr merge", lambda: env.world.push_from_elsewhere(SAMPLE_BASE, name))
+
+
+@pytest.mark.parametrize("later", [False, True], ids=["same run", "later run"])
+@pytest.mark.parametrize("code", [0, 1, 2])
+def test_a_commit_that_slipped_in_is_told_and_checked(env: Env, capsys, monkeypatch, code: int, later: bool) -> None:
+    """The gate runs in the main checkout, once updated, with the task's change set: since the base before the merge."""
+    _in_own_session(env, monkeypatch)
+    env.gates.codes = [code]
+    if later:
+        env.gh.merge_queue = True
+        assert finish(env, capsys, wait=0)["status"] == "waiting"
+        env.world.push_from_elsewhere(SAMPLE_BASE, "slipped.txt")
+        env.gh.merge(PR)
+    else:
+        _slips_in(env)
+    out = finish(env, capsys)
+    assert out["status"] == "done", out
+    merge = refs_of(env.world.origin)[SAMPLE_BASE]
+    before = env.world.git("rev-parse", f"{merge}^1")
+    assert env.gates.runs == [(env.world.main, ["--branch", BRANCH], before, merge)]
+    line = out["message"].splitlines()[1]
+    assert "slipped.txt" in line
+    assert line.startswith("Warning:") is (code != 0)
+    assert (f"GITHUB_BASE_REF={before} python SPHarness/scripts/verify.py --commit --branch {BRANCH}" in line) is (
+        code != 0
+    )
+    assert (out["close_session"] is None) is (code != 0)
+    assert_cleaned(env)
+
+
+def test_a_neutral_commit_that_slipped_in_is_not_told(env: Env, capsys) -> None:
+    _slips_in(env, "README.md")
+    out = finish(env, capsys)
+    assert out["status"] == "done" and env.gates.runs == []
+    assert "README.md" not in out["message"]
+
+
+def test_a_commit_that_slipped_in_under_another_checkout_is_a_warning(env: Env, capsys) -> None:
+    """The main checkout is on another branch: the gate cannot run there, and the report gives the command."""
+    env.world.git("checkout", "-q", "-b", "elsewhere")
+    _slips_in(env)
+    out = finish(env, capsys)
+    assert out["status"] == "done" and env.gates.runs == []
+    line = out["message"].splitlines()[1]
+    assert line.startswith("Warning:") and "slipped.txt" in line and "verify.py --commit --branch" in line
+
+
+def test_the_gate_on_the_base_is_not_run_again_by_a_rerun(env: Env, capsys) -> None:
+    _slips_in(env)
+    env.runner.fail_git = ("push", "origin", "--delete")
+    assert finish(env, capsys)["status"] == "error"
+    env.runner.fail_git = None
+    out = finish(env, capsys)
+    assert out["status"] == "done" and len(env.gates.runs) == 1
+    assert "slipped.txt" in out["message"].splitlines()[1]
+
+
+def test_a_pr_merged_by_hand_is_cleaned_up_with_no_check(env: Env, capsys) -> None:
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    env.gh.merge(PR)
+    out = finish(env, capsys)
+    assert out["status"] == "done" and env.gates.runs == []
+
+
+def test_a_conflict_with_the_base_is_undone(env: Env, capsys) -> None:
+    """GitHub has not computed it yet."""
+    sample = Sample(root=env.world.root, origin=env.world.origin, main=env.world.main, env=dict(os.environ))
+    sample.push_from_elsewhere({"feature.txt": "theirs\n"})
+    before = _state_of(env)
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and env.gates.runs == []
+    assert "feature.txt" in out["message"]
+    assert f"- conflict: merge origin/{SAMPLE_BASE} into the branch in the implement session, and push" in (
+        out["message"].splitlines()
+    )
+    assert _state_of(env) == before
+    assert not Path(env.world.git("rev-parse", "--absolute-git-dir", cwd=env.world.work), "MERGE_HEAD").exists()
+    assert_untouched(env)
+
+
+@pytest.mark.parametrize("queued", [False, True], ids=["merged at once", "queued"])
+def test_merge_anyway_goes_past_the_local_gate(env: Env, capsys, queued: bool) -> None:
+    """Neither the base brought in, nor a gate, before the merge or after it, also when a later run sees it made."""
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    head = env.world.branch_head()
+    env.gh.merge_queue = queued
+    out = finish(env, capsys, "--merge-anyway", wait=0)
+    if queued:
+        assert out["status"] == "waiting"
+        env.gh.merge(PR)
+        out = finish(env, capsys)
+    assert out["status"] == "done" and env.gates.runs == []
+    assert env.gh.asked("pr", "merge")[0][6] == head
+    [line] = [line for line in out["message"].splitlines() if line.startswith("Merged")]
+    assert "without the local gate" in line and "on the user's word" in line and head[:10] in line
+
+
+@pytest.mark.parametrize("on_top", ["nothing", "a commit"])
+def test_a_merge_left_by_a_killed_run_is_undone(env: Env, capsys, on_top: str) -> None:
+    """The next run undoes it before anything is read; with a commit of the user's on top of it, it is local work."""
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    before = _state_of(env)
+
+    def killed(_task: Any) -> None:
+        raise SystemExit(137)
+
+    with pytest.MonkeyPatch.context() as patch:
+        real = env.module._undo_merge
+        calls: list[int] = []
+
+        def undo(task: Any) -> None:
+            calls.append(1)
+            (real if len(calls) == 1 else killed)(task)
+
+        patch.setattr(env.module, "_undo_merge", undo)
+        env.gates.codes = [1]
+        with pytest.raises(SystemExit):
+            env.module.main(["--work-dir", str(env.world.work)])
+    left = env.world.git("rev-parse", "HEAD", cwd=env.world.work)
+    assert left != before[0]
+    if on_top == "a commit":
+        mine = env.world.commit("mine.txt")
+        for _ in range(2):
+            out = finish(env, capsys)
+            assert out["status"] == "blocked" and "- unpushed:" in out["message"]
+            assert env.world.git("rev-parse", "HEAD", cwd=env.world.work) == mine
+        return
+    env.gh.refuse = {"pr list"}
+    assert finish(env, capsys)["status"] == "error"
+    assert _state_of(env) == before
 
 
 # --------------------------------------------------------------------------- #
@@ -1019,7 +1426,7 @@ def test_a_question_right_after_the_merge_says_that_it_is_made(env: Env, capsys)
     assert out["status"] == "question"
     assert env.gh.asked("pr", "merge")[0][-1] == "--admin" and env.clock.sleeps == []
     made, question = out["message"].splitlines()
-    assert made == f"Merged without green checks, on the user's word: head {head[:10]}."
+    assert made.startswith("Merged without green checks") and made.endswith(f"on the user's word: head {head[:10]}.")
     assert question.startswith(f"PR #{PR} is merged.") and "elsewhere.txt" in question
 
 
@@ -1875,7 +2282,7 @@ def test_an_unreadable_merged_base_is_a_wait(integration_env: Env, capsys, answe
     env = integration_env
     if answer == "merged-meanwhile":
         env.gh.during("pr merge", lambda: env.gh.merge(PR))
-    env.gh.refuse = {"pr view:state,baseRefName"}
+    env.gh.refuse = {"pr view:state,baseRefName,mergeCommit"}
     assert finish(env, capsys)["status"] == "waiting"
     env.gh.refuse = set()
     assert_merge_asked(env)

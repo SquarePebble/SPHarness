@@ -90,7 +90,9 @@ When it has a line `Worktree removed: …`, Claude Code refuses this
 [% macro finish_offer(kind) %]
 Ask one question with the question tool, options `Finish it` ·
 `Not now`:
-**"Finish the task? It merges the PR as soon as CI is green."**
+**"Finish the task? It brings the branch up to its base if that
+moved, runs the local gate if this content has not passed it (up to an hour),
+and merges the PR as soon as CI is green."**
 
 The user's yes — or their later "finish the
 task" — is the authorization to merge the PR once CI is green:

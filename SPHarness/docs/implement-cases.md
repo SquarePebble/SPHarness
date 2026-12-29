@@ -131,8 +131,12 @@ acts on `blocked` as its own prompt says):
   session, as a review fix is fixed: a failing test first when code
   changes, the gate, a commit, a push. After a conflict with the base, run
   `next-round` and do its action, down to `finish`, before anything else:
-  what was solved by hand is code that no round read. Then ask "Finish the
-  task?" again. A changed base has its own steps, below, and so does a finish with
+  what was solved by hand is code that no round read. **A red local gate** comes with
+  its verdict, the file of its whole output and, when the base had been merged for it,
+  the commands that merge it here: the finish undid its own merge. Run them, see the
+  failure with `verify.py --commit`, fix it, commit and push, then run `next-round`
+  and do its action too, for the fix is new code. Then
+  ask "Finish the task?" again. A changed base has its own steps, below, and so does a finish with
   nothing to merge.
 - **`question`** — ask the user its `message`, with the `answers` as the
   options. Then spawn the sub-agent again with the `run` command of the
