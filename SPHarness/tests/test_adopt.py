@@ -772,6 +772,17 @@ def _behind_one_with_files_there_and_nothing_here(bare: Adoption) -> None:
     shutil.rmtree(bare.root / "lib/sub")
 
 
+def _behind_one_with_files_there_and_a_file_here(bare: Adoption) -> None:
+    _behind_one_with_files_there_and_nothing_here(bare)
+    bare.put("lib/sub", "mine\n")
+
+
+def _behind_one_with_files_there_and_an_empty_directory(bare: Adoption) -> None:
+    """With the removal of ``sub`` staged."""
+    _behind_one_with_files_there_and_nothing_here(bare)
+    bare.shell("git -C lib rm -q --cached sub && mkdir lib/sub")
+
+
 def _undeclared_nested_and_behind(bare: Adoption) -> None:
     """What ``lib/sub`` holds is nowhere else: no command brings it back."""
     _undeclared_nested_in_lib(bare)
@@ -837,6 +848,8 @@ KEEP, BACK, CHECKOUT = ["commit"], ["submodule update"], ["checkout"]
         (_behind_one_with_files_there, True, True, BACK, BACK),
         (_behind_a_known_one_with_files_there, True, True, BACK, BACK),
         (_behind_one_with_files_there_and_nothing_here, True, True, ["mkdir", *BACK], ["mkdir", *BACK]),
+        (_behind_one_with_files_there_and_a_file_here, True, True, ["mkdir", *BACK], ["mkdir", *BACK]),
+        (_behind_one_with_files_there_and_an_empty_directory, True, True, ["mkdir", *BACK], ["mkdir", *BACK]),
         (_undeclared_nested_and_behind, True, True, BACK, BACK),
         (_behind_one_that_moves_an_undeclared_nested_one, True, True, CHECKOUT, CHECKOUT),
         (_behind_with_an_edit_that_git_hides, True, True, ["stash", *BACK], ["stash", *BACK]),
@@ -864,6 +877,8 @@ KEEP, BACK, CHECKOUT = ["commit"], ["submodule update"], ["checkout"]
             "nested-one-now-files",
             "nested-one-now-files-known",
             "nested-one-now-files-and-missing",
+            "nested-one-now-files-and-replaced",
+            "nested-one-now-files-and-empty",
             "nested-undeclared-behind",
             "nested-undeclared-moved",
             "edit-hidden",

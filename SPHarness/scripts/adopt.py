@@ -523,7 +523,7 @@ def _settle_inside(root: Path, holder: str, *, moving: bool) -> list[str]:
             elsewhere = module.moved or module.staged != "."
             lines += _settle_inside(root, path, moving=moving or elsewhere)
             if elsewhere or module.there != "M":
-                missing = not os.path.lexists(str(root / path))
+                missing = not (root / path / ".git").exists()
                 lines += _put_back(root, holder, name, module, None if moving and missing else sections.get(name))
     return lines
 
