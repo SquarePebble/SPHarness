@@ -16,6 +16,7 @@ import contextlib
 import io
 import json
 import os
+import runpy
 import shlex
 import subprocess
 import sys
@@ -279,11 +280,10 @@ class Runner:
 def _play(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     """What ``python <script> <arguments>`` gives, the script played in this process."""
     out, err, code = io.StringIO(), io.StringIO(), 0
-    source = compile(Path(cmd[1]).read_text(encoding="utf-8"), cmd[1], "exec")
     with pytest.MonkeyPatch.context() as patch, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         patch.setattr(sys, "argv", cmd[1:])
         try:
-            exec(source, {"__name__": "__main__", "__file__": cmd[1]})
+            runpy.run_path(cmd[1], run_name="__main__")
         except SystemExit as exc:
             code = int(exc.code or 0)
     return subprocess.CompletedProcess(cmd, code, out.getvalue(), err.getvalue())

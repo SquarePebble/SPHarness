@@ -78,13 +78,10 @@ esac
 
 # A worktree.sh that waits until it is stopped, unless $SAMPLE_WAIT is there: that path then holds the process id of the
 # child it waits for. It is the last step that sets a copy up: the copy is there, and no check has run.
-# It says so a little late: a signal that reaches the trial while it starts a step, before it waits for it, leaves that
-# step running, and the tests that use this brick are about a step at work.
 WAITING_BRICK = {
     "scripts/project/worktree.sh": """\
 if [ ! -e "$SAMPLE_WAIT" ]; then
     sleep 300 &
-    sleep 0.3
     echo "$!" >"$SAMPLE_WAIT.tmp" && mv "$SAMPLE_WAIT.tmp" "$SAMPLE_WAIT"
     wait
 fi

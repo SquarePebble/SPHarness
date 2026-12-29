@@ -156,8 +156,7 @@ class Watch:
 
     def phase(self, number: int = 10) -> None:
         """The task at work in the session ``s-<number>`` of its phase, led."""
-        if not (self.state.sample.worktrees / SAMPLE_NAMES.branch(number)).exists():
-            self.state.worktree(number)
+        self.state.worktree(number)
         self.pin("sph-implement-task", number)
         self.record(number, "implement-task", f"s-{number}")
         self.leads("orchestrator", number)

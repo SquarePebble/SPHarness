@@ -21,12 +21,9 @@ from SPHarness.tests._sample import (
     SAMPLE_BASE,
     HarnessOrigin,
     Sample,
-    built_state,
-    copy_state,
-    make_sample,
     make_submodule,
 )
-from SPHarness.tests.conftest import harness_missing, write_brick, write_harness_python, write_settings
+from SPHarness.tests.conftest import harness_missing, shared_sample, write_brick, write_harness_python, write_settings
 
 _SHA = "a" * 40
 # The first line of a sample brick: it records its directory and its arguments in ``<log>``.
@@ -347,15 +344,17 @@ def test_without_the_harness_environment_the_render_warns(
 UPDATE = "git submodule update --init SPHarness"
 
 
-def _build_project(work: Path, submodule: bool) -> None:
+@pytest.fixture
+def sample(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
     """The sample, whose release step is the script ``../step.sh`` that a test writes beside the checkout. ``../other``,
-    another clone, holds a commit that it has not pushed yet. ``submodule``: its harness is one, whose render records its
-    version."""
-    with pytest.MonkeyPatch.context() as patch:
-        files = {"scripts/project/release.sh": "set -e\n. ../step.sh\n", "VERSION": "before\n"}
-        if submodule:
-            files["SPHarness/scripts/render_agents.py"] = _render("1")
-        sample = make_sample(work, patch, files=files)
+    another clone, holds a commit that it has not pushed yet. When the test takes ``harness``, its harness is a submodule,
+    whose render records its version."""
+    submodule = "harness" in request.fixturenames
+    files = {"scripts/project/release.sh": "set -e\n. ../step.sh\n", "VERSION": "before\n"}
+    if submodule:
+        files["SPHarness/scripts/render_agents.py"] = _render("1")
+
+    def build(sample: Sample) -> None:
         if submodule:
             make_submodule(sample.root, sample.main)
             (sample.main / ".git" / "info" / "exclude").write_text("rendered\n.sph/venv\n", encoding="utf-8")
@@ -366,14 +365,7 @@ def _build_project(work: Path, submodule: bool) -> None:
         sample.git("add", "-A", cwd=other)
         sample.git("commit", "-q", "-m", "unapproved", cwd=other)
 
-
-@pytest.fixture
-def sample(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
-    """A copy of the project of :func:`_build_project`, its harness a submodule when the test takes ``harness``."""
-    submodule = "harness" in request.fixturenames
-    state = built_state(f"release-{submodule}", lambda work: _build_project(work, submodule))
-    root = (tmp_path / "sample").resolve()
-    return Sample.at(root, copy_state(state, root, monkeypatch))
+    return shared_sample(f"release-{submodule}", build, tmp_path / "sample", monkeypatch, files=files)
 
 
 @pytest.fixture

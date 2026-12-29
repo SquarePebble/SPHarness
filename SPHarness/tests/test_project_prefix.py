@@ -24,8 +24,8 @@ from typing import NamedTuple
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import SAMPLE_PRODUCT, Sample, built_state, copy_state, make_sample
-from SPHarness.tests.conftest import write_settings, write_step
+from SPHarness.tests._sample import SAMPLE_PRODUCT, Sample
+from SPHarness.tests.conftest import shared_sample, write_settings, write_step
 
 _FAKE_GH = f"""#!{sys.executable}
 import json, os, sys
@@ -89,23 +89,23 @@ def _source() -> str:
     return f"{SAMPLE_PRODUCT}/foo.py"
 
 
-def _build(work: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    source = _source()
-    page = f"---\ncovers:\n  - {source}\n---\n# Foo\n"
-    files = {"docs/product/concepts/foo.md": page, source: "# source\n"}
-    sample = make_sample(work, monkeypatch, settings={"project_prefix": "ZZ"}, files=files)
-    write_step(sample.root / "bin", "gh", _FAKE_GH)
-    sample.git("worktree", "add", "-q", "-b", "ZZ_7", str(sample.worktrees / "ZZ_7"))
-
-
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Repo:
     """The sample of the prefix ``ZZ``, with a doc of ``docs/product/`` covering :func:`_source`, and its worktree
     ``ZZ_7``."""
-    state = built_state("project-prefix", lambda work: _build(work, monkeypatch))
-    root = tmp_path.resolve()
-    repo = Repo(Sample.at(root, copy_state(state, root, monkeypatch)), monkeypatch, capsys)
-    monkeypatch.setenv("PATH", f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}")
+
+    def build(sample: Sample) -> None:
+        write_step(sample.root / "bin", "gh", _FAKE_GH)
+        sample.git("worktree", "add", "-q", "-b", "ZZ_7", str(sample.worktrees / "ZZ_7"))
+
+    page = f"---\ncovers:\n  - {_source()}\n---\n# Foo\n"
+    given = {
+        "settings": {"project_prefix": "ZZ"},
+        "files": {"docs/product/concepts/foo.md": page, _source(): "# source\n"},
+    }
+    sample = shared_sample("project-prefix", build, tmp_path, monkeypatch, **given)
+    repo = Repo(sample, monkeypatch, capsys)
+    monkeypatch.setenv("PATH", f"{sample.root / 'bin'}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("SPH_FAKE_GH_LOG", str(repo.gh_log))
     return repo
 

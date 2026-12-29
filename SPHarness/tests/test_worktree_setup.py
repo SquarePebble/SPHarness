@@ -846,7 +846,8 @@ def test_a_worktree_whose_registration_is_not_found_stops_the_setup(relative: tu
     res = _refused(repo.setup(BRANCH, b))
     assert _listed(repo) == [str(c / BRANCH)]
     _run_printed(repo, res, "worktree remove")
-    assert _listed(repo) == []
+    _done(repo.setup(BRANCH, b))
+    assert _listed(repo) == [str(b / BRANCH)]
 
 
 @pytest.mark.parametrize("operation", ["rebase", "bisect"])
@@ -980,6 +981,7 @@ def test_a_worktree_moved_in_a_rebase_keeps_it(task: tuple[Repo, Path]) -> None:
     repo.git("commit", "-q", "-m", "staged", cwd=b)
     repo.git("rebase", "--continue", cwd=b)
     assert _listed(repo) == [str(b)]
+    _done(repo.setup(BRANCH, b.parent))
 
 
 @pytest.mark.parametrize("how", [pytest.param("copied", marks=pytest.mark.on_machine), "moved"])
@@ -998,7 +1000,8 @@ def test_the_way_out_of_a_worktree_on_no_branch_copied_or_moved_works(task: tupl
     assert mine[:7] in res.stderr
     assert "another project" in res.stderr  # the command below would delete its work
     _run_printed(repo, res, "rm -rf")
-    assert not b.exists()
+    _done(repo.setup(BRANCH, b.parent))
+    assert _listed(repo) == [str(b)]
     if how == "copied":
         assert _state(repo, wt) == (mine, "(detached)", "", [])
 
@@ -1022,7 +1025,8 @@ def test_the_way_out_of_a_worktree_that_git_cannot_read_works(
     assert (b / ".git").is_file()
     assert "another project" in res.stderr
     _run_printed(repo, res, "rm -rf")
-    assert not b.exists()
+    _done(repo.setup(BRANCH, b.parent))
+    assert _listed(repo) == [str(b)]
 
 
 @pytest.mark.on_machine
@@ -1051,6 +1055,7 @@ def test_the_way_out_of_a_detached_head_keeps_its_commit(task: tuple[Repo, Path]
     (saved,) = _save_each(repo, res)
     assert _local(repo)[saved] == mine
     _run_printed(repo, res, "git checkout")
+    assert _kept(_done(repo.setup(BRANCH)))
     assert _state(repo, wt).branch == BRANCH
 
 
@@ -1223,6 +1228,7 @@ def test_a_submodule_is_filled_before_the_step(submodule: tuple[Repo, HarnessOri
     wt = repo.worktrees / BRANCH
     assert (_version(wt), seen.read_text(encoding="utf-8"), _version(repo.clone)) == ("2\n", "2\n", "1\n")
     assert _state(repo, wt).changes == []
+    assert _kept(_done(repo.setup(BRANCH)))
 
 
 def test_a_rebuilt_worktree_moved_to_its_origin_branch_has_its_version(
@@ -1260,6 +1266,7 @@ def test_the_way_out_of_commits_on_both_sides_updates_the_harness(filled: tuple[
     _commit(repo, wt, "mine.txt")
     _record_version(repo, harness, BRANCH, "2")
     _run_printed(repo, _refused(repo.setup(BRANCH)))
+    _done(repo.setup(BRANCH))
     assert (_version(wt), _state(repo, wt).changes) == ("2\n", [])
     assert (wt / "mine.txt").is_file()
 
@@ -1271,9 +1278,11 @@ def test_a_harness_left_behind_by_a_pull_is_not_to_be_committed(filled: tuple[Re
     _record_version(repo, harness, BRANCH, "2")
     repo.git("pull", "-q", cwd=wt)
     assert [line.split()[-1] for line in _state(repo, wt).changes] == ["SPHarness"]
-    _push_elsewhere(repo, "theirs.txt")
+    tip = _push_elsewhere(repo, "theirs.txt")
     _run_printed(repo, _refused(repo.setup(BRANCH)))
     assert (_version(wt), _state(repo, wt).changes) == ("2\n", [])
+    _done(repo.setup(BRANCH))
+    assert (_head(wt), _version(wt)) == (tip, "2\n")
 
 
 def test_a_hook_that_fails_after_the_move_puts_the_worktree_back(filled: tuple[Repo, HarnessOrigin, Path]) -> None:
@@ -1282,9 +1291,12 @@ def test_a_hook_that_fails_after_the_move_puts_the_worktree_back(filled: tuple[R
     repo, harness, wt = filled
     before = _head(wt)
     _record_version(repo, harness, BRANCH, "2")
-    _hook(repo, "post-checkout", "exit 1")
+    hook = _hook(repo, "post-checkout", "exit 1")
     assert "post-checkout" in _refused(repo.setup(BRANCH)).stderr
     assert (_state(repo, wt), _version(wt)) == ((before, BRANCH, UPSTREAM, []), "1\n")
+    hook.unlink()
+    _done(repo.setup(BRANCH))
+    assert _version(wt) == "2\n"
 
 
 def test_a_setup_killed_before_the_harness_follows_is_finished(killed: tuple[Repo, HarnessOrigin, Path]) -> None:
@@ -1323,6 +1335,7 @@ def test_a_commit_made_in_a_nested_submodule_after_a_kill_stops_the_setup(librar
     assert mine in res.stderr and f"{LIBRARY}/nested" in res.stderr
     assert _head(nested) == mine
     _run_printed(repo, res, "git submodule update")
+    _done(repo.setup(BRANCH))
     assert _head(nested) == recorded
 
 
@@ -1378,7 +1391,8 @@ def test_an_ignored_file_of_the_harness_stops_the_move(filled: tuple[Repo, Harne
 
 @pytest.mark.on_machine
 def test_a_submodule_that_cannot_be_filled_leaves_no_worktree(submodule: tuple[Repo, HarnessOrigin]) -> None:
-    """Its origin cannot be reached: git's error and what to run, the worktree removed, the branch kept."""
+    """Its origin cannot be reached: git's error and what to run, the worktree removed, the branch kept;
+    the next setup succeeds."""
     repo, harness = submodule
     _record_version(repo, harness, SAMPLE_BASE, "2")
     harness.gone()
@@ -1391,6 +1405,9 @@ def test_a_submodule_that_cannot_be_filled_leaves_no_worktree(submodule: tuple[R
         assert command in last
     assert not (repo.worktrees / BRANCH).exists()
     assert _listed(repo) == [] and BRANCH in _local(repo)
+    harness.back()
+    _done(repo.setup(BRANCH))
+    assert _version(repo.worktrees / BRANCH) == "2\n"
 
 
 def test_a_worktree_left_empty_is_filled_where_it_is(filled: tuple[Repo, HarnessOrigin, Path]) -> None:
@@ -1435,15 +1452,21 @@ def test_a_fill_killed_after_its_git_file_is_finished(filled: tuple[Repo, Harnes
 @pytest.mark.on_machine
 def test_another_submodule_of_the_project_follows_too(libraries: tuple[Repo, Path]) -> None:
     """One that is filled there is at the commit that the branch records, also after a ``git submodule deinit``
-    elsewhere: the worktrees share the configuration, and git skips it without a word. So is the one that it nests. One
-    that is not filled stays so."""
+    elsewhere: the worktrees share the configuration, and git skips it without a word. So is the one that it nests. When
+    that commit cannot be downloaded, the worktree is as before. One that is not filled stays so."""
     repo, wt = libraries
     nested = commit_on(repo.root / "nested.git", SAMPLE_BASE, {"version": "2\n"})
     commit = commit_on(repo.root / "lib.git", SAMPLE_BASE, {"version": "2\n", "nested": Recorded(nested)})
     repo.push_from_elsewhere({LIBRARY: Recorded(commit)}, BRANCH)
-    repo.git("submodule", "--quiet", "deinit", "-f", LIBRARY)
+    before, origin, away = _head(wt), repo.root / "lib.git", repo.root / "away"
+    origin.rename(away)
     # Without the fetch of the caller, which goes into the submodules of the main checkout: it fails on the nested one,
     # which is not filled there.
+    _refused(repo.run(BRANCH, str(repo.worktrees), SAMPLE_BASE))
+    assert _state(repo, wt) == (before, BRANCH, UPSTREAM, [])
+    assert (wt / LIBRARY / "version").read_text() == "1\n"
+    away.rename(origin)
+    repo.git("submodule", "--quiet", "deinit", "-f", LIBRARY)
     _done(repo.run(BRANCH, str(repo.worktrees), SAMPLE_BASE))
     assert (wt / LIBRARY / "version").read_text() == "2\n"
     assert _head(wt / LIBRARY / "nested") == nested
@@ -1597,6 +1620,9 @@ def test_a_rebuild_never_deletes_what_was_made_in_another_submodule(libraries: t
     inside = wt / LIBRARY
     repo.git("update-ref", "-d", "refs/heads/side", cwd=repo.root / "lib.git")
     repo.git("fetch", "-q", "--prune", "origin", cwd=inside)
+    _partial(repo, wt)
+    _done(repo.setup(BRANCH))
+    repo.git("submodule", "--quiet", "update", "--init", LIBRARY, cwd=wt)
     (inside / "version").write_text("mine\n")
     repo.git("stash", cwd=inside)
     stashed = refs_of(_registration(repo) / "modules" / LIBRARY, "refs")["stash"]
@@ -1775,6 +1801,8 @@ def test_a_new_worktree_goes_with_a_question_without_an_answer(
     res = _refused(repo.run(BRANCH, str(repo.worktrees), SAMPLE_BASE, python=python))
     assert res.stderr.splitlines()[-1].startswith("Error: ") and _AT[question] in res.stderr
     assert not (repo.worktrees / BRANCH).exists() and _listed(repo) == []
+    _done(repo.setup(BRANCH))
+    assert _version(repo.worktrees / BRANCH) == "1\n"
 
 
 @pytest.mark.parametrize("parent", ["kept", "renamed", "recreated"])
@@ -1804,6 +1832,8 @@ def test_a_moved_worktree_that_holds_the_submodule_stops_the_setup(
     _run_printed(repo, res, "mv ")
     assert _state(repo, wt).changes == [] and _head_of_registration(repo) == before
     assert _worktrees(repo)[str(wt)] == (BRANCH if parent == "kept" else "")
+    if parent == "kept":
+        assert _kept(_done(repo.setup(BRANCH)))
 
 
 def _head_of_registration(repo: Repo) -> str:

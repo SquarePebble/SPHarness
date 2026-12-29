@@ -11,10 +11,13 @@ import fcntl
 import re
 import shutil
 import signal
+import subprocess
 import tempfile
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from _trial import (
@@ -378,6 +381,33 @@ def test_a_stopped_trial_leaves_nothing_and_a_live_one_is_left_alone(
             process.wait()
         for child in children:
             kill_group(child)
+
+
+def test_a_signal_that_comes_while_a_step_starts_stops_the_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The step is there, and the trial does not wait for it yet: it goes with the trial all the same, by the signal that
+    asks it to end."""
+    command = load_command()
+    real, started = subprocess.Popen, []
+
+    def popen(*args: Any, **given: Any) -> Any:
+        started.append(real(*args, **given))
+        # To this thread, the only one of a trial: the process of the tests may have others, which hold no signal.
+        signal.pthread_kill(threading.get_ident(), signal.SIGTERM)
+        return started[-1]
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    with (
+        open(tmp_path / "log", "w", encoding="utf-8") as log,
+        pytest.raises(command.processes.Stopped),
+        command.processes.stoppable(),
+    ):
+        command.Runner(log).run(["sleep", "60"], tmp_path)
+    try:
+        assert started[0].poll() == -signal.SIGTERM
+    finally:
+        kill_group(started[0].pid)
 
 
 # --------------------------------------------------------------------------- #

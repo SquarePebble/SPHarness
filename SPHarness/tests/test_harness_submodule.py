@@ -15,13 +15,12 @@ from SPHarness.tests._sample import (
     HarnessOrigin,
     Recorded,
     Sample,
-    built_state,
     commit_on,
-    copy_state,
     make_sample,
     make_submodule,
     write_files,
 )
+from SPHarness.tests.conftest import shared_sample
 
 NAME = "SPHarness"
 COMMAND = "git submodule update --init SPHarness"
@@ -34,50 +33,38 @@ def hs() -> Any:
     return harness_submodule
 
 
-def _plain(root: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
-    return make_sample(root, monkeypatch, files={"SPHarness/tool.py": "VERSION = 1\n"})
+PLAIN = {"SPHarness/tool.py": "VERSION = 1\n"}
 
 
 @pytest.fixture
 def plain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
     """The sample whose ``SPHarness/`` is a directory."""
-    return _plain(tmp_path / "sample", monkeypatch)
-
-
-def _build_submodule(work: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The sample of ``plain``, its ``SPHarness/`` made a submodule."""
-    sample = _plain(work, monkeypatch)
-    make_submodule(sample.root, sample.main)
-
-
-def _build_replaced(work: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The sample of ``plain``, after the fast-forward to the commit, made in another checkout, that turns its
-    ``SPHarness/`` into a submodule: git leaves an empty directory."""
-    sample = _plain(work, monkeypatch)
-    other = sample.root / "replaces"
-    sample.git("clone", "-q", str(sample.origin), str(other), cwd=sample.root)
-    make_submodule(sample.root, other)
-    sample.git("pull", "-q", "--ff-only")
-    assert list((sample.main / NAME).iterdir()) == []
-
-
-def _copied(name: str, build: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
-    """A copy of the state ``name``, which ``build`` makes once per run."""
-    state = built_state(name, lambda work: build(work, monkeypatch))
-    root = (tmp_path / "sample").resolve()
-    return Sample.at(root, copy_state(state, root, monkeypatch))
+    return make_sample(tmp_path / "sample", monkeypatch, files=PLAIN)
 
 
 @pytest.fixture
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
-    """The sample whose ``SPHarness/`` is a submodule."""
-    return _copied("harness-submodule", _build_submodule, tmp_path, monkeypatch)
+    """The sample of ``plain``, its ``SPHarness/`` made a submodule."""
+
+    def build(sample: Sample) -> None:
+        make_submodule(sample.root, sample.main)
+
+    return shared_sample("harness-submodule", build, tmp_path / "sample", monkeypatch, files=PLAIN)
 
 
 @pytest.fixture
 def replaced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
-    """The sample whose ``SPHarness/`` was a directory, and has just become a submodule, which is not filled."""
-    return _copied("harness-submodule-replaced", _build_replaced, tmp_path, monkeypatch)
+    """The sample of ``plain``, after the fast-forward to the commit, made in another checkout, that turns its
+    ``SPHarness/`` into a submodule: git leaves an empty directory, which is not filled."""
+
+    def build(sample: Sample) -> None:
+        other = sample.root / "replaces"
+        sample.git("clone", "-q", str(sample.origin), str(other), cwd=sample.root)
+        make_submodule(sample.root, other)
+        sample.git("pull", "-q", "--ff-only")
+        assert list((sample.main / NAME).iterdir()) == []
+
+    return shared_sample("harness-submodule-replaced", build, tmp_path / "sample", monkeypatch, files=PLAIN)
 
 
 @pytest.fixture

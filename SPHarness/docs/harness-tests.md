@@ -285,7 +285,11 @@ finish and of the abandon run that way. One whose subject is a process, its sign
 its output as it comes sets `machine.real`, and has the real program;
 `SPHarness/tests/test_in_process.py` holds the two to the same answers. **Git is never
 played**, and no answer of it is kept to be given again: a test asks the real one, or
-asks it nothing.
+asks it nothing. Two helpers alone answer in its place, and no other may: the fixture
+`ledger` of `SPHarness/tests/test_epic_ledger.py`, whose subject is the content of a
+file, says where the main checkout is and that the documents' directory is open, with no
+repository, and any command of git fails its test; `_hangs` of
+`SPHarness/tests/test_epic_watch.py` makes a command of git reach its time limit at once.
 
 **The project's values.** The harness names no path, prefix nor
 word of a project, and its tests take those of the sample. A word of the

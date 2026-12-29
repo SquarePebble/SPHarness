@@ -20,7 +20,7 @@ import shutil
 import signal
 import subprocess
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -35,11 +35,16 @@ class Clock:
 
     def __init__(self) -> None:
         self._now = 0.0
+        self._began = datetime.now(UTC).replace(microsecond=0)
         self._plan: list[tuple[float, int, Callable[[], object]]] = []
         self._order = itertools.count()
 
     def monotonic(self) -> float:
         return self._now
+
+    def date(self) -> datetime:
+        """The date and the hour, which pass as :meth:`monotonic` does."""
+        return self._began + timedelta(seconds=self._now)
 
     def sleep(self, seconds: float) -> None:
         end = self._now + seconds
@@ -66,7 +71,7 @@ class Played:
         self.args, self.pid, self.returncode = argv, next(machine.pids), None
         self.stdout: tuple[str, ...] = ()  # for a thread that reads it: :meth:`line` gives what is printed
         self._clock, self._due = machine.clock, machine.clock.monotonic()
-        self.started = datetime.now(UTC).strftime("%a %b %d %H:%M:%S %Y")
+        self.started = machine.clock.date().strftime("%a %b %d %H:%M:%S %Y")
         self._text = bool(given.get("text") or given.get("encoding") or given.get("universal_newlines"))
         self._given, self._cwd = given.get("stdin"), str(given.get("cwd") or os.getcwd())
         self._env = dict(os.environ if given.get("env") is None else given["env"])

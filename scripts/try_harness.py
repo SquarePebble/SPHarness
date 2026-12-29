@@ -177,19 +177,24 @@ class Runner:
         self.log.write(f"$ {shlex.join(cmd)}\n")
         self.log.flush()
         with tempfile.TemporaryFile() as captured:
-            process = subprocess.Popen(
-                list(cmd),
-                cwd=str(cwd),
-                env=dict(env) if env is not None else None,
-                stdin=subprocess.DEVNULL,
-                stdout=captured,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-            )
+            process: subprocess.Popen[bytes] | None = None
             try:
+                # A signal that comes while the step starts is held until the step can be stopped.
+                with no_signal():
+                    process = subprocess.Popen(
+                        list(cmd),
+                        cwd=str(cwd),
+                        env=dict(env) if env is not None else None,
+                        stdin=subprocess.DEVNULL,
+                        stdout=captured,
+                        stderr=subprocess.STDOUT,
+                        start_new_session=True,
+                        preexec_fn=take_signals,
+                    )
                 process.wait()
             except BaseException:
-                stop(process)
+                if process is not None:
+                    stop(process)
                 raise
             # The children of a step, which it may leave running.
             processes.signal_group(process.pid, signal.SIGKILL)
@@ -213,7 +218,7 @@ class Runner:
         return result.stdout
 
 
-def stop(process: subprocess.Popen[str]) -> None:
+def stop(process: subprocess.Popen[bytes]) -> None:
     """Stop ``process`` and every process of its group: asked first, then killed."""
     processes.signal_group(process.pid, signal.SIGTERM)
     try:
@@ -236,7 +241,13 @@ def no_signal() -> Iterator[None]:
     try:
         yield
     finally:
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, processes.SIGNALS)
+        take_signals()
+
+
+def take_signals() -> None:
+    """The signals that :func:`no_signal` holds come again: called too in a step that starts, which would inherit the
+    hold and never hear that it is asked to stop."""
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, processes.SIGNALS)
 
 
 # --------------------------------------------------------------------------- #

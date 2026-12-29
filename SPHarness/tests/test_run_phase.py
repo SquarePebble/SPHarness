@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -93,6 +94,15 @@ class Phases:
         self.machine, self.clock, self._monkeypatch, self._module = machine, machine.clock, monkeypatch, run_phase
         monkeypatch.setattr(run_phase, "time", machine.clock)
 
+        class Played(datetime):
+            """The date that the script reads is the one of the clock, as what ``ps`` says of a played process."""
+
+            @classmethod
+            def now(cls, tz: Any = None) -> Any:
+                return machine.clock.date()
+
+        monkeypatch.setattr(run_phase, "datetime", Played)
+
         self.sessions = sessions
         self.record_path = sessions.record_path(work, ISSUE)
         record = sessions.empty()
@@ -139,6 +149,7 @@ class Phases:
         self.machine.real = True
         for name, value in {
             "POLL_S": 0.02, "CHECK_S": 0, "time": SimpleNamespace(monotonic=time.monotonic, sleep=sleep),
+            "datetime": datetime,
         }.items():  # fmt: skip
             self._monkeypatch.setattr(self._module, name, value)
 
@@ -1151,8 +1162,8 @@ def test_refused_credits_end_the_turn_at_once(credits: Credits, steps: list, why
     """Stopped at the refusal, the account kept, and the resume tells the phase that its turn was cut."""
     credits.phases.claude.script(phase=[KEYED, *steps], resume=[KEYED, done()])
     out = credits.phases.call("--start", "create-plan", "--account", "credits")[1]
-    begun = 118 if steps == [SILENT] else 0
-    assert begun <= credits.phases.clock.monotonic() < begun + 5
+    waited = 120 if steps == [SILENT] else 0
+    assert waited <= credits.phases.clock.monotonic() < waited + 5
     assert out["ok"] is False and out["error"].startswith("the API credits were refused") and why in out["error"]
     # The fake keeps no conversation: with none, there is nothing to resume.
     assert "--start" in out["error"] and out["account"] == "credits"

@@ -25,13 +25,11 @@ from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
     Sample,
-    built_state,
-    copy_state,
-    make_sample,
     make_submodule,
     refs_of,
     write_files,
 )
+from SPHarness.tests.conftest import shared_sample
 
 EPIC = 47
 DOCUMENTS = f"docs/epics/SMP-{EPIC}"
@@ -165,9 +163,12 @@ def make_docs[D: Docs](
 ) -> D:
     """The sample, whose base holds one document of the epic, its GitHub, run from its main checkout: with its documents
     ``closed``, ``opened``, or ``waiting`` in a pull request that a ``pre-push`` hook led to, with one more in it."""
-    built = built_state(f"epic-docs-{state}", lambda work: _build_docs(work, state, capsys))
-    root = (tmp_path / "sample").resolve()
-    sample = Sample.at(root, copy_state(built, root, monkeypatch))
+
+    def build(sample: Sample) -> None:
+        _bring_to(sample, state, capsys)
+
+    files = {PAGE: "# The epic\n\nfirst\n", ".gitignore": ".sph/epics/\n*.log\n"}
+    sample = shared_sample(f"epic-docs-{state}", build, tmp_path / "sample", monkeypatch, files=files)
     runner = _runner(sample, monkeypatch)
     if state == "waiting":
         runner.github.add_pr(BRANCH, runner.github.next_pr, title=TITLE, baseRefName=SAMPLE_BASE)
@@ -175,10 +176,8 @@ def make_docs[D: Docs](
     return kind(sample, runner, capsys)
 
 
-def _build_docs(root: Path, state: str, capsys: pytest.CaptureFixture[str]) -> None:
+def _bring_to(sample: Sample, state: str, capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.MonkeyPatch.context() as patch:
-        files = {PAGE: "# The epic\n\nfirst\n", ".gitignore": ".sph/epics/\n*.log\n"}
-        sample = make_sample(root, patch, files=files)
         docs = Docs(sample, _runner(sample, patch), capsys)
         if state != "closed":
             docs.open()
@@ -414,7 +413,8 @@ def test_open_and_push_wait_for_the_documents_lock(opened: Docs, monkeypatch: py
     real, asked = fcntl.flock, threading.Event()
 
     def flock(handle: Any, how: int) -> None:
-        asked.set()
+        if (Path(handle.name), how) == (lock, fcntl.LOCK_EX):
+            asked.set()
         real(handle, how)
 
     with open(lock, "a") as held:
@@ -502,7 +502,7 @@ def test_a_refused_push_goes_through_a_pull_request(opened: Docs) -> None:
 
 
 def test_a_push_says_whether_its_pull_request_holds_the_ledger_alone(opened: Docs) -> None:
-    """What the base got meanwhile is no change of it."""
+    """All that the pull request changes, not the last push; what the base got meanwhile is no change of it."""
     opened.refuse_by("remote")
 
     def push(name: str, text: str) -> bool:
@@ -519,14 +519,8 @@ def test_a_push_says_whether_its_pull_request_holds_the_ledger_alone(opened: Doc
     opened.sample.push_from_elsewhere({f"{DOCUMENTS}/other.md": "someone else's\n"})
     hook.with_suffix(".off").rename(hook)
     assert push("ledger.json", '{"a": 1}\n') is True
-
-
-def test_a_push_of_the_ledger_to_a_pull_request_that_holds_more_is_not_the_ledger_alone(waiting: Docs) -> None:
-    """All that the pull request changes counts, not the last push."""
-    waiting.open()
-    waiting.edit("{}\n", f"{DOCUMENTS}/ledger.json")
-    out = waiting.push()
-    assert (out["status"], out["ledger_only"]) == ("pull-request", False)
+    assert push("one.md", "one\n") is False
+    assert push("ledger.json", "{}\n") is False
 
 
 def test_a_branch_left_by_a_merged_pull_request_is_replaced(docs: Docs) -> None:
