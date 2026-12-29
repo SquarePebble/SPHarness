@@ -283,13 +283,17 @@ plays them in the process of the test, with the very steps of the program that i
 second. The tests of the watch, of the phases, of the reviewers, of the sweep, of the
 finish and of the abandon run that way. One whose subject is a process, its signals or
 its output as it comes sets `machine.real`, and has the real program;
-`SPHarness/tests/test_in_process.py` holds the two to the same answers. **Git is never
-played**, and no answer of it is kept to be given again: a test asks the real one, or
-asks it nothing. Two helpers alone answer in its place, and no other may: the fixture
-`ledger` of `SPHarness/tests/test_epic_ledger.py`, whose subject is the content of a
-file, says where the main checkout is and that the documents' directory is open, with no
+`SPHarness/tests/test_in_process.py` holds the two to the same answers. **No new helper
+answers in the place of git**, nor keeps an answer of it to give it again: a test asks
+the real one, or asks it nothing. Two exceptions are accepted: the fixture `ledger` of
+`SPHarness/tests/test_epic_ledger.py`, whose subject is the content of a file, says
+where the main checkout is and that the documents' directory is open, with no
 repository, and any command of git fails its test; `_hangs` of
-`SPHarness/tests/test_epic_watch.py` makes a command of git reach its time limit at once.
+`SPHarness/tests/test_epic_watch.py` makes a command of git reach its time limit at
+once. Older helpers do it too, such as `FakeRepo` of `SPHarness/tests/test_release.py`,
+`_composite_run` of `SPHarness/tests/test_setup_task.py` and `fail_git` of
+`SPHarness/tests/test_finish_task.py`: they stay, and what they show is no proof of what
+git does, nor of a refusal that must hold on the real one.
 
 **The project's values.** The harness names no path, prefix nor
 word of a project, and its tests take those of the sample. A word of the

@@ -385,17 +385,23 @@ def test_start_answers_for_the_version_asked(move: Move) -> None:
     assert move.filed() == [FILED]
 
     # Issues that quote a move's line are no open move: one has not the lane of a move, the other quotes it in a fence.
-    # And a setup that fails after it filed the issue names it, with the command that sets it up again.
     line = _version_line(f"release-v{SECOND}")
     with move.chain.program.changed() as github:
         del github.issues[FILED]
         github.add(90, labels=["kind:bug", "target:factory"], body=f"The move failed:\n\n{line}\n")
         github.add(91, labels=["kind:feature", "target:factory"], body=f"Its body:\n\n```\n{line}\n```\n")
+    started = move.start("--tag", f"release-v{OLDEST}", "--rollback")
+    assert started["status"] == "started", started
+    assert move.issue(started["issue"]).title == f"Roll the harness back to {OLDEST}"
+    assert move.worktree(started["issue"]).is_dir()
+
+    # A setup that fails after it filed the issue names it, with the command that sets it up again.
+    with move.chain.program.changed() as github:
+        del github.issues[started["issue"]]
     (move.main / "scripts" / "project" / "worktree.sh").write_text("exit 1\n", encoding="utf-8")
     failed = move.start("--tag", f"release-v{OLDEST}", "--rollback", code=2)
     assert failed["status"] == "error"
     [filed] = [number for number in move.filed() if number not in (90, 91)]
-    assert move.issue(filed).title == f"Roll the harness back to {OLDEST}"
     assert failed["setup"]["filed_issue"] == filed
     assert f"setup_task.py {filed} --short-name 'harness {OLDEST}' --next-cmd update-harness" in failed["message"]
 
@@ -663,7 +669,9 @@ def test_a_rollback_below_this_command_is_led_by_the_version_in_place(move: Move
     summary says the rights go, and the move's session can still be started again."""
     move.goes_to(OLDEST)
     work = move.worktree(FILED)
+    assert f"python {move.script} sync" in move.call(work, "steps")
     assert move.verb(work, "move")["to"]["version"] == OLDEST
+    # The same, once the worktree holds the broken one.
     assert (work / "SPHarness" / SCRIPT).read_text(encoding="utf-8") == BROKEN
     assert f"python {move.script} sync" in move.call(work, "steps")
     synced = move.verb(work, "sync")

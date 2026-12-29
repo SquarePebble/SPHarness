@@ -684,7 +684,8 @@ def test_the_way_out_of_another_repository_in_the_place_of_a_listed_worktree_wor
     assert commands, res.stderr
     for command in commands:
         _run_shell(repo, command)
-    assert not wt.exists()
+    _done(repo.setup(BRANCH))
+    assert (wt / ".git").is_file() and _listed(repo) == [str(wt)]
 
 
 # --------------------------------------------------------------------------- #
@@ -868,6 +869,7 @@ def test_the_commit_where_a_rebase_or_a_bisect_started_is_named(task: tuple[Repo
     shutil.rmtree(wt)
     (saved,) = _save_each(repo, _refused(repo.setup(BRANCH)))
     assert _local(repo)[saved] == mine
+    _done(repo.setup(BRANCH))
 
 
 def test_a_worktree_deleted_in_a_bisect_is_rebuilt_elsewhere(task: tuple[Repo, Path]) -> None:
@@ -1594,6 +1596,7 @@ def test_what_was_staged_in_an_emptied_harness_is_named(filled: tuple[Repo, Harn
     (staged,) = [line.split()[0] for line in res.stderr.splitlines() if " Staged" in line]
     _save(repo, res, staged)
     assert _shown(repo, "refs/heads/kept:version", cwd=harness.origin) == "mine\n"
+    _done(repo.setup(BRANCH))
 
 
 @pytest.mark.on_machine
@@ -1736,6 +1739,7 @@ def test_other_files_there_stop_the_setup(merged: tuple[Repo, Path]) -> None:
     assert sorted(wt.rglob("*")) == before
     _run_shell(repo, f"cd {wt} && {command}")
     assert (_version(wt), _state(repo, wt).changes) == ("1\n", [])
+    assert _kept(_done(repo.setup(BRANCH)))
 
 
 @pytest.mark.on_machine
