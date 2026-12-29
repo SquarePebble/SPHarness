@@ -692,6 +692,49 @@ def _undeclared_and_behind(bare: Adoption) -> None:
     _lib_behind(bare)
 
 
+def _undeclared_with_a_nested_one_and_behind(bare: Adoption) -> None:
+    """The newer commit of ``lib`` moves its own submodule too."""
+    _nested_in_lib(bare)
+    _undeclared(bare)
+    moved = Recorded(bare.git("-C", "lib", "rev-parse", "HEAD"))
+    newer = commit_on(bare.harness.origin, SAMPLE_BASE, {"sub": moved})
+    bare.git("update-index", "--cacheinfo", f"160000,{newer},lib")
+    bare.git("commit", "-q", "-m", "move lib")
+
+
+def _unregistered_and_commit_in_lib(bare: Adoption) -> None:
+    """``lib`` was cloned and declared by hand: ``git submodule update`` alone passes it over."""
+    _commit_in_lib(bare)
+    bare.git("config", "--remove-section", "submodule.lib")
+
+
+def _undeclared_nested_in_lib(bare: Adoption) -> None:
+    """``lib`` holds a repository ``sub`` that its own ``.gitmodules`` does not declare."""
+    bare.shell(
+        f"git clone -q file://{bare.harness.origin} lib/sub && git -C lib add sub && git -C lib commit -q -m sub"
+        " && git commit -q -m 'move lib' -- lib"
+    )
+
+
+def _undeclared_nested_and_commit(bare: Adoption) -> None:
+    _undeclared_nested_in_lib(bare)
+    bare.shell("git -C lib/sub commit -q --allow-empty -m mine")
+
+
+def _undeclared_nested_and_removed(bare: Adoption) -> None:
+    _undeclared_nested_in_lib(bare)
+    shutil.rmtree(bare.root / "lib/sub")
+
+
+def _nested_just_added(bare: Adoption) -> None:
+    bare.shell(f"git -C lib submodule --quiet add file://{bare.harness.origin} sub")
+
+
+def _edited_and_staged_as_removed(bare: Adoption) -> None:
+    _edit_in_lib(bare)
+    _lib_staged_as_removed(bare)
+
+
 def _nothing(bare: Adoption) -> None:
     """``lib`` is what the case leaves out of the last commit."""
 
@@ -718,6 +761,12 @@ KEEP, BACK, CHECKOUT = ["commit"], ["submodule update"], ["checkout"]
         (_undeclared_and_commit_in_lib, True, True, KEEP + CHECKOUT, KEEP),
         (_undeclared_and_commit_in_lib, True, True, KEEP + CHECKOUT, CHECKOUT),
         (_undeclared_and_behind, True, True, CHECKOUT, CHECKOUT),
+        (_undeclared_with_a_nested_one_and_behind, True, True, CHECKOUT, CHECKOUT),
+        (_unregistered_and_commit_in_lib, True, True, KEEP + BACK, BACK),
+        (_undeclared_nested_and_commit, True, True, CHECKOUT, CHECKOUT),
+        (_undeclared_nested_and_removed, True, True, ["mkdir"], ["mkdir"]),
+        (_nested_just_added, True, True, ["rm", "stash"], ["rm", "stash"]),
+        (_edited_and_staged_as_removed, True, True, ["stash", *BACK], ["stash", *BACK]),
         (_lib_replaced, True, True, BACK, BACK),
         (_lib_removed, True, True, BACK, BACK),
         (_lib_staged_as_removed, True, True, BACK, BACK),
@@ -729,7 +778,15 @@ KEEP, BACK, CHECKOUT = ["commit"], ["submodule update"], ["checkout"]
         *("edited", "commit-kept", "commit-left", "commit-kept-and-edit", "commit-left-and-edit"),
         *("staged-kept", "staged-left", "behind", "behind-staged", "behind-and-a-stash-shown"),
         *("edited-in-a-nested-one", "commit-in-a-nested-one", "staged-in-a-nested-one"),
-        *("undeclared-kept", "undeclared-left", "undeclared-behind", "replaced", "removed", "removal-staged"),
+        *("undeclared-kept", "undeclared-left", "undeclared-behind", "undeclared-behind-with-a-nested-one"),
+        *(
+            "unregistered",
+            "nested-undeclared",
+            "nested-undeclared-removed",
+            "nested-added",
+            "edited-and-removal-staged",
+        ),
+        *("replaced", "removed", "removal-staged"),
         *("added", "added-on-the-project-s-branch", "added-then-removed"),
     ],
 )
@@ -755,8 +812,8 @@ def test_another_submodule_is_settled_as_printed(
     said = bare.refused()
     assert "the tree is not clean: lib" in said[0]
     commands = [line.strip() for line in said if line.startswith("      ")]
-    known_kinds = ("stash", "commit", "submodule update", "checkout")
-    kinds = [next(kind for kind in known_kinds if f" {kind} " in each) for each in commands]
+    known_kinds = ("stash", "commit", "checkout", "submodule update", "mkdir", "rm")
+    kinds = [next(kind for kind in known_kinds if f" {kind} " in f" {each}") for each in commands]
     assert kinds == printed
     if printed[-2:] in (KEEP + BACK, KEEP + CHECKOUT) or change in (
         _lib_behind,
@@ -770,6 +827,10 @@ def test_another_submodule_is_settled_as_printed(
     recorded = bare.git("rev-parse", "HEAD:lib") if known else ""
     inside = bare.git("-C", "lib", "rev-parse", "HEAD") if (bare.root / "lib").is_dir() else ""
     bare.shell("\n".join(command for kind, command in zip(kinds, commands, strict=True) if kind in followed))
+    if change is _nested_just_added:
+        # What is said to be done by hand.
+        assert any("move lib/sub out of the project, or delete it" in line for line in said)
+        shutil.rmtree(bare.root / "lib/sub")
     if not adopting:
         assert bare.committed() == {"lib", ".gitmodules"}
         bare.add()
@@ -885,21 +946,28 @@ def _undeclared_and_replaced(bare: Adoption) -> None:
     _lib_replaced(bare)
 
 
+def _never_filled(bare: Adoption) -> None:
+    """The project was cloned without its submodules: ``lib`` is an empty directory."""
+    bare.git("submodule", "--quiet", "deinit", "--force", "lib")
+    _lib_staged_as_removed(bare)
+
+
 @pytest.mark.parametrize(
     ("change", "left"),
     [
         (_files_in_place, ""),
+        (_never_filled, ""),
         (_undeclared_and_removed, ""),
         (_undeclared_and_staged_as_removed, ""),
         (_undeclared_and_replaced, "lib"),
     ],
-    ids=["files-in-its-place", "undeclared", "undeclared-clone-still-there", "undeclared-replaced"],
+    ids=["files-in-its-place", "never-filled", "undeclared", "undeclared-clone-still-there", "undeclared-replaced"],
 )
 def test_another_submodule_that_cannot_be_put_back(
     bare: Adoption, change: Callable[[Adoption], None], left: str
 ) -> None:
-    """``.gitmodules`` does not declare it any more: what the person did is committed. What is still in its place goes
-    first, by the stash that is printed for files, by hand for a clone."""
+    """``.gitmodules`` does not declare it any more, or nothing of it is there: what the person did is committed. What is
+    still in its place goes first, by the stash that is printed for files, by hand for a directory."""
     bare.shell(f"git submodule add file://{bare.harness.origin} lib")
     bare.commit()
     change(bare)
@@ -909,8 +977,8 @@ def test_another_submodule_that_cannot_be_put_back(
     assert not [line for line in said if "submodule update" in line]
     [command] = [line.strip() for line in said if line.startswith("      ")]
     bare.shell("\n".join(line.strip() for line in said if line.startswith("  git stash")))
-    if (bare.root / "lib/.git").exists():
-        assert any("its files are still there" in line for line in said)
+    if (bare.root / "lib").is_dir():
+        assert any("Move lib out of the project" in line for line in said)
         shutil.rmtree(bare.root / "lib")
     bare.shell(command)
     assert bare.committed() == {"lib"}
