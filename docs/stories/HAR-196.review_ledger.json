@@ -108,6 +108,24 @@
         "F-020": "new",
         "F-019": "resolved"
       }
+    },
+    {
+      "n": 5,
+      "head": "7c669ec90f915d2759d11fa76ebc23df7e2eee4e",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-020": "resolved"
+      }
     }
   ],
   "findings": [
@@ -875,7 +893,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 4,
       "history": [
@@ -890,6 +908,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_update_harness.py:408"
         }
       ]
     }
