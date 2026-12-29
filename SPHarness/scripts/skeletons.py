@@ -4,6 +4,10 @@
 the mark, :data:`MARK`: a line that says what to write, and that goes once it is written. The mark says it, never a
 comparison with the original: a page half written is still not finished, and a later version may change the original.
 
+One exception: ``check_project.py`` also refuses a principles page that has the title of the skeleton's principle, for the
+page would pass with its mark deleted and nothing written. It reads that title from the original of its own version: a
+title changed here lets through a page that still has the former one.
+
 The originals are in ``SPHarness/install/skeletons/``. Each name ends in ``.skeleton``, so that Claude Code never takes
 one for an entry file, and that the check of the links skips a link that is right only in the project.
 
