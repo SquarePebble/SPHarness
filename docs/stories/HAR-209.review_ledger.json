@@ -1412,5 +1412,6 @@
       ]
     }
   ],
-  "lane": "bug-product"
+  "lane": "bug-product",
+  "max_review_rounds": 5
 }
