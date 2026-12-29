@@ -152,6 +152,30 @@
         "F-030": "duplicate",
         "F-027": "duplicate"
       }
+    },
+    {
+      "n": 6,
+      "head": "9deb5b91c377af2325544efeb030b3a453aedd71",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-039": "new",
+        "F-040": "new",
+        "F-041": "new",
+        "F-042": "new",
+        "F-035": "resolved",
+        "F-036": "resolved",
+        "F-030": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -1328,6 +1352,12 @@
           "from": "rejected",
           "to": "rejected",
           "note": "duplicate: sph-review-edge-case-hunter (C-3)"
+        },
+        {
+          "round": 6,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-correctness-hunter (C-4)"
         }
       ]
     },
@@ -1483,7 +1513,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 5,
       "history": [
@@ -1498,6 +1528,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:586"
         }
       ]
     },
@@ -1517,7 +1553,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 5,
       "history": [
@@ -1532,6 +1568,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:157"
         }
       ]
     },
@@ -1597,6 +1639,142 @@
         },
         {
           "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-039",
+      "round": 6,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adopt.py:580",
+      "title": "\"First empty lib/sub: move what it holds out of the project, or delete it\" does not say that the directory itself must stay",
+      "note": "AC-1 is not met. With `lib/sub` missing, `_settle_inside` (line 524) prints its refill first. `_nested_clones` (line 612) then sees no clone, so no \"First empty\" line is printed, and the update of `lib` fails on the refilled clone (the state of F-035). F-035's own case, with `lib/sub` emptied, is fixed. Not run here: that git refuses the checkout when the directory is missing is only stated by the comment at line 574. Choice: say that the empty directory `lib/sub` must stay, and when `lib` itself goes to another commit, make a missing nested directory again, empty, instead of refilling it first. Set aside: printing an `rm -rf` of `lib/sub`, which would delete work made inside.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:612",
+      "reproduces_when": "`lib` is behind a recorded commit that holds plain files at `sub`, and the directory `lib/sub` is missing, because the person deleted it before the run or read \"delete it\" as the directory; the printed commands are then followed in order",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-040",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:580",
+      "title": "`_way_back` promises \"else the command fills it again\", which is false for a nested clone that `lib` does not declare or register",
+      "note": "Kept at should-fix: the run goes on, so AC-1 is met, and it needs a nested repository that `lib` does not declare. But the promise is false there: line 578 never checks `_registered`, the update passes over `sub`, and commits that were never pushed go with the deleted clone. Fix: promise the refill only for a nested one that is registered now; for the others, say that git does not bring it back, and to move it out rather than delete it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:578",
+      "reproduces_when": "`lib` holds a clone `sub` with no section in `lib/.gitmodules`, a pull records a newer commit of `lib` that was not fetched, and the person deletes what `lib/sub` holds, then runs the printed update",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-041",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:157",
+      "title": "`_undo`: the new `git add -- .gitmodules` makes the printed undo fail when `.gitmodules` was deleted from the disk and no commit holds it",
+      "note": "Should-fix, as F-023: a printed command fails, but the harness is taken out and nothing is lost. It comes from the fix of F-036: `git add` stages the deletion, then line 167 still prints `git rm` of a file that the index no longer holds. Fix: print the `git add` only when `.gitmodules` is on the disk; F-036 needs it only then.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:166",
+      "reproduces_when": "a project with no committed `.gitmodules` types the line, the person deletes `.gitmodules` by hand, a refusal prints the undo (`gh` not logged in, for example), and its commands are followed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-042",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/adopt.py:219",
+      "title": "`_another_adoption` prints `git rm` of the harness without the `_staged` guard for an unstaged `.gitmodules`",
+      "note": "Hypothetical: it needs an adoption already committed on its branch, the line typed again on the project's branch, then a hand edit of `.gitmodules` that is not staged, all before the script is run. Possible fix: print `git add -- .gitmodules` first when that file has a change that is not staged.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:219",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
