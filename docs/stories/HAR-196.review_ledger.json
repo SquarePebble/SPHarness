@@ -33,6 +33,40 @@
         "F-013": "new",
         "F-014": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "690a4aa30c49e9c4b74a8c26528c00d3058cda21",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved"
+      }
     }
   ],
   "findings": [
@@ -86,7 +120,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -101,6 +135,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix it in this pull request: the user allows an exception to contract C-1 for this one bug, the stop signal missed between the start of a step and the wait for it; the story says so"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/try_harness.py:183"
         }
       ]
     },
@@ -120,7 +160,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -135,6 +175,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_docs.py:416"
         }
       ]
     },
@@ -154,7 +200,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -169,6 +215,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_run_phase.py:104"
         }
       ]
     },
@@ -188,7 +240,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -203,6 +255,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Remove the test: the principle is respected, and the user accepts that no test runs this sentence any more"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-196.story.md:44"
         }
       ]
     },
@@ -222,7 +280,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -237,6 +295,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/_sample.py:550"
         }
       ]
     },
@@ -256,7 +320,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -271,6 +335,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_harness_submodule.py:67"
         }
       ]
     },
@@ -324,7 +394,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -339,6 +409,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_finish_task.py:286"
         }
       ]
     },
@@ -358,7 +434,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -373,6 +449,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_watch.py:159"
         }
       ]
     },
@@ -392,7 +474,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -407,6 +489,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/tests_time.py:57"
         }
       ]
     },
@@ -426,7 +514,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -441,6 +529,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_worktree_setup.py:984"
         }
       ]
     },
@@ -460,7 +554,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -475,6 +569,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Accept both helpers, and name these two exceptions in the page on the harness tests"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/harness-tests.md:288"
         }
       ]
     },
@@ -494,7 +594,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -509,6 +609,148 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Accept the measures as they are: the three targets are met as ratios"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-196.story.md:45"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "scripts/tests_time.py:57",
+      "title": "[discuss] The new, much lower references are compared with a median that still counts tasks merged before the tests were made light, so the tool gives a false \"tests have grown heavy\" warning",
+      "note": "AC-9 asks for this task's times as references, but the median still counts four older, slower tasks. The question \"Finish the task?\" will therefore say that the tests have grown heavy, for this task and probably the next one; it stops by itself once three light tasks are counted. To decide: keep the tool as it is, and say before the merge that this sentence is expected; or count only the tasks merged since the reference changed (a code change, so an exception to C-1); or keep GitHub's old reference until three light tasks are merged (an exception to AC-9). The 221 s come from a single run.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/tests_time.py:98",
+      "reproduces_when": "tests_time.py --pr runs for this pull request: its own 221 s with the 532, 300, 423 and 500 s that the reviewer read for the last four merged tasks give a median of 423 s, above 221 x 1.25 = 276 s",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Keep the tool as it is, and say in \"Finish the task?\" that the sentence is expected; the story says so"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/harness-tests.md:286",
+      "title": "The page says that git is never played and that two helpers alone answer in its place, but older helpers do it too",
+      "note": "The sentence comes from this pull request and is false: FakeRepo (test_release.py:40), _composite_run (test_setup_task.py:394) and Runner.fail_git (test_finish_task.py:259) also answer for git. Fix the page alone: keep the two exceptions that the user accepted, say that no new helper may answer for git, and name the older ones.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_release.py:40",
+      "reproduces_when": "an agent adds or reviews a case in test_release.py or test_setup_task.py with this page as the rule: it takes FakeRepo or _composite_run for forbidden, or takes a refusal proven only on FakeRepo for one proven on real git",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_worktree_setup.py",
+      "title": "[Contract C-2] [AC 8] Some tests still do less in their body than before, and no entry of the list says so",
+      "note": "Same kind of loss as F-012, in tests that its fix did not cover: the old forms ended with a setup that had to exit 0, the new ones stop at lines 870, 1596 and 687. The story even says that \"the setup after a save\" stays proven, and the record says that all is given back. Fix: end the three tests with `_done(repo.setup(BRANCH))`. The third (another repository in the place, 4 cases) is arguable, as the story drops the run after the command that drops the work left, but its entry in the list does not say so.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_worktree_setup.py:870",
+      "reproduces_when": "worktree-setup.sh still refuses after the user saved, as told, the commit where a rebase or a bisect started, or the file staged in an emptied harness: the old tests failed on it, the new ones stop before that setup",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_update_harness.py:395",
+      "title": "[Contract C-2] `test_start_answers_for_the_version_asked` no longer runs a confirmed rollback to its end, and the list does not say so",
+      "note": "Raised to must-fix: contract C-2 lets no case go unless the list says so, and neither the list nor the story's table names this one. The risk is small, since a move forward runs nearly the same code to `started`. Fix: have a test run a confirmed rollback until it answers `started`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_update_harness.py:395",
+      "reproduces_when": "`start --tag <older> --rollback` files its issue and sets it up, but does not answer `started`: the old test failed on it, and the only confirmed rollback that a test still runs is the one whose setup fails",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
