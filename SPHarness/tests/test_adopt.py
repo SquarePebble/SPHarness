@@ -399,20 +399,26 @@ def _printed(said: list[str], after: str) -> str:
 
 
 @pytest.mark.parametrize(
-    ("way", "read", "again", "other"),
+    ("way", "read", "again", "other", "rendered"),
     [
-        ("go on", False, False, False),
-        ("go on", True, True, False),
-        ("go on", False, True, True),
-        ("start another one", False, False, False),
-        ("start another one", False, True, False),
-        ("start another one", True, False, False),
+        ("go on", False, False, False, False),
+        ("go on", True, True, False, False),
+        ("go on", False, True, True, False),
+        ("go on", False, False, False, True),
+        ("start another one", False, False, False, False),
+        ("start another one", False, True, False, False),
+        ("start another one", True, False, False, False),
+        ("start another one", False, False, False, True),
+        ("start another one", True, True, False, True),
     ],
 )
-def test_an_adoption_started_on_its_branch(make: Make, way: str, read: bool, again: bool, other: bool) -> None:
+def test_an_adoption_started_on_its_branch(
+    make: Make, way: str, read: bool, again: bool, other: bool, rendered: bool
+) -> None:
     """Back on the branch of the project, each of the two ways that the refusal prints works: with the rights ``read``
     and committed, or left as a run leaves them, which git carries along; when the line was typed ``again``; beside an
-    ``other`` submodule. Deleting the branch loses what was written there: it says so."""
+    ``other`` submodule; once the agents were ``rendered``, which only the harness's part of ``.gitignore`` hides.
+    Deleting the branch loses what was written there: it says so."""
     bare = make("bare" if other else "adopted")
     if other:
         bare.shell(f"git submodule add file://{bare.harness.origin} lib")
@@ -421,10 +427,16 @@ def test_an_adoption_started_on_its_branch(make: Make, way: str, read: bool, aga
         bare.run()
     if read:
         bare.commit("the rights, read")
+    if rendered:
+        bare.put(".claude/agents/sph-x.md", "An agent.\n")
+        bare.put(".claude/settings.local.json", "{}\n")
     bare.git("switch", "-q", SAMPLE_BASE)
     if again:
         bare.add()
     said = bare.refused()
+    stashes = [line for line in said if "git stash" in line]
+    assert len(stashes) == (rendered or not read)
+    assert not [line for line in stashes if "SPHarness" in line]
     assert f"the branch {BRANCH} exists" in said[0]
     assert UNDO not in said
     [deletion] = [line for line in said if line.startswith("To start another one")]
@@ -581,36 +593,232 @@ def test_a_change_of_ones_own_on_the_branch(adoption: Adoption) -> None:
     assert GIVE_UP not in adoption.refused()
 
 
-def test_a_change_inside_another_submodule_is_put_aside_there(bare: Adoption) -> None:
-    """A stash of the project would keep nothing of it, and the next run would be refused the same."""
-    bare.shell(f"git submodule add file://{bare.harness.origin} lib")
-    bare.commit()
-    bare.add()
-    bare.git("switch", "-q", "-c", BRANCH)
+def _commit_in_lib(bare: Adoption) -> None:
+    """With a way of its own to update, which ``git submodule update`` alone would obey."""
+    bare.git("config", "submodule.lib.update", "merge")
+    bare.put("lib/mine.txt", "mine\n")
+    bare.shell("git -C lib add mine.txt && git -C lib commit -q -m mine")
+
+
+def _edit_in_lib(bare: Adoption) -> None:
     bare.put("lib/built.txt", "a product\n")
+
+
+def _commit_and_edit_in_lib(bare: Adoption) -> None:
+    _commit_in_lib(bare)
+    _edit_in_lib(bare)
+
+
+def _staged_lib(bare: Adoption) -> None:
+    _commit_in_lib(bare)
+    bare.git("add", "lib")
+
+
+def _lib_behind(bare: Adoption) -> None:
+    """The project was pulled, and its submodules were not updated: ``lib`` does not know the recorded commit."""
+    newer = bare.harness.version({"newer.txt": "newer\n"})
+    bare.git("update-index", "--cacheinfo", f"160000,{newer},lib")
+    bare.git("commit", "-q", "-m", "move lib")
+
+
+def _staged_lib_behind(bare: Adoption) -> None:
+    _lib_behind(bare)
+    bare.shell("git -C lib fetch -q && git add lib")
+
+
+def _lib_removed(bare: Adoption) -> None:
+    shutil.rmtree(bare.root / "lib")
+
+
+def _lib_staged_as_removed(bare: Adoption) -> None:
+    bare.git("rm", "-q", "--cached", "lib")
+
+
+def _nothing(bare: Adoption) -> None:
+    """``lib`` is what the case leaves out of the last commit."""
+
+
+KEEP, BACK = ["commit"], ["submodule update"]
+
+
+@pytest.mark.parametrize(
+    ("change", "known", "adopting", "printed", "followed"),
+    [
+        (_edit_in_lib, True, True, ["stash"], ["stash"]),
+        (_commit_in_lib, True, True, KEEP + BACK, KEEP),
+        (_commit_in_lib, True, True, KEEP + BACK, BACK),
+        (_commit_and_edit_in_lib, True, True, ["stash", *KEEP, *BACK], ["stash", *KEEP]),
+        (_commit_and_edit_in_lib, True, True, ["stash", *KEEP, *BACK], ["stash", *BACK]),
+        (_staged_lib, True, True, KEEP + BACK, KEEP),
+        (_staged_lib, True, True, KEEP + BACK, BACK),
+        (_lib_behind, True, True, BACK, BACK),
+        (_staged_lib_behind, True, True, BACK, BACK),
+        (_lib_removed, True, True, BACK, BACK),
+        (_lib_staged_as_removed, True, True, BACK, BACK),
+        (_nothing, False, True, KEEP, KEEP),
+        (_nothing, False, False, KEEP, KEEP),
+        (_lib_removed, False, False, BACK + KEEP, BACK + KEEP),
+    ],
+    ids=[
+        *("edited", "commit-kept", "commit-left", "commit-kept-and-edit", "commit-left-and-edit"),
+        *("staged-kept", "staged-left", "behind", "behind-staged", "removed", "removal-staged"),
+        *("added", "added-on-the-project-s-branch", "added-then-removed"),
+    ],
+)
+def test_another_submodule_is_settled_as_printed(
+    bare: Adoption,
+    change: Callable[[Adoption], None],
+    known: bool,
+    adopting: bool,
+    printed: list[str],
+    followed: list[str],
+) -> None:
+    """Each way that is printed for the submodule ``lib`` leads to a run that goes on: to keep its new commit, or to go
+    back to the one that the project records, which is the only way when that one is newer. ``known``: the last commit
+    holds ``lib``; ``adopting``: on the branch of the adoption, before the commit of the harness, else on the
+    project's, where the line is undone first."""
+    bare.shell(f"git submodule add file://{bare.harness.origin} lib")
+    if known:
+        bare.commit()
+    change(bare)
+    bare.add()
+    if adopting:
+        bare.git("switch", "-q", "-c", BRANCH)
     said = bare.refused()
     assert "the tree is not clean: lib" in said[0]
-    assert not [line for line in said if "git stash" in line]
-    assert any(line.startswith("  lib is a submodule: ") for line in said)
+    commands = [line.strip() for line in said if line.startswith("      git ")]
+    kinds = [next(kind for kind in ("stash", "commit", "submodule update") if f" {kind} " in each) for each in commands]
+    assert kinds == printed
+    if printed[-2:] == KEEP + BACK or change in (_lib_behind, _staged_lib_behind):
+        assert any("leaves behind a commit made inside lib" in line for line in said)
+
+    if not adopting:
+        bare.shell("\n".join(_commands(said)))
+    recorded = bare.git("rev-parse", "HEAD:lib") if known else ""
+    inside = bare.git("-C", "lib", "rev-parse", "HEAD") if (bare.root / "lib").exists() else ""
+    bare.shell("\n".join(command for kind, command in zip(kinds, commands, strict=True) if kind in followed))
+    if not adopting:
+        assert bare.committed() == {"lib", ".gitmodules"}
+        bare.add()
+    bare.run()
+    assert bare.status() == [f" M {RIGHTS}"]
+    wanted = recorded if followed[-1:] == BACK else inside or bare.git("rev-parse", "HEAD:lib")
+    assert bare.git("rev-parse", "HEAD:lib") == bare.git("-C", "lib", "rev-parse", "HEAD") == wanted
+
+
+def _on_disk(bare: Adoption, name: str, wanted: str) -> None:
+    """Rename on the disk alone: git keeps the name that it has."""
+    (bare.root / name).rename(bare.root / f"{name}.new")
+    (bare.root / f"{name}.new").rename(bare.root / wanted)
+
+
+def _skip_when_capitals_count(root: Path) -> None:
+    (root / "CAPITALS").touch()
+    found = (root / "capitals").exists()
+    (root / "CAPITALS").unlink()
+    if not found:
+        pytest.skip("this disk tells capitals apart: the two names are two files")
+
+
+def _docs(bare: Adoption) -> None:
+    bare.put("Docs/guide.md", "A guide.\n")
+    bare.commit()
+
+
+def _docs_in_git(bare: Adoption) -> None:
+    bare.put("Docs/project/guide.md", "A guide.\n")
+    bare.commit()
+    _on_disk(bare, "Docs", "docs")
+
+
+def _docs_and_project_in_git(bare: Adoption) -> None:
+    bare.put("Docs/Project/guide.md", "A guide.\n")
+    bare.commit()
+    _on_disk(bare, "Docs/Project", "Docs/project")
+    _on_disk(bare, "Docs", "docs")
+
+
+def _docs_twice_in_git(bare: Adoption) -> None:
+    """The same directory on the disk, some files of it under each name."""
+    _docs(bare)
+    bare.put("docs/other.md", "Another.\n")
+    blob = bare.git("hash-object", "-w", "docs/other.md")
+    bare.git("update-index", "--add", "--cacheinfo", f"100644,{blob},docs/other.md")
+    bare.git("commit", "-q", "-m", "another")
+
+
+def _docs_ignored(bare: Adoption) -> None:
+    bare.put(".gitignore", "guide.md\n")
+    bare.commit()
+    bare.put("Docs/guide.md", "A guide.\n")
+
+
+def _docs_not_added(bare: Adoption) -> None:
+    bare.put("Docs/guide.md", "A guide.\n")
+
+
+def _docs_on_the_disk(bare: Adoption) -> None:
+    bare.put("docs/guide.md", "A guide.\n")
+    bare.commit()
+    _on_disk(bare, "docs", "Docs")
 
 
 @pytest.mark.on_machine
-def test_a_directory_whose_name_has_other_capitals(bare: Adoption) -> None:
-    """On a disk that ignores them, git would not see the skeletons written there. What is printed, followed, works."""
-    bare.put("Docs/guide.md", "A guide.\n")
-    if not (bare.root / "docs").exists():
-        pytest.skip("this disk tells capitals apart: the two are two directories")
-    bare.commit()
+@pytest.mark.parametrize(
+    ("layout", "named", "tracked"),
+    [
+        (_docs, ["Docs"], True),
+        (_docs_in_git, ["Docs"], True),
+        (_docs_and_project_in_git, ["Docs", "docs/Project"], True),
+        (_docs_twice_in_git, ["Docs"], True),
+        (_docs_ignored, ["Docs"], False),
+        (_docs_not_added, ["Docs"], False),
+        (_docs_on_the_disk, ["Docs"], False),
+    ],
+    ids=["both", "git", "git-two-levels", "git-twice", "ignored", "not-added", "disk"],
+)
+def test_a_directory_whose_name_has_other_capitals(
+    bare: Adoption, layout: Callable[[Adoption], None], named: list[str], tracked: bool
+) -> None:
+    """On a disk that ignores them, git would not see the skeletons written there, or would not commit them. What is
+    printed, followed, works. ``tracked``: git has the other name, and the new one is to be committed."""
+    _skip_when_capitals_count(bare.root)
+    layout(bare)
     bare.add()
     said = bare.refused()
-    assert said[0].startswith("error: Docs: its name must be docs")
-    [rename] = [line.partition(": ")[2] for line in said if line.startswith("Then rename Docs: ")]
-    bare.shell("\n".join([*_commands(said), rename]))
-    bare.commit()
+    assert bare.asked == 0
+    causes = [line for line in said if "its name must be" in line]
+    assert [line.split(": ")[1:3] for line in causes] == [
+        [name, f"its name must be {name.lower()}, where the harness writes"] for name in named
+    ]
+    renames = [line for line in said if line.startswith("Then rename ")]
+    assert [("commit" in line) for line in renames] == [tracked] * len(named)
+    bare.shell("\n".join([*_commands(said), *(line.rpartition(": ")[2] for line in renames)]))
+    if tracked:
+        bare.git("commit", "-q", "-m", "the new name")
+    if bare.status():
+        bare.commit()
     bare.add()
     bare.run()
     assert "docs/project/rules.md" in bare.committed()
     assert bare.status() == [f" M {RIGHTS}"]
+    assert not [path for path in bare.git("ls-files").splitlines() if path.startswith(("Docs/", "docs/Project/"))]
+
+
+@pytest.mark.on_machine
+def test_other_capitals_once_the_harness_is_committed(adopted: Adoption) -> None:
+    """A merge of the project's branch may bring them: they are renamed there, with nothing to undo."""
+    _skip_when_capitals_count(adopted.root)
+    adopted.put("docs/guide.md", "A guide.\n")
+    blob = adopted.git("hash-object", "-w", "docs/guide.md")
+    adopted.git("update-index", "--add", "--cacheinfo", f"100644,{blob},Docs/guide.md")
+    adopted.git("commit", "-q", "-m", "a guide")
+    said = adopted.refused()
+    [rename] = [line for line in said if line.startswith("Rename Docs")]
+    adopted.shell(rename.rpartition(": ")[2])
+    adopted.git("commit", "-q", "-m", "the new name")
+    adopted.run()
+    assert "docs/guide.md" in adopted.git("ls-files").splitlines()
 
 
 # --------------------------------------------------------------------------- #
@@ -790,6 +998,30 @@ def test_an_entry_file_whose_name_has_other_capitals(tmp_path: Path, capsys: pyt
     [line] = _of("left", capsys.readouterr().out.splitlines())
     assert line.startswith("CLAUDE.md — ") and "claude.md" in line
     assert (tmp_path / "claude.md").read_text(encoding="utf-8") == "Ours.\n"
+
+
+@pytest.mark.on_machine
+def test_an_entry_file_that_git_has_under_other_capitals(bare: Adoption) -> None:
+    """The line would be written in it, and never committed: it is left, with the commands after which the next run gives
+    the line."""
+    _skip_when_capitals_count(bare.root)
+    bare.git("mv", "CLAUDE.md", "claude.md")
+    bare.commit()
+    _on_disk(bare, "claude.md", "CLAUDE.md")
+    bare.add()
+    said, _ = bare.run()
+    [line] = _of("left", said)
+    assert line.startswith("CLAUDE.md — ") and "under the name claude.md" in line
+    assert (bare.root / "CLAUDE.md").read_text(encoding="utf-8") == SAMPLE_LIVED["CLAUDE.md"]
+
+    command = re.search(r"git mv .* -m '[^']*'", line)
+    assert command is not None
+    bare.shell(command[0])
+    assert bare.committed() == {"CLAUDE.md"}
+    said, _ = bare.run()
+    assert _of("left", said) == []
+    assert (bare.root / "CLAUDE.md").read_text(encoding="utf-8") == SAMPLE_LIVED["CLAUDE.md"] + "\n@AGENTS.md\n"
+    assert bare.status() == [f" M {RIGHTS}", " M CLAUDE.md"]
 
 
 def test_an_ignored_file(bare: Adoption) -> None:

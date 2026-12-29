@@ -68,6 +68,8 @@ PAGE = "SPHarness/docs/install.md"
 # No answer: the end of the input, or an interruption. Named here, for the formatter writes a list of exceptions as an older
 # Python cannot read it.
 _NO_ANSWER = (EOFError, KeyboardInterrupt)
+# The mode of a submodule, as git says it.
+_SUBMODULE = "160000"
 # The paths that a message names, at most.
 _NAMED = 10
 # When a hook runs, in a person's words.
@@ -221,14 +223,28 @@ def _another_adoption(root: Path) -> Refused:
     go_on += [
         f'To start another one, delete it, which loses all that was written on it ({PAGE}, "Give an adoption up"), then go on:',
     ]
-    left = [path for path in _changed(root, *_own_paths()) if path not in (NAME, MODULES)]
+    # Git shows the harness's directory, which this branch does not know, with a slash at its end.
+    left = [path for path in _changed(root, *_own_paths()) if path.rstrip("/") not in (NAME, MODULES)]
+    left += [path for path in _hidden_there(root) if path not in left]
     if left:
         # A run leaves the rights out of its commit, and one that stopped before it leaves all that it wrote: git carries
-        # them from branch to branch, and the tree is not clean.
+        # them from branch to branch, and the tree is not clean. So are the agents rendered there, no more hidden here.
         go_on.append(f"  git stash push --include-untracked -m 'files of the adoption' -- {shlex.join(left)}")
     go_on.append(f"  git branch -D {BRANCH}")
     go_on.append(f"  {COMMAND if staged else _line(root)}")
     return Refused([f"the branch {BRANCH} exists, and it is not the current one: an adoption was started there"], go_on)
+
+
+def _hidden_there(root: Path) -> list[str]:
+    """The untracked files that git shows on this branch, and that the harness's part of ``.gitignore`` hides on the
+    branch of the adoption; the environment aside, which the script never counts."""
+    ours = [".", f":(exclude){harness_env.VENV.as_posix()}"]
+    patterns = f"--exclude-from={sync_project.INSTALL / 'gitignore'}"
+    listed = _git(root, "ls-files", "-z", "--others", "--ignored", patterns, "--", *ours)
+    if listed.returncode != 0:
+        raise StepFailed(f"git ls-files failed: {_said(listed)}")
+    hidden = set(listed.stdout.split("\0"))
+    return [path for path in _changed(root, *ours) if path in hidden]
 
 
 def _check_place(root: Path) -> None:
@@ -322,21 +338,62 @@ def _foreign(root: Path) -> list[str]:
     return [path for path in _changed(root, ".", f":(exclude){harness_env.VENV.as_posix()}") if path not in own]
 
 
-def _real_name(directory: Path, name: str) -> str | None:
-    """The real name of what answers to ``name`` in ``directory`` on a disk that ignores the case of letters, when it is
-    another."""
-    if not (directory / name).exists():
+def _in_git(root: Path) -> dict[str, set[str]]:
+    """The names that git's index has, of its files and of their directories, by their path in small letters. Nothing
+    where no repository is."""
+    found: dict[str, set[str]] = {}
+    seen = {""}
+    for listed in _git(root, "ls-files", "-z").stdout.split("\0"):
+        path = listed
+        while path not in seen:
+            seen.add(path)
+            parent, _, name = path.rpartition("/")
+            found.setdefault(path.lower(), set()).add(name)
+            path = parent
+    return found
+
+
+class OtherName(NamedTuple):
+    """The name, with other capitals, of what the script writes: whether git has it, and whether the disk does."""
+
+    name: str
+    in_git: bool
+    on_disk: bool
+
+
+def _other_name(root: Path, path: str, in_git: dict[str, set[str]]) -> OtherName | None:
+    """The other name of what answers to ``path`` on a disk that ignores the case of letters: git's first, for git
+    commits under it whatever the disk shows, then the disk's. The last part alone is compared."""
+    place = root / path
+    names = os.listdir(place.parent) if os.path.lexists(str(place)) else []
+    for name in sorted(in_git.get(path.lower(), set()) - {place.name}):
+        # On a disk that tells capitals apart, the two are two files.
+        other = place.parent / name
+        if names and os.path.lexists(str(other)) and os.path.samestat(os.lstat(str(other)), os.lstat(str(place))):
+            return OtherName(name, in_git=True, on_disk=name in names)
+    if place.name in names:
         return None
-    names = os.listdir(directory)
-    return None if name in names else next((there for there in names if there.lower() == name.lower()), None)
+    found = next((name for name in names if name.lower() == place.name.lower()), None)
+    return None if found is None else OtherName(found, in_git=False, on_disk=True)
 
 
-def _other_capitals(root: Path) -> dict[str, str]:
-    """The directories in which the script writes and that are there under a name with other capitals, each with the name
-    that they must have: git would not see the files under the name that the script gives them."""
+def _other_capitals(root: Path) -> dict[str, OtherName]:
+    """The directories in which the script writes and that are there under a name with other capitals, by the path that
+    they must have, each before those that it holds: git would not see the files under the name that the script gives
+    them, or would not commit them."""
     parents = {parent for path in _own_paths() for parent in Path(path).parents if parent.name}
-    real = ((parent, _real_name(root / parent.parent, parent.name)) for parent in sorted(parents))
-    return {(parent.parent / name).as_posix(): parent.as_posix() for parent, name in real if name is not None}
+    in_git = _in_git(root)
+    others = ((parent.as_posix(), _other_name(root, parent.as_posix(), in_git)) for parent in sorted(parents))
+    return {path: other for path, other in others if other is not None}
+
+
+def _rename(wanted: str, other: OtherName) -> str:
+    """How to give a directory the name that it must have, from that directory on: git moves only what it tracks. Two
+    moves, for a disk that ignores capitals takes the two names for one; and git refuses a commit that names them."""
+    real = Path(wanted).with_name(other.name).as_posix()
+    move = "git mv" if other.in_git else "mv"
+    commit = " and commit it, with a plain git commit that names no path, for a stash would take it back"
+    return f"{real}{commit if other.in_git else ''}: {move} {real} {real}.new && {move} {real}.new {wanted}"
 
 
 def _out_of_reach(root: Path) -> dict[str, str]:
@@ -367,6 +424,61 @@ class Ready(NamedTuple):
     rights: bool
 
 
+def _settle(root: Path, path: str, *, alone: bool) -> list[str]:
+    """What to do with the submodule ``path`` of the project, which makes the tree not clean, in lines: the changes
+    inside it first, then its commit. ``alone``: ``.gitmodules`` stays out of the commit that adds it, for it holds the
+    harness too."""
+    options = ("--porcelain=v2", "--untracked-files=all", "--no-renames")
+    shown = _git(root, "status", *options, "--", path)
+    if shown.returncode != 0:
+        raise StepFailed(f"git status failed: {_said(shown)}")
+    # What changed in the index then in the tree, what changed inside, and what the last commit holds.
+    _, changed, sub, mode, _, _, recorded, *_ = shown.stdout.split(" ")
+    staged = changed[0] != "."
+    moved = staged or sub[1] == "C"
+
+    def command(*args: str) -> str:
+        return shlex.join(["git", *args])
+
+    added, gone = mode != _SUBMODULE, "D" in changed
+    lines = []
+    if sub[2:] != "..":
+        lines += [
+            f"  {path} is a submodule with changes inside it. Stash them there, or clean them:",
+            f"      {command('-C', path, 'stash', 'push', '--include-untracked')}",
+        ]
+    # The update obeys the index, where what is staged would stay; the project may have set another way to update; and a
+    # submodule that was never fetched is there only with --init.
+    first = f"{command('restore', '--staged', '--', path)} && " if staged and not added else ""
+    init = ["--init"] if gone else []
+    back = f"      {first}{command('submodule', 'update', *init, '--checkout', '--', path)}"
+    if gone:
+        lines += [f"  {path} is a submodule that was removed. To put it back:", back]
+    if added:
+        paths = [path] if alone else [path, MODULES]
+        lines += [
+            f"  {path} is a submodule that no commit of the project holds yet. To commit it:",
+            f"      {command('commit', '-m', f'Add {path}', '--', *paths)}",
+        ]
+    elif moved and not gone:
+        # Not known there: the commit was made elsewhere, and the submodule was not updated since.
+        if _git(root / path, "merge-base", "--is-ancestor", "HEAD", recorded).returncode != 1:
+            lines += [
+                f"  {path} is a submodule behind the commit that the project records, a newer one. To go to that one, which",
+                f"  leaves behind a commit made inside {path}:",
+                back,
+            ]
+        else:
+            lines += [
+                f"  {path} is a submodule at another commit than the one that the project records. To record that commit in",
+                "  its place:",
+                f"      {command('commit', '-m', f'Move {path}', '--', path)}",
+                f"  or to go back to the recorded one, which leaves behind a commit made inside {path}:",
+                back,
+            ]
+    return lines
+
+
 def _check(root: Path) -> Ready:
     """Everything that can stop the adoption, before any change; raises :class:`Refused`."""
     _check_place(root)
@@ -395,29 +507,36 @@ def _check(root: Path) -> Ready:
             "the agents' rights need a yes typed in a terminal, and the input is not one: run this in a terminal"
         )
     capitals = _other_capitals(root)
-    causes += [f"{real}: its name must be {wanted}, where the harness writes" for real, wanted in capitals.items()]
-    foreign = _foreign(root)
+    causes += [
+        f"{Path(wanted).with_name(other.name).as_posix()}: its name must be {wanted}, where the harness writes"
+        + ("" if other.on_disk else ": the disk has that name, and git the other one")
+        for wanted, other in capitals.items()
+    ]
+    # A submodule that is there, and whose removal is staged, shows twice: the second time with a slash.
+    foreign = list(dict.fromkeys(path.rstrip("/") for path in _foreign(root)))
     if foreign:
         causes.append(f"the tree is not clean: {_some(foreign)}")
     # Git keeps no change of what is inside another submodule: it is put aside there.
     inside = [path for path in foreign if path in _sections(root)]
-    within = [f"  {path} is a submodule: commit, stash or clean its changes inside it" for path in inside]
-    if foreign and adopting:
+    within = [line for path in inside for line in _settle(root, path, alone=adopting and not committed)]
+    renames = [_rename(wanted, other) for wanted, other in capitals.items()]
+    if adopting and (committed or not capitals) and (foreign or capitals):
         ours = [path for path in foreign if path not in inside]
         alone = "" if committed else ", and nothing else, for the harness is not committed yet"
         go_on = [
-            f"Commit or stash these changes{alone}, for example:",
+            *([f"Commit or stash these changes{alone}, for example:"] if foreign else []),
             *([f"  git stash push --include-untracked -- {shlex.join(ours)}"] if ours else []),
             *within,
+            *(f"Rename {rename}" for rename in renames),
             f"Then run: {COMMAND}",
         ]
     elif foreign or (capitals and not committed):
+        undo = f'Give this adoption up first: {PAGE}, "Give an adoption up".'
+        if not adopting:
+            undo = "Undo the line first, with the commands below: a commit or a stash made before would take the harness too."
         go_on = [
-            "Undo the line first, with the commands below: a commit or a stash made before would take the harness too.",
-            *(
-                f"Then rename {real}: git mv {real} {real}.new && git mv {real}.new {wanted}"
-                for real, wanted in capitals.items()
-            ),
+            undo,
+            *(f"Then rename {rename}" for rename in renames),
             "Then commit or stash your changes, and type the line again:",
             *within,
             f"  {_line(root)}",
@@ -587,10 +706,17 @@ def _entry_files(root: Path) -> None:
     """A link is left, and named: the page that it leads to is another tool's, or would import itself."""
     agents, claude = (name for name, _ in check_project.ENTRY_FILES)
     linked = {name: os.readlink(root / name) for name in (agents, claude) if (root / name).is_symlink()}
+    in_git = _in_git(root)
     for name, wanted in check_project.ENTRY_FILES:
-        real = _real_name(root, name)
-        if real is not None:
-            print(f"left: {name} — it is there under the name {real}: rename it, and add the line {wanted}")
+        other = _other_name(root, name, in_git)
+        if other is not None and other.in_git:
+            rename = f"git mv {other.name} {name} && git commit -m 'Rename {other.name}'"
+            print(
+                f"left: {name} — git has it under the name {other.name}. After this run, type: {rename}, then run "
+                f"{COMMAND} again, which adds the line {wanted}"
+            )
+        elif other is not None:
+            print(f"left: {name} — it is there under the name {other.name}: rename it, and add the line {wanted}")
         elif name in linked:
             why = f"it is a link to {linked[name]}: make it a file of its own, with the line {wanted}"
             print(f"left: {name} — {why}")
