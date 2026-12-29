@@ -102,7 +102,12 @@ def test_an_empty_project_gets_every_original(project: Project) -> None:
     paths = sync_project.written_paths(HARNESS_INSTALL)
     assert sorted(out) == sorted(f"written: {path}" for path in paths)
     assert sorted(project.files()) == sorted(paths)
-    given = [path for path in HARNESS_INSTALL.rglob("*") if path.is_file() and not path.name.startswith(".")]
+    # The skeletons are no file of the sync: test_check_project.py checks that each one has its place.
+    given = [
+        path
+        for path in HARNESS_INSTALL.rglob("*")
+        if path.is_file() and not path.name.startswith(".") and path.parent.name != "skeletons"
+    ]
     assert len(paths) == len(given), "an original that goes nowhere"
     assert project.settings() == _original_settings()
     assert project.text(SETTINGS).startswith('{\n  "permissions"') and project.text(SETTINGS).endswith("}\n")

@@ -1,0 +1,11 @@
+> SPHarness skeleton: replace the item below by the project's own principles, then delete this line.
+
+# The principles
+
+The few decisions that every task respects. An agent that sees a task go against one stops
+and asks the user. When two of them conflict, the first one wins.
+
+1. **The title of the principle, one sentence.** Write what it means, in a sentence or two.
+   Write as a principle only what the user wants to be asked about each time that a task
+   goes against it: a rule of the code goes to `docs/project/context.md`.
+   - Forbids: what a task may not do because of it.

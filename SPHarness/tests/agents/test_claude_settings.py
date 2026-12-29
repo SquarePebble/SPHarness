@@ -74,10 +74,14 @@ def test_the_matcher_matches_a_prefix_rule() -> None:
     assert not _allows("Bash(python SPHarness/scripts/what_next.py:*)", f"python {TRACES} --json")
 
 
-@pytest.mark.parametrize("script", ["sync_project.py", "check_project.py"])
+@pytest.mark.parametrize("script", ["adopt.py", "sync_project.py", "check_project.py"])
 def test_no_rule_allows_the_installation_by_itself(script: str) -> None:
     """With one for the sync, an agent could change the original, run it, and widen its own rights unasked."""
-    commands = [f"python SPHarness/scripts/{script}", f"python /x/SPHarness/scripts/{script} --check"]
+    commands = [
+        f"{python} {place}SPHarness/scripts/{script}{option}"
+        for python in ("python", "python3")
+        for place, option in (("", ""), ("/x/", " --check"))
+    ]
     assert [rule for rule in _allow() for command in commands if _allows(rule, command)] == []
 
 

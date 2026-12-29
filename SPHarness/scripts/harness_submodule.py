@@ -287,6 +287,13 @@ def off_record(tree: Path) -> str | None:
     return f"run: {COMMAND}, or git add {NAME} when this task moves the harness"
 
 
+def fetch_key(tree: Path) -> str:
+    """The setting of ``.gitmodules`` that says whether a fetch of the project ``tree`` also fetches its submodule."""
+    declared = git_in(tree, "config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout.splitlines()
+    paths = dict(reversed(line.rsplit(" ", 1)) for line in declared)
+    return f"{paths.get(NAME, f'submodule.{NAME}.path').removesuffix('.path')}.fetchRecurseSubmodules"
+
+
 def fetches_alone(tree: Path) -> str | None:
     """What to do when a fetch of the project ``tree`` also fetches its submodule, git's default; ``None`` when there is
     nothing to do. Such a fetch fails when the submodule's origin does not answer, though the project's does.
@@ -294,9 +301,7 @@ def fetches_alone(tree: Path) -> str | None:
     One line of ``.gitmodules`` settles it for every fetch, of a script or by hand; a fetch that asks for the
     submodules still takes them.
     """
-    declared = git_in(tree, "config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout.splitlines()
-    paths = dict(reversed(line.rsplit(" ", 1)) for line in declared)
-    key = f"{paths.get(NAME, f'submodule.{NAME}.path').removesuffix('.path')}.fetchRecurseSubmodules"
+    key = fetch_key(tree)
     value = git_in(tree, "config", "-f", ".gitmodules", "--type=bool", "--get", key)
     if value.stdout.strip() == "false":
         return None

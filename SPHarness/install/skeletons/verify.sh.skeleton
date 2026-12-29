@@ -1,0 +1,24 @@
+# SPHarness skeleton: write each verb with the project's own commands, as SPHarness/docs/project-scripts.md says, then delete this line.
+#
+# The project's checks and tests. The harness runs `bash scripts/project/verify.sh <verb>` from the root of the tree.
+# Exit 0: passed. 1: failed. 2: could not run.
+
+not_written() {
+    echo "scripts/project/verify.sh: the verb $1 is not written yet: SPHarness/docs/project-scripts.md says what it does" >&2
+    exit 2
+}
+
+case "${1:-}" in
+    # Lint, format and types: no test.
+    check) not_written check ;;
+    # The test files, directories or node ids that follow.
+    test) not_written test ;;
+    # The tests that the change set can affect: running them all is allowed.
+    test-impacted) not_written test-impacted ;;
+    # The whole suite, with the project's coverage rule.
+    test-all) not_written test-all ;;
+    *)
+        echo "scripts/project/verify.sh: unknown verb: ${1:-none}" >&2
+        exit 2
+        ;;
+esac

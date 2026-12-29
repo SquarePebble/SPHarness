@@ -116,11 +116,14 @@ class Fakes:
     def __init__(self, he: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         self.calls: list[list[str]] = []
         self.fail: str | None = None
+        self.pip = True  # whether an environment that is there has its pip
         real = subprocess.run
 
         def run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
             if cmd[0] == "git":
                 return real(cmd, *args, **kwargs)
+            if cmd[1:] == ["-m", "pip", "--version"]:
+                return subprocess.CompletedProcess(cmd, 0 if self.pip else 1)
             self.calls.append([str(part) for part in cmd])
             kind = "venv" if cmd[1:3] == ["-m", "venv"] else "pip" if cmd[1:3] == ["-m", "pip"] else None
             assert kind is not None, cmd
@@ -207,6 +210,15 @@ def test_an_environment_without_its_interpreter_is_built_again(he: Any, fakes: F
     (venv / "bin" / "python").symlink_to(sample.root / "gone-python")
     assert he.setup(sample.main) == 0
     assert fakes.calls[0] == [sys.executable, "-m", "venv", "--clear", str(venv)]
+
+
+def test_an_environment_cut_before_its_pip_is_built_again(he: Any, fakes: Fakes, sample: Sample) -> None:
+    """``venv`` makes the interpreter first: every later run would else find it, and fail on ``pip``."""
+    _requirements_file(sample.main)
+    write_harness_python(sample.main)
+    fakes.pip = False
+    assert he.setup(sample.main) == 0
+    assert fakes.calls[0] == [sys.executable, "-m", "venv", "--clear", str(sample.main / ".sph" / "venv")]
 
 
 def test_the_build_says_its_steps_on_stderr_only(
