@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "1ae5edd62bbbd54969afc2af343703c506ebae73",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/check_project.py:226",
+      "title": "`principles`: an unclosed title passes when a bullet under it holds bold text",
+      "note": "Raised to must-fix: the Contracts ask for `missing: … no title in bold opens 1`, and the check says `ok:`. The item is cut only at a blank line, while the documented form puts `- Forbids:` right under the title, so the match runs into that bullet's bold text. Fix: also end the title's text at the first list-item line, with a test case that has no blank line.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/check_project.py:226",
+      "reproduces_when": "docs/product/principles.md holds `1. **Simple. Always.` (closing `**` forgotten), followed on the next line by `   - **Forbids:** a maze.` or `   - Forbids: never **drop** data`: the check prints `ok: docs/product/principles.md, its form`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/check_project.py:218",
+      "title": "`principles`: numbered lines inside an HTML comment are read as principles",
+      "note": "Hypothetical: the code does this, but no known page keeps a numbered list at the margin inside an HTML comment. The Contracts set aside code fences only, and the failure is a visible `missing:` line that names the number.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/check_project.py:218",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/check_project.py:222",
+      "title": "Hypothetical: a setext heading or an indented `##` does not end the list",
+      "note": "Hypothetical: the documented form of the page uses `## The spirit` at the margin, which ends the list.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/check_project.py:219",
+      "title": "Hypothetical: an introduction line that wraps onto a number and a dot is taken as the first item",
+      "note": "Hypothetical: it needs an introduction whose line break falls just before a number followed by a dot. The `missing:` line would then name that number.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/targets.py:70",
+      "title": "The constant `PRINCIPLES` duplicates the one of `plan_review.py`",
+      "note": "Duplicates: SPHarness/scripts/plan_review.py:90 defines the same `PRINCIPLES = f\"{targets.CODE_DOCS_ROOT}principles.md\"`, used only at its line 156, and already imports `targets`. rules.md says `targets.py` is the one script that holds the pages the harness names. Fix: drop that constant and use `targets.PRINCIPLES`. The plan review (R1-2) had left plan_review.py out as not needed, but no decision of the story forbids the edit.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/plan_review.py:90",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_check_project.py:243",
+      "title": "Nine parametrized cases each run the whole project check to prove how a string is parsed",
+      "note": "Cheaper: give the nine cases to `check_project.principles(text)` in the process, and keep one run of the whole command for the \"no numbered list\" line with the agents still checked.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
