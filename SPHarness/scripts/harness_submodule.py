@@ -57,7 +57,7 @@ REPLACE = f"rm -rf {NAME} && {COMMAND}"
 # How many of the files that stop it are named.
 _NAMED = 3
 # The mode of a submodule, in an index and in a commit.
-_MODE = "160000"
+MODE = "160000"
 
 
 class GitError(Exception):
@@ -87,7 +87,7 @@ def recorded(tree: Path, commit: str | None = None) -> str | None:
     command = ("ls-files", "-s") if commit is None else ("ls-tree", commit)
     for line in answer(tree, *command, "--", NAME).splitlines():
         entry, _, path = line.partition("\t")
-        if path == NAME and entry.startswith(f"{_MODE} "):
+        if path == NAME and entry.startswith(f"{MODE} "):
             # The index gives `<mode> <commit> <stage>`, a commit `<mode> commit <commit>`.
             return entry.split()[1 if commit is None else 2]
     return None
@@ -123,7 +123,7 @@ def _ever_recorded(tree: Path) -> set[str]:
     changes = answer(tree, "log", "--full-history", "--raw", "--no-abbrev", "--format=", "--", NAME)
     # `:<old mode> <new mode> <old commit> <new commit> <status>`, then the path.
     entries = [line.partition("\t")[0].split() for line in changes.splitlines() if line.startswith(":")]
-    return {entry[3] for entry in entries if entry[1] == _MODE}
+    return {entry[3] for entry in entries if entry[1] == MODE}
 
 
 def _commits(inside: Path, wanted: str | None, known: Collection[str]) -> dict[str, str | None]:
