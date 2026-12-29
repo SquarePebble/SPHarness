@@ -894,5 +894,12 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "max_review_rounds": 5,
+  "extensions": [
+    {
+      "round": 4,
+      "note": "orchestrator's answer: fix and run one more round — F-020 is a must-fix that the verifier confirmed, and the record of the tests must be true before the merge (AC-8)"
+    }
+  ]
 }
