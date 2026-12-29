@@ -1,0 +1,517 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "30fb67156ff8f4c704bed000b36833c588fbe4f9",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/_in_process.py:71",
+      "title": "`Played.__init__` does not handle a `cwd` that does not exist",
+      "note": "Hypothetical: no test starts the played claude in a directory that is gone; the reviewer found none that relies on the wrong answer.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "should-fix",
+      "where": "scripts/tests/_trial.py:81",
+      "title": "[discuss] `WAITING_BRICK` works around an unhandled gap: a signal that reaches a trial between the start of a step and the wait for it",
+      "note": "A bug of scripts/try_harness.py from before this PR, which the tests' `sleep 0.3` avoids. The window is very short. To decide: file a follow-up issue, since contract C-1 forbids changing a script here; or allow the fix in this PR, as an exception to C-1.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/try_harness.py:189",
+      "reproduces_when": "Ctrl-C or SIGTERM reaches try_harness.py after subprocess.Popen has started a step and before the try around process.wait(): stop(process) is never called, and the step, in its own session, goes on alone",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix it in this pull request: the user allows an exception to contract C-1 for this one bug, the stop signal missed between the start of a step and the wait for it; the story says so"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_epic_docs.py:448",
+      "title": "`test_open_and_push_wait_for_the_documents_lock` can no longer fail when the lock is not the one the test holds",
+      "note": "The test is at line 405. Fix: the flock wrapper sets `asked` only when the file is the documents' lock and the mode is LOCK_EX, which costs no time.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_epic_docs.py:417",
+      "reproduces_when": "epic_docs.locked takes the lock of another file than SMP-47.lock, or goes on without waiting: `asked` is set by any flock call, and 20 ms later a push that was never blocked is still running its git commands, so the test passes",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_run_phase.py:1154",
+      "title": "`test_refused_credits_end_the_turn_at_once[silent]` compares the played clock with a bound that depends on real time, so it can fail on a loaded machine",
+      "note": "_seconds_since reads the real datetime.now (run_phase.py:461) while the wait is on the played clock. Fix in the tests alone: put both on the same clock.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:474",
+      "reproduces_when": "the played process starts at the end of a second and the worker is held up for more than about 1 s before _until_refused, as on a loaded machine: the real time elapsed is taken off the 120 s, and the played clock ends under 118",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_update_harness.py:491",
+      "title": "[discuss] Principle: a new test is written because a line of `update_harness.py` was no longer run",
+      "note": "Principle \"Its tests prove what is relied on, not lines\", which forbids \"a test written to cover a line\". The review record gives as the reason of `test_a_move_that_changes_no_right_says_so`: \"no test ran that line of the summary any more\"; no test asserted that text before. To decide: remove the test; or keep it, because the user reads the change of rights before a merge, as its docstring says.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_update_harness.py:491",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Remove the test: the principle is respected, and the user accepts that no test runs this sentence any more"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/_sample.py:550",
+      "title": "`HarnessOrigin.forget` has no caller left",
+      "note": "Leftover: nothing calls `HarnessOrigin.forget` any more; the other `.forget(` calls, in test_plan_review.py, are on another class. Remove the method.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_sample.py:550",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_harness_submodule.py:63",
+      "title": "`_copied` and four other places write again the sequence that `shared_sample` of the conftest holds",
+      "note": "Duplicates: `shared_sample` (conftest.py:336) makes a sample, changes it once per run, copies the state and gives the `Sample`. test_harness_submodule.py:64, test_release.py:374, test_epic_docs.py:168, test_cleanup_worktree.py:38 and test_project_prefix.py:105 write that sequence again. Call it there; a build that patches more keeps its own MonkeyPatch context inside `build`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/conftest.py:336",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/_in_process.py:32",
+      "title": "A new `Clock` for the tests sits beside the shared one with the same name and job",
+      "note": "Duplicates: not the same job. The new Clock stands for the `time` module and does each planned action at its own moment, even inside a longer pause. The one of _ci_runs.py runs one action per sleep, whatever its length, and has no `monotonic`: only the addition of the seconds is common.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/tests/_in_process.py:53",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_finish_task.py:279",
+      "title": "`_play` builds its own script runner where the standard library has `runpy.run_path`",
+      "note": "Simpler: `runpy.run_path(cmd[1], run_name=\"__main__\")` in place of the `compile` and `exec` lines, in the same redirections and SystemExit handling. Keep the patch of `sys.argv`, which gives the arguments.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_finish_task.py:286",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_epic_watch.py:159",
+      "title": "`Watch.phase` checks that the worktree exists before a call that already checks it",
+      "note": "Simpler: call `self.state.worktree(number)` with no condition, as before the PR: `State.worktree` gives back the worktree that is there.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_epic_state.py:96",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "scripts/tests_time.py (`REFERENCE`)",
+      "title": "[AC 9] The reference times of `scripts/tests_time.py` were not updated",
+      "note": "#197 is in the base (66de6ec), so AC-9 asks for the times of this task's runs, and C-1 allows that change. The Docker figure comes from the times that verify.py keeps for this branch, alone; the GitHub one needs a green CI run of it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/tests_time.py:57",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_worktree_setup.py (the tests named in the body); SPHarness/tests/test_epic_docs.py (`test_a_push_says_whether_its_pull_request_holds_the_ledger_alone`)",
+      "title": "[Contract C-2] Tests that the list does not name lost cases, and the record says that none did",
+      "note": "The old forms ran the setup again and asserted exit 0; the new ones stop before it, and the list does not say so. The ledger's test also lost the push of another document onto a pull request that held the ledger alone. The story's row \"Run again after the command that drops the work left\" covers the `rm -rf` cases at most. Fix: give these cases back; C-2 lets none go without asking the user.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_worktree_setup.py:982",
+      "reproduces_when": "worktree-setup.sh still refuses after the user ran the command that its error printed (a rebase continued, a harness brought up to date, a nested submodule updated) or once the failing hook is gone: the old tests failed on it, the new ones pass",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_epic_ledger.py (`ledger` fixture); SPHarness/tests/test_epic_watch.py (`_hangs`)",
+      "title": "[AC 4] [discuss] Two new test helpers answer for git",
+      "note": "Two entries of the story disagree: AC-4 wants no helper that answers in git's place, and the Design wants a ledger with no repository, where any git command fails the test. The `ledger` fixture replaces `is_open` and `get_main_worktree`, which ask git. `_hangs` only raises the time limit, where the old test ran a `sleep 60` in place of git. To decide: accept both and say it in harness-tests.md (\"Git is never played\"); or open a real documents' directory in a shared state, a little slower.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_epic_ledger.py:95",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Accept both helpers, and name these two exceptions in the page on the harness tests"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "docs/stories/ (HAR-196's story, Progress notes, \"The measures\")",
+      "title": "[AC 1] [discuss] The measures were not taken on a quiet machine, which the criterion asks for",
+      "note": "AC-1 asks for a quiet machine; the load was 8 to 19 on 10 cores. The ratios hold (48, 57 and 60 % for at most 67 %), and two runs at once take 132 s for at most 180. To decide: accept these ratios as they are; or measure again on a quiet machine before the merge.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-196.story.md:200",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Accept the measures as they are: the three targets are met as ratios"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
