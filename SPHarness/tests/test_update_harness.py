@@ -395,15 +395,25 @@ def test_start_answers_for_the_version_asked(move: Move) -> None:
     assert move.issue(started["issue"]).title == f"Roll the harness back to {OLDEST}"
     assert move.worktree(started["issue"]).is_dir()
 
-    # A setup that fails after it filed the issue names it, with the command that sets it up again.
+    # A move forward goes to the version asked, not to the newest. A setup that fails after it filed the issue names it,
+    # with the command that sets it up again.
+    move.publish(THIRD)
     with move.chain.program.changed() as github:
         del github.issues[started["issue"]]
     (move.main / "scripts" / "project" / "worktree.sh").write_text("exit 1\n", encoding="utf-8")
-    failed = move.start("--tag", f"release-v{OLDEST}", "--rollback", code=2)
+    failed = move.start("--tag", f"release-v{SECOND}", code=2)
     assert failed["status"] == "error"
     [filed] = [number for number in move.filed() if number not in (90, 91)]
+    assert move.issue(filed).title == f"Move the harness to {SECOND}"
     assert failed["setup"]["filed_issue"] == filed
-    assert f"setup_task.py {filed} --short-name 'harness {OLDEST}' --next-cmd update-harness" in failed["message"]
+    assert f"setup_task.py {filed} --short-name 'harness {SECOND}' --next-cmd update-harness" in failed["message"]
+
+
+def test_start_has_nothing_to_do_when_the_newest_version_is_in_place(move: Move) -> None:
+    move.record(move.harness.published(SECOND))
+    newest = move.start()
+    assert newest["status"] == "current" and SECOND in newest["message"], newest
+    assert move.filed() == [FILED]
 
 
 # --------------------------------------------------------------------------- #
@@ -673,6 +683,8 @@ def test_a_rollback_below_this_command_is_led_by_the_version_in_place(move: Move
     assert move.verb(work, "move")["to"]["version"] == OLDEST
     # The same, once the worktree holds the broken one.
     assert (work / "SPHarness" / SCRIPT).read_text(encoding="utf-8") == BROKEN
+    again = move.verb(work, "move")
+    assert (again["moved"], again["to"]["version"]) == (False, OLDEST)
     assert f"python {move.script} sync" in move.call(work, "steps")
     synced = move.verb(work, "sync")
     assert synced["ok"] is True
