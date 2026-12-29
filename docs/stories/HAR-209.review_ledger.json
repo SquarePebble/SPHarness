@@ -30,6 +30,39 @@
         "F-010": "new",
         "F-011": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "003b9008bc8ef7634ea993ab807ba27723e4cbf2",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved"
+      }
     }
   ],
   "findings": [
@@ -49,7 +82,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -64,6 +97,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: The user's choice (a): fix it at the cause: the submodules are read from the index or the last commit, not from .gitmodules; an untracked lib/ stays an ordinary change, and the text says to move or delete the directory"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:594"
         }
       ]
     },
@@ -83,7 +122,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -98,6 +137,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:446"
         }
       ]
     },
@@ -117,7 +162,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -132,6 +177,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:486"
         }
       ]
     },
@@ -151,7 +202,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -166,6 +217,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:504"
         }
       ]
     },
@@ -185,7 +242,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -200,6 +257,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:501"
         }
       ]
     },
@@ -219,7 +282,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -234,6 +297,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:519"
         }
       ]
     },
@@ -253,7 +322,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -268,6 +337,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:451"
         }
       ]
     },
@@ -287,7 +362,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -302,6 +377,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:589"
         }
       ]
     },
@@ -321,7 +402,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -336,6 +417,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-209.story.md:188"
         }
       ]
     },
@@ -401,6 +488,210 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adopt.py:503",
+      "title": "`_settle` names `.gitmodules` in the printed commit although the undo printed just before removes it, for a submodule that `.gitmodules` does not declare",
+      "note": "Raised to must-fix: AC-1 is not met. `_undo` (line 158) removes `.gitmodules` when the last commit does not hold it and it declares the harness alone, so the printed commit then fails on that path. The same happens for `Remove lib`. Fix: name `.gitmodules` only when it is still there after the undo.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:503",
+      "reproduces_when": "a project with no `.gitmodules` has a clone taken in by `git add .` (no `git submodule add`); the adoption line is typed on the project's branch, then the printed undo and the printed `git commit -m 'Add lib' -- lib .gitmodules` are run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adopt.py:514",
+      "title": "`_settle` prints `git submodule update` to go back or put back a submodule that has no section in `.gitmodules`, where it cannot work",
+      "note": "Raised to must-fix: AC-1 is not met, for the only command printed fails or changes nothing, and the refusal comes back. Nothing in `_settle` checks that `.gitmodules` declares the path. Choice: with no section for the path, print no update. For a submodule removed or replaced, print how to commit that; for one at another commit, print `git -C lib checkout <recorded>`, and the commit too unless `lib` is behind. When the clone is still on the disk after `git rm --cached`, check that the printed commit does not take it back. Set aside: restoring the section of `.gitmodules` in order to put the submodule back, already set aside for F-004.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:514",
+      "reproduces_when": "the section of `lib` is deleted from `.gitmodules` and `rm -rf lib` is run, nothing staged; or `git rm lib`, then plain files are written and added at `lib`; then the printed update is followed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adopt.py:477",
+      "title": "`_settle_inside` relies on `git stash` to unstage a nested submodule's new commit, which the stash ignores",
+      "note": "Raised to must-fix: AC-1 is not met, the same refusal repeats without end. It is a state next to F-003, whose own cases (an edit, a commit that is not staged) are fixed. Fix: print `git -C lib restore --staged -- <nested>` before the update for each nested submodule that is staged, and keep the stash for the changes of `lib` itself.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:477",
+      "reproduces_when": "`lib` has a submodule `sub`; a commit is made in `lib/sub`, then `git -C lib add sub`; the printed stash and update are followed and `adopt.py` is run again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adopt.py:524",
+      "title": "A submodule whose removal is staged but whose directory is still there is put back without a word about a commit made inside",
+      "note": "Raised to must-fix: AC-1 asks that the text say that going back leaves a commit made inside behind, and this branch does not say it (line 531 skips the comparison when `gone`). Choice: when the directory is still there, add that sentence to the way back. Set aside: also printing a way to record the commit made inside, for a submodule whose removal the person staged.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:525",
+      "reproduces_when": "a commit is made inside `lib`, then `git rm --cached lib` is run; the one printed command moves `lib` back to the recorded commit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:786",
+      "title": "The new `left:` line for an entry file never says to commit the line `@AGENTS.md` that the second run adds",
+      "note": "Kept at should-fix: AC-3 is met (the next run gives the line), the run says `updated: CLAUDE.md`, and git shows the change; but nothing in the output says to commit it, and `_commit` makes no second commit. Choice: end the `left:` line with \"then commit it\". Set aside: a `not committed:` line for the entry files in `_say_uncommitted`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:813",
+      "reproduces_when": "git has `claude.md` and the disk `CLAUDE.md`; the run, the printed rename and the second run are done, then only the rights that the script names as not committed are committed and pushed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/adopt.py:465",
+      "title": "[discuss] `_repositories` calls a linked worktree of the project itself \"a repository of its own\" to move or delete",
+      "note": "Harmless: the person decides to move or delete their own worktree, the next run then goes on, and a moved one is repaired with `git worktree repair`. Not a question: for F-001 the user already chose that the text says to move or delete such a directory. Choice, if it is fixed: name `git worktree move` and `git worktree remove` for a linked worktree. Set aside: offering to ignore the path in `.gitignore`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:465",
+      "reproduces_when": "the project has a linked worktree inside it, such as `.claude/worktrees/w`, that its `.gitignore` does not hide, and the adoption line is typed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
