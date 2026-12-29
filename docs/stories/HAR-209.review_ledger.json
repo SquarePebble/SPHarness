@@ -1943,5 +1943,29 @@
     }
   ],
   "lane": "bug-product",
-  "max_review_rounds": 8
+  "max_review_rounds": 8,
+  "followups": [
+    {
+      "keys": [
+        "F-023",
+        "F-027",
+        "F-030",
+        "F-031",
+        "F-033",
+        "F-034",
+        "F-041"
+      ],
+      "outcome": "filed",
+      "issue": 215,
+      "title": "The adoption script: seven rarer states where a command that it prints fails, or where the advice misleads"
+    },
+    {
+      "keys": [
+        "F-019",
+        "F-040"
+      ],
+      "outcome": "dropped",
+      "reason": "both are fixed in this pull request: F-019 by the shared treatment of the nested submodules (what remains is the order of the line, F-033), F-040 with the fix of F-039"
+    }
+  ]
 }
