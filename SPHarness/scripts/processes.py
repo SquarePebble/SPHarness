@@ -9,7 +9,9 @@ which gives an exit code where this one raises
 (``SPHarness/docs/harness-files.md``, "Running git").
 
 Standard library only, and no sibling import: ``project_settings.py``, which
-``utils.py`` imports, starts git too.
+``utils.py`` imports, starts git too. Written so that any ``python3`` parses
+it: ``adopt.py`` asks git, for its refusal, on an interpreter that is too old
+for the rest.
 """
 
 from __future__ import annotations
@@ -30,6 +32,9 @@ SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 # How long a group that was asked to stop has before it is killed, in seconds: more than ``docker rm --force`` takes,
 # less than the 5 seconds that the callers of ``verify.py`` give it.
 GRACE = 4.0
+# What a group that is gone answers; macOS refuses one whose last processes are zombies. Named here, for the formatter
+# writes a list of exceptions as an older Python cannot read it.
+_GONE = (ProcessLookupError, PermissionError)
 
 
 class Stopped(BaseException):
@@ -75,7 +80,7 @@ def _group_ended(pid: int, within: float) -> bool:
     while True:
         try:
             os.killpg(pid, 0)
-        except ProcessLookupError, PermissionError:  # macOS refuses a group whose last processes are zombies
+        except _GONE:
             return True
         if time.monotonic() >= end:
             return False
@@ -84,7 +89,7 @@ def _group_ended(pid: int, within: float) -> bool:
 
 def signal_group(pid: int, signum: int) -> None:
     """Send ``signum`` to the group that ``pid`` leads, if there is one left."""
-    with contextlib.suppress(ProcessLookupError, PermissionError):
+    with contextlib.suppress(*_GONE):
         os.killpg(pid, signum)
 
 

@@ -374,7 +374,9 @@ finding verifier grades it `nice-to-have`.
 [%- macro principle_rule() -%]
 **A breach of a principle.** The principles are the numbered list of
 `docs/product/principles.md`, what every task respects; the text under
-another heading of that page is not one. Going against a principle is
+another heading of that page is not one. Their order counts: when no way
+respects two of them, the first one wins, and following it is no breach of
+the other. Going against a principle is
 the user's decision, never an agent's: that the story plans it, in its
 `Decisions` or its `Contracts`, does not settle it. Only a row of
 `Decisions` that holds `Principle accepted: <the principle's title>`
@@ -385,12 +387,16 @@ of the principle and the line that breaks it: no "spirit of the page",
 and no finding without the two quotes. A change to the page itself is
 judged by the page as it was before: removing, weakening or reordering a
 principle is a breach, which a row with its old title covers; adding one
-is not.
+is not. An exception added under a principle that exists weakens it; one
+written with a new principle does not. A new principle put between two
+others reorders nothing. In a reordering, the row names the principle that
+the user moved, not those that it passed.
 [%- endmacro -%]
 {#- The one plan or diagnosis reviewer that answers for the principles:
     the dev proxy, the concrete planner in a factory task, the
-    fix-minimalist. -#}
-[%- macro plan_principles() -%]
+    fix-minimalist. `diagnosis` is true for the last one: a fix changes no
+    principle, so its story has no impact list. -#}
+[%- macro plan_principles(diagnosis=false) -%]
 **The principles.** In this review you alone answer for them: read
 `docs/product/principles.md`, and check what the plan makes the project
 do against each one.
@@ -399,6 +405,17 @@ do against each one.
 
 Report a breach under `discuss`, never in another category: the user
 settles it, not the planner.
+[%- if not diagnosis %]
+
+
+When the plan changes that page, also check the story's section
+`Impact list`, a table of the kinds of things that go against each principle
+added, changed or moved, and what becomes of each. Search the code, the pages
+and the open issues, which your prompt holds then. A kind that is missing
+from the table, or a place that the search of its kind does not find, is an
+ordinary finding, with no `Principle:` in its title: the plan does not
+break the principle there, it forgets what already does.
+[%- endif %]
 [%- endmacro -%]
 {#- How a code reviewer reports a breach of the principles: the fit
     auditor in round 1, the correctness hunter from round 2 on. -#}

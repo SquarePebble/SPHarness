@@ -23,6 +23,7 @@ the ``sample`` fixture. Import it only as
   way; a build writes an absolute path nowhere but in git's files.
 - :data:`SAMPLE_BRICKS` are its bricks, for ``files``: in ``sh``, with
   no Python behind them; :data:`SAMPLE_ENTRY_FILES` its entry files.
+- :data:`SAMPLE_LIVED` are the files of another project, which lived before the harness.
 - :func:`make_submodule` turns the ``SPHarness/`` of a built project into a
   submodule, from a local origin, which :func:`publish_harness` makes: no
   network. :meth:`HarnessOrigin.publish` publishes a version there, as the
@@ -122,6 +123,26 @@ SAMPLE_PAGES = {
 SAMPLE_ENTRY_FILES = {
     "AGENTS.md": "# The sample\n\nWhat it is.\n\n@SPHarness/docs/method.md\n",
     "CLAUDE.md": "@AGENTS.md\n",
+}
+
+# A project that lived before the harness, with a process of its own: what an adoption finds, and must leave.
+SAMPLE_LIVED = {
+    "README.md": "The sample project.\n",
+    "src/app.sh": "echo hello\n",
+    "CLAUDE.md": "# The sample\n\nRun `make check` before each commit.\n",
+    ".gitignore": "dist/\n*.log\n",
+    ".claude/settings.json": json.dumps(
+        {
+            "permissions": {"allow": ["Bash(make check:*)"], "deny": ["Read(.env)"]},
+            "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "make lint"}]}]},
+        },
+        indent=4,
+    )
+    + "\n",
+    ".claude/commands/ship.md": "Ship the project.\n",
+    ".github/workflows/tests.yml": "name: tests\non: push\njobs: {}\n",
+    # A form that declares no lane.
+    ".github/ISSUE_TEMPLATE/idea.yml": 'name: An idea\ndescription: An idea\nlabels: ["enhancement"]\nbody: []\n',
 }
 
 SAMPLE_IDENTITY = ("Sample Author", "author@example.invalid")

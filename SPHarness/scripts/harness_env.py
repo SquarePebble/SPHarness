@@ -16,7 +16,8 @@ missing-environment message, from here (:func:`python`,
 
 ``--setup`` builds the main checkout's ``.sph/venv`` with the running
 interpreter when it has no interpreter yet (``<python> -m venv``, with
-``--clear`` over a ``.sph/venv`` whose interpreter is gone), then
+``--clear`` over a ``.sph/venv`` whose interpreter is gone, or that has no
+``pip``: its build was cut), then
 installs the requirements file of the tree it runs in
 (``SPHarness/scripts/requirements.txt``) into it; run in a worktree, it then links
 the worktree's ``.sph/venv`` to it. Rerun, it updates. ``--lint`` also
@@ -258,6 +259,14 @@ def _step(name: str, cmd: list[str]) -> None:
         raise _Refused(f"{name} failed (exit {rc}): {' '.join(cmd)}")
 
 
+def _whole(python: Path) -> bool:
+    """Whether the environment of ``python`` was built to its end: it has its interpreter first, then its ``pip``."""
+    if not os.access(str(python), os.X_OK):
+        return False
+    command = [str(python), "-m", "pip", "--version"]
+    return subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+
+
 def build(tree: Path, *, lint: bool = False) -> str | None:
     """The setup run in ``tree``, its steps said on stderr: ``None`` when the environment is ready, else the
     cause. ``lint``: with the tools of the harness's own checks."""
@@ -269,9 +278,10 @@ def build(tree: Path, *, lint: bool = False) -> str | None:
         main_venv = main / VENV
         in_worktree = tree.resolve() != main.resolve()
         link = in_worktree and _check_link(tree, main_venv)
-        if not os.access(str(interpreter(main)), os.X_OK):
+        if not _whole(interpreter(main)):
             main_venv.parent.mkdir(parents=True, exist_ok=True)
-            # A .sph/venv whose base Python is gone keeps its dangling links unless cleared.
+            # A .sph/venv whose base Python is gone keeps its dangling links unless cleared; one that was cut in the
+            # middle has no pip.
             clear = ["--clear"] if os.path.lexists(str(main_venv)) else []
             _step("venv", [sys.executable, "-m", "venv", *clear, str(main_venv)])
         _step(

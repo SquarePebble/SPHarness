@@ -390,6 +390,82 @@ def test_git_that_cannot_answer_is_said(project: Checked, monkeypatch: pytest.Mo
     assert line.startswith(f"what git ignores — {said}")
 
 
+def test_a_file_of_the_project_that_git_ignores_is_a_note(project: Checked) -> None:
+    """The project writes it: it is told, and nothing new is asked of it."""
+    text = (project.root / ".gitignore").read_text(encoding="utf-8")
+    project.put(".gitignore", "/docs/\nCLAUDE.md\n" + text)
+    project.sample.git("rm", "-q", "--cached", RULES, "CLAUDE.md")
+    said = project.said()
+    assert said["missing"] == []
+    assert said["note"] == [
+        f"{RULES}, in git — git ignores it, by /docs/ (.gitignore:1): change that pattern",
+        "CLAUDE.md, in git — git ignores it, by CLAUDE.md (.gitignore:2): change that pattern",
+    ]
+    assert "what sync_project.py writes" in said["ok"]
+
+
+def test_a_page_that_git_cannot_look_at_asks_nothing_of_the_project(project: Checked) -> None:
+    """Behind a link, git answers nothing at all: what it says of the files of the sync stays."""
+    (project.root / "docs").rename(project.root / "pages")
+    (project.root / "docs").symlink_to("pages")
+    said = project.said()
+    assert said["missing"] == []
+    [note] = said["note"]
+    assert note.startswith("what git ignores — git cannot say it: ")
+
+
+# --------------------------------------------------------------------------- #
+# The skeletons
+# --------------------------------------------------------------------------- #
+
+MARK = "SPHarness skeleton:"
+# Each file that has one, and whether it is complete once the line of its mark is deleted.
+SKELETONS = {
+    "docs/project/context.md": True,
+    RULES: True,
+    "docs/product/principles.md": True,
+    SETTINGS: False,
+    "AGENTS.md": True,
+    VERIFY: True,
+}
+
+
+def test_each_skeleton_has_its_place() -> None:
+    import skeletons  # type: ignore[import-not-found]
+
+    assert set(skeletons.PLACES) == set(SKELETONS)
+    originals = {path.name for path in skeletons.DIRECTORY.iterdir()}
+    assert originals == {f"{Path(place).name}.skeleton" for place in SKELETONS}
+
+
+@pytest.mark.parametrize("path", SKELETONS)
+def test_a_skeleton_is_missing(project: Checked, path: str) -> None:
+    """One line, in place of all that would be said of the file."""
+    import skeletons  # type: ignore[import-not-found]
+
+    text = skeletons.original(path)
+    [marked] = [line for line in text.splitlines() if MARK in line]
+    project.put(path, text)
+    said = project.said()
+    assert said["missing"] == [f'{path} — it is still the skeleton: write it, then delete its line "{MARK} …"']
+    assert [line for state in ("ok", "note", "skipped") for line in said[state] if line.startswith(path)] == []
+
+    project.put(path, text.replace(f"{marked}\n", ""))
+    missing = project.said()["missing"]
+    assert missing == [] if SKELETONS[path] else [line.split(" — ")[0] for line in missing] == [path]
+
+
+@pytest.mark.parametrize("verb", ["check", "test", "test-impacted", "test-all"])
+def test_the_skeleton_of_verify_refuses_every_verb(project: Checked, verb: str) -> None:
+    """Never a gate that passes with nothing run."""
+    import skeletons  # type: ignore[import-not-found]
+
+    project.put(VERIFY, skeletons.original(VERIFY))
+    result = subprocess.run(["bash", VERIFY, verb], cwd=project.root, capture_output=True, text=True, check=False)
+    assert (result.returncode, result.stdout) == (2, "")
+    assert f"the verb {verb} is not written" in result.stderr
+
+
 # --------------------------------------------------------------------------- #
 # The issue forms
 # --------------------------------------------------------------------------- #

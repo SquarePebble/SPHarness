@@ -1,0 +1,692 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "d7a5055a4ddee62697af7dc057de145a15307f2f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "9215a9474eb937f49c138be51156c17d7ec7f9ae",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "89e7e8cae9d35ce57bd1c2be3ea0c599264d54f2",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "roster": [],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "resolved",
+        "F-010": "resolved"
+      }
+    },
+    {
+      "n": 4,
+      "head": "c4a40effb36dc4a0337ecf412c42b31ead13aff2",
+      "added": true,
+      "mode": "full",
+      "flags": [
+        "force-full"
+      ],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new"
+      }
+    },
+    {
+      "n": 5,
+      "head": "7f8593a57022cee19841560a2302a13d2416a284",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {}
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/agent_templates/_macros.md.j2:409",
+      "title": "The reviewer is told to search open issues that it cannot open",
+      "note": "The contract makes this reviewer report what is missing from the `Impact list`, issues included. It has no tool that reads an issue, plan_review.py:654-657 gives the task's issue to two other agents only, and \"that the story names\" excludes the missing ones. Choice: when the plan changes the principles page, the prompt of the reviewer that answers for the principles holds the project's open issues, and the sentence says to search those. Set aside: limiting the search to the code and the pages, which would narrow the contract.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_macros.md.j2:411",
+      "reproduces_when": "a plan set up by /sph-principles adds a principle, an open issue asks for what it forbids, and the planner leaves that issue out of `Impact list`: sph-plan-dev-proxy has only Read, Glob and Grep, its prompt holds no issue, and it reports nothing",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/plan_review.py:683"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_markers.py:141",
+      "title": "The two new rows of `MARKERS` leave out pages that hold the new markers",
+      "note": "Rule: the table lists \"every agent, page and script that writes it or reads it back\" (test_markers.py:3), and AC-2 relies on it. rules.md:23 holds `Interview: next step <n>` and phase-protocols.md:177 holds `Impact list`, and neither is listed. Fix: add RULES_PAGE to the row `Interview: next step` and PHASES_PAGE to the row `Impact list`. The markers agree today, so only a later rename would slip through.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/agents/test_markers.py:141",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/test_markers.py:144"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/install/commands/sph-principles.md:29",
+      "title": "Step 5: `Try again` runs the `--new` setup again even after the issue is filed",
+      "note": "The difference is meant for exit 2 alone, the one case that goes back to a question (sph-setup-task.md.j2:145-147). As written it also replaces the retry of a `launch_error` (`next_step.py … --launch`) and that of a `filed_issue` (\"never `--new` again\"). Fix: limit it to exit 2 in the original, then run sync_project.py. Graded should-fix: it takes a failed launch or setup first.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/install/commands/sph-principles.md:30",
+      "reproduces_when": "/sph-principles files the issue and makes the worktree, the session's launch is refused (a folder never trusted, as in the story's real run), and the user picks `Try again`: step 5, read as written, runs `setup_task.py --new` again and files a second issue",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/commands/sph-principles.md:52"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/install/commands/sph-principles.md:2",
+      "title": "Steps 2 and 4: cold start unhandled, `docs/product/principles.md` does not exist yet",
+      "note": "The description promises to \"write\" the page, but no task can be set up without it (rules.md:70). Choice: before anything is rendered or filed, the command checks that the page exists on the base; when it does not, it says so, says to commit a first page, and stops. The command's entry in `Contracts` gets that sentence. Set aside: only dropping \"Write\" from the description, which leaves an orphan issue and worktree.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/render_agents.py:416",
+      "reproduces_when": "a user who installs the harness by hand has no docs/product/principles.md yet and types /sph-principles to write it: the render stops on the missing page; when the agents were rendered already, the issue and the worktree are made first, then the setup fails on the same render",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/commands/sph-principles.md:14"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/principles-interview.md:142",
+      "title": "[discuss] A rule that becomes a principle leaves a factory page, in a task that is always `target:product`",
+      "note": "The story has the rule replaced by a link \"in the task\", but that task is `target:product` and the rule sits in a factory file. The implementer's prompt says to ask before editing it and its `git add` leaves it out (_implement.md.j2:86-88, 165), and rules.md:222-225 sends a decision for a doc of the other target to a follow-up. Decision: A. keep the edit in the task, the page and the implementer's scope saying that this crossing is planned and already approved (the rule moves in one pull request, which carries a lane note); or B. make it a `target:factory` follow-up (no crossing, but the rule stands in both places until then). The same answer holds for a `fixed here` row in a factory file.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/principles-interview.md:146",
+      "reproduces_when": "at step 2 of the interview the user says that a rule of AGENTS.md or docs/project/rules.md is a principle: the plan has the task edit that file, which targets.py:77 classes as factory, and the product implementer must ask before it edits it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: the same task moves the rule and edits the files of the tools, planned and approved; only the files and the passages that the story names from the yes of the interview, never a general leave to edit the files of the tools"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/principles-interview.md:170"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/principles-interview.md:97",
+      "title": "[discuss] \"The impact list\": a large number of breaches of one kind is unhandled",
+      "note": "The user is asked per kind of breach, but the contract wants one row per thing, and a criterion and a task for each `fixed here`: with many breaches the story becomes unreadable. Any fix changes that contract. Decision: A. one row per kind, with its count, an example and the search that finds them all, and one criterion and one task per kind; B. keep one row per place, with one criterion and one task per kind; or C. leave it as it is.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/principles-interview.md:102",
+      "reproduces_when": "an established project adds a principle that its code breaks in many places, for example 150 call sites of one kind, all `fixed here`: the story needs 150 rows, each with its acceptance criterion and its task",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: one row per kind, with its count, an example and the search that finds them all, one criterion and one task per kind; the criterion of the kind is that its search finds no place left, apart from those the user excepted, so that the review can check it by running the search"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/principles-interview.md:104"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "should-fix",
+      "where": "SPHarness/install/commands/sph-principles.md:17",
+      "title": "[discuss] Step 3: a request that is the number of an existing issue is unhandled",
+      "note": "Raised from nice-to-have: the scenario is real, since the protocol itself creates such follow-ups (principles-interview.md:158-160) and `/sph-epic` accepts a number. The command's contract says that it files an issue, so either fix adds a behaviour to it. Decision: A. a number sets that existing issue up (`setup_task.py <N>`), keeping its links; B. the command says to use `/sph-setup-task #57` and stops; or C. leave it as it is.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/install/commands/sph-principles.md:26",
+      "reproduces_when": "a factory task left its principle as a follow-up issue #57, and the user types `/sph-principles #57`: the command files a second issue whose body is \"#57\" and the fixed line, and #57 stays open with its links unused",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: a number sets that existing issue up and keeps its links; a number that names no open issue, or an epic, is refused in one sentence, and no issue is filed"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/commands/sph-principles.md:28"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/principles-interview.md:42",
+      "title": "[discuss] \"Two depths\": a task about a principle that `/sph-principles` did not set up is unhandled",
+      "note": "The planner's prompt and the contract already give the criterion: the whole interview when the principles are the subject of the task, whoever set it up, the short form otherwise. If the page is touched, its \"Two depths\" can name such a follow-up beside `/sph-principles`. Set aside: the short form for a follow-up about a single principle.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/principles-interview.md:109",
+      "title": "The impact list puts each search command in a Markdown table cell and says nothing about a command that holds a `|`",
+      "note": "Only a search that holds a `|` is concerned. Fix: one line under the table saying that a search written in a table holds no `|` (several `-e <pattern>` instead), and that this holds for the `Agreed outside the product:` row too. The search stays in the table, as the contract says.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/principles-interview.md:109",
+      "reproduces_when": "a kind of breach is found by an alternation, such as `git grep -nE 'print\\(|console\\.log' -- src`: written as the page shows it, the row breaks at the read-back link; with the pipe escaped, the command copied from the story finds nothing and the kind's criterion passes wrongly",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/principles-interview.md:118"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/principles-interview.md:114",
+      "title": "A kind's search also finds the principles page and the stories that quote it, so its criterion cannot be met",
+      "note": "The page asks to search the code and the pages, and the criterion is that the search finds no place left, yet the new page and the story quote what is searched. Fix: say in \"The impact list\" that the search leaves out docs/product/principles.md and docs/stories/. A search limited to the code's folders does not have the problem.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/principles-interview.md:153",
+      "reproduces_when": "a kind is searched over the code and the pages, such as `git grep -n 'localStorage'`, for a principle whose `Forbids:` line names it: once every place is fixed, the search still returns docs/product/principles.md and the story that holds the command",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/principles-interview.md:116"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/principles-interview.md:128",
+      "title": "[discuss] A principle that is only renamed, or two merged into one, gets no `Principle accepted:` line and reads as a removal",
+      "note": "The rule already covers it: only removing, weakening or moving a principle is a breach, and a new title with the same meaning is none of these, so it needs no line and no question. A reviewer would have to misread the diff to report it. If the text is touched, one sentence can say so. Set aside: a `Principle accepted:` line for each rename, one more question for the user.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/principles-interview.md:82",
+      "title": "[discuss] A whole interview that ends with the page unchanged still goes through review, implementation and a pull request",
+      "note": "The story's goal says that the task goes on as any other after the interview, and the text follows it; nothing is lost, and the user can end the task at any time with `/sph-abandon-task`. Set aside: offering to end the task when the page is unchanged, a new behaviour that the story does not ask for.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/principles-interview.md:182",
+      "title": "\"Where each caller keeps it\", \"For a plan, also\" — unhandled: a kind of breach that the plan reviewer finds missing from the `Impact list`, after the interview has closed",
+      "note": "Traced for round 2 on: the planner's general triage rule makes such a finding a note, while the interview page asks the user about every kind. Kept at should-fix: in round 1 the page's own rule (\"ask what becomes of each kind\") still holds, and the message that ends a round tells the user what is new. Fix: one sentence beside line 182 of the page, saying that a kind or a place that a reviewer finds missing gets its row at any round, and that the user is asked what becomes of it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_planner.md.j2:245",
+      "reproduces_when": "in review round 2 of a plan that changes the principles page, sph-plan-dev-proxy reports as `improve` a kind of breach (an open issue, or a second kind of call site) that has no row in the `Impact list`: the triage rule turns it into one line of `Notes for the implementer`, with no row, no criterion, no task and no question to the user",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/install/commands/sph-principles.md:21",
+      "title": "Step 3 — unhandled: the page is on `origin/<base>`, but the main checkout is behind and does not hold it",
+      "note": "Real but harmless: the render stops before anything is filed, its message names the checkout and the missing page, and a pull solves it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/render_agents.py:416",
+      "reproduces_when": "the agents were never rendered, the first page was committed on the base through GitHub, and the main checkout was not pulled: step 2 passes on `origin/<base>`, then the render of step 3 stops with `required page missing in <main checkout>`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/plan_review.py:698",
+      "title": "Hypothetical: `_open_issues` — above 1,000 open issues, `--limit 1000` drops the rest without saying so",
+      "note": "Hypothetical: no real use is shown to reach more than 1,000 open issues in a project.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-013"
+      ],
+      "outcome": "dropped",
+      "reason": "corrected in this pull request on the user's choice, commit c9aaeea: no issue to file"
+    }
+  ]
+}

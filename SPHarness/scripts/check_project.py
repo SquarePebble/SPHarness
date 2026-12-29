@@ -13,7 +13,8 @@ each thing:
 
 The last line is ``nothing is missing``, exit 0, or ``<n> missing``, exit 1.
 What each thing is for, and how to write it, is in
-``SPHarness/docs/install.md``.
+``SPHarness/docs/install.md``. A file that is still its skeleton
+(``skeletons.py``) is one ``missing:`` line, and nothing else is said of it.
 
 It runs no test of the project, but it starts its ``verify.sh`` with a verb
 that does not exist, which must do nothing and exit 2.
@@ -48,6 +49,7 @@ import harness_env  # type: ignore[import-not-found]
 import harness_submodule  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
+import skeletons  # type: ignore[import-not-found]
 import sync_project  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
@@ -64,7 +66,7 @@ METHOD_RULES = "SPHarness/docs/rules.md"
 REQUIRED_SECTIONS = ("Lanes", "The quality gate", "Doc maintenance")
 OWN_SECTION = "Product rules"
 # Each entry file, and the line it must hold.
-ENTRY_FILES = (("AGENTS.md", "@SPHarness/docs/method.md"), ("CLAUDE.md", "@AGENTS.md"))
+ENTRY_FILES = ((skeletons.AGENTS, "@SPHarness/docs/method.md"), ("CLAUDE.md", "@AGENTS.md"))
 BRICKS_PAGE = "SPHarness/docs/project-scripts.md"
 # The one file of the issue forms' directory that is no form.
 CONFIG = "config.yml"
@@ -104,6 +106,13 @@ def _text(path: Path) -> str:
         return ""
 
 
+def _still_skeleton(root: Path, path: str) -> Line | None:
+    """The one line about ``path`` while it holds the mark of its skeleton."""
+    if not skeletons.is_skeleton(_text(root / path)):
+        return None
+    return Line(MISSING, path, f'it is still the skeleton: write it, then delete its line "{skeletons.MARK} …"')
+
+
 # --------------------------------------------------------------------------- #
 # The settings and the pages
 # --------------------------------------------------------------------------- #
@@ -113,6 +122,9 @@ def _settings(root: Path) -> list[Line]:
     """Every key the harness reads, each error once."""
     if not os.path.lexists(root / SETTINGS):
         return [Line(MISSING, SETTINGS, "write it, with at least project_prefix and paths")]
+    skeleton = _still_skeleton(root, SETTINGS)
+    if skeleton is not None:
+        return [skeleton]
     errors: dict[str, None] = {}
 
     def read(getter: Callable[..., Any], *args: Any) -> Any:
@@ -151,7 +163,10 @@ def _settings(root: Path) -> list[Line]:
 
 def _pages(root: Path) -> list[Line]:
     what = f'write it: {METHOD_RULES}, "Sources of truth", says what it holds'
-    return [Line(OK, page) if (root / page).is_file() else Line(MISSING, page, what) for page in targets.REQUIRED_PAGES]
+    return [
+        (_still_skeleton(root, page) or Line(OK, page)) if (root / page).is_file() else Line(MISSING, page, what)
+        for page in targets.REQUIRED_PAGES
+    ]
 
 
 def sections(text: str) -> list[tuple[str, str]]:
@@ -165,6 +180,8 @@ def _rules(root: Path) -> list[Line]:
     thing = f"{targets.PROJECT_RULES}, its sections"
     if not (root / targets.PROJECT_RULES).is_file():
         return [Line(SKIPPED, thing, f"{targets.PROJECT_RULES} is missing")]
+    if _still_skeleton(root, targets.PROJECT_RULES) is not None:
+        return []
     method = {heading for heading, _ in sections(_text(HARNESS / "docs" / "rules.md"))}
     found = sections(_text(root / targets.PROJECT_RULES))
     counts = Counter(heading for heading, _ in found)
@@ -190,12 +207,24 @@ def _rules(root: Path) -> list[Line]:
     ] or [Line(OK, thing)]
 
 
+def holds_line(text: str, wanted: str) -> bool:
+    """Whether the text of an entry file holds the line ``wanted``, alone on its line and outside any fence."""
+    return wanted in [line.rstrip() for line in issue_links.without_fences(text).splitlines()]
+
+
 def _entry_files(root: Path) -> Iterator[Line]:
-    """Each holds its line, outside any fence; ``CLAUDE.md`` may hold more, which is said."""
+    """Each holds its line; ``CLAUDE.md`` may hold more, which is said."""
     for name, wanted in ENTRY_FILES:
         text = _text(root / name)
-        there = wanted in [line.rstrip() for line in issue_links.without_fences(text).splitlines()]
-        yield Line(OK, name) if there else Line(MISSING, name, f"it must hold, on a line of its own: {wanted}")
+        skeleton = _still_skeleton(root, name)
+        if skeleton is not None:
+            yield skeleton
+            continue
+        yield (
+            Line(OK, name)
+            if holds_line(text, wanted)
+            else Line(MISSING, name, f"it must hold, on a line of its own: {wanted}")
+        )
         if name == "CLAUDE.md" and any(line.strip() not in ("", wanted) for line in text.splitlines()):
             yield Line(
                 NOTE,
@@ -230,9 +259,11 @@ def _brick(root: Path, name: str) -> Line | None:
 
 
 def _bricks(root: Path) -> Iterator[Line]:
-    verify = _brick(root, bricks.VERIFY)
-    thing = f"{bricks.DIRECTORY}/{bricks.VERIFY}"
-    if verify is None:
+    verify, thing = _brick(root, bricks.VERIFY), skeletons.VERIFY
+    skeleton = _still_skeleton(root, thing)
+    if skeleton is not None:
+        yield skeleton
+    elif verify is None:
         yield Line(MISSING, thing, f"write it: {BRICKS_PAGE} says what it does")
     elif verify.state == MISSING:
         yield verify
@@ -255,25 +286,45 @@ _TO_SYNC = {
 }
 
 
-def _ignored(root: Path) -> list[Line]:
-    """The files to commit that git ignores, each with the pattern that hides it; a tracked file is never ignored."""
-    paths = [*sync_project.written_paths(sync_project.INSTALL), SETTINGS]
-    thing = "what git ignores"
+class GitSilent(Exception):
+    """Git cannot say what it ignores; the message says why."""
+
+
+def ignored(root: Path, paths: list[str]) -> dict[str, str]:
+    """The files of ``paths`` that git ignores in ``root``, each with the pattern that hides it and its place; a tracked
+    file is never ignored. Raises :class:`GitSilent`."""
     try:
         result = utils.run(
             ["git", "-C", str(root), "check-ignore", "-v", "-z", "--stdin"], check=False, input="\0".join(paths)
         )
     except OSError as exc:
-        return [Line(MISSING, thing, f"git cannot be started ({exc})")]
+        raise GitSilent(f"git cannot be started ({exc})") from None
     if result.returncode not in (0, 1):
-        return [Line(MISSING, thing, f"git cannot say it: {_first_line(result)}")]
+        raise GitSilent(f"git cannot say it: {_first_line(result)}")
     fields = result.stdout.split("\0")
     matches = zip(fields[0::4], fields[1::4], fields[2::4], fields[3::4], strict=False)
-    return [
-        Line(MISSING, f"{path}, in git", f"git ignores it, by {pattern} ({source}:{line}): change that pattern")
-        for source, line, pattern, path in matches
-        if not pattern.startswith("!")
-    ]
+    return {
+        path: f"{pattern} ({source}:{line})" for source, line, pattern, path in matches if not pattern.startswith("!")
+    }
+
+
+def _ignored(root: Path) -> list[Line]:
+    """The files to commit that git ignores: missing for what the sync writes and the settings, a note for the others
+    that the project writes. Git is asked for those apart: it answers nothing at all when one path is behind a link or
+    inside a submodule, which asks nothing of the project."""
+    needed = [*sync_project.written_paths(sync_project.INSTALL), SETTINGS]
+    written = [*skeletons.PLACES, *(name for name, _ in ENTRY_FILES)]
+    lines = []
+    for state, paths in ((MISSING, needed), (NOTE, [path for path in dict.fromkeys(written) if path not in needed])):
+        try:
+            hidden = ignored(root, paths)
+        except GitSilent as exc:
+            return [*lines, Line(state, "what git ignores", str(exc))]
+        lines += [
+            Line(state, f"{path}, in git", f"git ignores it, by {by}: change that pattern")
+            for path, by in hidden.items()
+        ]
+    return lines
 
 
 def _installed(root: Path) -> list[Line]:
@@ -283,7 +334,8 @@ def _installed(root: Path) -> list[Line]:
         *(Line(MISSING, problem.path, problem.reason) for problem in found.problems),
         *_ignored(root),
     ]
-    return lines or [Line(OK, "what sync_project.py writes")]
+    whole = [] if any(line.state == MISSING for line in lines) else [Line(OK, "what sync_project.py writes")]
+    return [*whole, *lines]
 
 
 def _submodule(root: Path) -> Iterator[Line]:
@@ -419,9 +471,6 @@ def installation(root: Path) -> Iterator[Line]:
 
 def labels(root: Path) -> list[Line]:
     """The labels that declare a lane, in the repository on GitHub."""
-    wanted = [
-        f"{axis}:{value}" for axis, values in (("kind", targets.KINDS), ("target", targets.TARGETS)) for value in values
-    ]
     reason = ""
     try:
         result = utils.run_gh(
@@ -435,7 +484,7 @@ def labels(root: Path) -> list[Line]:
         return [Line(SKIPPED, "the labels of the lanes on GitHub", reason)]
     return [
         Line(OK, f"label {name}") if name in there else Line(MISSING, f"label {name}", f"run: gh label create {name}")
-        for name in wanted
+        for name in targets.LANE_LABELS
     ]
 
 

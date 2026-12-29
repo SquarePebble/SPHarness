@@ -1,0 +1,13 @@
+> SPHarness skeleton: write below what the project is, in a few lines, and what every agent must know of it, then delete this line.
+
+# The project
+
+Write what it does and for whom, and where its code is. The rest has its own pages:
+
+- What it must stay true to: [docs/product/principles.md](docs/product/principles.md).
+- How work is done on it: [docs/project/](docs/project/).
+
+How a task is done here, from its issue to its merged pull request, is in
+[SPHarness/docs/method.md](SPHarness/docs/method.md), which this line imports:
+
+@SPHarness/docs/method.md
