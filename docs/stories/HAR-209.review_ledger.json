@@ -176,6 +176,26 @@
         "F-036": "resolved",
         "F-030": "duplicate"
       }
+    },
+    {
+      "n": 7,
+      "head": "2015139d4064abc457c7441720926476feb6a32a",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-043": "new",
+        "F-044": "new",
+        "F-039": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1661,7 +1681,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 6,
       "history": [
@@ -1676,6 +1696,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 7,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:526"
         }
       ]
     },
@@ -1775,6 +1801,74 @@
         },
         {
           "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-043",
+      "round": 7,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adopt.py:526",
+      "title": "`_settle_inside`: the `moving and missing` guard misses a nested submodule that has no clone but still has something at its path",
+      "note": "Raised to must-fix for the same reason as F-039: AC-1 is not met, for the run after the printed commands is refused. The state is rare, and the second refusal prints a stash that works. It is next to F-039, whose own case (nothing at the path) is fixed: `lexists` is true for a file or an empty directory, so `lib/sub` is filled again just before the update of `lib`, and no \"First empty\" line is printed, for no clone is there yet (line 618). Fix: test for the absence of a clone, `missing = not (root / path / \".git\").exists()`; `_way_back` then prints the `rm -rf` or the `restore --staged`, then `mkdir -p`. This fix was read, not run.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:526",
+      "reproduces_when": "the project records a newer commit of `lib` that holds plain files at `sub/`, the checked-out `lib` still has `sub` as a declared submodule, and `lib/sub` was replaced by a file or a link (or its removal is staged with `git rm --cached` and an empty directory stays); the printed commands are then followed in order",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-044",
+      "round": 7,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/adopt.py:579",
+      "title": "`_way_back`: no \"First empty\" line when `lib/sub` is a plain directory whose files have the names of those of the recorded commit",
+      "note": "Hypothetical: it needs a nested submodule whose clone was replaced by a plain directory, with files of the same names as those that the newer commit of `lib` brings there. Git's own message then names the files to move.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
