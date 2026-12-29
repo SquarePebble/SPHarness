@@ -25,6 +25,29 @@
         "F-005": "new",
         "F-006": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "f2079f545adbe4635f1829dfcdfd869e1c113253",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-001": "resolved",
+        "F-005": "resolved",
+        "F-002": "duplicate",
+        "F-003": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -44,7 +67,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -59,6 +82,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/check_project.py:73"
         }
       ]
     },
@@ -93,6 +122,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-1)"
         }
       ]
     },
@@ -127,6 +162,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-2)"
         }
       ]
     },
@@ -180,7 +221,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -195,6 +236,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/plan_review.py:155"
         }
       ]
     },
@@ -229,6 +276,40 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/skeletons.py:4",
+      "title": "The module's docstring states a rule that this PR breaks: the mark says it, never a comparison with the original",
+      "note": "The docstring of skeletons.py says that a file is never compared with its original, and check_project.py:244-248 now does so for the title of the principles page. D6 decides that behaviour, so only the docstring changes: name this one exception and its reason, and say that the check reads the title of the principles skeleton. The wrong `ok:` itself is a narrow case, since the check refuses such a page until the title is reworded.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/check_project.py:244",
+      "reproduces_when": "a maintainer trusts the docstring (\"never a comparison with the original\", \"a later version may change the original\") and rewords the title in principles.md.skeleton: a project's page that still has the old placeholder title, its marked line deleted, then gets `ok: docs/product/principles.md, its form`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
