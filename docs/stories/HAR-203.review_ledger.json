@@ -1457,5 +1457,20 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-023",
+        "F-027",
+        "F-028",
+        "F-030",
+        "F-032",
+        "F-033"
+      ],
+      "outcome": "filed",
+      "issue": 209,
+      "title": "The adoption script: in six rare cases, the advice that it prints does not work"
+    }
+  ]
 }
