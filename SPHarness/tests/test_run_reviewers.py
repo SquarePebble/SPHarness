@@ -1,7 +1,9 @@
 """Tests for ``SPHarness/scripts/run_reviewers.py``: the account of the reviewers, their runs, and a whole round.
 
 ``claude`` is the fake of ``conftest.py``, which plays the events a test
-scripts and records each run. The clock and the delays are injected. A round
+scripts and records each run, in the process of the tests and on their clock
+(``SPHarness/tests/_in_process.py``): nobody waits. Two tests are on real
+processes: how one is read and stopped, and what a stopped call leaves. A round
 goes through the real ledger, in a repository with no origin.
 """
 
@@ -9,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import signal
 import subprocess
 import sys
@@ -20,9 +23,10 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._in_process import Clock, Machine, Played
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import Sample
-from SPHarness.tests.conftest import FakeClaude, write_settings
+from SPHarness.tests._sample import Sample, write_files
+from SPHarness.tests.conftest import FakeClaude, shared_sample, write_settings
 from SPHarness.tests.review_loop._ledger import _finding
 
 A, B = "sph-review-edge-case-hunter", "sph-review-fit-auditor"
@@ -164,17 +168,37 @@ class Reviews:
 
 
 @pytest.fixture
+def clock(machine: Machine, monkeypatch: pytest.MonkeyPatch) -> Clock:
+    """The script is on the clock of the test: it reads a process that is played line by line, with no thread."""
+    import quota  # type: ignore[import-not-found]
+    import run_reviewers  # type: ignore[import-not-found]
+
+    real = run_reviewers._Process.line
+
+    def line(process: Any, timeout: float) -> str | None:
+        if not isinstance(process._popen, Played):
+            return real(process, timeout)
+        said = process._popen.line(max(timeout, 0))
+        if said == "":
+            raise queue.Empty
+        return said
+
+    monkeypatch.setattr(run_reviewers._Process, "line", line)
+    monkeypatch.setattr(run_reviewers, "time", machine.clock)
+    monkeypatch.setattr(quota, "now", lambda: NOW)
+    return machine.clock
+
+
+@pytest.fixture
 def reviews(
     sample: Sample,
     sample_worktree: Path,
     fake_claude: FakeClaude,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
+    clock: Clock,
 ) -> Reviews:
-    import quota  # type: ignore[import-not-found]
-
     monkeypatch.chdir(sample_worktree)
-    monkeypatch.setattr(quota, "now", lambda: NOW)
     return Reviews(sample, sample_worktree, fake_claude, capsys)
 
 
@@ -387,18 +411,16 @@ def test_keyed_run_passes_the_command_and_never_runs_it(reviews: Reviews) -> Non
             pytest.param([init("apiKeyHelper"), retry(status), {"sleep": 60}], str(status), id=f"retry-{status}")
             for status in (401, 402, 403)
         ),
-        pytest.param([{"sleep": 60}], "stalled", id="silent"),
-        pytest.param([OTHER, init("apiKeyHelper"), OTHER, retry(None), {"sleep": 60}], "stalled", id="no-network"),
+        pytest.param([{"sleep": 600}], "stalled", id="silent"),
+        pytest.param([OTHER, init("apiKeyHelper"), OTHER, retry(None), {"sleep": 600}], "stalled", id="no-network"),
     ],
 )
-def test_refused_key_falls_back(reviews: Reviews, delays: Callable[..., None], steps: list[dict], reason: str) -> None:
+def test_refused_key_falls_back(reviews: Reviews, clock: Clock, steps: list[dict], reason: str) -> None:
     """Stopped at the refusal, not at the run's end, and run again on the subscription; the marker rests the key."""
     reviews.set_key()
-    delays(FIRST_ANSWER_S=1.5 if reason == "stalled" else 30)
     reviews.claude.script(usage=SPARE, keyed=steps, subscription=SUBSCRIPTION)
-    start = time.monotonic()
     answer = reviews.call(A)
-    assert time.monotonic() - start < 25
+    assert clock.monotonic() == (120 if reason == "stalled" else 0)
     [run] = answer["runs"]
     assert (run["ok"], run["auth"], run["fell_back"]) == (True, "subscription", True)
     assert reviews.report(run) == "from the subscription"
@@ -407,6 +429,26 @@ def test_refused_key_falls_back(reviews: Reviews, delays: Callable[..., None], s
     assert json.loads(reviews.marker.read_text(encoding="utf-8")) == _marker(reason)
     assert "API credits were refused" in answer["message"] and A in answer["message"]
     assert reason == "stalled" or f"(error {reason})" in answer["message"]
+
+
+def test_a_real_process_is_read_as_it_speaks_and_stopped(
+    reviews: Reviews, machine: Machine, delays: Callable[..., None]
+) -> None:
+    """At the refusal, or when it says nothing for too long: killed, the others being read to their end."""
+    machine.real = True
+    reviews.set_key()
+    reviews.claude.script(
+        usage=SPARE, keyed=[init("apiKeyHelper"), retry(401), {"sleep": 60}], subscription=SUBSCRIPTION
+    )
+    [run] = reviews.call(A)["runs"]
+    assert (run["ok"], run["fell_back"], reviews.report(run)) == (True, True, "from the subscription")
+    assert reviews.names() == ["usage", f"keyed:{A}", f"subscription:{A}"]
+    assert not _alive(reviews.claude.runs()[1]["pid"])
+    reviews.marker.unlink()
+    reviews.claude.script(usage=SPARE, keyed=[{"sleep": 60}], subscription=SUBSCRIPTION)
+    delays(FIRST_ANSWER_S=0.2)
+    assert reviews.call(A)["runs"][0]["fell_back"] is True
+    assert json.loads(reviews.marker.read_text(encoding="utf-8"))["reason"] == "stalled"
 
 
 @pytest.mark.parametrize(
@@ -507,11 +549,10 @@ def test_a_settings_file_that_cannot_be_written_fails_the_runs(
 
 
 @pytest.mark.parametrize("answer", [ANSWER, retry(500)], ids=["answer", "server-error"])
-def test_a_keyed_run_that_answered_may_think(reviews: Reviews, delays: Callable[..., None], answer: dict) -> None:
+def test_a_keyed_run_that_answered_may_think(reviews: Reviews, answer: dict) -> None:
     """The net is for the first answer, an error of the server included: a long silence after it stops nothing."""
     reviews.set_key()
-    delays(FIRST_ANSWER_S=2.5)
-    reviews.claude.script(usage=SPARE, keyed=[init("apiKeyHelper"), answer, {"sleep": 3}, done("thought")])
+    reviews.claude.script(usage=SPARE, keyed=[init("apiKeyHelper"), answer, {"sleep": 600}, done("thought")])
     [run] = reviews.call(A)["runs"]
     assert (run["ok"], run["auth"], run["fell_back"]) == (True, "credits", False)
     assert not reviews.marker.exists()
@@ -565,9 +606,7 @@ def test_the_deadline_counts_from_the_start_of_the_call(
     delays(DEADLINE_S=0.5, FIRST_ANSWER_S=0.5)
     steps = [init("apiKeyHelper"), *([ANSWER] if answered else []), {"sleep": 60}]
     reviews.claude.script(usage=[{"sleep": 1}, *SPARE], keyed=steps, subscription=SUBSCRIPTION)
-    start = time.monotonic()
     [run] = reviews.call(A)["runs"]
-    assert time.monotonic() - start < 20
     assert (run["ok"], run["fell_back"]) == (False, False)
     assert "stopped" in run["error"]
     assert f"subscription:{A}" not in reviews.names()
@@ -685,19 +724,18 @@ PROBED = ["usage", "probe"]
         pytest.param({"usage": NO_LINES, "probe": [limits(0.31), done()]}, PROBED, True, id="probe-above"),
         pytest.param({"usage": NO_LINES, "probe": [limits(0.1, 0.8), done()]}, PROBED, True, id="probe-five-hour"),
         pytest.param({"usage": [{"exit": 1}], "probe": [limits(0.30), done()]}, PROBED, False, id="usage-failed"),
-        pytest.param({"usage": [{"sleep": 60}], "probe": [limits(), done()]}, PROBED, False, id="usage-too-long"),
+        pytest.param(
+            {"usage": [{"sleep": 600}, *SPARE], "probe": [limits(), done()]}, PROBED, False, id="usage-too-long"
+        ),
         pytest.param({"usage": NO_LINES, "probe": [limits(status="rejected")]}, PROBED, True, id="probe-rejected"),
         pytest.param({"usage": NO_LINES, "probe": [failed(429)]}, PROBED, True, id="probe-429"),
         # no measure: the credits come first
         pytest.param({"usage": NO_LINES, "probe": [limits(unifiedWindows=None), done()]}, PROBED, True, id="no-event"),
     ],
 )
-def test_pace_rule_picks_the_account(
-    reviews: Reviews, delays: Callable[..., None], script: dict, measured: list[str], keyed: bool
-) -> None:
+def test_pace_rule_picks_the_account(reviews: Reviews, script: dict, measured: list[str], keyed: bool) -> None:
     """The probe is asked only when ``/usage`` gave nothing."""
     reviews.set_key()
-    delays(USAGE_TIMEOUT_S=1.5 if script["usage"] == [{"sleep": 60}] else 30)
     reviews.claude.script(keyed=KEYED, subscription=SUBSCRIPTION, **script)
     answer = reviews.call(A)
     assert reviews.names() == [*measured, f"{'keyed' if keyed else 'subscription'}:{A}"]
@@ -900,9 +938,6 @@ class Rounds(Reviews):
         from review_loop import vcs  # type: ignore[import-not-found]
 
         self.__dict__.update(reviews.__dict__)
-        self.git("checkout", "-q", "-b", "SMP_7")
-        self.commit(".gitignore", ".claude/\n.sph/\n")
-        self.commit("a.py", "one\n")
         base = self.git("rev-parse", "HEAD~1")
         monkeypatch.setattr(vcs, "_sync", lambda ctx: self.git("rev-parse", "HEAD"))
         monkeypatch.setattr(vcs, "_merge_base", lambda ctx, head, branch: base)
@@ -946,9 +981,28 @@ class Rounds(Reviews):
         return (self.folder / "reports" / f"{agent}.md").read_text(encoding="utf-8")
 
 
+def _task(sample: Sample) -> None:
+    """The task's branch in its worktree, and its two commits."""
+    work = sample.root / "wt"
+    sample.git("worktree", "add", "-q", "-b", "SMP_7", str(work))
+    for path, text in ((".gitignore", ".claude/\n.sph/\n"), ("a.py", "one\n")):
+        write_files(work, {path: text})
+        sample.git("add", path, cwd=work)
+        sample.git("commit", "-q", "-m", f"edit {path}", cwd=work)
+
+
 @pytest.fixture
-def rounds(reviews: Reviews, monkeypatch: pytest.MonkeyPatch) -> Rounds:
-    found = Rounds(reviews, monkeypatch)
+def rounds(
+    tmp_path: Path,
+    fake_claude: FakeClaude,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    machine: Machine,
+    clock: Clock,
+) -> Rounds:
+    sample = shared_sample("review-round", _task, tmp_path / "sample", monkeypatch)
+    monkeypatch.chdir(sample.root / "wt")
+    found = Rounds(Reviews(sample, sample.root / "wt", fake_claude, capsys), monkeypatch)
     found.script(helper=[init("none"), *reports(*ROSTER), merged("a bug")], verifier=[init("none"), VERIFIED])
     return found
 
@@ -1131,15 +1185,13 @@ def test_a_second_round_waits_for_the_first(rounds: Rounds) -> None:
     assert rounds.agents() == []
 
 
-def test_a_round_still_going_at_the_deadline_is_left_open(rounds: Rounds, delays: Callable[..., None]) -> None:
-    delays(DEADLINE_S=3)
-    rounds.script(helper=[init("none"), *reports(A), {"sleep": 60}])
+def test_a_round_still_going_at_the_deadline_is_left_open(rounds: Rounds) -> None:
+    rounds.script(helper=[init("none"), *reports(A), {"sleep": 3600}])
     answer = rounds.round(code=1)
     assert "stopped" in answer["error"] and "limit" not in answer
     assert [each["agent"] for each in answer["failed"]] == ROSTER[1:]
     assert rounds.agents() == ["helper"] and rounds.saved(A)
     assert "--round`" in answer["hint"]
-    delays(DEADLINE_S=60)
     rounds.script(helper_2=[init("none"), *reports(*ROSTER[1:]), merged("a bug")])
     assert rounds.round()["verify_mode"] == "verified"
     again = rounds.claude.runs()[1]["stdin"]
@@ -1305,11 +1357,8 @@ def test_a_second_merge_that_is_refused_still_knows_what_was_left_out(rounds: Ro
     assert lost in third and "was refused" in third
 
 
-def test_a_verifier_stopped_at_the_deadline_is_no_reviewer_to_go_on_without(
-    rounds: Rounds, delays: Callable[..., None]
-) -> None:
-    delays(DEADLINE_S=3)
-    rounds.script(verifier=[{"sleep": 60}])
+def test_a_verifier_stopped_at_the_deadline_is_no_reviewer_to_go_on_without(rounds: Rounds) -> None:
+    rounds.script(verifier=[{"sleep": 3600}])
     answer = rounds.round(code=1)
     assert "stopped" in answer["error"] and "failed" not in answer
 

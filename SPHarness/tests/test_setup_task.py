@@ -19,7 +19,7 @@ import pytest
 
 from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._gitrepo import make_repo
-from SPHarness.tests._sample import SAMPLE_BASE, Sample, make_sample
+from SPHarness.tests._sample import SAMPLE_BASE, Sample, commit_on, make_sample
 from SPHarness.tests.conftest import FakeClaude, write_harness_python, write_settings
 
 
@@ -2821,9 +2821,7 @@ def test_a_branch_only_setup_takes_the_branch_of_origin(
         sample.git("branch", "SMP_42", sample.base)
     mine = ""
     if local == "with-a-commit":
-        tree = sample.git("rev-parse", f"{sample.base}^{{tree}}").stdout.strip()
-        mine = sample.git("commit-tree", tree, "-p", sample.base, "-m", "mine").stdout.strip()
-        sample.git("branch", "-f", "SMP_42", mine)
+        mine = commit_on(sample.main / ".git", "SMP_42", {"mine.txt": "mine\n"})
     reached = _branch_only(monkeypatch, sample, github, base_world, local=local != "none", on_origin=True)
     message = json.loads(capsys.readouterr().out)["message"]
     assert reached == (mine or tip)
@@ -2850,7 +2848,7 @@ def test_a_branch_only_setup_never_moves_a_branch_back(
 ) -> None:
     """Ahead of origin's by commits of the base alone: there is nothing to take from there."""
     sample = make_sample(tmp_path, monkeypatch)
-    sample.git("push", "-q", "origin", f"{sample.base}:refs/heads/SMP_42")
+    sample.git("branch", "SMP_42", cwd=sample.origin)
     base = sample.push_from_elsewhere({"base.txt": "base\n"})
     sample.git("fetch", "-q", "origin")
     sample.git("branch", "--no-track", "SMP_42", f"origin/{sample.base}")

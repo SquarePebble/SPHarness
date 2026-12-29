@@ -7,21 +7,19 @@ this machine.
 
 from __future__ import annotations
 
+import importlib.util
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
-from conftest import ENV, ROOT, run
+from conftest import ROOT, run
 
 BRICK = "scripts/project/verify.sh"
 IMPACTED = "scripts/impacted_tests.py"
 
 
 @pytest.fixture(name="tree")
-def tree_fixture(tmp_path: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
-    # A red run keeps its temporary directory: here, in the space of the test.
-    monkeypatch.setitem(ENV, "TMPDIR", str(tmp_path_factory.mktemp("temp")))
+def tree_fixture(tmp_path: Path) -> Path:
     (tmp_path / "scripts" / "project").mkdir(parents=True)
     shutil.copy(ROOT / BRICK, tmp_path / BRICK)
     shutil.copy(ROOT / IMPACTED, tmp_path / IMPACTED)
@@ -40,7 +38,7 @@ def tree_fixture(tmp_path: Path, tmp_path_factory: pytest.TempPathFactory, monke
     return tmp_path
 
 
-@pytest.mark.parametrize("verb", [("test", "."), ("test", "scripts/tests"), ("test-impacted",), ("test-all",)])
+@pytest.mark.parametrize("verb", [("test", "."), ("test-impacted",), ("test-all",)])
 def test_the_verbs_run_the_project_tests_only(tree: Path, verb: tuple[str, ...]) -> None:
     result = run(tree, "bash", BRICK, *verb)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -121,13 +119,23 @@ def using_tree_fixture(tree: Path) -> Path:
     ],
     ids=lambda value: " ".join(value) or "nothing" if isinstance(value, list) else None,
 )
-def test_the_impacted_tests_follow_the_change_set(using_tree: Path, changed: list[str], runs: bool) -> None:
-    """What the tools and the tests of scripts/ use in the code runs them, anything else does not, and the brick says
-    so."""
+def test_the_impacted_tests_follow_the_change_set(
+    using_tree: Path, monkeypatch: pytest.MonkeyPatch, changed: list[str], runs: bool
+) -> None:
+    """What the tools and the tests of scripts/ use in the code runs them, anything else does not."""
+    spec = importlib.util.spec_from_file_location("impacted_tests", ROOT / IMPACTED)
+    assert spec is not None and spec.loader is not None
+    impacted = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(impacted)
+    monkeypatch.setattr(impacted, "ROOT", using_tree)
+    assert impacted.calls_for_tests(changed) is runs
+
+
+@pytest.mark.parametrize(("changed", "runs"), [("SPHarness/scripts/started.py", True), ("docs/x.md", False)])
+def test_the_brick_runs_the_impacted_tests_or_says_that_none_is(using_tree: Path, changed: str, runs: bool) -> None:
     listing = using_tree / "changed-files"
-    listing.write_text("".join(f"{path}\n" for path in changed), encoding="utf-8")
-    env = {**ENV, "SPH_BASE": "HEAD", "SPH_CHANGED_FILES": str(listing)}
-    result = subprocess.run(["bash", BRICK, "test-impacted"], cwd=using_tree, env=env, capture_output=True, text=True)
+    listing.write_text(f"{changed}\n", encoding="utf-8")
+    result = run(using_tree, "bash", BRICK, "test-impacted", SPH_BASE="HEAD", SPH_CHANGED_FILES=str(listing))
     assert result.returncode == 0, result.stdout + result.stderr
     assert ("1 passed" in result.stdout) is runs
     assert ("no test of scripts/tests to run: " in result.stdout) is not runs
@@ -140,13 +148,7 @@ def test_an_unknown_verb_is_refused(tree: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "paths",
-    [
-        ("SPHarness/tests/test_harness.py",),
-        ("./SPHarness/tests/test_harness.py::test_harness",),
-        ("SPHarness",),
-        ("scripts/tests", "SPHarness/tests"),
-    ],
+    "paths", [("./SPHarness/tests/test_harness.py::test_harness",), ("scripts/tests", "SPHarness")]
 )
 def test_a_path_of_the_harness_is_refused(tree: Path, paths: tuple[str, ...]) -> None:
     """The harness's tests are ``verify.py``'s: named by their path, they are refused, and nothing runs."""

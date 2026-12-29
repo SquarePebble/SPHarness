@@ -1,6 +1,7 @@
 """Tests for ``SPHarness/scripts/api_mode.py``: the mode of the phases that an orchestrator leads, and their cost.
 
-``claude`` is the fake of ``conftest.py``, which answers ``/usage`` as a test scripts it; the clock is injected.
+``claude`` is the fake of ``conftest.py``, which answers ``/usage`` as a test scripts it, in the process of the tests; the
+clock is injected.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._in_process import Machine
 from SPHarness.tests._sample import Sample
 from SPHarness.tests.conftest import FakeClaude, write_settings
 from SPHarness.tests.test_run_reviewers import limits
@@ -82,7 +84,11 @@ class Mode:
 
 @pytest.fixture
 def mode(
-    sample: Sample, fake_claude: FakeClaude, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    sample: Sample,
+    fake_claude: FakeClaude,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    machine: Machine,
 ) -> Mode:
     monkeypatch.chdir(sample.main)
     write_settings(sample.main, {"reviewer_api_key_helper": KEY}, "settings.local.json")

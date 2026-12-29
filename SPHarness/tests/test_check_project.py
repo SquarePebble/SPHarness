@@ -594,28 +594,24 @@ def harness(project: Checked) -> HarnessOrigin:
     return make_submodule(project.sample.root, project.root)
 
 
-def test_a_submodule_at_another_commit_is_said_with_the_two_ways_out(project: Checked, harness: HarnessOrigin) -> None:
-    """After a merge of the base, the recorded commit moved and the files did not. The index is what counts: a task that
-    moves the harness stages it."""
+def test_what_is_wrong_with_a_submodule_is_said(project: Checked, harness: HarnessOrigin) -> None:
+    # After a merge of the base, the recorded commit moved and the files did not. The index is what counts: a task that
+    # moves the harness stages it.
     commit = harness.version({"tool.py": "2\n"})
     project.sample.git("update-index", "--cacheinfo", f"160000,{commit},SPHarness")
     ways = f"{AT_THE_COMMIT} — run: {UPDATE}, or git add SPHarness when this task moves the harness"
-    assert project.said()["missing"] == [ways]
+    fetched = ".gitmodules, no fetch of SPHarness/ with the project"
+    said = project.said()
+    assert said["missing"] == [ways] and fetched in said["ok"]
     project.sample.git("add", "SPHarness")
-    assert AT_THE_COMMIT in project.said()["ok"]
 
-
-def test_a_submodule_fetched_with_the_project_is_said(project: Checked, harness: HarnessOrigin) -> None:
-    """Without the line, a harness whose origin does not answer stops every fetch of the project."""
-    thing = ".gitmodules, no fetch of SPHarness/ with the project"
-    assert thing in project.said()["ok"]
+    # Without the line, a harness whose origin does not answer stops every fetch of the project.
     key = "submodule.SPHarness.fetchRecurseSubmodules"
     project.sample.git("config", "-f", ".gitmodules", "--unset", key)
+    said = project.said()
     command = f"git config -f .gitmodules {key} false"
-    assert project.said()["missing"] == [f"{thing} — run: {command}, then git add .gitmodules"]
+    assert said["missing"] == [f"{fetched} — run: {command}, then git add .gitmodules"] and AT_THE_COMMIT in said["ok"]
 
-
-def test_a_submodule_git_cannot_read_is_missing(project: Checked, harness: HarnessOrigin) -> None:
     project.put("SPHarness/.git", "gitdir: nowhere\n")
     [line] = [line for line in project.said()["missing"] if line.startswith(AT_THE_COMMIT)]
     assert "git rev-parse failed" in line

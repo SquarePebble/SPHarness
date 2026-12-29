@@ -1,7 +1,8 @@
 """``epic_watch.py``: the background command that wakes the session that leads, only when there is something to do.
 
 The state is read for real, on the sample project, the fake GitHub and the fake ``claude`` of ``test_epic_state.py``.
-The clock and the pauses are the test's: nothing sleeps, and what happens meanwhile is played at its minute.
+The clock and the pauses are the test's: nothing sleeps, and what happens meanwhile is played at its minute. ``claude``
+is played in the process (``SPHarness/tests/_in_process.py``).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._conversation import ARRIVED, says, sent
+from SPHarness.tests._in_process import Clock, Machine
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_NAMES, write_files
 from SPHarness.tests.conftest import FakeClaude, write_settings
@@ -41,14 +43,16 @@ class Watch:
         home: Path,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
+        machine: Machine,
     ) -> None:
         import api_mode  # type: ignore[import-not-found]
+        import epic_state  # type: ignore[import-not-found]
         import epic_watch  # type: ignore[import-not-found]
         import quota  # type: ignore[import-not-found]
         from launchers import sessions  # type: ignore[import-not-found]
 
         self.state, self.github, self.claude, self.module = state, state.github, claude, epic_watch
-        self.sessions, self.api_mode = sessions, api_mode
+        self.sessions, self.api_mode, self.machine = sessions, api_mode, machine
         self.main = state.sample.main
         self.repo = api_mode.Repository(self.main)
         self.now = START
@@ -57,6 +61,8 @@ class Watch:
         monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home))
         monkeypatch.setattr(quota, "now", lambda: self.now)
         monkeypatch.setattr(epic_watch, "pause", self._pause)
+        # A look of the ``wait`` finds the lock of its own watch held, and tries again after a pause.
+        monkeypatch.setattr(epic_state, "time", Clock())
         self.file = self.main / ".sph" / "epics" / f"{SAMPLE_NAMES.ref(EPIC)}.watch.json"
         self.usage(FINE)
 
@@ -102,7 +108,7 @@ class Watch:
         return self.run("handled", "--through", str(events[-1]["id"] if events else 0), issue=issue)["left"]
 
     def slow(self) -> None:
-        """A look every ten minutes, for what takes hours: each one runs git for real."""
+        """A look every ten minutes, for what takes hours."""
         self._monkeypatch.setattr(self.module, "LOOK_EVERY", timedelta(minutes=10))
 
     def wait_cut(self) -> None:
@@ -212,12 +218,16 @@ def shape(events: list[dict[str, Any]]) -> list[tuple[int | None, bool]]:
 
 @pytest.fixture
 def watch(
-    fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    fake_claude: FakeClaude,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    machine: Machine,
 ) -> Watch:
-    state = make_state(tmp_path, monkeypatch, capsys)
+    state = make_state(tmp_path, monkeypatch, capsys, worktrees=(10,))
     state.add(10)
     state.add(11)
-    watch = Watch(state, fake_claude, tmp_path / "claude", monkeypatch, capsys)
+    watch = Watch(state, fake_claude, tmp_path / "claude", monkeypatch, capsys, machine)
     watch.phase()
     watch.open("s-10")
     watch.works()
@@ -591,8 +601,9 @@ def _process(watch: Watch) -> tuple[Path, dict[str, Any], dict[str, Any]]:
     """The phase is a process, ``run-1``, which works: the path of the task's record, the record, and its run."""
     path = watch.sessions.record_path(watch.main, 10)
     record = watch.sessions.empty()
-    run = watch.sessions.add_run(record, phase="implement-task", session_id="run-1", pid=os.getpid(),
-                                 started=watch.sessions.process_started(os.getpid()), model=None,
+    pid = watch.machine.idle().pid
+    run = watch.sessions.add_run(record, phase="implement-task", session_id="run-1", pid=pid,
+                                 started=watch.sessions.process_started(pid), model=None,
                                  permission_mode="auto")  # fmt: skip
     watch.sessions.save(path, record)
     watch.open()
@@ -616,7 +627,8 @@ def test_a_process_wakes_for_a_silent_turn_only(watch: Watch) -> None:
 
     def resumed() -> None:
         """Its process has just started, and wrote nothing yet: the last event is of the turn before."""
-        run["pid"], run["started"] = os.getpid(), watch.sessions.process_started(os.getpid())
+        run["pid"] = watch.machine.idle().pid
+        run["started"] = watch.sessions.process_started(run["pid"])
         watch.sessions.save(path, record)
 
     watch.at(100, ends)
@@ -705,10 +717,24 @@ def test_a_question_after_a_give_back_sent_alone_wakes(watch: Watch) -> None:
     assert shape(watch.wait()) == [(10, True)]
 
 
+def _hangs(watch: Watch, *words: str) -> None:
+    """The command of git that holds ``words`` never ends: only the limit of the look ends it, here at once
+    (``test_sph_utils.py`` proves that the limit kills a real one)."""
+    import processes  # type: ignore[import-not-found]
+
+    real = watch.state._real_run
+
+    def run(cmd: list[str], **kwargs: Any) -> Any:
+        if not set(words) <= set(cmd):
+            return real(cmd, **kwargs)
+        assert processes._limit_s == watch.module.COMMAND_S, "nothing would end it"
+        raise subprocess.TimeoutExpired(cmd, processes._limit_s)
+
+    watch.patch(watch.state, "_real_run", run)
+
+
 @pytest.mark.parametrize("what", ["github", "the ledger", "a command that hangs"])
-def test_a_message_that_could_not_be_recorded_is_told_whole(
-    watch: Watch, monkeypatch: pytest.MonkeyPatch, what: str
-) -> None:
+def test_a_message_that_could_not_be_recorded_is_told_whole(watch: Watch, what: str) -> None:
     """At once, and once; then recorded once, by the first look that can, with an event that wakes nobody."""
     watch.settle()
     text = f"Pushed.\n\n{QUESTION}"
@@ -719,13 +745,7 @@ def test_a_message_that_could_not_be_recorded_is_told_whole(
         elif what == "the ledger":
             watch.github.refuse.add("labels")
         else:
-            real = watch.state._real_run
-
-            def hangs(cmd: list[str], **kwargs: Any) -> Any:
-                return real(["sleep", "60"] if "worktree" in cmd and "add" in cmd else cmd, **kwargs)
-
-            monkeypatch.setattr(watch.module, "COMMAND_S", 2)
-            monkeypatch.setattr(watch.state, "_real_run", hangs)
+            _hangs(watch, "worktree", "add")
         watch.ends(text)
 
     before = watch.state._real_run
@@ -739,7 +759,7 @@ def test_a_message_that_could_not_be_recorded_is_told_whole(
     assert other["text"].endswith(MERGE) and 7 <= watch.minutes() <= 7.5
     watch.handled([other])
     watch.github.refuse.clear()
-    monkeypatch.setattr(watch.state, "_real_run", before)
+    watch.patch(watch.state, "_real_run", before)
     events = watch.look()
     assert shape(events) == [(10, False), (10, False)]
     assert ["Q-1" in events[0]["text"], "Q-2" in events[1]["text"]] == [True, True]
@@ -951,7 +971,7 @@ def test_whether_a_watch_runs(watch: Watch) -> None:
 @pytest.fixture
 def keyed(watch: Watch) -> Watch:
     write_settings(watch.main, {"reviewer_api_key_helper": "print-the-key"}, "settings.local.json")
-    watch.ends(QUESTION, arrived=True)  # nothing of the phase wakes
+    watch.leads("user")  # nothing of the phase wakes, and nothing of it is recorded
     return watch
 
 
@@ -1160,15 +1180,9 @@ def test_a_look_that_reads_a_part_changes_nothing(keyed: Watch, what: str) -> No
     assert keyed.minutes() > 63 and shape([again]) == [(None, True)]
 
 
-def test_a_command_that_hangs_fails_the_look(watch: Watch, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_command_that_hangs_fails_the_look(watch: Watch) -> None:
     """The file is locked meanwhile: nothing else would ever end it, nor say it."""
-    real = watch.state._real_run
-    monkeypatch.setattr(watch.module, "COMMAND_S", 1)
-    monkeypatch.setattr(
-        watch.state,
-        "_real_run",
-        lambda cmd, **kwargs: real(["sleep", "60"] if cmd[:2] == ["git", "ls-remote"] else cmd, **kwargs),
-    )
+    _hangs(watch, "ls-remote")
     assert "timed out" in watch.run("look", code=2)["detail"]
 
 

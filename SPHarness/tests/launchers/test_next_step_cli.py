@@ -4,7 +4,8 @@ It runs as a process twice, once for each kind of start: a phase of the main
 checkout, which is never pinned, and a phase of a task's worktree. Both runs
 start outside any repository, as the script must work from any directory; the
 names it builds are those of the sample, the project of ``--work-dir``. The
-other tests call ``main()`` in-process.
+other tests call ``main()`` in-process; those that make the real payload run it
+from the worktree, where git finds the repository once and not at each question.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._fake_github import FakeGitHub, Program
+from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_NAMES, Sample
 from SPHarness.tests.conftest import FakeClaude, write_conversation, write_settings
@@ -48,6 +49,14 @@ def _run(args: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
         text=True,
         cwd=str(cwd),
     )
+
+
+def _answers(github: FakeGitHub, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``github`` answers the ``gh`` of this process; every other command is run."""
+    import utils  # type: ignore[import-not-found]
+
+    real = utils.run
+    monkeypatch.setattr(utils, "run", lambda cmd, **kwargs: (github if cmd[0] == "gh" else real)(cmd, **kwargs))
 
 
 def test_valid_phase_emits_payload_and_exits_zero(tmp_path: Path, sample: Sample) -> None:
@@ -91,7 +100,7 @@ def test_a_failed_launch_exits_zero(tmp_path: Path, work_dir: str, fake_claude: 
     ids=["stored", "issue-title", "unreadable"],
 )
 def test_the_name_of_the_session_without_a_title(
-    sample: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    sample: Sample, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
     _record_under_tmp: Path, stored: str | None, readable: bool, expected: str,
 ) -> None:  # fmt: skip
     """The stored short name, else the issue's title read on GitHub; a GitHub that does not answer stops nothing."""
@@ -100,9 +109,10 @@ def test_the_name_of_the_session_without_a_title(
 
     work = sample.worktrees / "SMP_42"
     sample.git("worktree", "add", "-q", "-b", "SMP_42", str(work))
+    monkeypatch.chdir(work)
     github = FakeGitHub(refuse=set() if readable else {"read", "issue view"})
     github.add(42, title="Print the menu of the day", labels=["kind:feature", "target:product"])
-    monkeypatch.setenv("PATH", Program(tmp_path, github).path)
+    _answers(github, monkeypatch)
     if stored is not None:
         sessions.save(_record_under_tmp / "SMP_42.json", {**sessions.empty(), "short_name": stored})
     monkeypatch.setattr(
@@ -116,18 +126,19 @@ def test_the_name_of_the_session_without_a_title(
 
 @pytest.mark.parametrize("known", [True, False], ids=["read", "unreadable"])
 def test_a_worktree_of_another_task_does_not_name_the_session(
-    sample: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], known: bool
+    sample: Sample, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], known: bool
 ) -> None:
     """The worktree is on the branch of issue 41, whose title the render read: the name comes from that of 42."""
     import next_step
 
     work = sample.worktrees / "SMP_41"
     sample.git("worktree", "add", "-q", "-b", "SMP_41", str(work))
+    monkeypatch.chdir(work)
     github = FakeGitHub()
     github.add(41, title="Print the menu", labels=["kind:feature", "target:product"])
     if known:
         github.add(42, title="Order the wine online")
-    monkeypatch.setenv("PATH", Program(tmp_path, github).path)
+    _answers(github, monkeypatch)
     monkeypatch.setattr(
         sys, "argv", ["next_step.py", "--next-cmd", "create-plan", "--work-dir", str(work), "--issue", "42"]
     )
@@ -457,6 +468,7 @@ def _handoff(work_dir: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
     """A led launch of the plan of the task from this session, "the epic": its JSON, the exit code in ``"code"``."""
     import next_step
 
+    monkeypatch.chdir(work_dir)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "own-full")
     monkeypatch.setattr(sys, "argv", [*_handoff_argv(work_dir), "--launch", *flags])
     with pytest.raises(SystemExit) as done:

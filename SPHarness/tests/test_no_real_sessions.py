@@ -13,10 +13,10 @@ from pathlib import Path
 
 import pytest
 
+from SPHarness.tests import _fake_claude
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import Sample, write_files
 from SPHarness.tests.conftest import (
-    FAKE_CLAUDE_MARK,
     SESSION_VARIABLES,
     FakeClaude,
     run_small_harness,
@@ -33,7 +33,7 @@ def _child(code: str) -> str:
 def test_claude_is_a_fake_also_in_a_child_process() -> None:
     found = _child("import shutil; print(shutil.which('claude'))")
     assert found == shutil.which("claude")
-    assert FAKE_CLAUDE_MARK in Path(found).read_text(encoding="utf-8")
+    assert _fake_claude.MARK in Path(found).read_text(encoding="utf-8")
     listing = _child(
         "import subprocess; print(subprocess.run(['claude', 'agents', '--json', '--all'], "
         "capture_output=True, text=True).stdout)"
