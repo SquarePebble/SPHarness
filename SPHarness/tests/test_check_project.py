@@ -258,13 +258,15 @@ def test_a_principles_page_with_no_list(project: Checked, text: str) -> None:
 
 
 def test_principles_with_no_title_in_bold(project: Checked) -> None:
-    """A title that comes late, an empty one, one never closed, and one in the paragraph after an empty item."""
+    """A title that comes late, an empty one, one never closed, with bold text further down, and one in the
+    paragraph after an empty item."""
     page = (
         "# Ours\n\n1. **Simple.** Always.\n2. Fast, **always.**\n3) **** Nothing.\n4. **Open. Text.\n\n   More **bold**.\n"
-        "5. **Clear.** Always.\n6.\n\n**After.** The item is empty.\n"
+        "5. **Clear.** Always.\n6.\n\n**After.** The item is empty.\n\n"
+        "7. **Open. Text.\n   - **Forbids:** a maze.\n8. **Open. Text.\n   1. **First.** A case.\n9. **Open. Not **bold**.\n"
     )
     project.put(PRINCIPLES, page)
-    assert project.said()["missing"] == [f"{THE_FORM} — no title in bold opens 2, 3, 4, 6: {HOW}"]
+    assert project.said()["missing"] == [f"{THE_FORM} — no title in bold opens 2, 3, 4, 6, 7, 8, 9: {HOW}"]
 
 
 @pytest.mark.parametrize(

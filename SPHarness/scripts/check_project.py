@@ -66,10 +66,12 @@ METHOD_RULES = "SPHarness/docs/rules.md"
 REQUIRED_SECTIONS = ("Lanes", "The quality gate", "Doc maintenance")
 OWN_SECTION = "Product rules"
 INTERVIEW = "SPHarness/docs/principles-interview.md"
-# An item of the list of the principles: further from the margin, it belongs to the item above. Then the title in bold
-# that opens its text.
+# An item of the list of the principles: further from the margin, it belongs to the item above. Then what ends the
+# paragraph that opens it, a blank line or a list under it, and the title in bold that opens that paragraph, up to the
+# next ``**``.
 PRINCIPLE = re.compile(r"^ {0,2}(\d+)[.)](?=\s)", re.MULTILINE)
-TITLE = re.compile(r"\*\*([^\s*].*?)(?<!\s)\*\*", re.DOTALL)
+PARAGRAPH_END = re.compile(r"\n[ \t]*(?:\n|(?:[-*+]|\d+[.)])\s)")
+TITLE = re.compile(r"\*\*([^\s*](?:(?!\*\*).)*)(?<!\s)\*\*", re.DOTALL)
 # Each entry file, and the line it must hold.
 ENTRY_FILES = ((skeletons.AGENTS, "@SPHarness/docs/method.md"), ("CLAUDE.md", "@AGENTS.md"))
 BRICKS_PAGE = "SPHarness/docs/project-scripts.md"
@@ -222,8 +224,7 @@ def principles(text: str) -> list[tuple[str, str]]:
     parts = PRINCIPLE.split(re.split(r"^#{1,6}\s", text[first.start() :], maxsplit=1, flags=re.MULTILINE)[0])
     found = []
     for number, body in zip(parts[1::2], parts[2::2], strict=True):
-        # A title ends with the paragraph that it opens.
-        title = TITLE.match(re.split(r"\n[ \t]*\n", body, maxsplit=1)[0].strip())
+        title = TITLE.match(PARAGRAPH_END.split(body, maxsplit=1)[0].strip())
         found.append((number, " ".join(title[1].split()) if title else ""))
     return found
 
