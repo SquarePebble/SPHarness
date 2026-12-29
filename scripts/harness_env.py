@@ -4,6 +4,7 @@
 Usage::
 
     python3 SPHarness/scripts/harness_env.py --setup [--lint]
+    python3 SPHarness/scripts/harness_env.py --link <tree>
 
 The rule: the harness's interpreter of a tree — a worktree or the main
 checkout — is ``<tree>/.sph/venv/bin/python`` (:func:`interpreter`). One
@@ -11,23 +12,29 @@ environment per repository: the main checkout's ``.sph/venv`` is a directory,
 and a worktree's is a link to it. Callers get the interpreter, or the
 missing-environment message, from here (:func:`python`,
 :func:`missing_message`); no other file builds the path, but the hooks of
-``.claude/settings.json`` and ``SPHarness/scripts/worktree-setup.sh``, which cannot
-import this module.
+``.claude/settings.json``, which cannot import this module.
 
 ``--setup`` builds the main checkout's ``.sph/venv`` with the running
 interpreter when it has no interpreter yet (``<python> -m venv``, with
-``--clear`` over a ``.sph/venv`` whose interpreter is gone), then
+``--clear`` over a ``.sph/venv`` whose interpreter is gone, or that has no
+``pip``: its build was cut), then
 installs the requirements file of the tree it runs in
 (``SPHarness/scripts/requirements.txt``) into it; run in a worktree, it then links
 the worktree's ``.sph/venv`` to it. Rerun, it updates. ``--lint`` also
 installs ``SPHarness/scripts/requirements-lint.txt``, the tools of
 ``verify.py --harness-checks``; without it, nothing is removed.
 
+``--link <tree>``, which ``worktree-setup.sh`` runs for a new worktree, makes that
+link in ``tree`` when the main checkout has an environment and ``tree`` holds no
+``.sph/venv``, and nothing else: it builds nothing, and needs no package. Exit 0
+then, whether there was a link to make or not; exit 1, with one ``error:`` line on stderr, when the
+main checkout cannot be found or the link cannot be made.
+
 The harness may be alone: its repository checked out as ``SPHarness`` in a
 directory that no repository holds, as its own CI does. The environment is
 then that directory's.
 
-Exit 0 when the environment is ready; exit 1, with one ``error:`` line on
+``--setup`` exits 0 when the environment is ready; 1, with one ``error:`` line on
 stderr, when the running interpreter is older than
 ``SPHarness/scripts/.python-version``, when the main checkout cannot be found,
 when the worktree holds a ``.sph/venv`` that is not that link, or when
@@ -35,10 +42,12 @@ when the worktree holds a ``.sph/venv`` that is not that link, or when
 
 :func:`reach` is the re-run of the scripts that need a third-party package:
 it puts them on their tree's harness interpreter before they do anything
-else; :func:`require` is it for a script that says the missing environment
-and exits 2, and :func:`explain` names the missing environment in a caller's
-own warning. :func:`ensure` builds a missing environment for a caller
-(``setup_task.py``) whose stdout is its JSON.
+else, once: a script that still lacks its package there gets the
+missing-environment message. :func:`reach_minimum` is it for a script that an
+older interpreter may start; :func:`require` is it for a script that says the
+missing environment and exits 2, and :func:`explain` names the missing
+environment in a caller's own warning. :func:`ensure` builds a missing
+environment for a caller (``setup_task.py``) whose stdout is its JSON.
 
 Standard library only, and written so that any ``python3`` parses it: an
 older interpreter reaches the version check and prints its refusal.
@@ -61,8 +70,13 @@ REQUIREMENTS = Path("SPHarness") / "scripts" / "requirements.txt"
 LINT_REQUIREMENTS = REQUIREMENTS.with_name("requirements-lint.txt")
 SETUP = "python3 SPHarness/scripts/harness_env.py --setup"
 SETUP_LINT = f"{SETUP} --lint"
+# The packages that the harness's scripts import, by the name of the import.
+PACKAGES = ("jinja2", "yaml")
 # The process's stderr, by its descriptor: a caller's sys.stderr may be no file (a capture).
 _STDERR_FD = 2
+# Set for the re-run alone, and taken out as soon as it is read: what a re-run script starts has its own re-run.
+_RERUN = "SPH_HANDED_OVER"
+_rerun = os.environ.pop(_RERUN, None) is not None
 
 
 class Missing(Exception):
@@ -92,19 +106,37 @@ def _running_on(tree: str | Path) -> bool:
     return Path(sys.prefix).resolve() == (Path(tree) / VENV).resolve()
 
 
+def running(main: str | Path) -> str:
+    """The running interpreter, by its path in the main checkout ``main`` when it is on the environment there: the path
+    by which it was started may be a worktree's link, which goes with the worktree."""
+    return str(interpreter(main)) if _running_on(main) else sys.executable
+
+
 def reach(package: str, tree: str | Path = TREE) -> str | None:
     """``None`` when ``package`` imports; else re-run this script on the harness's interpreter of ``tree``, with
-    the same arguments (``os.execv``, no return). When that interpreter is missing, or is the running one, the
-    missing-environment message: the caller says it its own way."""
+    the same arguments (``os.execv``, no return). When that interpreter is missing, or is the running one, or when this
+    script was already re-run, the missing-environment message: the caller says it its own way."""
     try:
         importlib.import_module(package)
         return None
     except ImportError:
-        pass
+        return _hand_over(tree)
+
+
+def reach_minimum(tree: str | Path = TREE) -> str | None:
+    """``None`` when the running interpreter is not older than :func:`minimum`; else as :func:`reach`: for a script that
+    may run in any directory, whose ``python`` is not the project's. Its caller parses on any ``python3``, as this module
+    does, and imports no other one of the harness before."""
+    return None if _running() >= minimum() else _hand_over(tree)
+
+
+def _hand_over(tree: str | Path) -> str:
+    """Re-run this script on the harness's interpreter of ``tree`` (no return), or the missing-environment message."""
     path = interpreter(tree)
-    if os.access(str(path), os.X_OK) and not _running_on(tree):
+    if os.access(str(path), os.X_OK) and not _rerun and not _running_on(tree):
         sys.stdout.flush()
         sys.stderr.flush()
+        os.environ[_RERUN] = "1"
         os.execv(str(path), [str(path), *sys.argv])
     return missing_message(tree)
 
@@ -133,9 +165,9 @@ class _Refused(Exception):
     """The setup cannot go on: its one line."""
 
 
-def minimum() -> tuple[int, ...]:
-    """The harness's minimum Python, ``(major, minor)``, from ``SPHarness/scripts/.python-version``."""
-    return tuple(int(part) for part in VERSION_FILE.read_text(encoding="utf-8").strip().split("."))
+def minimum(version_file: Path = VERSION_FILE) -> tuple[int, ...]:
+    """A harness's minimum Python, ``(major, minor)``, from its ``scripts/.python-version``: this one's by default."""
+    return tuple(int(part) for part in version_file.read_text(encoding="utf-8").strip().split("."))
 
 
 def _running() -> tuple[int, ...]:
@@ -144,6 +176,36 @@ def _running() -> tuple[int, ...]:
 
 def _dotted(version: tuple[int, ...]) -> str:
     return ".".join(str(part) for part in version)
+
+
+def too_old(version_file: Path = VERSION_FILE) -> str | None:
+    """Why the running interpreter cannot run the harness of ``version_file``; ``None`` when it can."""
+    wanted, running = minimum(version_file), _running()
+    if running >= wanted:
+        return None
+    return f"the harness needs Python {_dotted(wanted)} or newer: {sys.executable} is Python {_dotted(running)}"
+
+
+def built_too_old(tree: str | Path, version_file: Path) -> str | None:
+    """Why the harness's interpreter of ``tree`` cannot run the harness of ``version_file``, and how to build it again;
+    ``None`` when it can, or when there is none. ``--setup`` keeps an interpreter that is there, whatever its version.
+    Raises ``OSError`` or ``ValueError`` when it does not tell its version."""
+    path = interpreter(tree)
+    if not os.access(str(path), os.X_OK):
+        return None
+    shown = subprocess.run(
+        [str(path), "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+        stdout=subprocess.PIPE,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    wanted, there = minimum(version_file), tuple(int(part) for part in shown.split("."))
+    if there >= wanted:
+        return None
+    return (
+        f"the harness needs Python {_dotted(wanted)} or newer, and its environment was built with Python "
+        f"{_dotted(there)}: remove {Path(tree) / VENV}, then run there: {SETUP}"
+    )
 
 
 def _alone(tree: Path) -> bool:
@@ -176,6 +238,17 @@ def _check_link(tree: Path, main_venv: Path) -> bool:
     raise _Refused(f"{venv} is not a link to {main_venv}: remove it, then run {SETUP} again")
 
 
+def _link(tree: Path, main_venv: Path) -> None:
+    """Make ``tree``'s ``.sph/venv`` the link to ``main_venv``; refused when it cannot be made."""
+    venv = tree / VENV
+    try:
+        venv.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(str(main_venv), str(venv))
+    except OSError as exc:
+        raise _Refused(f"{venv} could not be made: {exc}") from None
+    print(f"linked: {venv} -> {main_venv}", file=sys.stderr)
+
+
 def _step(name: str, cmd: list[str]) -> None:
     """Run ``cmd``, its output on stderr (stdout stays the caller's); refused when it fails."""
     try:
@@ -186,22 +259,29 @@ def _step(name: str, cmd: list[str]) -> None:
         raise _Refused(f"{name} failed (exit {rc}): {' '.join(cmd)}")
 
 
+def _whole(python: Path) -> bool:
+    """Whether the environment of ``python`` was built to its end: it has its interpreter first, then its ``pip``."""
+    if not os.access(str(python), os.X_OK):
+        return False
+    command = [str(python), "-m", "pip", "--version"]
+    return subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+
+
 def build(tree: Path, *, lint: bool = False) -> str | None:
     """The setup run in ``tree``, its steps said on stderr: ``None`` when the environment is ready, else the
     cause. ``lint``: with the tools of the harness's own checks."""
     try:
-        wanted, running = minimum(), _running()
-        if running < wanted:
-            raise _Refused(
-                f"the harness needs Python {_dotted(wanted)} or newer: {sys.executable} is Python {_dotted(running)}"
-            )
+        refusal = too_old()
+        if refusal is not None:
+            raise _Refused(refusal)
         main = _main_checkout(tree)
         main_venv = main / VENV
         in_worktree = tree.resolve() != main.resolve()
         link = in_worktree and _check_link(tree, main_venv)
-        if not os.access(str(interpreter(main)), os.X_OK):
+        if not _whole(interpreter(main)):
             main_venv.parent.mkdir(parents=True, exist_ok=True)
-            # A .sph/venv whose base Python is gone keeps its dangling links unless cleared.
+            # A .sph/venv whose base Python is gone keeps its dangling links unless cleared; one that was cut in the
+            # middle has no pip.
             clear = ["--clear"] if os.path.lexists(str(main_venv)) else []
             _step("venv", [sys.executable, "-m", "venv", *clear, str(main_venv)])
         _step(
@@ -218,9 +298,7 @@ def build(tree: Path, *, lint: bool = False) -> str | None:
             ],
         )
         if link:
-            (tree / VENV).parent.mkdir(parents=True, exist_ok=True)
-            os.symlink(str(main_venv), str(tree / VENV))
-            print(f"linked: {tree / VENV} -> {main_venv}", file=sys.stderr)
+            _link(tree, main_venv)
     except _Refused as refused:
         return str(refused)
     return None
@@ -236,6 +314,18 @@ def setup(tree: Path, *, lint: bool = False) -> int:
     return 0
 
 
+def link(tree: Path) -> int:
+    """``--link`` run for ``tree``: exit 0 when nothing is left to link, else 1 and the ``error:`` line."""
+    try:
+        main_venv = _main_checkout(tree) / VENV
+        if main_venv.is_dir() and not os.path.lexists(str(tree / VENV)):
+            _link(tree, main_venv)
+    except _Refused as refused:
+        print(f"error: {refused}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def ensure(tree: str | Path = TREE) -> str | None:
     """Build the harness's environment of ``tree`` when it is missing (:func:`build`): ``None`` when it is ready,
     else the cause."""
@@ -247,11 +337,17 @@ def ensure(tree: str | Path = TREE) -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="harness_env.py", description="The harness's environment, .sph/venv.")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
         "--setup",
         action="store_true",
-        required=True,
         help="Build or update the main checkout's .sph/venv from this tree's requirements; link a worktree's to it.",
+    )
+    mode.add_argument(
+        "--link",
+        metavar="TREE",
+        type=Path,
+        help="Link TREE's .sph/venv to the main checkout's when that one exists and TREE has none; build nothing.",
     )
     parser.add_argument(
         "--lint",
@@ -259,7 +355,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Also install ruff and mypy, which check the harness's own code (verify.py --harness-checks).",
     )
     args = parser.parse_args(argv)
-    return setup(TREE, lint=args.lint)
+    if args.link is None:
+        return setup(TREE, lint=args.lint)
+    if args.lint:
+        parser.error("--lint goes with --setup")
+    return link(args.link)
 
 
 if __name__ == "__main__":

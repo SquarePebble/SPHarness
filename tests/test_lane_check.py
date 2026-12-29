@@ -199,7 +199,7 @@ def test_a_skip_is_silent(lane: Any, capsys: pytest.CaptureFixture[str]) -> None
 def test_run_forwards_the_branch_override(lane: Any) -> None:
     with patch.object(lane, "check", return_value=lane.LaneCheckResult()) as check:
         assert lane.run(BRANCH) == 0
-    check.assert_called_once_with(BRANCH)
+    check.assert_called_once_with(BRANCH, None)
 
 
 def test_run_writes_a_warning_to_the_step_summary(

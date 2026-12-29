@@ -44,6 +44,7 @@ def _issue(
     created: str = "2026-12-01T00:00:00Z",
     parent: dict[str, Any] | None = None,
     blockers: list[dict[str, Any]] | None = None,
+    outside: list[dict[str, Any]] | None = None,
     hidden: int = 0,
 ) -> dict[str, Any]:
     return {
@@ -53,6 +54,7 @@ def _issue(
         "labels": TASK if labels is None else labels,
         "parent": parent,
         "blocked_by": blockers or [],
+        "outside_blockers": outside or [],
         "hidden_blockers": hidden,
     }
 
@@ -108,6 +110,22 @@ def test_unblocked_order_and_still_blocked() -> None:
     assert result["roots"] == []
     assert result["warnings"] == []
     assert set(result) == {"unblocked", "roots", "still_blocked", "pick", "warnings"}
+
+
+def test_an_open_blocker_of_another_repository_keeps_the_issue_waiting() -> None:
+    """Named with its repository, never picked, and not freed by the merge of its local blocker."""
+    outside = [{**_blocker(901, state="open"), "repository": "acme/library"}]
+    issues = [
+        _issue(10, title="Waiting", blockers=[_blocker(5), _blocker(6, state="open")], outside=outside),
+        _issue(11, title="Waiting too", outside=outside),
+    ]
+    result = _rank(issues)
+    assert result["still_blocked"] == [
+        {"number": 10, "title": "Waiting", "open_blockers": [6, "acme/library#901"], "hidden_blockers": 0},
+        {"number": 11, "title": "Waiting too", "open_blockers": ["acme/library#901"], "hidden_blockers": 0},
+    ]
+    assert (result["unblocked"], result["roots"], result["pick"]) == ([], [], None)
+    assert _rank(issues, unblocked_by=6)["unblocked"] == []
 
 
 def test_hidden_blocker_keeps_issue_blocked() -> None:
@@ -225,7 +243,7 @@ def test_pick() -> None:
 
 
 # ---------------------------------------------------------------------------
-# --unblocked-by
+# What the end of an issue unblocks
 # ---------------------------------------------------------------------------
 
 
@@ -361,10 +379,6 @@ def test_text_flag(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
     assert rc == 2
     assert set(json.loads(out)) == {"error", "detail"}
 
-    rc, out = _main(capsys, ["--text", "--unblocked-by", "x"])
-    assert rc == 2
-    assert set(json.loads(out)) == {"error", "detail"}
-
 
 # ---------------------------------------------------------------------------
 # Failures, branches, arguments
@@ -392,16 +406,19 @@ def test_main_list_mode_json(gh: FakeGitHub, capsys: pytest.CaptureFixture[str])
     assert ls_remote == ["git", "ls-remote", "--heads", "origin", "refs/heads/SMP_*"]
 
 
-def test_main_unblocked_by_mode(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+def test_ready_says_what_the_end_of_an_issue_unblocks(gh: FakeGitHub) -> None:
+    """What the finish asks."""
+    import what_next  # type: ignore[import-not-found]
+
     gh.add(470, labels=TASK)  # still open on GitHub, merged a second ago
     gh.add(471, title="Next", labels=TASK, blocked_by=[470])
     gh.add(9, labels=TASK)
 
-    rc, out = _main(capsys, ["--unblocked-by", "470", "--text"])
+    result = what_next.ready(470)
 
-    assert rc == 0
-    assert "| #471 | Next | feature · factory | — | unblocked by #470 on 2026-12-10 |" in out
-    assert "#9" not in out
+    assert [entry["number"] for entry in result["unblocked"]] == [471]
+    assert "| #471 | Next | feature · factory | — | unblocked by #470 on 2026-12-10 |" in result["table"]
+    assert "#9" not in result["table"]
     assert len(gh.select("ls_remote")) == 1
 
 
@@ -456,15 +473,8 @@ def test_in_progress_branches_parses_ls_remote(gh: FakeGitHub) -> None:
     assert gh.calls == [["git", "ls-remote", "--heads", "origin", "refs/heads/SMP_*"]]
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [
-        pytest.param(["--unblocked-by", "x"], id="non-integer"),
-        pytest.param(["--bogus"], id="unknown-flag"),
-    ],
-)
-def test_bad_arguments(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], argv: list[str]) -> None:
-    rc, out = _main(capsys, argv)
+def test_bad_arguments(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    rc, out = _main(capsys, ["--bogus"])
 
     assert rc == 2
     assert set(json.loads(out)) == {"error", "detail"}

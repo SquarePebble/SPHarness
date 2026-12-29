@@ -454,7 +454,7 @@ def _gh(cs: Any, labels: list[str], calls: list[list[str]]) -> Any:
         payload = json.dumps({"labels": [{"name": n} for n in labels]})
         return subprocess.CompletedProcess(cmd, 0, stdout=payload, stderr="")
 
-    return patch.object(cs, "run", side_effect=fake)
+    return patch.object(cs.utils, "run", side_effect=fake)
 
 
 def test_a_complete_declaration_is_cached_and_reused(cs: Any) -> None:
@@ -521,8 +521,9 @@ def test_ci_bypasses_the_cache(cs: Any) -> None:
 
 def test_a_cache_that_cannot_be_written_is_no_failure(cs: Any, tmp_path: Path) -> None:
     calls: list[list[str]] = []
+    (tmp_path / "file").write_text("no directory", encoding="utf-8")
     with (
-        patch.object(cs, "LABEL_CACHE_FILE", tmp_path / "missing" / "cache"),
+        patch.object(cs, "LABEL_CACHE_FILE", tmp_path / "file" / "cache"),
         patch.object(cs, "is_ci", return_value=False),
         _gh(cs, FACTORY_TASK, calls),
     ):
@@ -544,32 +545,33 @@ def test_what_gh_answers(cs: Any, rc: int, stdout: str, expected: list[str] | No
     """``"labels": null`` is no labels, which the declaration check fails; anything unreadable is ``None``."""
     with (
         patch.object(cs, "is_ci", return_value=False),
-        patch.object(cs, "run", return_value=subprocess.CompletedProcess([], rc, stdout=stdout, stderr="")),
+        patch.object(cs.utils, "run", return_value=subprocess.CompletedProcess([], rc, stdout=stdout, stderr="")),
     ):
         assert cs._read_labels(ISSUE, BRANCH) == expected
 
 
 def test_gh_that_cannot_run_reads_no_labels(cs: Any) -> None:
-    with patch.object(cs, "is_ci", return_value=False), patch.object(cs, "run", side_effect=OSError("no gh")):
+    with patch.object(cs, "is_ci", return_value=False), patch.object(cs.utils, "run", side_effect=OSError("no gh")):
         assert cs._read_labels(ISSUE, BRANCH) is None
 
 
 def test_the_gh_call_is_bounded(cs: Any) -> None:
-    seen: list[float | None] = []
+    """In the repository of the gate; a ``gh`` that hangs ends at the limit, and reads no labels."""
+    seen: list[tuple[Any, Any]] = []
 
-    def fake(cmd: list[str], timeout: float | None = None, **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        seen.append(timeout)
-        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"labels": []}), stderr="")
+    def hangs(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        seen.append((kwargs["timeout"], kwargs["cwd"]))
+        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
 
-    with patch.object(cs, "is_ci", return_value=False), patch.object(cs, "run", side_effect=fake):
-        cs._read_labels(ISSUE, BRANCH)
-    assert seen == [cs.GH_TIMEOUT_S] and cs.GH_TIMEOUT_S > 0
+    with patch.object(cs, "is_ci", return_value=False), patch.object(cs.utils, "run", side_effect=hangs):
+        assert cs._read_labels(ISSUE, BRANCH) is None
+    assert seen == [(cs.GH_TIMEOUT_S, str(cs.REPO_ROOT))] and cs.GH_TIMEOUT_S > 0
 
 
 def test_the_labels_are_read_once_per_process(cs: Any) -> None:
     """The base and the lane check share one ``gh issue view``, even uncached."""
     answer = _cp(0, stdout=json.dumps({"labels": [{"name": "base:integration"}]}))
-    with patch.object(cs, "run", return_value=answer) as run:
+    with patch.object(cs.utils, "run", return_value=answer) as run:
         first = cs.issue_labels(7, SAMPLE_NAMES.branch(7))
         second = cs.issue_labels(7, SAMPLE_NAMES.branch(7))
     assert first == second == ["base:integration"]

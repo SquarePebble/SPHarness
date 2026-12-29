@@ -13,10 +13,9 @@ WORKFLOWS = HARNESS_INSTALL / "workflows"
 _VERIFY = "python SPHarness/scripts/verify.py"
 # The one way to build the harness's environment, `.sph/venv`, on CI as on a developer's machine.
 _SETUP = "python SPHarness/scripts/harness_env.py --setup"
-# What the project lacks for the harness: no check of a change, so no mode of the entry point.
-_CHECK_PROJECT = "python SPHarness/scripts/check_project.py"
-# What a line of a `run:` of `sph-harness.yml` may be; no other install.
-_HARNESS_RUN_STARTS = (_SETUP, _VERIFY, _CHECK_PROJECT)
+# What a line of a `run:` of `sph-harness.yml` may be; no other install. What the project lacks is a project check of the
+# harness's tests: a `check_project.py` here would look twice.
+_HARNESS_RUN_STARTS = (_SETUP, _VERIFY)
 # The harness's minimum Python, written once.
 _VERSION_FILE = "SPHarness/scripts/.python-version"
 
@@ -52,6 +51,14 @@ def test_the_harness_checks_run_on_prs_to_every_branch(harness: dict) -> None:
     assert harness[True] == {"pull_request": {"types": ["opened", "synchronize", "reopened"]}}  # YAML 1.1: `on` is true
 
 
+def test_a_newer_push_cancels_the_run_of_the_pull_request(harness: dict) -> None:
+    """One group for each pull request, by its number: two forks may use the same branch name."""
+    assert harness["concurrency"] == {
+        "group": "sph-harness-${{ github.event.pull_request.number }}",
+        "cancel-in-progress": True,
+    }
+
+
 def test_every_run_is_a_command_of_the_harness(harness: dict) -> None:
     """The harness's workflow calls no script of the project's, and installs nothing else."""
     lines = [
@@ -82,7 +89,8 @@ def test_lane_check_job_spec(harness: dict) -> None:
     setup_python = next(s for s in job["steps"] if "setup-python" in s.get("uses", ""))
     assert setup_python["with"] == {"python-version-file": _VERSION_FILE}
 
-    run_step = next(s for s in job["steps"] if "run" in s)
+    # The one command of the job: it installs nothing beside its token.
+    [run_step] = [s for s in job["steps"] if "run" in s]
     # `gh` reads GH_TOKEN; preinstalled on ubuntu-latest, no install step.
     assert run_step["env"]["GH_TOKEN"] == "${{ github.token }}"
     assert run_step["run"].startswith(f"{_VERIFY} --lane-check")
@@ -106,34 +114,34 @@ def test_only_the_lane_check_job_holds_an_issues_token(harness: dict) -> None:
         assert "--lane-check" not in str(job)
 
 
-def test_doc_drift_runs_in_the_job_that_has_the_full_history(harness: dict) -> None:
-    job = harness["jobs"]["lane-check"]
+def test_the_lane_check_alone_has_a_token(harness: dict) -> None:
+    """No package is ever near one."""
+    holders = [
+        step.get("name")
+        for job in harness["jobs"].values()
+        for step in job["steps"]
+        if "token" in str(step.get("env", {})).lower()
+    ]
+    assert holders == ["Lane check"]
+
+
+def test_doc_drift_runs_in_the_job_that_has_the_environment(harness: dict) -> None:
+    job = harness["jobs"]["harness"]
     step = next(s for s in job["steps"] if "--doc-drift" in s.get("run", ""))
+    assert step["name"] == "Doc drift"
     assert step["run"].startswith(f"{_VERIFY} --doc-drift")
+    # The change set is the PR's base...HEAD: the fetch must reach the merge base.
+    assert job["steps"][0]["with"]["fetch-depth"] == 0
     # The task branch reaches the shell through an env var, like the lane check's.
-    assert step["env"]["HEAD_REF"] == "${{ github.head_ref }}"
+    assert step["env"] == {"HEAD_REF": "${{ github.head_ref }}"}
     assert '--branch "$HEAD_REF"' in step["run"]
     assert "${{" not in step["run"]
-    # The checker needs PyYAML, from the harness's environment, built after the step that holds the
-    # token; it runs even when the lane check failed, as doc drift does.
-    names = [s.get("name", "") for s in job["steps"]]
-    assert names.index("Lane check") < names.index("Set up the harness's environment") < names.index("Doc drift")
-    setup = job["steps"][names.index("Set up the harness's environment")]
-    assert setup["run"].strip() == _SETUP
-    assert setup["if"] == "${{ !cancelled() }}"
-    assert "env" not in setup
-    assert "GH_TOKEN" not in step.get("env", {})
-    checkout = job["steps"][0]
-    assert checkout["with"]["persist-credentials"] is False
 
 
-def test_what_the_project_lacks_fails_the_lane_check_job(harness: dict) -> None:
-    """After doc drift, whatever the steps before gave, and with no token: the packages have never been near one."""
-    steps = harness["jobs"]["lane-check"]["steps"]
-    assert "--doc-drift" in steps[-2]["run"]
-    assert (steps[-1]["run"].strip(), steps[-1]["if"]) == (_CHECK_PROJECT, "${{ !cancelled() }}")
-    assert "env" not in steps[-1]
-    assert [step["name"] for step in steps if "token" in str(step.get("env", {}))] == ["Lane check"]
+def test_the_harness_tests_run_whatever_doc_drift_gave(harness: dict) -> None:
+    """One push shows every failure. ``always()`` would go on in a cancelled run."""
+    conditions = {step["name"]: step["if"] for step in harness["jobs"]["harness"]["steps"] if "if" in step}
+    assert conditions == {"Run the harness tests": "${{ !cancelled() }}"}
 
 
 def test_the_harness_tests_job_always_runs(harness: dict) -> None:
@@ -145,7 +153,8 @@ def test_the_harness_tests_job_always_runs(harness: dict) -> None:
 
 
 def test_the_harness_tests_job_builds_the_harness_environment_only(harness: dict) -> None:
-    """The harness's Python and environment; none of the project's requirements."""
+    """The harness's Python and environment, built before doc drift, which needs PyYAML, and the tests; none of the
+    project's requirements."""
     job = harness["jobs"]["harness"]
     setup_python = next(s for s in job["steps"] if "setup-python" in s.get("uses", ""))
     assert setup_python["with"] == {
@@ -153,17 +162,29 @@ def test_the_harness_tests_job_builds_the_harness_environment_only(harness: dict
         "cache": "pip",
         "cache-dependency-path": "SPHarness/scripts/requirements.txt",
     }
-    assert [run.strip() for run in _runs(job)] == [_SETUP, f"{_VERIFY} --harness-tests"]
+    assert [run.strip() for run in _runs(job)] == [
+        _SETUP,
+        f'{_VERIFY} --doc-drift --branch "$HEAD_REF"',
+        f"{_VERIFY} --harness-tests",
+    ]
 
 
-def test_the_harness_tests_job_drops_its_credentials(harness: dict) -> None:
-    """It `pip install`s third-party packages: a read-only token, none left in the git credential store."""
-    job = harness["jobs"]["harness"]
-    assert job["permissions"] == {"contents": "read"}
-    checkouts = [step for step in job["steps"] if "actions/checkout" in str(step.get("uses", ""))]
-    assert checkouts
-    for step in checkouts:
-        assert step["with"]["persist-credentials"] is False
+def test_the_harness_tests_job_has_a_read_only_token(harness: dict) -> None:
+    """It `pip install`s third-party packages."""
+    assert harness["jobs"]["harness"]["permissions"] == {"contents": "read"}
+
+
+def test_every_checkout_drops_its_credentials(harness: dict) -> None:
+    """No token is left in the git credential store."""
+    checkouts = {
+        name: [
+            step["with"].get("persist-credentials")
+            for step in job["steps"]
+            if "actions/checkout" in step.get("uses", "")
+        ]
+        for name, job in harness["jobs"].items()
+    }
+    assert checkouts == {"lane-check": [False], "harness": [False]}
 
 
 def test_every_checkout_takes_the_submodules(harness: dict) -> None:

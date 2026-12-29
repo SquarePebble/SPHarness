@@ -57,7 +57,6 @@ def _write_doc(
     slug: str,
     *,
     covers: list[str] | None,
-    last_verified: str = "2026-05-19",
     kind: str = "concept",
     subdir: str = "concepts",
 ) -> Path:
@@ -76,7 +75,7 @@ def _write_doc(
         lines.append("covers:")
         for entry in covers:
             lines.append(f"  - {entry}")
-    lines.extend([f"last_verified: {last_verified}", "---", "", f"# {slug}", "", "body", ""])
+    lines.extend(["---", "", f"# {slug}", "", "body", ""])
     doc_path = repo / "docs" / "product" / subdir / f"{slug}.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_text("\n".join(lines), encoding="utf-8")
@@ -145,44 +144,14 @@ def test_malformed_frontmatter_exits_2(tmp_path: Path) -> None:
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
 
 
-def test_json_schema_matches(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """``--json`` emits the documented schema: stale_docs / missing_covers / malformed_frontmatter."""
-    repo = _setup_repo(tmp_path)
-    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
-    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
-
-    mod = _import_module()
-    exit_code = mod.main(
-        [
-            "--repo-root",
-            str(repo),
-            "--paths",
-            f"{SAMPLE_PRODUCT}/foo.py",
-            "--json",
-        ]
-    )
-    assert exit_code == 1
-
-    payload = json.loads(capsys.readouterr().out)
-    assert set(payload.keys()) >= {"stale_docs", "missing_covers", "malformed_frontmatter"}
-    assert isinstance(payload["stale_docs"], list)
-    assert len(payload["stale_docs"]) == 1
-    entry = payload["stale_docs"][0]
-    assert set(entry.keys()) >= {"doc", "stale_sources", "last_verified"}
-    assert entry["doc"].endswith("foo.md")
-    assert entry["stale_sources"] == [f"{SAMPLE_PRODUCT}/foo.py"]
-    assert entry["last_verified"] == "2026-05-19"
-    assert payload["missing_covers"] == []
-    assert payload["malformed_frontmatter"] == []
-
-
 def test_ignores_paths_outside_the_tracked_product(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A ``covers:`` entry outside the tracked product → warning only.
 
-    The off-tree path must NOT be added to ``missing_covers`` (which
+    The off-tree path must NOT be reported as missing (which
     would trigger exit 2). A warning lands on stderr instead.
     """
     repo = _setup_repo(tmp_path)
+    _make_source(repo, "SPHarness/docs/foo.md")
     _write_doc(repo, "off_tree", covers=["SPHarness/docs/foo.md"])
 
     mod = _import_module()
@@ -213,6 +182,7 @@ def test_a_covered_test_file_of_the_product_is_tracked(tmp_path: Path, capsys: p
 def test_an_entry_under_the_code_docs_root_is_not_tracked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """The code docs are product, but a doc covering another doc is not drift-tracked."""
     repo = _setup_repo(tmp_path)
+    _write_doc(repo, "other", covers=None)
     _write_doc(repo, "index", covers=["docs/product/concepts/other.md"])
 
     mod = _import_module()
@@ -220,8 +190,58 @@ def test_an_entry_under_the_code_docs_root_is_not_tracked(tmp_path: Path, capsys
     assert "docs/product/concepts/other.md" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "entry",
+    [
+        f"./{SAMPLE_PRODUCT}/foo.py",
+        f"{SAMPLE_PRODUCT}//foo.py",
+        f"{SAMPLE_PRODUCT}/../sample/foo.py",
+        f"{SAMPLE_PRODUCT}/foo.py/",
+    ],
+)
+def test_a_covers_entry_is_read_however_it_is_written(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], entry: str
+) -> None:
+    """Else its page would leave the check, and nobody would know."""
+    repo = _setup_repo(tmp_path)
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[entry])
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--paths", f"{SAMPLE_PRODUCT}/foo.py"]) == 1
+    captured = capsys.readouterr()
+    assert f"stale: docs/product/concepts/foo.md (sources: {SAMPLE_PRODUCT}/foo.py)" in captured.out
+    assert captured.err == ""
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "scr/sample/foo.py",
+        "./docs/product/concepts/gone.md",
+        "../elsewhere.py",
+        f"{SAMPLE_PRODUCT}/Foo.py",
+        f"{SAMPLE_PRODUCT.upper()}/foo.py",
+    ],
+)
+def test_a_covers_entry_that_does_not_exist_fails_wherever_it_points(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], entry: str
+) -> None:
+    """A directory with a typo is no longer the product's: the entry still names no file. One that leads out of the
+    repository names none of its files either, though the file is there on this machine. Nor does one in another letter
+    case, though a disk that ignores the case finds the file: git and CI do not."""
+    repo = _setup_repo(tmp_path / "repo")
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    (tmp_path / "elsewhere.py").touch()
+    _write_doc(repo, "foo", covers=[entry])
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
+    assert capsys.readouterr().out == f"missing covers path: docs/product/concepts/foo.md::{entry}\n"
+
+
 # ---------------------------------------------------------------------------
-# No ``--paths``, a page written wrong by hand, and the two outputs
+# No ``--paths``, a page written wrong by hand, and the output
 
 
 def test_without_paths_the_check_refuses_to_run(tmp_path: Path) -> None:
@@ -309,28 +329,21 @@ def test_docs_root_missing_is_clean(tmp_path: Path) -> None:
 
 
 def test_text_output_for_stale(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Non-JSON mode prints stale-doc lines to stdout."""
+    """The line names the doc and each of its changed sources."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
-    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
+    sources = [f"{SAMPLE_PRODUCT}/bar.py", f"{SAMPLE_PRODUCT}/foo.py"]
+    for source in sources:
+        _make_source(repo, source)
+    _write_doc(repo, "foo", covers=[*reversed(sources), f"{SAMPLE_PRODUCT}/bar.py/"])
 
     mod = _import_module()
-    exit_code = mod.main(
-        [
-            "--repo-root",
-            str(repo),
-            "--paths",
-            f"{SAMPLE_PRODUCT}/foo.py",
-        ]
-    )
-    assert exit_code == 1
-    out = capsys.readouterr().out
-    assert "foo.md" in out
-    assert "stale" in out.lower()
+    assert mod.main(["--repo-root", str(repo), "--paths", *sources]) == 1
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == f"stale: docs/product/concepts/foo.md (sources: {', '.join(sources)})"
 
 
 def test_text_output_for_missing_covers(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Non-JSON mode prints missing-covers lines to stdout."""
+    """A missing source is said on stdout, with its page."""
     repo = _setup_repo(tmp_path)
     _write_doc(repo, "gone", covers=[f"{SAMPLE_PRODUCT}/gone.py"])
 
@@ -343,7 +356,7 @@ def test_text_output_for_missing_covers(tmp_path: Path, capsys: pytest.CaptureFi
 
 
 def test_text_output_for_malformed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Non-JSON mode prints malformed-doc lines to stdout."""
+    """A page that cannot be read is said on stdout."""
     repo = _setup_repo(tmp_path)
     bad = repo / "docs" / "product" / "concepts" / "bad.md"
     bad.parent.mkdir(parents=True, exist_ok=True)
@@ -356,47 +369,7 @@ def test_text_output_for_malformed(tmp_path: Path, capsys: pytest.CaptureFixture
     assert "malformed" in out.lower()
 
 
-def test_last_verified_non_date_string_stringified(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """A quoted ``last_verified`` value (or non-date) is stringified verbatim.
-
-    PyYAML parses ``last_verified: 2026-05-19`` as ``datetime.date``;
-    we want to preserve quoted strings (e.g., ``"unknown"``) as-is.
-    Exercises the ``str(value)`` fallback in
-    ``_stringify_last_verified``.
-    """
-    repo = _setup_repo(tmp_path)
-    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
-    bad_lv = repo / "docs" / "product" / "concepts" / "foo.md"
-    bad_lv.parent.mkdir(parents=True, exist_ok=True)
-    bad_lv.write_text(
-        "---\n"
-        "title: foo\n"
-        "slug: foo\n"
-        "kind: concept\n"
-        "covers:\n"
-        f"  - {SAMPLE_PRODUCT}/foo.py\n"
-        'last_verified: "unknown"\n'
-        "---\n\nbody\n",
-        encoding="utf-8",
-    )
-
-    mod = _import_module()
-    exit_code = mod.main(
-        [
-            "--repo-root",
-            str(repo),
-            "--paths",
-            f"{SAMPLE_PRODUCT}/foo.py",
-            "--json",
-        ]
-    )
-    assert exit_code == 1
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["stale_docs"][0]["last_verified"] == "unknown"
-
-
-def test_json_schema_for_missing_and_malformed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """JSON output carries both ``missing_covers`` and ``malformed_frontmatter``."""
+def test_missing_and_malformed_are_both_said(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     repo = _setup_repo(tmp_path)
     _write_doc(repo, "gone", covers=[f"{SAMPLE_PRODUCT}/gone.py"])
     bad = repo / "docs" / "product" / "concepts" / "bad.md"
@@ -404,11 +377,11 @@ def test_json_schema_for_missing_and_malformed(tmp_path: Path, capsys: pytest.Ca
     bad.write_text("---\nnever closed\n", encoding="utf-8")
 
     mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--paths", "--json"]) == 2
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["stale_docs"] == []
-    assert any("gone.py" in entry for entry in payload["missing_covers"])
-    assert any("bad.md" in entry for entry in payload["malformed_frontmatter"])
+    assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
+    assert capsys.readouterr().out.splitlines() == [
+        "malformed: docs/product/concepts/bad.md",
+        f"missing covers path: docs/product/concepts/gone.md::{SAMPLE_PRODUCT}/gone.py",
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -485,7 +458,6 @@ def test_frontmatter_without_trailing_newline_is_valid(tmp_path: Path) -> None:
         "kind: concept\n"
         "covers:\n"
         f"  - {SAMPLE_PRODUCT}/foo.py\n"
-        "last_verified: 2026-05-19\n"
         "---",  # no trailing newline; no body
         encoding="utf-8",
     )
@@ -509,8 +481,7 @@ def test_doc_with_utf8_bom_parses_correctly(tmp_path: Path) -> None:
         b"title: foo\n"
         b"slug: foo\n"
         b"kind: concept\n"
-        b"covers:\n" + f"  - {SAMPLE_PRODUCT}/foo.py\n".encode() + b"last_verified: 2026-05-19\n"
-        b"---\n"
+        b"covers:\n" + f"  - {SAMPLE_PRODUCT}/foo.py\n".encode() + b"---\n"
         b"\n"
         b"body\n"
     )
@@ -535,14 +506,7 @@ def test_covers_entry_with_stray_whitespace_is_normalized(tmp_path: Path) -> Non
     doc_path = repo / "docs" / "product" / "concepts" / "foo.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_text(
-        "---\n"
-        "title: foo\n"
-        "slug: foo\n"
-        "kind: concept\n"
-        "covers:\n"
-        f'  - "  {SAMPLE_PRODUCT}/foo.py  "\n'
-        "last_verified: 2026-05-19\n"
-        "---\n",
+        f'---\ntitle: foo\nslug: foo\nkind: concept\ncovers:\n  - "  {SAMPLE_PRODUCT}/foo.py  "\n---\n',
         encoding="utf-8",
     )
 
@@ -610,7 +574,6 @@ def test_null_covers_value_emits_clear_message(tmp_path: Path, capsys: pytest.Ca
         "slug: nullc\n"
         "kind: concept\n"
         "covers:\n"  # no value → parses to None
-        "last_verified: 2026-05-19\n"
         "---\n",
         encoding="utf-8",
     )
@@ -662,12 +625,12 @@ def _write_story(repo: Path, issue: int, body: str) -> Path:
     return story
 
 
-def test_doc_ok_line_in_the_given_story_satisfies_the_doc(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_doc_ok_line_in_the_story_satisfies_the_doc(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     repo = _stale_repo(tmp_path)
-    story = _write_story(repo, 12, f"# Story\n\nSome text.\n\nDoc-OK: {DOC} — only a log message changed\n")
+    _write_story(repo, 12, f"# Story\n\nSome text.\n\nDoc-OK: {DOC} — only a log message changed\n")
 
     mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--story", str(story), "--paths", SOURCE]) == 0
+    assert mod.main(["--repo-root", str(repo), "--branch", SAMPLE_NAMES.branch(12), "--paths", SOURCE]) == 0
     assert f"doc-ok: {DOC} — only a log message changed" in capsys.readouterr().out
 
 
@@ -680,10 +643,10 @@ def test_doc_ok_line_in_the_given_story_satisfies_the_doc(tmp_path: Path, capsys
 )
 def test_doc_ok_line_tolerates_markdown_dressing(tmp_path: Path, line: str) -> None:
     repo = _stale_repo(tmp_path)
-    story = _write_story(repo, 12, f"{line}\n")
+    _write_story(repo, 12, f"{line}\n")
 
     mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--story", str(story), "--paths", SOURCE]) == 0
+    assert mod.main(["--repo-root", str(repo), "--branch", SAMPLE_NAMES.branch(12), "--paths", SOURCE]) == 0
 
 
 @pytest.mark.parametrize(
@@ -693,10 +656,10 @@ def test_doc_ok_line_tolerates_markdown_dressing(tmp_path: Path, line: str) -> N
 )
 def test_a_line_that_declares_nothing_leaves_the_doc_stale(tmp_path: Path, line: str) -> None:
     repo = _stale_repo(tmp_path)
-    story = _write_story(repo, 12, f"{line}\n")
+    _write_story(repo, 12, f"{line}\n")
 
     mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--story", str(story), "--paths", SOURCE]) == 1
+    assert mod.main(["--repo-root", str(repo), "--branch", SAMPLE_NAMES.branch(12), "--paths", SOURCE]) == 1
 
 
 def test_story_is_found_from_the_task_branch(tmp_path: Path) -> None:
@@ -731,33 +694,14 @@ def test_without_a_story_only_a_modified_doc_satisfies(tmp_path: Path, capsys: p
 
 def test_stale_doc_output_names_both_ways_out(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     repo = _stale_repo(tmp_path)
-    story = _write_story(repo, 12, "# Story\n")
+    _write_story(repo, 12, "# Story\n")
 
     mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--story", str(story), "--paths", SOURCE]) == 1
+    assert mod.main(["--repo-root", str(repo), "--branch", SAMPLE_NAMES.branch(12), "--paths", SOURCE]) == 1
     out = capsys.readouterr().out
     assert f"update {DOC}" in out
     assert SAMPLE_NAMES.story_path(12) in out
     assert f"Doc-OK: {DOC} — " in out
-
-
-def test_missing_story_file_exits_2(tmp_path: Path) -> None:
-    repo = _stale_repo(tmp_path)
-
-    mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--story", SAMPLE_NAMES.story_path(99), "--paths", SOURCE]) == 2
-
-
-def test_json_reports_the_story_and_the_declared_docs(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    repo = _stale_repo(tmp_path)
-    story = _write_story(repo, 12, f"Doc-OK: {DOC} — not concerned\n")
-
-    mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--story", str(story), "--paths", SOURCE, "--json"]) == 0
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["stale_docs"] == []
-    assert payload["doc_ok"] == [{"doc": DOC, "reason": "not concerned"}]
-    assert payload["story"] == SAMPLE_NAMES.story_path(12)
 
 
 # ---------------------------------------------------------------------------
@@ -773,14 +717,13 @@ def _git_repo(tmp_path: Path, settings: str) -> Path:
 
 
 @pytest.mark.real_task_names
-def test_another_prefix_finds_its_story(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_another_prefix_finds_its_story(tmp_path: Path) -> None:
     repo = _git_repo(tmp_path, json.dumps({"project_prefix": "ZZ"}))
     story = repo / "docs" / "stories" / "ZZ-7.story.md"
     story.parent.mkdir(parents=True)
     story.write_text(f"Doc-OK: {DOC} — not concerned\n", encoding="utf-8")
     mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--branch", "ZZ_7", "--paths", SOURCE, "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["story"] == "docs/stories/ZZ-7.story.md"
+    assert mod.main(["--repo-root", str(repo), "--branch", "ZZ_7", "--paths", SOURCE]) == 0
     assert mod.main(["--repo-root", str(repo), "--branch", "SMP_7", "--paths", SOURCE]) == 1
 
 

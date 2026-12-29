@@ -3,10 +3,8 @@
 [% block frontmatter %]
 name: sph-review-edge-case-hunter
 description: >-
-  Hidden code-reviewer sub-agent. Walks every branching path and
-  boundary in the PR. Flags ONLY unhandled edge cases. Spawned in
-  parallel by the review loop of sph-implement-task /
-  sph-implement-setup-task. Use only when explicitly invoked by them.
+  Looks for the unhandled edge cases of a PR;
+  started by the pipeline alone.
 tools: Bash, Read, Grep, Glob
 model: [[ model ]]
 [% endblock %]
@@ -72,6 +70,8 @@ for related call sites.
 ## Hard rules
 
 [[ m.finding_rule() ]]
+
+[[ m.no_test_run() ]]
 
 - Stay on boundaries and edge cases: `sph-review-correctness-hunter`
   traces the rest of the code.

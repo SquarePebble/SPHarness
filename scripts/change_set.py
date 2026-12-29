@@ -25,7 +25,7 @@ here:
   (never in CI).
 
 No project file imports this module, and it imports none. Standard library only, with its siblings
-``project_settings``, ``task_base``, ``task_names`` and ``targets``: CI
+``project_settings``, ``task_base``, ``task_names``, ``targets`` and ``utils``: CI
 runs it on a bare interpreter.
 """
 
@@ -45,6 +45,8 @@ import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
+import utils  # type: ignore[import-not-found]
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # The labels' file cache: keyed on (issue, branch), ten minutes, never read nor written in CI. A network call in the
@@ -53,7 +55,7 @@ LABEL_CACHE_FILE = REPO_ROOT / ".lane_check_cache"
 LABEL_CACHE_TTL_S = 600.0
 
 # Bound on the `gh issue view` label read: on a half-dead network and a cold cache an unbounded call would hang the
-# pre-commit run. A timeout is exit 124, read as "the labels could not be read".
+# pre-commit run. A limit reached is read as "the labels could not be read".
 GH_TIMEOUT_S = 10.0
 
 # Bound on the fetch of the base: a dead or slow remote leaves a stale base and a warning, never a run that hangs.
@@ -80,12 +82,10 @@ def run(cmd: list[str], timeout: float | None = None, cwd: str | None = None) ->
     never exceptions.
     """
     try:
-        return subprocess.run(
-            cmd, capture_output=True, encoding="utf-8", errors="replace", cwd=cwd or str(REPO_ROOT), timeout=timeout
-        )
+        return utils.run(cmd, check=False, cwd=cwd or str(REPO_ROOT), timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         out, err = (_decode(value) for value in (exc.stdout, exc.stderr))
-        note = f"timed out after {timeout}s"
+        note = f"timed out after {exc.timeout}s"
         return subprocess.CompletedProcess(
             cmd, 124, stdout=out, stderr=f"{err}\n{note}".strip() if err.strip() else note
         )
@@ -176,23 +176,15 @@ def _read_labels(issue: int, branch: str) -> list[str] | None:
     if cached is not None:
         return cached
     try:
-        result = run(["gh", "issue", "view", str(issue), "--json", "labels"], timeout=GH_TIMEOUT_S)
-    except OSError:
-        return None
-    if result.returncode != 0:
-        return None
-    try:
-        # `"labels": null` is readable: no labels, which the declaration check fails on its own merits. A value
-        # that is no object, or an entry with no name, cannot be read.
-        labels = [label["name"] for label in json.loads(result.stdout).get("labels") or []]
-    except json.JSONDecodeError, TypeError, KeyError, AttributeError:
+        labels: list[str] = utils.read_issue(issue, cwd=str(REPO_ROOT), timeout=GH_TIMEOUT_S)["labels"]
+    except utils.IssueReadError:
         return None
     ok, _missing, _message = targets.validate_declaration(labels)
     if ok and not is_ci():
         try:
-            LABEL_CACHE_FILE.write_text(
+            utils.atomic_write(
+                LABEL_CACHE_FILE,
                 json.dumps({"issue": issue, "branch": branch, "labels": labels, "time": time.time()}),
-                encoding="utf-8",
             )
         except OSError:
             pass
@@ -396,10 +388,10 @@ def paths() -> list[str] | None:
     """Every tracked path this branch changes against its merge-base with the base (:func:`base_ladder`), sorted;
     ``None`` when git cannot say. The listings are :func:`_changes_since`'s.
 
-    For the lane check and CI's doc-drift check: a local scratch file must
-    not earn a verdict CI, which sees tracked files only, would not give.
-    The pre-commit run, which judges what the next commit may hold, adds the
-    untracked files (:func:`fetched_changes`).
+    For the two checks that CI runs alone, the lane check and doc drift, which
+    see a checkout. The pre-commit run, which judges what the next commit may
+    hold, adds the untracked files (:func:`fetched_changes`), for all its
+    checks.
     """
     base = base_ladder(warn=False)
     changes = None if base is None else _changes_since(base, untracked=False)
@@ -433,15 +425,15 @@ def _changes_since(base: str, *, untracked: bool) -> Changes | None:
         return None
     merge_base = found.stdout.strip()
     listings = [
-        ["git", "diff", "--name-only", "-z", "--no-renames", merge_base],
-        ["git", "diff", "--name-only", "-z", "--no-renames", merge_base, "HEAD"],
-        ["git", "diff", "--name-only", "-z", "--no-renames", "--cached", merge_base],
+        ["diff", "--name-only", "-z", "--no-renames", merge_base],
+        ["diff", "--name-only", "-z", "--no-renames", merge_base, "HEAD"],
+        ["diff", "--name-only", "-z", "--no-renames", "--cached", merge_base],
     ]
     if untracked:
-        listings.append(["git", "ls-files", "--others", "--exclude-standard", "-z"])
+        listings.append(["ls-files", "--others", "--exclude-standard", "-z"])
     changed: set[str] = set()
-    for cmd in listings:
-        listing = run(cmd)
+    for args in listings:
+        listing = run(["git", *args])
         if listing.returncode != 0:
             return None
         changed.update(field for field in listing.stdout.split("\0") if field)

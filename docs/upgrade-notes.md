@@ -14,8 +14,48 @@ versions is shown once. The page travels with each version, so a project
 reads the notes of the version it moves to, whichever version it comes
 from.
 
-`/sph-update-harness` shows the new notes of a move before anything else
-([phase-protocols.md](phase-protocols.md), "`update-harness`"), and asks:
-file an issue of the project for the work and abandon the move, go on
-when the project needs nothing for them, or stop. A move made by hand
+`/sph-update-harness` shows the new notes of a move before anything else, and
+asks what to do ([install.md](install.md), "Move to another version"). A move made by hand
 reads them here, in the new version's `SPHarness/docs/upgrade-notes.md`.
+
+## Every `covers:` entry names a file that exists
+
+In the frontmatter of the pages under `docs/product/`, each entry of `covers:`
+must be the path of a file of the repository, from its root. An entry that
+leads nowhere now fails the doc-drift check, before the commit and in CI,
+wherever it points; until now, one outside the product's paths was ignored.
+Correct the path, or remove the entry. An entry written `./path` or with a
+doubled `/`, ignored until now, is followed too: a change of its file asks for
+the page. It is done when
+`python SPHarness/scripts/check_doc_drift.py --paths` prints no
+`missing covers path` line.
+
+## A task is abandoned by `/sph-abandon-task`
+
+`/sph-finish-task` only merges: with no open pull request it refuses, and the
+option `--cleanup-closed-pr` of `finish_task.py` is gone. Where a page, a prompt, a
+script or a workflow of the project abandons a task by the finish, name
+`/sph-abandon-task` instead. A project that has none has nothing to do. It is done
+when a search of the project's own files for `finish-task` and `finish_task.py`
+finds none that abandons a task.
+
+## The principles page is a numbered list of titles in bold
+
+In `docs/product/principles.md`, the first numbered list must be the project's
+principles, all of them, with no heading between them, each opening with its
+title in bold: `1. **<Title>.** <the principle>`. Until now the page only had to
+exist; in another form, it now fails the project check, in the move and in the
+project's CI. A page that is already so has nothing to change.
+
+Correct any other page before the move, in a task of its own, labelled
+`kind:feature` and `target:product`, which `/sph-principles` sets up in a
+project that has this command. An issue that the move files for its notes has
+another lane: leave the page out of it, and close it when it holds nothing else.
+The principles are written with the user, by the interview of
+`SPHarness/docs/principles-interview.md`, which asks only what the page does not
+settle; a project whose version lacks that page reads it at
+<https://github.com/SquarePebble/SPHarness/blob/release/docs/principles-interview.md>.
+
+That task is done when the page is as the first paragraph says. On the new
+version, `python SPHarness/scripts/check_project.py` then prints
+`ok: docs/product/principles.md, its form`.

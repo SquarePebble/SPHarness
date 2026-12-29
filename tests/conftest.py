@@ -1,15 +1,10 @@
 """Shared fixtures for the top-level ``SPHarness/tests/`` subtree.
 
-Mirrors :mod:`SPHarness.tests.launchers.conftest`: inserts ``SPHarness/scripts/`` onto
-``sys.path`` so ``next_step``, ``launchers.claude`` (etc.) can
-be imported as top-level modules — matching how ``next_step.py`` and
-``setup_task.py`` import them at runtime.
-
-The inner ``SPHarness/tests/launchers/conftest.py`` keeps its own copy of this
-pattern; both fixtures are idempotent (the ``added`` flag guards
-against double-insertion / double-removal), so a test under
-``SPHarness/tests/launchers/`` gets the same effective sys.path whether one
-or both fixtures fire.
+Inserts ``SPHarness/scripts/`` onto ``sys.path`` so ``next_step``,
+``launchers.phase_launch`` (etc.) can be imported as top-level modules — matching how
+``next_step.py`` and ``setup_task.py`` import them at runtime — and cuts the
+tests off from the machine they run on: its sessions, its ``gh``, its settings
+of git.
 
 Robustness: module purge uses
 ``Path.is_relative_to`` rather than naive substring matching so an
@@ -26,16 +21,20 @@ import itertools
 import json
 import os
 import re
+import select
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from SPHarness.tests import _reads
+from SPHarness.tests import _fake_claude, _reads
+from SPHarness.tests._in_process import Machine
 from SPHarness.tests._paths import (
     HARNESS_DIR,
     HARNESS_PYTEST_INI,
@@ -49,7 +48,11 @@ from SPHarness.tests._sample import (
     SAMPLE_NAMES,
     SAMPLE_PATHS,
     SAMPLE_PREFIX,
+    SAMPLE_SETTINGS,
     Sample,
+    built_state,
+    clear_git_variables,
+    copy_state,
     make_sample,
     run_directory,
     use_states,
@@ -57,6 +60,23 @@ from SPHarness.tests._sample import (
 
 # One record of reads per test of this process: a child that outlives its test never writes in the next one's.
 _RECORDS = itertools.count()
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """The run ends at once on an interpreter that does not give the harness's packages to the scripts that the tests
+    start: they move ``HOME``, so packages of the home directory (which ``-s`` leaves out) do not reach those scripts."""
+    if hasattr(config, "workerinput"):  # an xdist worker: the main process has checked
+        return
+    import harness_env  # type: ignore[import-not-found]  # _sample.py put SPHarness/scripts on sys.path
+
+    command = [sys.executable, "-s", "-c", f"import {', '.join(harness_env.PACKAGES)}"]
+    if subprocess.run(command, capture_output=True, check=False).returncode == 0:
+        return
+    pytest.exit(
+        f"{sys.executable} does not give {' and '.join(harness_env.PACKAGES)} to the scripts started by the harness's tests. "
+        f"Run the tests on {harness_env.interpreter(harness_env.TREE)}; to build or update it: {harness_env.SETUP}",
+        returncode=2,
+    )
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -91,8 +111,8 @@ def _recorder(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
 
 @pytest.fixture(autouse=True)
 def _reads_are_listed(request: pytest.FixtureRequest, _recorder: Path) -> Iterator[None]:
-    """A test that read a file of the harness for which ``harness_select.READERS`` does not list its module fails: a
-    change of that file would not select it."""
+    """A test that read a file of the harness for which neither ``harness_select.READERS`` nor ``LEFT_TO_CI`` lists its
+    module fails: a change of that file would not select it, and nobody would know."""
     record = _recorder / f"reads-{next(_RECORDS)}"
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv(_reads.VARIABLE, str(record))
@@ -105,7 +125,11 @@ def _reads_are_listed(request: pytest.FixtureRequest, _recorder: Path) -> Iterat
     # Its file, not its name: pytest starts the name above the project when the project's root is a package too.
     module = harness_relative(Path(request.module.__file__).resolve())
     places = {path: harness_select.readers(path) for path in read}
-    unlisted = [path for path, readers in places.items() if readers is not None and module not in readers]
+    unlisted = [
+        path
+        for path, readers in places.items()
+        if readers is not None and module not in readers | harness_select.left_to_ci(path)
+    ]
     if unlisted:
         pytest.fail(
             f"{module} reads {', '.join(unlisted)}, and the list of who reads what does not say so: add it in READERS, "
@@ -153,8 +177,8 @@ def _add_harness_scripts_to_syspath() -> Iterator[None]:
 
     # Snapshot modules originating from SPHarness/scripts/ so we can purge them
     # after the test and avoid cross-test pollution from module-level
-    # state. Same idempotency caveat documented in the launchers
-    # conftest applies.
+    # state. A module imported before this fixture, when the tests are
+    # collected, stays loaded.
     before = set(sys.modules)
     try:
         yield
@@ -215,6 +239,25 @@ def _task_base_without_reads(
 
 
 @pytest.fixture(autouse=True)
+def _change_set_forgotten(_add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What ``change_set`` remembers for its process, the base and the labels of a task, is forgotten: a test module that
+    imports a script when it is collected keeps ``change_set`` loaded from one test to the next."""
+    import change_set  # type: ignore[import-not-found]
+
+    monkeypatch.setattr(change_set, "_GATE_BASE", None)
+    monkeypatch.setattr(change_set, "_LABELS", {})
+
+
+@pytest.fixture(autouse=True)
+def _places_forgotten(_add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What ``project_settings`` remembers for its process, where the directories are in git, is forgotten, as
+    :func:`_change_set_forgotten` does."""
+    import project_settings  # type: ignore[import-not-found]
+
+    monkeypatch.setattr(project_settings, "_PLACES", {})
+
+
+@pytest.fixture(autouse=True)
 def _paths_without_reads(
     request: pytest.FixtureRequest, _add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -262,7 +305,15 @@ def small_harness(tmp_path: Path) -> Path:
     tests.mkdir()
     (root / "SPHarness" / "__init__.py").touch()
     shutil.copy(HARNESS_PYTEST_INI, root / "SPHarness")
-    for name in ("__init__.py", "_paths.py", "_reads.py", "_sample.py", "conftest.py"):
+    for name in (
+        "__init__.py",
+        "_fake_claude.py",
+        "_in_process.py",
+        "_paths.py",
+        "_reads.py",
+        "_sample.py",
+        "conftest.py",
+    ):
         shutil.copy(HARNESS_TESTS / name, tests)
     return root
 
@@ -282,26 +333,40 @@ def run_small_harness(root: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
+def shared_sample(
+    name: str, build: Callable[[Sample], None], root: Path, monkeypatch: pytest.MonkeyPatch, **given: Any
+) -> Sample:
+    """The sample made with ``given``, then changed by ``build``, once per run under ``name``, and copied under
+    ``root``."""
+    state = built_state(name, lambda work: build(make_sample(work, monkeypatch, **given)))
+    env = copy_state(state, root, monkeypatch)
+    return Sample.at(root.resolve(), env, {**SAMPLE_SETTINGS, **given.get("settings", {})})
+
+
 @pytest.fixture
-def sample(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
-    """The sample project, built under ``<tmp>/sample`` (``SPHarness/tests/_sample.py``)."""
-    return make_sample(tmp_path / "sample", monkeypatch)
+def sample(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
+    """The sample project, built under ``<tmp>/sample`` (``SPHarness/tests/_sample.py``), with its worktree when the test
+    takes it too (:func:`sample_worktree`)."""
+    if "sample_worktree" not in request.fixturenames:
+        return make_sample(tmp_path / "sample", monkeypatch)
+
+    def build(sample: Sample) -> None:
+        sample.git("worktree", "add", "-q", "-b", "feature", str(sample.root / "wt"))
+
+    return shared_sample("sample-worktree", build, tmp_path / "sample", monkeypatch)
 
 
 @pytest.fixture
 def sample_worktree(sample: Sample) -> Path:
     """A worktree of the sample, ``<sample root>/wt``, on ``feature``: a branch that is not a task branch, so a
     script run there looks up no issue."""
-    worktree = sample.root / "wt"
-    sample.git("worktree", "add", "-q", "-b", "feature", str(worktree))
-    return worktree
+    return sample.root / "wt"
 
 
 # --------------------------------------------------------------------------- #
-# No test reaches a real session or the real sessions directory
+# No test reaches a real session, the real sessions directory, GitHub or the developer's settings of git
 # --------------------------------------------------------------------------- #
 
-FAKE_CLAUDE_MARK = "the fake claude of the harness's tests"
 SESSION_VARIABLES = (
     "CLAUDE_CODE_SESSION_ID",
     "CLAUDE_CODE_BRIDGE_SESSION_ID",
@@ -310,106 +375,109 @@ SESSION_VARIABLES = (
     "CLAUDE_PID",
     "SPH_PHASE_ACCOUNT",
 )
-_FAKE_CLAUDE = f'''#!{sys.executable}
-"""{FAKE_CLAUDE_MARK}: logs its call, answers ``agents``, ``rm`` and ``--bg``, plays the scripted ``-p`` runs, does
-nothing else."""
-import json, os, sys, time
-
-log = os.environ.get("SPH_FAKE_CLAUDE_LOG")
-if log:
-    with open(log, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(sys.argv[1:]) + "\\n")
-    with open(log + ".cwd", "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(os.getcwd()) + "\\n")
-args = sys.argv[1:]
-played = os.environ.get("SPH_FAKE_CLAUDE_RUNS")
+_FAKE_GH = """#!/bin/sh
+echo "the harness's tests reach no GitHub: this test needs a gh of its own (gh $*)" >&2
+exit 1
+"""
 
 
-def play(directory):
-    """One ``claude -p`` run: record it, then do the steps its script holds."""
-    settings = args[args.index("--settings") + 1] if "--settings" in args else None
-    if "/usage" in args:
-        name = "usage"
-    elif "--permission-mode" in args:  # a phase's turn: "phase:<mode>", or "resume:<mode>"
-        name = ("resume" if "--resume" in args else "phase") + ":" + args[args.index("--permission-mode") + 1]
-    elif "--agent" in args:
-        name = ("keyed" if settings else "subscription") + ":" + args[args.index("--agent") + 1]
-    else:
-        name = "probe"
-    run = {{"name": name, "args": args, "cwd": os.getcwd(), "pid": os.getpid(), "stdin": sys.stdin.read(),
-           "group": os.getsid(0), "wait": os.environ.get("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"), "account": os.environ.get("SPH_PHASE_ACCOUNT")}}
-    if settings and settings.startswith("{{"):  # settings given as JSON
-        run["settings"] = {{"path": None, "mode": None, "data": json.loads(settings)}}
-    elif settings:
-        with open(settings, encoding="utf-8") as fh:
-            run["settings"] = {{"path": settings, "mode": os.stat(settings).st_mode & 0o777, "data": json.load(fh)}}
-    with open(os.path.join(directory, "runs.jsonl"), "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(run) + "\\n")
-    with open(os.path.join(directory, "script.json"), encoding="utf-8") as fh:
-        script = json.load(fh)
-    for step in script.get(name, script.get(name.partition(":")[0], [])):
-        if "sleep" in step:
-            time.sleep(step["sleep"])
-        elif "init" in step:  # a phase's first event: its conversation, and the mode given or the one asked
-            session = args[args.index("--session-id" if "--session-id" in args else "--resume") + 1]
-            mode = step["init"] or args[args.index("--permission-mode") + 1]
-            event = {{"type": "system", "subtype": "init", "session_id": session, "permissionMode": mode}}
-            print(json.dumps(event | ({{"apiKeySource": step["pays"]}} if "pays" in step else {{}})), flush=True)
-        elif "say" in step:  # an answer of the agent
-            print(json.dumps({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": step["say"]}}]}}}}), flush=True)
-        elif "exit" in step:
-            sys.exit(step["exit"])
-        elif "together" in step:  # wait until that many runs are there at once
-            open(os.path.join(directory, "there-" + str(os.getpid())), "w").close()
-            end = time.monotonic() + 20
-            while sum(each.startswith("there-") for each in os.listdir(directory)) < step["together"]:
-                if time.monotonic() > end:
-                    sys.exit(3)
-                time.sleep(0.02)
-        else:
-            print(step["text"] if "text" in step else json.dumps(step), flush=True)
+_FAKE_DOCKER = f'''#!{sys.executable}
+"""The docker of the harness's tests: it answers nothing until a test gives it a directory, where it logs its calls and
+keeps a file for each container, from its start until it ends by itself or is removed."""
+import json, os, pathlib, sys, time
 
-
-if args[:1] == ["-p"] and played:
-    play(played)
-elif args[:1] == ["agents"]:
-    answer = os.environ.get("SPH_FAKE_CLAUDE_AGENTS")
-    print(open(answer, encoding="utf-8").read() if answer else "[]")
-elif args[:1] == ["--bg"] and os.environ.get("SPH_FAKE_CLAUDE_BG"):
-    print("backgrounded · " + os.environ["SPH_FAKE_CLAUDE_BG"] + " · " + args[args.index("-n") + 1])
-elif args[:1] == ["rm"] and args[1:2] and args[1] in os.environ.get("SPH_FAKE_CLAUDE_RM_FAIL", "").split(","):
-    print("error: the removal failed", file=sys.stderr)
-    sys.exit(1)
+where = os.environ.get("SPH_FAKE_DOCKER")
+if not where:
+    sys.exit("the harness's tests reach no Docker: this test needs the fixture fake_docker")
+where, args = pathlib.Path(where), sys.argv[1:]
+with open(where / "calls.jsonl", "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(args) + "\\n")
+says = json.loads((where / "says.json").read_text(encoding="utf-8"))
+if args[0] == "rm":
+    container = where / "containers" / args[-1]
+    if container.exists():
+        container.unlink()
+        print(args[-1])
+    sys.exit(0)
+given = sys.stdin.buffer.read() if args[0] in ("run", "build") else b""
+probe = args[0] == "run" and args[-2:] == ["true", "sh"]
+container = where / "containers" / args[args.index("--name") + 1] if args[0] == "run" else None
+if container:
+    container.touch()
+step = says.get("start" if probe else args[0], {{}})
+if not probe and args[0] in ("run", "build"):
+    (where / (args[0] + ".tar")).write_bytes(given)
+    (where / (args[0] + ".started")).touch()
+time.sleep(step.get("sleep", 0))
+if step.get("killed"):
+    os.kill(os.getpid(), 9)
+if container:
+    container.unlink(missing_ok=True)
+if "error" in step:
+    print(step["error"], file=sys.stderr)
+sys.exit(step.get("exit", 0))
 '''
 
 
 @pytest.fixture(scope="session")
-def _fake_claude_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    bin_dir = tmp_path_factory.mktemp("fake-claude-bin")
-    script = bin_dir / "claude"
-    script.write_text(_FAKE_CLAUDE, encoding="utf-8")
-    script.chmod(0o755)
+def _fake_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The directory of the fake ``claude``, ``gh`` and ``docker``, which a test's own comes before on ``PATH``."""
+    bin_dir = tmp_path_factory.mktemp("fake-bin")
+    write_step(bin_dir, "docker", _FAKE_DOCKER)
+    program = Path(_fake_claude.__file__).read_text(encoding="utf-8")
+    write_step(bin_dir, "claude", f"#!{sys.executable}\n{program}")
+    write_step(bin_dir, "gh", _FAKE_GH)
     return bin_dir
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_git_settings(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Git reads none of the developer's settings, their ignored files and attributes included; a test that needs
+    settings gives its own."""
+    config = tmp_path_factory.mktemp("git") / "gitconfig"
+    # Without the first two, git reads `ignore` and `attributes` of `~/.config/git`. The project checks run git on the
+    # checkout itself, which may be another user's, in a container: the developer's own setting would say it is safe.
+    config.write_text(
+        "[core]\n\texcludesFile = /dev/null\n\tattributesFile = /dev/null\n[safe]\n\tdirectory = *\n", encoding="utf-8"
+    )
+    # Not the tests' own `monkeypatch`, which some undo midway.
+    with pytest.MonkeyPatch.context() as patch:
+        clear_git_variables(patch)
+        patch.setenv("GIT_CONFIG_GLOBAL", str(config))
+        patch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+        yield
 
 
 @pytest.fixture(autouse=True)
 def _no_real_sessions(
-    _fake_claude_bin: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+    _fake_bin: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``claude`` is a fake first on ``PATH``, the sessions directory and Claude Code's configuration directory are
-    temporary, the session variables are unset.
+    """``claude`` and ``gh`` are fakes first on ``PATH``, the sessions directory and Claude Code's configuration
+    directory are temporary, the session variables are unset.
 
     All through the environment, so that a script a test starts inherits it.
     """
-    monkeypatch.setenv("PATH", f"{_fake_claude_bin}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv("PATH", f"{_fake_bin}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv("SPH_FAKE_CLAUDE_OWNER", str(os.getpid()))
     monkeypatch.setenv("SPH_SESSIONS_DIR", str(tmp_path_factory.mktemp("sph-sessions-dir")))
     # The conversations that Claude Code keeps: none of the developer's is read.
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path_factory.mktemp("claude-config-dir")))
-    for name in SESSION_VARIABLES:
+    for name in (*SESSION_VARIABLES, "SPH_FAKE_DOCKER", "SPH_TESTS_IN"):
         monkeypatch.delenv(name, raising=False)
     for name in ("SPH_FAKE_CLAUDE_LOG", "SPH_FAKE_CLAUDE_AGENTS", "SPH_FAKE_CLAUDE_RM_FAIL", "SPH_FAKE_CLAUDE_BG",
                  "SPH_FAKE_CLAUDE_RUNS"):  # fmt: skip
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _run_verify_lock(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Under the lock of each test (``_own_verify_lock``), one of the run: a test that undoes its patches finds it,
+    never the machine's."""
+    # Not the tests' own `monkeypatch`, which some undo midway.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("SPH_VERIFY_LOCK", str(tmp_path_factory.mktemp("verify_lock") / "verify.lock"))
+        patch.delenv("SPH_VERIFY_LOCK_HELD", raising=False)
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -428,25 +496,42 @@ import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import verify_lock
-with verify_lock.turn(sys.argv[2], Path(sys.argv[3])):
+with verify_lock.turn(sys.argv[2], Path(sys.argv[3]), int(sys.argv[4])):
     print("held", flush=True)
     sys.stdin.read()
 """
 
 
 class LockHolder:
-    """Another run that holds the test's lock of the heavy runs, from its own process, until released or killed."""
+    """Another run that holds the test's lock of the heavy runs, among ``at_once``, from its own process, until released
+    or killed. One that ``waits`` is given back before it has its turn, once it has said that it waits."""
 
-    def __init__(self, mode: str, tree: str) -> None:
+    def __init__(self, mode: str, tree: str, at_once: int, waits: bool) -> None:
         self.process = subprocess.Popen(
-            [sys.executable, "-c", _LOCK_HOLDER, str(HARNESS_SCRIPTS), mode, tree],
+            [sys.executable, "-c", _LOCK_HOLDER, str(HARNESS_SCRIPTS), mode, tree, str(at_once)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
         )
+        self.pid = self.process.pid
+        self.waiting = ""
+        if waits:
+            assert self.process.stderr is not None
+            self.waiting = self.process.stderr.readline()
+            assert self.waiting, "the holder did not wait"
+        else:
+            self.has_its_turn()
+
+    def has_its_turn(self) -> None:
+        """Wait until the holder has the lock."""
         assert self.process.stdout is not None
         assert self.process.stdout.readline() == "held\n", "the holder could not take the lock"
-        self.pid = self.process.pid
+
+    def still_waits(self) -> bool:
+        """Whether the holder has not had its turn for longer than the time between two tries."""
+        assert self.process.stdout is not None
+        return not select.select([self.process.stdout], [], [], 1.5)[0]
 
     def release(self) -> None:
         """End the holder's turn: it frees the lock and exits."""
@@ -466,17 +551,60 @@ def lock_holder() -> Iterator[Callable[..., LockHolder]]:
     """Start a :class:`LockHolder` of the test's lock, named by its mode and tree; each is killed at the end."""
     holders: list[LockHolder] = []
 
-    def start(mode: str = "--full", tree: str = "/another/tree") -> LockHolder:
-        holders.append(LockHolder(mode, tree))
+    def start(
+        mode: str = "--full", tree: str = "/another/tree", at_once: int = 1, *, waits: bool = False
+    ) -> LockHolder:
+        holders.append(LockHolder(mode, tree, at_once, waits))
         return holders[-1]
 
     yield start
     for holder in holders:
         if holder.process.poll() is None:
             holder.kill()
-        for stream in (holder.process.stdin, holder.process.stdout):
+        for stream in (holder.process.stdin, holder.process.stdout, holder.process.stderr):
             if stream is not None:
                 stream.close()
+
+
+class FakeDocker:
+    """The fake ``docker`` of a test: a Docker that serves, with no image yet."""
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+        (directory / "containers").mkdir()
+        self.says(image={"exit": 1})
+
+    def says(self, **steps: dict[str, Any]) -> None:
+        """How it answers, by command, ``start`` being the container that is started for nothing: a time to ``sleep``,
+        then an ``error`` on stderr and an ``exit`` code, or ``killed``, the client alone; without them, it passes."""
+        (self.directory / "says.json").write_text(json.dumps(steps), encoding="utf-8")
+
+    def calls(self) -> list[list[str]]:
+        log = self.directory / "calls.jsonl"
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+
+    def runs(self) -> list[list[str]]:
+        """The calls that ran tests."""
+        return [call for call in self.calls() if call[0] == "run" and call[-2:] != ["true", "sh"]]
+
+    def started(self) -> bool:
+        """Whether a container that runs tests was started."""
+        return (self.directory / "run.started").exists()
+
+    def containers(self) -> list[str]:
+        return sorted(path.name for path in (self.directory / "containers").iterdir())
+
+    def given(self, command: str) -> list[str]:
+        """The names of the files that ``run`` or ``build`` last received, in the archive on its input."""
+        with tarfile.open(self.directory / f"{command}.tar") as archive:
+            return archive.getnames()
+
+
+@pytest.fixture
+def fake_docker(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> FakeDocker:
+    directory = tmp_path_factory.mktemp("fake-docker")
+    monkeypatch.setenv("SPH_FAKE_DOCKER", str(directory))
+    return FakeDocker(directory)
 
 
 class FakeClaude:
@@ -491,9 +619,9 @@ class FakeClaude:
 
     def script(self, **steps: list[dict]) -> None:
         """What the ``claude -p`` runs do, by name: ``usage``, ``probe``, ``keyed`` and ``subscription`` — the runs
-        of an agent, one agent's alone under ``"keyed:<agent>"`` —, and a phase's turns, ``phase`` and ``resume``,
-        one mode's alone under ``"phase:<mode>"``. A step is an event to print as JSON, or ``{"text": …}``,
-        ``{"sleep": <s>}``, ``{"exit": <code>}``, ``{"together": <runs to wait for>}``, ``{"init": <mode or
+        of an agent, one agent's alone under ``"keyed:<agent>"``, its second one under ``"keyed:<agent>@2"`` —, and a
+        phase's turns, ``phase`` and ``resume``, one mode's alone under ``"phase:<mode>"``. A step is an event to print as JSON, or ``{"text": …}``,
+        ``{"sleep": <s>}``, ``{"until": <path>}`` (until that file is there), ``{"exit": <code>}``, ``{"together": <runs to wait for>}``, ``{"init": <mode or
         null>}`` (a phase's first event, ``null`` for the mode asked; its ``"pays"``, when given, is the
         ``apiKeySource``) or ``{"say": <text>}`` (an answer)."""
         (self._runs / "script.json").write_text(json.dumps(steps), encoding="utf-8")
@@ -501,7 +629,8 @@ class FakeClaude:
 
     def runs(self) -> list[dict]:
         """The ``claude -p`` runs started: ``name``, ``args``, ``cwd``, ``pid``, ``stdin``, ``group`` (its process
-        session), ``wait`` (its ceiling of the background waits), ``account`` (the one its environment names), and ``settings`` (its ``path``, ``mode`` and
+        session), ``wait`` (its ceiling of the background waits), ``account`` (the one its environment names),
+        ``background`` (what its environment says of the background tasks), and ``settings`` (its ``path``, ``mode`` and
         ``data`` at the start of the run)."""
         log = self._runs / "runs.jsonl"
         return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
@@ -532,6 +661,18 @@ class FakeClaude:
 @pytest.fixture
 def fake_claude(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
     return FakeClaude(tmp_path_factory.mktemp("fake-claude"), monkeypatch)
+
+
+@pytest.fixture
+def machine(_fake_bin: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Machine]:
+    """The fake ``claude`` that the code of this process starts is played in it, on the clock of the test
+    (``SPHarness/tests/_in_process.py``)."""
+    machine = Machine(_fake_bin / "claude")
+    monkeypatch.setattr(subprocess, "Popen", machine.popen)
+    monkeypatch.setattr(os, "kill", machine.kill)
+    monkeypatch.setattr(os, "killpg", machine.killpg)
+    yield machine
+    machine.close()
 
 
 # ---------------------------------------------------------------------------
@@ -567,6 +708,7 @@ def write_notice(main: Path, issue: int = 42, **changes: object) -> dict:
     }
     notice.update(changes)
     assert sessions.append_notice(sessions.sessions_dir(main), notice)
+    assert sessions.write_guard_state(sessions.sessions_dir(main), notice["id"], "archived")  # as the guard does
     return notice
 
 

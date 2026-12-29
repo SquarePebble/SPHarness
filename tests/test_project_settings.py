@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._sample import SAMPLE_NAMES
-from SPHarness.tests.conftest import write_settings
+from SPHarness.tests.conftest import git_commit_all, write_settings
 
 
 def _ps() -> Any:
@@ -251,6 +251,7 @@ def _case_insensitive(path: Path) -> bool:
         probe.rmdir()
 
 
+@pytest.mark.on_machine
 def test_paths_written_in_another_case(git_main: Path) -> None:
     """On a case-insensitive volume (macOS), the checks compare the directories, not their spelling."""
     if not _case_insensitive(git_main.parent):
@@ -273,7 +274,7 @@ def test_a_directory_outside_needs_no_git_call(main: Path, monkeypatch: pytest.M
     def no_call(cmd: list[str], **_kwargs: Any) -> Any:
         raise AssertionError(f"a command ran: {cmd}")
 
-    monkeypatch.setattr(ps.subprocess, "run", no_call)
+    monkeypatch.setattr(ps.processes, "run", no_call)
     assert ps.unignored_problem(main, main.parent / "repo-worktrees", SAMPLE_NAMES.branch(0)) is None
     assert ps.unignored_problem(main, main.parent / "repo2", SAMPLE_NAMES.branch(0)) is None
     assert ps.unignored_problem(main, Path("/elsewhere"), SAMPLE_NAMES.branch(0)) is None
@@ -284,7 +285,7 @@ def test_a_check_git_cannot_answer_says_it_failed(main: Path, monkeypatch: pytes
     # A real git, in a directory that is no repository: exit 128.
     problem = ps.unignored_problem(main, main / ".worktrees", SAMPLE_NAMES.branch(0))
     assert problem is not None and "could not check" in problem and "git" in problem
-    monkeypatch.setattr(ps.subprocess, "run", lambda cmd, **_k: subprocess.CompletedProcess(cmd, 2, "", ""))
+    monkeypatch.setattr(ps.processes, "run", lambda cmd, **_k: subprocess.CompletedProcess(cmd, 2, "", ""))
     problem = ps.unignored_problem(main, main / ".worktrees", SAMPLE_NAMES.branch(0))
     assert problem is not None and "exited 2" in problem
 
@@ -671,10 +672,27 @@ def test_the_settings_of_an_epic(main: Path) -> None:
     assert read() == (1, False, "sessions")
 
 
+def test_how_many_runs_go_at_once(main: Path) -> None:
+    """And where their tests run: the local file of a machine wins over the shared one."""
+    ps = _ps()
+
+    def read() -> tuple[int, str]:
+        return ps.gate_runs_at_once(main), ps.tests_in(main)
+
+    assert read() == (1, "machine")
+    write_settings(main, {"gate_runs_at_once": 3, "tests_in": "docker"})
+    assert read() == (3, "docker")
+    write_settings(main, {"gate_runs_at_once": 2, "tests_in": "machine"}, "settings.local.json")
+    assert read() == (2, "machine")
+
+
 @pytest.mark.parametrize("name", ["settings.json", "settings.local.json"])
 @pytest.mark.parametrize(
     ("key", "value"),
     [
+        ("gate_runs_at_once", 0),
+        ("tests_in", "container"),
+        ("tests_in", True),
         ("epic_tasks_at_once", 0),
         ("epic_tasks_at_once", "3"),
         ("epic_tasks_at_once", 2.5),
@@ -687,9 +705,125 @@ def test_the_settings_of_an_epic(main: Path) -> None:
         ("epic_phases", True),
     ],
 )
-def test_a_bad_setting_of_an_epic_names_its_file(main: Path, name: str, key: str, value: object) -> None:
+def test_a_bad_setting_of_either_file_names_its_file(main: Path, name: str, key: str, value: object) -> None:
     ps = _ps()
     path = write_settings(main, {key: value}, name)
     with pytest.raises(ps.SettingsError) as caught:
         getattr(ps, key)(main)
     assert str(caught.value).startswith(f"{path}: {key} must be ")
+
+
+@pytest.mark.parametrize("name", ["settings.json", "settings.local.json"])
+@pytest.mark.parametrize(("key", "default"), [("phase_context_limit", None), ("epic_context_limit", 400000)])
+def test_the_context_limit_settings(main: Path, name: str, key: str, default: int | None) -> None:
+    """A number from 100000 is taken as given, ``false`` is no limit, no key is the default; anything else is refused,
+    its file named."""
+    ps = _ps()
+    read = getattr(ps, key)
+    write_settings(main, {})
+    assert read(main) == default
+    for value in (100000, 1000000, 2000000):
+        write_settings(main, {key: value}, name)
+        assert read(main) == value
+    write_settings(main, {key: False}, name)
+    assert read(main) is None
+    for value in (99999, 600000.5, True, None, "auto", "600k"):
+        path = write_settings(main, {key: value}, name)
+        with pytest.raises(ps.SettingsError) as caught:
+            read(main)
+        assert str(caught.value).startswith(f"{path}: {key} must be ")
+
+
+def test_the_local_context_limit_of_an_epic_wins(main: Path) -> None:
+    ps = _ps()
+    write_settings(main, {"epic_context_limit": 300000})
+    write_settings(main, {"epic_context_limit": False}, "settings.local.json")
+    assert ps.epic_context_limit(main) is None
+
+
+# --------------------------------------------------------------------------- #
+# Where a directory is in git: asked once per run
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def started(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """The commands that ``project_settings`` starts, each run for real."""
+    ps = _ps()
+    real = ps.processes.run
+    commands: list[list[str]] = []
+
+    def run(cmd: list[str], **kwargs: Any) -> Any:
+        commands.append(cmd)
+        return real(cmd, **kwargs)
+
+    monkeypatch.setattr(ps.processes, "run", run)
+    return commands
+
+
+def _asks(lookup: str, path: Path) -> Path | None:
+    """The answer of ``lookup``, ``None`` when it was not found, however it says it."""
+    try:
+        return getattr(_ps(), lookup)(path)
+    except subprocess.CalledProcessError as exc:
+        assert exc.returncode == 128 and exc.stderr.startswith("fatal: ")
+        return None
+
+
+LOOKUPS = pytest.mark.parametrize("lookup", ["main_checkout_of", "git_common_dir", "toplevel_of"])
+
+
+@LOOKUPS
+def test_the_place_of_a_directory_is_asked_once(
+    git_main: Path, tmp_path: Path, started: list[list[str]], monkeypatch: pytest.MonkeyPatch, lookup: str
+) -> None:
+    inside = git_main / "sub"
+    inside.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(inside)
+    expected = git_main.resolve() / ".git" if lookup == "git_common_dir" else git_main.resolve()
+    assert _asks(lookup, inside) == expected
+    monkeypatch.chdir(inside)
+    assert [_asks(lookup, path) for path in (inside, link, Path("."))] == [expected] * 3
+    assert len(started) == 1
+    # Another directory is another question.
+    assert _asks(lookup, git_main) == expected
+    assert len(started) == 2
+
+
+@LOOKUPS
+def test_a_place_that_was_not_found_is_asked_again(
+    git_main: Path, tmp_path: Path, started: list[list[str]], monkeypatch: pytest.MonkeyPatch, lookup: str
+) -> None:
+    later = tmp_path / "later"
+    later.mkdir()
+    assert _asks(lookup, later) is None
+    subprocess.run(["git", "init", "-q", str(later)], check=True)
+    assert _asks(lookup, later) is not None
+    assert len(started) == 2
+    # A directory that was there, and is gone: named, then as the current one.
+    gone = git_main / "gone"
+    gone.mkdir()
+    assert _asks(lookup, gone) is not None
+    monkeypatch.chdir(gone)
+    gone.rmdir()
+    assert (_asks(lookup, gone), _asks(lookup, Path("."))) == (None, None)
+    assert len(started) == 5
+
+
+def test_the_worktrees_are_listed_afresh(git_main: Path, tmp_path: Path) -> None:
+    ps = _ps()
+    git_commit_all(git_main)
+    branch = subprocess.run(
+        ["git", "-C", str(git_main), "branch", "--show-current"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    listed = [(git_main.resolve(), branch)]
+    assert ps.listed_worktrees(git_main) == listed
+    trees = tmp_path.resolve() / "trees"
+    for name, options in (("a b", ["-b", "zz/one"]), ("detached", ["--detach"])):
+        subprocess.run(["git", "-C", str(git_main), "worktree", "add", "-q", *options, str(trees / name)], check=True)
+        listed.append((trees / name, "zz/one" if options[0] == "-b" else None))
+        assert ps.listed_worktrees(git_main) == listed
+    with pytest.raises(subprocess.CalledProcessError) as raised:
+        ps.listed_worktrees(tmp_path)
+    assert raised.value.returncode == 128 and "not a git repository" in raised.value.stderr

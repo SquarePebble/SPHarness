@@ -14,7 +14,9 @@ refuses, its limit reached.
 model; when it gives nothing, a tiny run on the subscription, whose events
 hold the same figures.
 
-Here too, the marker of the credits that refused a reviewer (:class:`Marker`).
+Here too, for the credits: the one rule that says that they are refused
+(:func:`refusal`), which a phase (``run_phase.py``) and a reviewer share, and
+the marker of the credits that refused a reviewer (:class:`Marker`).
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from launchers import claude as launcher  # type: ignore[import-not-found]
+from launchers import claude_cli  # type: ignore[import-not-found]
 
 import utils  # type: ignore[import-not-found]
 
@@ -45,6 +47,9 @@ FIVE_HOURS = timedelta(hours=5)
 # The errors of refused credits: the CLI retries them up to ten times; none passes by itself.
 REFUSED_STATUS = frozenset({401, 402, 403})
 LIMIT_STATUS = 429
+# The words of the refusals that come as an ordinary bad request: the balance used up; the spend limit that the user
+# set on their account or on a workspace ("your specified API usage limits", "specified workspace API usage limits").
+REFUSED_WORDS = ("credit balance", "api usage limits")
 # A run on the credits with no answer by then, in seconds from its start, is stopped as refused: a refused key can look
 # so, or a secret store that waits for an approval.
 FIRST_ANSWER_S = 120
@@ -55,6 +60,19 @@ SPENT = 100
 
 def now() -> datetime:
     return datetime.now(UTC)
+
+
+def refusal(status: int | None, text: str = "", *, ended: bool) -> str | None:
+    """Why an error of the API, of ``status`` and ``text``, means that the credits are refused, or ``None``: any other
+    error is a failure like the others. ``ended``: the run or the sub-agent is over; else the CLI is about to retry,
+    and a retry gets past all but :data:`REFUSED_STATUS`. The text is given when it alone says it."""
+    if status in REFUSED_STATUS:
+        return str(status)
+    if not ended:
+        return None
+    if any(words in text.lower() for words in REFUSED_WORDS):
+        return text.strip() if status is None else f"{status}: {text.strip()}"
+    return str(status) if status == LIMIT_STATUS else None
 
 
 # --------------------------------------------------------------------------- #
@@ -106,7 +124,7 @@ class Measure:
     five_hour_ends: datetime | None = None
 
     @classmethod
-    def of(cls, reading: launcher.Reading) -> Measure:
+    def of(cls, reading: claude_cli.Reading) -> Measure:
         at = now()
         day = (at - (reading.seven_day.resets_at - WEEK)) // timedelta(days=1) + 1
         ends = reading.five_hour.resets_at
@@ -154,15 +172,15 @@ class Use:
 
 def read() -> Use:
     """The use of the subscription, by ``/usage``, else by the probe run."""
-    text = launcher.quota_output(launcher.usage_argv(), USAGE_TIMEOUT_S)
-    found = launcher.read_usage(text)
+    text = claude_cli.quota_output(claude_cli.usage_argv(), USAGE_TIMEOUT_S)
+    found = claude_cli.read_usage(text)
     if found is not None:
         five_hour, week, day = found
-        elapsed = launcher.session_elapsed(text)
+        elapsed = claude_cli.session_elapsed(text)
         return Use(Measure(five_hour, week, day, None if elapsed is None else now() + FIVE_HOURS - elapsed))
     measure: Measure | None = None
-    for line in launcher.quota_output(launcher.probe_argv(), PROBE_TIMEOUT_S).splitlines():
-        event = launcher.read_event(line)
+    for line in claude_cli.quota_output(claude_cli.probe_argv(), PROBE_TIMEOUT_S).splitlines():
+        event = claude_cli.read_event(line)
         if event.reading is not None:
             measure = Measure.of(event.reading)
         if event.limit_reached or (event.result is not None and event.result.api_error_status == LIMIT_STATUS):

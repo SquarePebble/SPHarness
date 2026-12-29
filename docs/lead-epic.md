@@ -3,18 +3,21 @@
 Read this when you received `/sph-epic`, in a session on the main checkout.
 You are the **orchestrator**: you lead one epic to its last merge, and the
 user sees only the decisions that are theirs. This page says how the whole
-is led. Two others hold the rest; read them first:
+is led. Four others hold the rest; read them first:
 
-- [epics.md](epics.md): what an epic is, how its issue, its tasks and its
+- [epics.md](epics.md), "What an epic is": where each thing about it is kept;
+- [create-epic.md](create-epic.md): how its issue, its tasks and its
   documents are made and changed;
-- [led-phase.md](led-phase.md), "The messages" and "Leading a phase": how
-  one phase is started, answered, taken over and given back.
+- [led-phase.md](led-phase.md), "The messages": the lines that you and a
+  phase write to each other;
+- [leading-a-phase.md](leading-a-phase.md): how one phase is started,
+  answered, taken over and given back, and what pays for it.
 
 You write no code and no story: the phases do. You keep nothing for
 yourself either: what matters is in GitHub, in git, in the stories and in
 the epic's documents, so that another session can go on when you stop.
-What is under way between the user and you — the phases' questions, the
-user's orders, your to-dos and theirs — is in the epic's ledger ("The
+What is under way between the user and you — the phases' questions and
+reports, the user's orders, your to-dos and theirs — is in the epic's ledger ("The
 ledger"), never in your memory.
 
 ## Where the epic stands
@@ -23,19 +26,32 @@ ledger"), never in your memory.
 python SPHarness/scripts/epic_state.py --issue <N>
 ```
 
-It only reads, and gives each task with its `status`, what it waits for, its
-worktree, its pull request, the files it changed and its open sessions, its
-phases run as processes among them; how many tasks may start now (`free`); how
+It only reads. It has three forms:
+
+- **by default, the short one**, for each step of "The round": every task that
+  is not finished, and a finished one while its worktree or a session of it is
+  still there, each with its `status`, what it waits for, its phase, its pull
+  request, its worktree when it runs, and its sessions, its phases run as
+  processes among them, with the first 200 characters of what each said last;
+  `finished` counts the others too. What is empty is left out;
+- **`--task <T>`**, repeatable, gives the tasks that it names whole: the files
+  that they changed (`changed`), a last message that the short form cut, which
+  ends on `…`, a finished task;
+- **`--full`** gives every task whole: read it once, when you take the epic
+  over.
+
+All three say how many tasks may start now (`free`); how
 the phases run (`phases`); what pays for those that start now (`account`); the
-document that waits; and the counts of the ledger (`ledger`): what waits for the user, what waits for you, the orders in
-force and the notice's counts. Its docstring says each field. Read it again before each decision, never from memory.
+document that waits (`waiting`); the counts of the ledger (`ledger`): what waits for the user, what waits for you, the orders in
+force and the notice's counts; the size of your own conversation (`context`, "When
+your conversation grows too large"); and whether a watch runs (`watch`). Its docstring says each field. Read it again before each decision, never from memory.
 
 **Sessions or processes.** With `phases` at `"processes"` (the setting
 `epic_phases`), each phase runs as a `claude -p` process instead of a session:
-start it, receive it and answer it as [led-phase.md](led-phase.md), "Leading a
+start it, receive it and answer it as [leading-a-phase.md](leading-a-phase.md), "Leading a
 phase", says. With `account` at `"credits"`, API mode, every phase that starts
 is a process on the user's API credits, whatever `phases` says
-([led-phase.md](led-phase.md), "API mode and quota mode"). Everything else on
+([leading-a-phase.md](leading-a-phase.md), "API mode and quota mode"). Everything else on
 this page holds for both. The setting is read at each round: a phase that runs keeps its mode to its end.
 
 ## Start from a discussion
@@ -53,7 +69,7 @@ this page holds for both. The setting is read at each round: a phase that runs k
    exist, run `python SPHarness/scripts/render_agents.py` first. Correct the
    cut. A finding that is a real choice goes to the user, in the question
    below.
-4. **Show the epic and create it**, as [epics.md](epics.md), "Create one",
+4. **Show the epic and create it**, as [create-epic.md](create-epic.md), "Create one",
    says. Its question also says that the yes starts the tasks: you then ask
    nothing before each one. Then go on with "The round".
 
@@ -62,8 +78,16 @@ this page holds for both. The setting is read at each round: a phase that runs k
 Nothing wakes you for a phase that another session started, so look before
 you lead:
 
-1. Read the epic's issue, its documents as the remote has them, and
-   `epic_state.py`. Then the ledger, `epic_ledger.py summary --issue <N>`:
+1. Read the ledger first, `epic_ledger.py summary --issue <N>`, and in it the
+   hand-over note, the open to-do of `for_orchestrator` that opens with
+   `HAND-OVER`: what only the session before you knew. What the ledger says
+   since then wins over it, and it stays open ("When your conversation grows too
+   large"). Then the epic's issue; its `README.md`, as the remote has it, whole,
+   with each document that it says holds decisions, the others only when a task
+   needs them; and `epic_state.py --issue <N> --full`. When no documents' directory is open here
+   (`.sph/epics/`) and tasks run whose `worktree` is `null`, the session before
+   you may have been on another computer, whose ledger is newer than the one you
+   read: tell the user so before you do anything on its orders. In the ledger,
    the orders in force say what the user allowed and which tasks they lead;
    the open entries say what waits; its `unsent`, answers and instructions
    settled and never sent, are sent first, each marked `sent` once its
@@ -74,23 +98,38 @@ you lead:
    documents hold an `answers.md` or a hand-written `questions.md` and no
    `ledger.json`, is read with them, then what is still in force is moved
    into the ledger once, now: each order in force with `order`, each open
-   to-do with `todo`, each question still open with `ask`. Push it at once.
+   to-do with `todo`, each question still open with `ask`.
    The settled questions stay in the old page, as its history.
 2. **Another session leads it?** Its title says so, or the address in the
    messages of a phase, and it is still open: ask the user before you go on.
-   Two orchestrators would answer the same questions.
-3. An edit of the documents left open (`epic_docs.py open` answers
-   `resumed`) holds the answers of the session before you: look at its
-   `changes`, and push them once the user agreed that you take the epic over.
-4. A `running` task whose phase an order in force says the user leads — a plan
+   Two orchestrators would answer the same questions. The session before a
+   `/clear` is no other one: a `/clear` gives a session another id, and another
+   name when the user never named it, so the address of the note, or of the
+   phases' messages, may be of no open session. The user's command is then their
+   agreement: ask nothing about it.
+3. The documents' directory left open (`epic_docs.py open` answers `resumed`)
+   with `ledger.json` alone among its `changes` is the normal case: that ledger
+   is the one you read, and waits for the next push ("The ledger", "When it is
+   pushed"). Any other path there is an edit that the session before you did not
+   finish: look at it, with what the hand-over note says of it, and push it once
+   the user agreed that you take the epic over. After a `/clear`, they did: ask
+   nothing, but tell them, before you push it, which document was left
+   unfinished and what you do with it.
+4. Run `epic_watch.py look` before you write to any phase: what the phases
+   asked and reported until now is then in the ledger ("The round", step 4). A
+   report that already waits is not recorded once you wrote to its phase: it
+   then counts as handled.
+5. A `running` task whose phase an order in force says the user leads — a plan
    started by hand that made its task part of the epic
-   ([epics.md](epics.md), "A task that proves too large") — gets your
+   ([create-epic.md](create-epic.md), "A task that proves too large") — gets your
    address alone: `[orchestrator] session <your session's name>`, the
    `address` of `epic_state.py`, sent to its session, by the `name` that its
-   `sessions` give. Then nothing more until its report: you lead it from its
+   `sessions` give, or nothing when the note says that the phases have this
+   address already. Then nothing more until its report: you lead it from its
    next phase. For each other `running` task that the user does
    not lead, and each `done` one that still has a session, read the last
-   message of its session, its `last`:
+   message of its session, its `last`. A question that waits is answered in the
+   ledger:
    - an entry that is `set_aside` is an earlier setup's, left by a worktree
      built again: never answer it, wait for it or resume it as the task's
      current one. One with a `resume` is offered to the user, who may want its
@@ -108,7 +147,8 @@ you lead:
    - the phase was cut in the middle of its work: send it
      `[orchestrator] session <your session's name>`, the `address` of
      `epic_state.py`, then `Go on.`;
-   - it works: send it your address alone;
+   - it works: send it your address alone, or nothing when the note says that
+     the phases have this address already;
    - a process (`kind` `"process"`) that is `working`: run `run_phase.py
      --work-dir <worktree> --issue <T> --wait <session_id>` as a background
      command; its end wakes you as the
@@ -131,54 +171,96 @@ you lead:
      conversation is kept: the question also offers to resume it,
      `setup_task.py <T> --no-launch --next-cmd <phase>` then its `resume`. The
      rebuilt worktree set it aside, and its `resume` brings it back.
-5. Make the wake-up again when a phase runs ("Watch"), and close the
-   sessions left by the tasks that are `done` ("After a merge") or `dropped`.
+6. Start the watch when a phase runs ("Watch"), whatever `watch` says: one
+   started before a `/clear` may still run, for a conversation that is gone.
+   Yours replaces it, and its end, `replaced`, asks for nothing. Yours gives
+   first what the session before you did not handle. Close the sessions left by the tasks that are
+   `done` ("After a merge") or `dropped`.
 
 ## The round
 
-Do it after each report, each answer and each wake-up, in this order. Ask
+Do it after each report, each answer and each end of the watch, in this order. Ask
 the user last: while a card is open you can do nothing else, and a phase
 that ends then waits for the answer.
 
-1. Run `epic_state.py`, then `python SPHarness/scripts/api_mode.py check`: it
-   says when to propose API mode, or that the phases are back on the
-   subscription ([led-phase.md](led-phase.md), "API mode and quota mode"). While
-   a phase runs on the credits, `api_mode.py spent --issue <N>` too, for the
-   alert of the cost. A plan may have added tasks to the epic, its own
-   task cut down to its part ([epics.md](epics.md), "A task that proves too
-   large"): they are in its answer, and are started as the others.
-2. **Push the ledger** when a phase has ended since the last push ("The
-   ledger", "When it is pushed").
-3. **Look at `waiting`.** A document in an open pull request that holds more
-   than the ledger is asked about once: before a task that needs it starts,
-   else at the end of the epic. One that changes only `ledger.json` is asked
-   about at the end of the epic alone: everything reads the ledger through
-   `epic_ledger.py`, which reads that pull request. Its files say which:
-   `gh pr view <url> --json files`. On the user's yes, merge it as
-   [epics.md](epics.md), "A document that waits", says.
-4. **Look for a question that never arrived.** For each phase whose session is
-   `idle`, or whose process has `ended`, read its `last`: a question or a report that you did not receive is
-   handled as if you had. A phase that an order in force says the user leads is
-   left alone until its report: its questions are the user's, on their cards.
-5. **Record each question received** with `epic_ledger.py ask`, your own
-   about the epic included ("The ledger"). A question received again gives
-   back its entry.
-6. **Answer the questions** that you may answer alone (below).
-7. **Do your to-dos that are due now**, the open ones of `summary`'s
-   `for_orchestrator`, and close each with `done`.
-8. **Start what is `ready`**, in the epic's order, while `free` allows:
-   `python SPHarness/scripts/setup_task.py <T> --led`, or as a process, as
-   [led-phase.md](led-phase.md), "Leading a phase", says. In API mode, its
-   `run` is the command that runs the phase. Say in one line which account
+1. Run `python SPHarness/scripts/epic_watch.py look --issue <N>` and
+   `epic_state.py`, side by side. `look` gives every event not handled yet, and
+   what it gives no longer wakes you while you do the rest, even when a card
+   stays open for hours. It also records in the ledger what the phases asked and
+   reported, and its events name the entries. They also say when to propose API mode, that the
+   phases are back on the subscription, and each step of the cost
+   ([leading-a-phase.md](leading-a-phase.md), "API mode and quota mode"). A plan may have
+   added tasks to the epic, its own task cut down to its part
+   ([create-epic.md](create-epic.md), "A task that proves too large"): they are in the
+   answer of `epic_state.py`, and are started as the others. A `last` that it
+   cut short, and that you need whole, is given by `--task <T>`. Look at
+   `context`: it says whether it is time to start afresh ("When your conversation
+   grows too large").
+2. **Push the ledger** at one of its moments only ("The ledger", "When it is
+   pushed").
+3. **Look at `waiting`**, a document in an open pull request:
+   [create-epic.md](create-epic.md), "A document that waits", says when to tell the
+   user, when to ask, and how it is merged.
+4. **Take what the phases sent**, from the ledger, never typed again:
+   - *a new question*: read its entry (`epic_ledger.py show --id Q-<n>`), whose
+     `context` is what its message said before its questions, then add your
+     rewording and your view: `state --id Q-<n> --rewording … --view …`. A mark
+     that the phase forgot, a question that blocks a merge for instance, is
+     added there too, `--blocks merge`;
+   - *a question asked again*: read the last of its `notes`, what the phase
+     said with it, a correction for instance. When it says something else after
+     its options, its recommendation for instance, its entry holds the new text,
+     the old one in its `repeats`, and lost its rewording and its view: make them
+     again. When the option that it recommends is another one, or cannot be read,
+     it also lost an answer not sent yet, which its `notes` keep: the question is
+     asked again. What only ends the message, after its last question, takes neither
+     away;
+   - *a new entry with the words of a question whose answer was sent already* is
+     a new question, asked as any other: "Finish the task?" after a finish that
+     was blocked, for instance, where the old yes does not cover what was
+     committed since. Two cases differ, only when you see that the phase asked
+     without having read the answer: the two messages crossed, and you `withdraw`
+     the entry; or the answer never reached the phase, stopped before it read it
+     for instance, and you `withdraw` the entry and send the recorded answer
+     again;
+   - *a question that the ledger already holds in other words*, one typed by
+     hand included: when its options and its recommendation are the same, carry
+     over to the new entry the rewording, the view and an answer not sent yet;
+     else none of them, for the answer was given on what the phase no longer
+     says: the question is asked again. Then `withdraw` the older one;
+   - *a message that could not be read*, whose entry holds it whole, with no
+     `number`: read it, record its questions with `ask`, then `withdraw` it;
+   - *a report*: do what it asks, then `done --id R-<n>`, with a `--note` of
+     what you did. Its text is then dropped.
+
+   A phase that an order in force says the user leads is left alone until its
+   report, but for the two messages of "After a plan": its questions are the
+   user's, on their cards.
+5. **Answer the questions** that you may answer alone (below).
+6. **Do your to-dos that are due now**, the open ones of `summary`'s
+   `for_orchestrator`, and close each with `done`; never the hand-over note,
+   which only the next one closes.
+7. **Start what is `ready`**, in the epic's order, while `free` allows:
+   `python SPHarness/scripts/setup_task.py <T> --led`, whatever `phases` and
+   `account` say. When its `run` is not `null`, the phase is a process: run that
+   command in the background ([leading-a-phase.md](leading-a-phase.md), "Leading a
+   phase"). Say in one line which account
    pays for it. The user's yes to the
    epic is the yes to each of these sessions. An `unready` task
    lacks a label of its lane: the cut said which, add it. A task blocked by an
    abandoned one is the user's decision. When the setup stops on a blocker that
-   `epic_state.py` calls `done` (merged, its issue not closed yet), run the
+   `epic_state.py --issue <N> --task <blocker>` calls `done` (merged, its issue not closed yet), run the
    command of its answer `set it up anyway`, without asking.
-9. **Tell the user what waits for them**: the notice ("The ledger"), or,
+8. **Tell the user what waits for them**: the notice ("The ledger"), or,
    while the user unstacks, the next card. Never while a discussion is
-   open: what arrived then waits ("Answer or ask").
+   open: what arrived then waits ("Answer or ask"). When it is time to start
+   afresh, no card: write the note, and end the round on the warning.
+9. **Settle the watch**: `epic_watch.py handled --issue <N> --through <id>`, the
+   last event you acted on, then start `wait` when none runs, `"watch": false` in
+   its answer, and a phase does ("Watch"). Nothing else tells you what a phase
+   asks: with no watch, a question waits until your next round. After you
+   changed the mode of the account, `look` first: what you did yourself is then
+   handled too.
 10. End your message as "The last line of a message" says.
 
 **The model of a phase** is the one of its agent, the `model:` line of
@@ -191,7 +273,7 @@ model: `--model <yours>`.
 
 ## Answer or ask
 
-What you may answer alone is in [led-phase.md](led-phase.md), "Leading a
+What you may answer alone is in [leading-a-phase.md](leading-a-phase.md), "Leading a
 phase": a decision that the user already took settles the question, or only
 one answer is sensible. Everything else, and every doubt, is the user's. Each
 merge is always theirs.
@@ -205,6 +287,11 @@ merge is always theirs.
   "explain" is typed in its free text. No new card while one is open or its
   discussion goes on: the others wait in the ledger. When the user prefers
   to answer in the session of the phase, order it to ask.
+- **A task is named in full**, in every message and card to the user, the
+  notice, its push to the phone and the reminder of the watch included: its
+  number, its name — the `title` that `epic_state.py` gives — and a few words
+  on what it is for, never its number alone: "#<N>, Export the report, so that
+  it can be sent by mail". The user does not know the tasks by their numbers.
 - **Before every card, a message** to the user, written before the question
   tool is called, never left to your thinking, which the user may not see:
   the question's context in plain words — what happened, what each option
@@ -212,7 +299,7 @@ merge is always theirs.
   none; what the phase settled by itself; and your own view, signed, on a
   line of its own, `My view: <the answer> — <why>`, that line itself and
   its why, never a paraphrase such as "I recommend it", with the precisions
-  for the agent offered as such. Every card has it, the last check's and
+  for the agent offered as such. Every card has it, the alignment check's and
   the ones of an unstacking included.
 - **The card holds your view too**, so that it is seen where the message is
   not: its question ends on the same line, `My view: <the answer> — <why>`,
@@ -223,11 +310,11 @@ merge is always theirs.
   marks show, so that the user sees at a glance where you depart from the
   phase; when they agree, one option carries both. No other recommended
   label.
-- **Your own view**, for each question, the last check's included, apart
+- **Your own view**, for each question, the alignment check's included, apart
   from the phase's recommendation and signed as yours: the answer you think
   right and why, above all where you disagree or the phase missed
   something. Write it when the question arrives, as its entry's `view` in
-  the ledger, and show it before its card, whenever that comes. Review the
+  the ledger (`state --view`), and show it before its card, whenever that comes. Review the
   question itself, not only its options: propose an answer that the phase
   did not offer (no cut at all where it offers two cuts, a fix in this pull
   request where it offers an issue, a finding moved to another task of the
@@ -236,11 +323,10 @@ merge is always theirs.
   Offer the precisions to give the agent with the answer as such ("A,
   telling it also to …"), which the user keeps or drops. The user always
   decides.
-- **The alignment check** of a plan or a diagnosis: the phase's line
-  `Story's choice: <option>` is shown, that option marked `(plan's choice)`
-  on the card, beside your `(my view)`, with no recommended label. Your signed view
-  goes in the message before the card and ends its question, as for any
-  question.
+- **The alignment check** of a plan or a diagnosis: the story's option comes on
+  the phase's line `Story's choice: <option>`. Each of its questions keeps the
+  words that open it, `Last check before…` and its number, however you reword the
+  rest: they tell the user what comes after it, and how far it goes.
 - **Judgment with the whole epic in view**, which no phase has. Every
   proposal of a phase that reaches beyond its task — a finish, a cut of a
   task, new tasks or an epic, a follow-up, a change of scope, a release — is
@@ -248,14 +334,19 @@ merge is always theirs.
   done, running or to come (an overlap, the order, a duplicate, a file
   another task changes). Tell the user whether it is useful, and why. A
   finish is checked as "Before a merge" says.
-- **A free answer on a card opens a discussion**: answer it in text, move
-  the question `in-discussion`, and pass nothing on to the phase before the
-  user settles. Note where the discussion stands with `state --note`: a
-  session that takes the epic over then knows what was said.
+- **The question of an abandon**, of `/sph-abandon-task` or of a diagnosis with no
+  fix, is always the user's: show it as the phase gave it, for it lists what is
+  lost. Abandon a task of the epic yourself only on their word, with
+  `/sph-abandon-task <T>` here, whose card asks them.
+- **A free answer on a card opens a discussion**: answer it in text, a doubt
+  as [explaining.md](explaining.md) says, move the question
+  `in-discussion`, and pass nothing on to the phase before the user
+  settles. Note where the discussion stands with `state --note`: a session
+  that takes the epic over then knows what was said.
 - **A discussion is never interrupted.** While one is open, the phases'
-  questions and reports wait silently: record them in the ledger, and answer
-  alone what you may. A wake-up says at most one line, what arrived, without
-  its content. What waits is shown once the discussion is settled.
+  questions and reports wait silently, in the ledger, where the watch records
+  them: answer alone what you may. An end of the watch says at most one line, what arrived,
+  without its content. What waits is shown once the discussion is settled.
 - **Each message that waits for an answer** holds the whole open question
   again, with its options, even when it was asked before.
 - **Each answer that you gave alone** is recorded with
@@ -274,22 +365,54 @@ merge is always theirs.
 One per epic, `ledger.json` among its documents, written only by
 `python SPHarness/scripts/epic_ledger.py`; its docstring says each command and
 field. The user does not read it: they ask you, and you answer from
-`summary` and `show`. It holds four kinds of entries:
+`summary` and `show`.
+
+**How a text is given.** The words of a phase or of the user, and the hand-over
+note, on the standard input, where they stay as they are: the option is `-`, for
+one text of a command.
+
+```bash
+python SPHarness/scripts/epic_ledger.py settle --issue <N> --id Q-<n> --by user --answer - <<'SPH_TEXT'
+<their answer>
+SPH_TEXT
+```
+
+Any other text goes in single quotes, a `'` in it written `'\''`. Never in double
+quotes: a backtick or `$(…)` in it would run.
+
+The ledger holds five kinds of entries:
 
 - **Questions**, every question of a phase, those that you answer alone
-  included: `ask`, with the phase's whole question and its options as it
-  sent it (`--original`), its number, its `Whose:` line, your rewording and
-  your view. Mark one that only the user may answer: `--blocks merge` for
-  "Finish the task?", `--blocks pull-request` for an implementation that
-  waits on it before its pull request, `--always-user` for an issue to
-  file, a publication, a breach of a principle, a change of the user's
-  surface. A question received again gives back its entry, with the number
-  of the phase's latest message and any mark it carries that the entry
-  lacked; one repeated in other words is linked with `--same-as`. A repeat
-  of a question settled and not sent yet answers `settled`: send its
-  answer, never ask it again. A question that only the user may answer
-  stays theirs: `state` does not move it to you. Then `state` (to the user, to
-  you, `in-discussion`, and `--note`), `settle` (`--by user` with their
+  included. The watch records them, each as its phase sent it, with its
+  number, its `Whose:` line and its marks. You add your rewording and your
+  view with `state`, and a mark that the phase forgot. `--blocks` says what
+  waits for the answer: `merge`, or `pull-request` for an implementation that
+  waits on it before its pull request. Who answers is said by the `Whose:` line
+  and by `--always-user`: an issue to file, a publication, a breach of a
+  principle, a change of the user's surface, and `merge` for "Finish the task?",
+  which has `--blocks merge` too. So a review question that blocks a merge and
+  whose `Whose:` is yours is settled on the grounds of any other. A mark is never
+  taken away. A question that a phase asks again keeps
+  its entry, with the number that the phase last gave it and any mark it
+  carries that the entry lacked; what that message said before its questions is
+  in the `notes`. A repeat of a question settled and not sent yet stays
+  `settled`: send its answer, never ask it again, though the reason of
+  its recommendation changed. When the phase now recommends another option, or its
+  recommendation cannot be read, the question is asked again: the answer, given on
+  what the phase said before, is dropped, and kept in the `notes`. Other answers
+  and instructions may rest on it: `show --rests-on Q-<n>` lists them. Hold back
+  each one that is not sent until the question is answered again; then send it,
+  or change it as after a correction (below), one already sent included. When `sent` is then refused, the answer left
+  just before the repeat was recorded: the phase has it for the old version, and
+  the question is asked again all the same.
+  `ask` is for what the watch does not record: your own questions about the
+  epic, and those of a message that could not be read, each with the phase's
+  whole question and its options (`--original`); one that repeats another in
+  other words is linked with `--same-as`, which keeps an answer not sent yet: use
+  it only when its options and its recommendation are the same; else `withdraw`
+  the older one. A question that only the user may
+  answer stays theirs: `state` does not move it to you. Then `state` (to the
+  user, to you, `in-discussion`, and `--note`), `settle` (`--by user` with their
   answer; `--by orchestrator` with `--rests-on` an order in force or a
   question that the user settled, or `--only-answer`, and `--why`), `sent`
   once the message reached the phase, and `withdraw --why` when no phase
@@ -297,7 +420,7 @@ field. The user does not read it: they ask you, and you answer from
   again, the user answered in the phase's session, the phase replaced it.
   An answer settled and not sent yet that no phase waits for any more is
   withdrawn too, never marked `sent`. Each answer to a phase names the
-  question by its number in the phase's latest message and its first
+  question by the number that the phase last gave it and its first
   words ([led-phase.md](led-phase.md), "The messages"), so that a wrong
   number is caught.
 
@@ -319,11 +442,15 @@ field. The user does not read it: they ask you, and you answer from
     correction changes for a task goes there with `instruct --rests-on` that
     question.
 
-  Then look at what rests on the corrected answer, the entries whose
-  `rests_on` names it: an answer of yours is corrected the same way, `--by
+  Then look at what rests on the corrected answer, which
+  `epic_ledger.py show --issue <N> --rests-on Q-<n>` gives: an answer of yours is corrected the same way, `--by
   orchestrator`, and told to the phase in your own words, with what it rests
   on; an instruction not sent is withdrawn, and one already sent is followed
   by another. You never correct an answer of the user's on your own.
+- **Reports**, `R-<n>`, the last message of a phase that is over, recorded by the
+  watch: the open ones are in `summary`'s `for_orchestrator`, until
+  `done --id R-<n>`, which drops the text. The conversation of the phase and
+  its story keep the rest.
 - **Instructions** that you give a phase on your own: `instruct`, then
   `sent`, or `withdraw --why` when no phase waits for it any more.
 - **Orders**, what the user decides on their own and holds until they lift
@@ -332,23 +459,25 @@ field. The user does not read it: they ask you, and you answer from
   `order`, in the user's own words, and only from them; `lift`.
 - **To-dos**: yours, the promises included (a check before a merge, a task
   to propose once another is done, the sessions to close after a finish, a
-  phase to resume), and the user's, what only they can do (open a link on
+  phase to resume) and the hand-over note, and the user's, what only they can do (open a link on
   the phone, approve a permission prompt, try something). `todo --for
   orchestrator|user`, then `done`. When the note of a done one proves wrong or
   incomplete, `amend --note` replaces it, and keeps the old one.
 
 **The notice.** When a question or a to-do for the user arrives, tell them in
 one plain sentence, never a card, whatever runs: the count per task and
-phase, from `summary`'s `notice`, then "answer" or "ignore for now", in their
-language. Not for the user's own answers, nor between the cards of an
-unstacking, nor during a discussion. The same line goes to the phone as a
+phase, from `summary`'s `notice`, each task named in full ("Answer or ask"),
+then "answer" or "ignore for now", in their language. Not for the user's own
+answers, nor between the cards of an unstacking, nor during a discussion. The same line goes to the phone as a
 push, so that the user knows what waits without opening the app. A card
 would block you while it is open, and on the phone it never times out: a
 notice left open would hold the whole epic.
 
 **Unstacking.** On "answer", or whenever the user says so: one card per
-entry, the first one `next` gives, then `next --after <its id>` until it
-gives `null`. Each card comes after its text ("Answer or ask"): the links,
+entry, the first one `next` gives, then `next` with one `--after <id>` for each
+card shown, answered or not, until it gives `null`. A question that its phase
+asks again after its card, saying something else, leaves that list, to be shown
+again. Each card comes after its text ("Answer or ask"): the links,
 what the phase settled, and `My view:`, the entry's `view`, which the card
 holds too. The order is a question that blocks a merge, then one that
 blocks a pull request, the implementations', the plans' and diagnoses',
@@ -359,53 +488,149 @@ current one in that order — a "Finish the task?" while the user answers
 plans — is the next card of that round: `next --after` gives it first. A
 to-do is asked "done" / "not yet": "not yet" leaves it open.
 
-**When it is pushed**, with `epic_docs.py push`: at the end of a phase, when
-the user says "ignore for now", and before you stop — a pause, the end of the
-epic, a stop that the user announces; at once when an order is given or
-lifted, since nothing else holds it. Never at each question: each push moves
-the base, and the open pull requests may then have to be updated, and a
-question is not lost meanwhile, since its phase keeps it. A write after a
-push opens the directory again. Where the base refuses the push, the ledger
-gathers in one pull request: "The round", step 3. When that pull request is
+**When it is pushed**, with `epic_docs.py push`: at a pause — the user asks for
+one, announces that they stop, or no phase runs and none can start without
+them —, before a release, and at the end of the epic. Never at each question,
+each order nor each end of a phase: each push moves the base. A push of the
+other documents takes the ledger with it. Before a release, push, tell the user
+that it can start, then push nothing, the other documents included, until it has
+ended: a commit that reaches the base meanwhile refuses the release. Between two
+pushes, the ledger is in the documents' directory of this computer: a session
+closed or a restart loses nothing, a lost disk or a take-over from another
+computer misses it, the user's orders included. When the push answers
+`nothing was opened for this issue`, nothing waits. A write after a push opens
+the directory again. Where the base refuses the push, the ledger
+gathers in one pull request ([create-epic.md](create-epic.md), "A document that
+waits"). When that pull request is
 closed unmerged, every command of the ledger stops, `the ledger's pull
 request was closed unmerged`, and `epic_state.py` gives no `ledger`, with a
 warning: the base's ledger is older. Ask the user whether that work can go;
 on their yes only, delete the branch, as the error says.
+
+## When your conversation grows too large
+
+Each of your requests reads your whole conversation again: the larger it is, the
+more each one costs. A session started afresh goes on from the ledger, GitHub and
+git. In `epic_state.py`'s answer, `context` gives the size of your conversation,
+`tokens`, and the one from which you say so, `limit` (the setting
+`epic_context_limit`, [settings.md](settings.md); `null`: never).
+
+**It is time** when `tokens` is at `limit` or above and you have not said so yet
+in this conversation, or when 100,000 more were added since you last did. After a
+summary of your conversation, `/compact` included, it is the first time again.
+
+While a discussion is open, wait for its end. Else go through the round, but put
+up no card, even while the user answers the waiting questions one after the
+other: an open card leaves no place to type `/clear`, and the questions stay in
+the ledger. Then:
+
+1. **Write the hand-over note**, a text that opens with `HAND-OVER`, on the
+   standard input of `epic_ledger.py todo --issue <N> --for orchestrator --text -`
+   ("The ledger", "How a text is given"), then close the one before it, `done --id
+   T-<m> --note 'replaced by T-<n>'`. It takes over what still holds in that one,
+   which nobody reads once it is closed, and adds what only your conversation
+   holds; nothing that the rest of the ledger, GitHub or the stories say: how the
+   user wants to be spoken to; what they were told or promised; where a talk
+   stopped; each edit of the epic's documents that is not pushed yet, finished or
+   not; a path, or a copy of a script, used for now; a trap met; your own address,
+   as the phases have it.
+2. **Settle the watch**, as in any round: it goes on until the `/clear`.
+3. **End your turn on the warning**, a plain sentence in the user's language,
+   sent to the phone too, as the notice is: the size; to type `/clear`, then
+   `/sph-epic <N>`; that nothing is lost; that "answer" goes on without it. "The
+   last line of a message" holds for it.
+
+When the user says that they are about to type `/clear`, or to stop, write the
+note at once, whatever the size. Write it at no other time. Neither the note nor
+a `/clear` is a reason to push the ledger: it stays in its directory on this
+computer.
 
 ## Before a merge
 
 "Finish the task?" is checked before it is asked, and the question says what
 was found. The merge stays the user's.
 
-- CI's checks, and whether GitHub can merge with no conflict:
-  `python SPHarness/scripts/pr_ready.py --pr <P> --work-dir <worktree>`;
-- the pull request's base and merge state:
-  `gh pr view <P> --json baseRefName,mergeStateStatus`; then what the base
-  holds that the branch lacks, only the epic's documents or code, and
-  whether the branch must be brought up to date: from the main checkout,
-  whose refs the worktrees share, `git fetch origin <base>`, then
-  `git log --name-only origin/<branch>..origin/<base>`;
-- that the review ended clean, with nothing left:
-  `python SPHarness/scripts/review_ledger.py show --issue <T> --root <worktree>`;
-- that the story's manual checks are done and their trials cleaned up: the
-  phase's report and its story.
+```bash
+python SPHarness/scripts/before_merge.py --issue <T>
+```
+
+It reads CI and whether GitHub can merge, what the base changed since the branch
+left it, and how the review ended, and fetches the base alone. `clear` says that
+nothing holds the merge; `why` gives each reason that does, for the question. A
+base that moved elsewhere is none: it needs no update of the branch. A pull request
+that no longer goes to its task's base is one, and the finish refuses it: its phase
+settles it first ([implement-cases.md](implement-cases.md), "A finish that is
+blocked or asks"). When
+`review` says `unreviewed`, code was committed after the last round: tell the
+user in the question, also when `clear` is true.
+
+Then check what no script reads: that the story's manual checks are done and
+their trials cleaned up, from the phase's report and its story.
+
+**Pass their yes on with the ordinary line alone**, after `[orchestrator]`:
+
+```text
+The user's answer: <number> "<the question's first words>" — <their words>
+```
+
+Add nothing: neither how or when the yes was given, nor a word on a refusal
+that may come, nor a precision for the agent. Claude Code's own check reads
+that message before it lets the merge go: the user's words are what authorizes
+it, and words added around them have made it refuse. When it is refused all the
+same, never finish in the task's place:
+
+- the task's phase is a session: name that session to the user, and tell them
+  to type `finish the task` there;
+- it is a process: the refusal is in its `denied`, and is asked as any other
+  ([leading-a-phase.md](leading-a-phase.md), "Leading a phase").
 
 ## After a plan
 
-Two implementations that change the same files are not run together: the
-second one would be reviewed against code that is about to change. A plan
-changes no code, so it is never held.
+Two implementations run together when they share few files and change
+different parts of them. Else the second one would be reviewed against code
+that is about to change: it is held until the first one is merged. You decide
+which, and never ask the user. A plan changes no code, so it is never held.
 
 When a plan or a diagnosis is over, take the finished ones one at a time, in
 the epic's order:
 
-1. the files that its story says it will change;
-2. against the files that the stories of the tasks being implemented name,
-   since an implementation commits its code at its end only, and against the
-   `changed` of every running task. Leave out `docs/stories/`.
-3. Nothing in common: start the implementation. Else hold it, say so to the
-   user with the files and the task it waits for, and compare again after each
-   merge.
+1. **What it will change**: the files that its story names and, in each, the
+   functions or the sections.
+2. **What the running implementations change**: the files and the parts that
+   their stories name, since an implementation commits its code at its end
+   only, and the `changed` of every running task, which
+   `epic_state.py --issue <N> --task <T>` gives, one `--task` for each. For each
+   shared file, read also what the running task has changed there until now,
+   committed or not:
+   `git -C <worktree> diff $(git -C <worktree> merge-base origin/<base> HEAD) -- <file>`.
+   Leave out `docs/stories/`.
+
+   **A story does not say which part of a shared file it changes**: ask before
+   you apply the rule, by an `[orchestrator]` message that asks for the answer
+   at once, with `SendMessage` ([led-phase.md](led-phase.md), "Sending"):
+   - *the finished plan*, in its own session, which its launch resumes when it
+     has stopped (`next_step.py --next-cmd <its phase> … --launch --led`; a
+     process, `run_phase.py --resume <session_id>`);
+   - *a task being implemented*, in the session of its implementation, which
+     holds its story: its plan is not resumed beside it. A process in the
+     middle of a turn receives nothing: the question goes at the end of that
+     turn, with its next `--resume`. One that the user leads is asked too, and
+     may answer late.
+
+   The finished task is held until the answer; tell the user when it does not
+   come at once.
+   An answer that does not name the part leaves it unknown. Only then is the
+   task held until the first one is merged; tell the user so.
+3. **Then**:
+   - *nothing in common*: start the implementation;
+   - *few shared files, and different parts of them*: start it too, by
+     yourself. Tell the user each time, with the shared files, and send each of
+     the two phases an `[orchestrator]` message that names the other task and
+     these files: the second one to merge merges its base first. A process in
+     the middle of a turn gets it with its next `--resume`;
+   - *the same functions or sections, or many of the running one's files, or a
+     task planned to come after it*: hold it, say so to the user with the files
+     and the task it waits for, and compare again after each merge.
 
 An implementation counts as soon as it is started. A held one does not count.
 
@@ -421,8 +646,10 @@ changed for it.
    is over, for the user may want to read them: the pull request is merged before
    the clean-up, which may still ask whether work left in the worktree can go. The
    finish is over when the `last` of its session is its report. Then
-   `claude rm <id>`, the `id` that
-   `epic_state.py` gives. The finish has already removed the plan's. The
+   `python SPHarness/scripts/close_session.py --issue <N> <id>`, the task's
+   number and the `id` that
+   `epic_state.py` gives: it closes a session of that task only, and
+   `claude rm <id>`, which closes any, is for the user to type. The finish has already removed the plan's. The
    conversation is kept: `claude --resume <session_id>` opens it again. One
    with no `id` was opened by hand: it is the user's. One that the user leads
    is closed only on their yes. A process has nothing to close: its
@@ -433,52 +660,97 @@ changed for it.
 3. **Read the rest of the plan again**, with what the task taught: the
    report, its follow-ups, its story. A decision or a task to change is the
    user's: ask, then write it in the epic's issue and in its documents.
-4. Compare the held implementations again ("After a plan"), and go on with
+4. **Close what the ledger keeps for it**: `warnings` names the orders in force
+   and the open to-dos whose tasks are all over. `lift` each order that no longer
+   holds, and close each to-do that is done with; the others stay.
+5. Compare the held implementations again ("After a plan"), and go on with
    "The round".
 
 ## Watch
 
-Nothing wakes you when a phase is stuck. So, while at least one phase runs,
-Claude Code's own scheduled prompt (`CronCreate`) wakes you every 30 minutes:
+Nothing else wakes you when a phase asks or reports, when it is stuck, when a
+pull request is merged or the quota runs short. So, while at least one phase runs, a script watches for you, with no
+call of a model: a background command of your session (the Bash tool's
+`run_in_background`), whose end wakes you.
 
-```text
-Epic #<N>: wake-up. Do "The round" of SPHarness/docs/lead-epic.md, and look for silent phases ("Watch").
+```bash
+python SPHarness/scripts/epic_watch.py wait --issue <N>
 ```
 
-Make it when the first phase starts, and remove it (`CronDelete`) when none
-runs. It lives in this session only, and Claude Code ends it after 30 days:
-make it again before.
+It ends when there is something to act on, and gives every event that you have
+not handled: its docstring lists what wakes you, and what is only told with the
+next wake-up. Then do "The round", whose first step is `look`, and whose last
+ones are `handled` and a new `wait`. An event is given again until it is
+handled: one that you did not act on is never lost.
 
-**A wake-up is silent.** With nothing new and nothing waiting for the user,
-it writes only `·`. While a question or a to-do waits for the user, it
-recalls them in one line: the notice's count per task and phase, then
-"answer" or "ignore for now". During a discussion, one line at most, what
-arrived, without its content. It writes more only for something new: a
-question, a phase with nothing new for over an hour, a merge, a proposal of API
-mode, the return to quota mode, an alert of the cost.
+**What the phases ask and report** is recorded in the ledger by `wait` and
+`look`, which read their conversations: a phase of an epic ends its turn on its
+questions or its report, and sends you nothing. `wait` sees it within seconds,
+then gathers what comes within 4 minutes: phases that end together wake you
+once. Two messages end it at once: a question that blocks a merge, and a message
+that could not be read, for nobody knows what it blocks.
 
-**A phase with nothing new for one hour** is reported to the user, once, with
-the likely cause and what they can do. Its reviewers may run 45 minutes: less
-than an hour is no sign. The `at` of its `last` says since when, in UTC, and its
-`text` what it said:
+- **One that is not in the ledger yet**, GitHub out of reach for instance, is
+  told at once too, whole, with why: act on that text. `look` fails while GitHub
+  cannot be reached. The first look that can records it, with an event that
+  wakes nobody: write there what you did with it.
+- **One that a phase sent you all the same**, with `SendMessage`: `look`, again
+  when its turn had not ended yet, and find it in the ledger. Never type it
+  there.
+
+**Start it** when the first phase starts, and again at the end of each round,
+when none runs and a phase does: `watch`, in the answers of `handled` and of
+`epic_state.py`, says whether one runs on this machine. **Stop it** when no phase runs, for a pause, or
+at the end, by Claude Code's own means for a background command. It lives in
+your session, and stops with it.
+
+**`replaced`**: another `wait` of the epic was started. Never start one again on
+that answer. When your own newer one runs, there is nothing to do; else another
+session leads the epic now: say so, and lead no more.
+
+**An end of the watch is silent.** With nothing to tell the user and nothing
+that waits for them, it writes only `·`. While a question or a to-do waits for
+the user, it recalls them in one line: the notice's count per task and phase,
+each task named in full ("Answer or ask"), then "answer" or "ignore for now".
+That is the only reminder: none comes on a timer. During a discussion, one line at most, what arrived, without its content.
+It writes more only for something new: a question, a phase that stopped or fell
+silent in the middle of its work, a merge, a proposal of API mode, the return to
+quota mode, an alert of the cost, a watch that can no longer read the state, the
+warning of "When your conversation grows too large".
+
+**A phase that stopped, or said nothing for one hour, in the middle of its work**
+is an event, once: report it to the user, with the likely cause and what they
+can do. Its reviewers run as one command, silent for up to 45 minutes: less than
+an hour is no sign. When its session then dies, that is one more event: it can be
+resumed at once. A phase that asked or reported waits until you write to it,
+even when it talks with the user meanwhile (one that they take over, then give
+back with no question left, is at work again), and one that the user leads is
+theirs: neither wakes you, and Claude Code itself stops a session left idle for
+8 hours, which is resumed when its answer goes. One answered in part waits too,
+but the watch takes it for silent: there is nothing to report when a question of
+it is open in the ledger and its last message ended a turn by saying that it
+waits for that answer. In any other case, a phase cut while it recorded the first
+answer for instance, the table applies. The `at` of its `last` says since
+when, in UTC, and its `text` what it said:
 
 | What they show | The likely cause | What to do |
 |---|---|---|
 | a tool call that waits for an approval | a permission | the user approves it, in the session of the phase |
-| a usage limit | the quota | propose API mode, or to continue this phase on the credits, as [led-phase.md](led-phase.md), "API mode and quota mode", says; else it goes on when the limit resets: say when; then send `Go on.` |
+| a usage limit | the quota | propose API mode, or to continue this phase on the credits, as [leading-a-phase.md](leading-a-phase.md), "API mode and quota mode", says; else it goes on when the limit resets: say when; then send `Go on.` |
 | a run that waits for the lock | another heavy run of the machine | wait: it starts by itself |
 | a command that still runs | a long command, or one that hangs | say which, since when; the user decides whether to stop it |
 | an error, and the turn is over | the error | send `Go on.` once; if it comes back, the user decides |
-| no session, a `stopped` one, or no `worktree` | it was closed, or the Mac restarted | "Take an epic over", step 4: it is resumed, or started again |
+| no session, a `stopped` one, or no `worktree` | it was closed, or the Mac restarted | "Take an epic over", step 5: it is resumed, or started again |
 | nothing of that | unknown | say that you do not know, with the last thing it said |
 
 Name a cause only when you see it: a guess sends the user looking for something
 that is not there.
 
-**A process** is watched the same way: its `last` says since when it is
-silent. One that ended with `ok: false` is resumed with `Go on.`, as the
+**A process** wakes you by an event for a silent turn only: the end of the
+command that runs it wakes you by itself, and the `look` of the round records
+what its turn ended on. One that ended with `ok: false` is resumed with `Go on.`, as the
 table says: after the reset time for a usage limit, once for an error. When its
-`error` says that the API credits were refused, the user is asked first. One
+`error` opens with `the API credits were refused`, the user is asked first. One
 whose last turn did not end, its process stopped, is resumed with `Go on.`
 too: `run_phase.py` adds the two lines that tell it it was resumed, and that
 its turn was cut. One `taken over` is the user's session now, and is never
@@ -486,18 +758,14 @@ resumed.
 
 ## What the user can do
 
-At any moment, in plain words, to you or in the session of a phase
-([led-phase.md](led-phase.md)): talk to a phase, take it over, for that phase
-or for the whole task, and give it back. A process is taken over at once,
-even in the middle of a turn: its conversation becomes a session, in the app
-and on the phone, which first tells the user what the stop cut, starts again
-a step that stays in the worktree, and reports one that may have acted
-outside it — a push, a comment — before it waits for them. A task that they lead stays in the
+At any moment, in plain words, to you or in the session of a phase: talk to a
+phase, take it over, for that phase or for the whole task, and give it back
+([led-phase.md](led-phase.md)). A task that they lead stays in the
 count of `free`, and you ask nothing about it. They may also pause the epic,
-an order like any other, recorded and pushed at once: you then start nothing
-more, let the phases that run reach their report, and remove the wake-up. And
-they may say "API mode", which you confirm on a card, or "quota mode", set at once
-([led-phase.md](led-phase.md), "API mode and quota mode").
+an order like any other: you then start nothing more, let the phases that run
+reach their report, stop the watch once none runs, and push the ledger, as at
+any pause. And they may say "API mode", which you confirm on a card, or "quota mode", set at once
+([leading-a-phase.md](leading-a-phase.md), "API mode and quota mode").
 
 ## When something stops
 
@@ -509,6 +777,9 @@ computer: the phone reaches the sessions that run, and opens none.
   and on the phone. That is how the user knows it. The phases go on until
   their next question, which waits for the session that takes the epic
   over.
+- **The user starts you afresh**, at any moment, warned or not: they type
+  `/clear` in your session, then `/sph-epic <N>` in the same one. The phases do
+  not notice it.
 - **The desktop app is closed**: you stop, when you are one of its sessions, and
   they leave the phone too. The phases run outside it, and stay there. When it opens again, the app makes a session that
   it cut in the middle of a turn go on by itself: the user looks at yours before
@@ -528,20 +799,23 @@ A message that ends your turn ends with one of these lines when one applies:
 - `The epic is over.`
 
 Otherwise it ends on its last sentence: no line says when you will write
-next, since the app shows whether your session lives. A wake-up with nothing
-new and nothing waiting for the user is the single `·`.
+next, since the app shows whether your session lives. An end of the watch with
+nothing to tell and nothing waiting for the user is the single `·`.
 
 ## The end
 
 After the last merge:
 
-1. push the ledger, and settle the document that waits;
+1. close what the ledger still holds, the orders and the hand-over note included:
+   `warnings` names the orders and the to-dos, and `epic_ledger.py summary` then
+   holds nothing, no question nor instruction either. Then push it, and settle the
+   document that waits;
 2. say what was done, what the epic leaves to write in the project's own
-   pages ([epics.md](epics.md), "At the end"), and the follow-ups that its
+   pages ([create-epic.md](create-epic.md), "At the end"), and the follow-ups that its
    tasks filed;
 3. offer to close the epic's issue, and close it on the user's yes:
    `gh issue close <N>`;
-4. remove the wake-up, and end on `The epic is over.`
+4. stop the watch, and end on `The epic is over.`
 
 ## The tools
 
@@ -552,7 +826,8 @@ on the main checkout.
 
 | For | Tool |
 |---|---|
-| writing to a phase, and hearing from it | `SendMessage` |
+| writing to a phase, and hearing that the user takes it over or gives it back, or the answer that you asked for at once | `SendMessage` |
+| hearing what a phase asks and reports | the watch |
 | running a phase as a process, and hearing from it | a background command (the Bash tool's `run_in_background`) |
-| the wake-up | `CronCreate`, `CronDelete` |
+| the watch, and stopping it | a background command, and Claude Code's own way to stop one |
 | the notice on the phone, optional: without it, the notice is the sentence alone | `PushNotification` |

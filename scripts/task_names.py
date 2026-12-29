@@ -8,8 +8,8 @@ commit subjects and of its openings, the session name
 ``<prefix>_<N> <phase word> <short name>`` and the sessions record
 ``<prefix>_<N>.json``. This module is the only one that builds a name from
 the prefix: every script, the worktree script and the agent templates take
-their names from :func:`names`, and the guard tests of ``SPHarness/tests/test_task_names.py``
-keep it so.
+their names from :func:`names`. ``SPHarness/tests/test_task_names.py`` (no script reads the
+prefix) and ``project_traces.py`` (no file writes it) keep it so.
 
 The reverse — the issue from a branch, a directory or a session name —
 never raises: a name that is not a task's gives ``None``. The number is
@@ -124,7 +124,7 @@ class TaskNames:
         """The glob of the task branches: ``<prefix>_*``."""
         return f"{self.prefix}_*"
 
-    # -- the prefix in a text (the guard of SPHarness/tests/test_task_names.py, project_traces.py) ---------------
+    # -- the prefix in a text (project_traces.py) -----------------------------------------
 
     def prefix_in(self, text: str) -> str | None:
         """The prefix as ``text`` writes it where no ASCII letter or digit touches it, in any ASCII case (the

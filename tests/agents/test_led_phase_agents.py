@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests.agents._rendered import agents_dir, collapsed
+from SPHarness.tests.agents._rendered import agents_dir, section
 from SPHarness.tests.agents.test_agent_tools import ALL_AGENTS, _claude_tools, _frontmatter
 from SPHarness.tests.agents.test_claude_settings import EMPTY, GUARD, MISSING
 from SPHarness.tests.conftest import write_harness_python, write_step
@@ -49,19 +49,10 @@ def test_an_agent_that_can_be_led_has_the_two_hooks_and_the_tools(stem: str) -> 
 
 
 @pytest.mark.parametrize("stem", LED)
-def test_an_agent_that_can_be_led_names_the_page_with_its_case(stem: str) -> None:
-    """The lines that make it led, then the page, read in place of the question tool and of the hand-off."""
-    text = collapsed(_text(stem))
-    start = text.index("**Led by another session.**")
-    rule = text[start : start + 700]
-    for fragment in (
-        "`[orchestrator]`",
-        "`[orchestrator: ask the user]`",
-        f"read `{PAGE}` and apply it",
-        "in place of the question tool",
-        "your hand-off",
-    ):
-        assert fragment in rule, (stem, fragment)
+def test_an_agent_that_can_be_led_names_the_page_with_the_lines_that_lead_it(stem: str) -> None:
+    rule = section(_text(stem), "**Led by another session.**", "## ")
+    for named in ("`[orchestrator]`", "`[orchestrator: ask the user]`", f"`{PAGE}`"):
+        assert named in rule, (stem, named)
 
 
 def test_no_other_agent_can_be_led() -> None:

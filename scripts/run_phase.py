@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Run a phase of a task as a ``claude -p`` process: start it, answer it, wait for it, or turn it into a session.
 
-The way an orchestrator leads the phases of an epic when the setting
-``epic_phases`` is ``"processes"``, and any phase that it starts in API mode
-(``SPHarness/docs/led-phase.md``, "Leading a phase" and "API mode and quota
-mode"). The phase is prepared first, as for a session: ``setup_task.py
---no-launch``, or ``next_step.py`` without ``--launch``.
+The way an orchestrator leads the phases when the setting ``epic_phases`` is
+``"processes"``, and any phase that it starts in API mode
+(``SPHarness/docs/leading-a-phase.md``, "Leading a phase" and "API mode and quota
+mode"). The phase is prepared first, by the launch of a led one, ``setup_task.py
+--led`` or ``next_step.py --launch --led``, whose ``run`` is the command of
+``--start``.
 
 Usage, from the main checkout or any checkout of the repository::
 
@@ -27,7 +28,7 @@ Usage, from the main checkout or any checkout of the repository::
   the run's model and permission mode; each ``--allow`` rule is allowed for
   that turn only. When the last turn did not end (its process stopped, the Mac
   slept), two lines follow the message after a blank line: that the phase was
-  resumed, and that its turn was cut (``launchers/claude.py``). A run that a
+  resumed, and that its turn was cut (``launchers/phase_launch.py``). A run that a
   rebuilt worktree set aside (the record's ``earlier_runs``) is resumed too,
   and is then the task's current run again; ``--wait`` and ``--take-over``
   refuse it.
@@ -46,8 +47,8 @@ another account than before, a resume asks for auto mode again. On the credits:
   dir>/sph-run-settings/<session id>.json``, mode 0600, gone at the end of the
   turn; the key itself is never read here;
 - its cost is counted as the events give it, in the file of ``api_mode.py``;
-- a turn that the credits refuse (an error that no retry gets past, a balance
-  used up, no first answer in 2 minutes) is stopped: ``ok`` false, ``error``
+- a turn that the credits refuse (``quota.py``, ``refusal``), or that has no
+  first answer in 2 minutes, is stopped: ``ok`` false, ``error``
   opening with ``the API credits were refused``. Nothing goes on elsewhere by
   itself.
 
@@ -79,8 +80,9 @@ worktree that may be of this phase, that has stopped and that the task's record
 does not hold; for ``--start``, the phase's own recorded session too, stopped,
 its conversation kept, with the command that resumes it. It holds nothing back,
 but may wait on a question of the user.
-``denied``: the actions refused during the turn, each with the rule that
-``--allow`` takes, in Claude Code's own forms (``launchers/claude.py``,
+``denied``: the actions refused during the turn, each once, whole but for a
+change of a file, whose ``input`` is its path alone, and with the rule that
+``--allow`` takes, in Claude Code's own forms (``launchers/claude_cli.py``,
 ``denied_rule``). ``result`` is the turn's last answer that holds a line of a
 phase, else its last answer: the process may run more turns of the agent, for
 its background work, after the phase's question. ``ok`` is false when Claude
@@ -91,21 +93,24 @@ false, and clears ``pid``.
 
 ``--take-over`` prints ``{"session", "stopped", "launch_error", "message"}``:
 ``stopped`` tells whether a working turn was cut, ``message`` is the text to
-show as it is.
+show as it is. Once that session has started, the phase's own older session,
+stopped, leaves the list, its conversation kept: ``message`` says so, with the
+command that resumes it.
 
 Exit codes: 0 when the run or the launch was attempted, whatever its ``ok`` or
-``launch_error``. 1, ``{"error", "detail"}``, nothing run: an unknown phase; an
-empty message; a session id that the task's record does not hold; for
+``launch_error``. 1, ``{"error", "detail"}``, nothing run: ``"the session record cannot be used"``, the file left as it is; a session id that the task's record does not hold; for
 ``--resume``, a run that still works or was taken over, or whose last turn a
 take-over cut (its session may have started); for ``--take-over``, a
 run already taken over; ``"set aside"`` for ``--wait`` and ``--take-over`` on a
-run that an earlier setup left; for ``--start`` and ``--resume``, another run of
-the task that still works, a set-aside one included, or a session open in the
-worktree that may work on its phase: one of the same phase, or one whose phase
-cannot be told (a recorded session of another phase, which has ended its phase,
-does not count); ``"no key"`` for ``--account credits`` with no key command set;
+run that an earlier setup left; for ``--start``, ``--resume`` and
+``--take-over``, ``"a run works"``, another run of the task, a set-aside one
+included, and ``"a session is open"``, one that an earlier setup left, or one of
+the same phase open in the worktree: a take-over then stops nothing; for
+``--start`` and ``--resume``, that error too for a session open there whose phase
+cannot be told, or for open sessions that cannot be read (a recorded session of
+another phase, which has ended its phase, does not count); ``"no key"`` for ``--account credits`` with no key command set;
 for the credits and every ``--resume``, a file of ``api_mode.py`` that cannot be
-read. 2: bad arguments, no such worktree, project settings that cannot be
+read. 2: bad arguments, an unknown phase and an empty message included, no such worktree, project settings that cannot be
 read.
 """
 
@@ -130,20 +135,21 @@ from typing import Any, BinaryIO, NoReturn
 
 import api_mode  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
+import processes  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import quota  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
-from launchers import claude as launcher  # type: ignore[import-not-found]
-from launchers import sessions  # type: ignore[import-not-found]
+from launchers import claude_cli, phase_launch, pin, sessions, transcripts  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     UnknownPhaseError,
+    phase_lines,
     phase_name,
     phase_word,
     resolve_agent_for_next_cmd,
 )
 
-from utils import output_json  # type: ignore[import-not-found]
+from utils import atomic_write, output_json  # type: ignore[import-not-found]
 
 # How long Claude Code may take to give its first event, the session id and the permission mode.
 FIRST_EVENT_S = 120
@@ -155,7 +161,6 @@ CHECK_S = 5
 EXIT_S = 5
 
 CUT_LINE = "Your turn was cut by this take-over."
-PHASE_LINE = "[phase: "
 NOT_ENDED = "the turn did not end: its process is gone (stopped, or the Mac slept)"
 NO_RESULT = "Claude Code ended without finishing the turn"
 CREDITS_REFUSED = "the API credits were refused"
@@ -177,7 +182,7 @@ class _Seen:
     # the last one says whether it failed, and each one's refusals add. The turn's message is its last answer that
     # holds a line of a phase (``[phase: question]``, ``[phase: report]``…), else its last answer with a text: a reply
     # to a late notice never hides the phase's question.
-    result: launcher.RunResult | None = None
+    result: claude_cli.RunResult | None = None
     answer: str | None = None
     marked: str | None = None
     denials: list[dict[str, Any]] = field(default_factory=list)
@@ -188,7 +193,7 @@ class _Seen:
     cost: float = 0  # the total of the conversation
 
     def take(self, line: str) -> None:
-        event = launcher.read_event(line)
+        event = claude_cli.read_event(line)
         if event.session_id is not None:
             self.session_id, self.permission_mode = event.session_id, event.permission_mode
         self.key_source = self.key_source or event.key_source
@@ -199,26 +204,24 @@ class _Seen:
             self.result = event.result
             self.cost = max(self.cost, event.result.cost or 0)
             self.answer = event.result.text if event.result.text.strip() else self.answer
-            if any(line.startswith(PHASE_LINE) for line in event.result.text.splitlines()):
+            if phase_lines(event.result.text):
                 self.marked = event.result.text
             self.denials += [each for each in event.result.denials if each not in self.denials]
         if line.strip() and not line.lstrip().startswith("{"):
             self.other = [*self.other[-4:], line.strip()]
 
 
-def _refusal(event: launcher.RunEvent) -> str | None:
-    """Why ``event`` says that the credits are refused, or ``None``: an error that no retry gets past, at its first
-    retry; or a turn that ended on one, on a rate limit after all its retries, or on the credit balance. A rate limit
-    that a retry may still get past is none."""
-    if event.retry_status in quota.REFUSED_STATUS:
+def _refusal(event: claude_cli.RunEvent) -> str | None:
+    """Why ``event`` says that the credits are refused, by the rule of :func:`quota.refusal`, or ``None``."""
+    if quota.refusal(event.retry_status, ended=False) is not None:
         return f"error {event.retry_status}"
     result = event.result
     if result is None or not result.is_error:
         return None
     status = result.api_error_status
-    if status in quota.REFUSED_STATUS or status == quota.LIMIT_STATUS or "credit balance" in result.text.lower():
-        return ": ".join(filter(None, ["" if status is None else f"error {status}", result.text.strip()]))
-    return None
+    if quota.refusal(status, result.text, ended=True) is None:
+        return None
+    return ": ".join(filter(None, ["" if status is None else f"error {status}", result.text.strip()]))
 
 
 class _Events:
@@ -289,15 +292,10 @@ def _spawn(argv: list[str], work: Path, message: str, events: Path, account: str
             start_new_session=True,
             env={
                 **os.environ,
-                launcher.PHASE_WAIT_ENV: str(launcher.PHASE_WAIT_MS),
+                claude_cli.PHASE_WAIT_ENV: str(claude_cli.PHASE_WAIT_MS),
                 api_mode.ACCOUNT_ENV: account,
             },
         )
-
-
-def _signal(pid: int, number: int) -> None:
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(pid, number)
 
 
 def _stop(pid: int, started: str | None) -> None:
@@ -305,7 +303,7 @@ def _stop(pid: int, started: str | None) -> None:
     for number in (signal.SIGTERM, signal.SIGKILL):
         if sessions.process_started(pid) != started:
             return
-        _signal(pid, number)
+        processes.signal_group(pid, number)
         deadline = time.monotonic() + EXIT_S
         while time.monotonic() < deadline and sessions.process_started(pid) == started:
             time.sleep(POLL_S)
@@ -342,7 +340,7 @@ def _end(process: subprocess.Popen[bytes], grace: float) -> int:
     """Give ``process`` ``grace`` seconds to end, then kill its group."""
     with contextlib.suppress(subprocess.TimeoutExpired):
         return process.wait(timeout=grace)
-    _signal(process.pid, signal.SIGKILL)
+    processes.signal_group(process.pid, signal.SIGKILL)
     return process.wait()
 
 
@@ -380,6 +378,13 @@ class _Task:
         """The outcome written for the last turn of ``session_id``, or ``None``."""
         return sessions.written_outcome(self.record, session_id)
 
+    def write_outcome(self, session_id: str, outcome: dict[str, Any]) -> None:
+        """Write ``outcome``, that of the last turn of ``session_id``; one that cannot be written is a warning."""
+        try:
+            atomic_write(self.outcome(session_id), json.dumps(outcome, indent=2) + "\n")
+        except OSError as exc:
+            print(f"warning: the outcome of the turn could not be written ({exc})", file=sys.stderr)
+
 
 def _outcome(
     session_id: str | None,
@@ -402,7 +407,7 @@ def _outcome(
         why, ok, text = cut, False, seen.said
     else:
         why, ok, text = None, True, seen.marked or seen.answer or result.text
-    denied = [{**each, "rule": launcher.denied_rule(each["tool"], each["input"])} for each in seen.denials]
+    denied = [{**each, "rule": claude_cli.denied_rule(each["tool"], each["input"])} for each in seen.denials]
     return {
         "session_id": session_id,
         "phase": phase,
@@ -425,7 +430,10 @@ def _close_turn(task: _Task, run: dict[str, Any], pid: int | None, outcome: dict
     last any more changes nothing."""
     session_id = run["session_id"]
     with sessions.locked(task.record):
-        record = sessions.load(task.record)
+        try:
+            record = sessions.load(task.record)
+        except sessions.UnusableRecord:  # damaged while the turn worked: its outcome is still the caller's
+            return outcome
         # A set-aside run too: the command that started its turn before the worktree was built again follows it.
         located = sessions.locate_run(record, session_id)
         if located is None:
@@ -437,10 +445,7 @@ def _close_turn(task: _Task, run: dict[str, Any], pid: int | None, outcome: dict
             return written if current["pid"] is None and written is not None else outcome
         if written is not None:
             return written
-        try:
-            task.outcome(session_id).write_text(json.dumps(outcome, indent=2) + "\n", encoding="utf-8")
-        except OSError as exc:
-            print(f"warning: the outcome of the turn could not be written ({exc})", file=sys.stderr)
+        task.write_outcome(session_id, outcome)
         sessions.end_turn(current)
         sessions.save(task.record, record)
     return outcome
@@ -458,7 +463,7 @@ def _seconds_since(started: str | None) -> float:
 
 def _refused_text(why: str, session_id: str | None) -> str:
     said = f"{CREDITS_REFUSED} ({why})"
-    if session_id is None or launcher.conversation_file(session_id) is None:
+    if session_id is None or transcripts.conversation_file(session_id) is None:
         return f"{said}; Claude Code kept no conversation of it: start the phase again (--start)"
     return said
 
@@ -515,40 +520,25 @@ def _follow_to_the_end(
 # --------------------------------------------------------------------------- #
 
 
-def _blocking_session(
-    task: _Task, record: dict[str, Any], entries: list[dict[str, Any]] | None, word: str
-) -> str | None:
-    """Why a session of ``entries``, the listing, open in the worktree may work on the phase ``word``, or ``None``."""
-    if entries is None:
-        return "the running sessions could not be read (claude agents --json): one may work in this worktree"
-    for entry, known in launcher.sessions_beside(launcher.with_process(entries), str(task.work), record):
-        if known is None or known == word:
-            name, which = entry.get("name"), entry.get("id") or entry.get("sessionId")
-            return f'a session of the task is open in the worktree: "{name}" (session {which})'
-    return None
-
-
 def _refuse_beside(task: _Task, record: dict[str, Any], phase: str, *, new: bool = False) -> list[str]:
-    """Refuse to run the phase ``phase`` beside a run of the task that works, a set-aside one included, or a session
-    open in the worktree that may work on it. Else the warnings: such a session that has stopped, and that the record
-    does not hold; for a ``new`` run, the phase's own one that has stopped too, whose conversation it leaves behind."""
-    working = next((run for run in sessions.runs(record) if sessions.run_works(run)), None)
-    if working is not None:
-        raise api_mode.Refused("a run works", f"the {working['phase']} run {working['session_id']} still works")
-    aside = next((run for run in sessions.earlier_runs(record) if sessions.run_works(run)), None)
-    if aside is not None:
-        raise api_mode.Refused(
-            "a run works",
-            f"the {aside['phase']} run {aside['session_id']}, set aside by a rebuilt worktree, still works",
-        )
-    word = phase_word(phase)
-    entries = launcher.listing()
-    blocking = _blocking_session(task, record, entries, word)
-    if blocking is not None:
-        raise api_mode.Refused("a session is open", blocking)
-    work, kept, listed = str(task.work), task.record.parent, entries or []
-    own = launcher.own_stopped(listed, work, task.issue, record, kept, word, led=True) if new else []
-    return [*own, *launcher.stopped_unrecorded(listed, work, record, kept, word)]
+    """Refuse to run the phase ``phase`` beside what is in its way (``launchers/phase_launch.py``, ``in_the_way``). Else the
+    warnings: a session open in the worktree that may work on it, that has stopped, and that the record does not hold;
+    for a ``new`` run, the phase's own one that has stopped too, whose conversation it leaves behind."""
+    word, work, kept, entries = phase_word(phase), str(task.work), task.record.parent, claude_cli.listing()
+    listed = entries or []
+    _refuse(phase_launch.in_the_way(_open(entries), work, word, record, kept))
+    own = phase_launch.own_stopped(listed, work, task.issue, record, kept, word, led=True) if new else []
+    return [*own, *phase_launch.stopped_unrecorded(listed, work, record, kept, word)]
+
+
+def _open(entries: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+    return None if entries is None else claude_cli.with_process(entries)
+
+
+def _refuse(found: tuple[str, str] | None) -> None:
+    """Raise what ``in_the_way`` found, if anything."""
+    if found is not None:
+        raise api_mode.Refused(*found)
 
 
 def _epic(issue: int) -> tuple[int | None, str | None]:
@@ -565,7 +555,7 @@ def _epic(issue: int) -> tuple[int | None, str | None]:
 def _payer(task: _Task, account: str, seen: _Seen) -> list[str]:
     """The warning that Claude Code pays with something else than ``account``, once the person set a key command."""
     source = seen.key_source
-    paid = None if source is None else launcher.KEY_SOURCES.get(source, source)
+    paid = None if source is None else claude_cli.KEY_SOURCES.get(source, source)
     if paid in (None, account) or task.repo.key_command() is None:
         return []
     return [
@@ -580,12 +570,12 @@ def _turn_settings(task: _Task, session_id: str, account: str, allow: list[str])
     command = task.repo.key_command() if account == api_mode.CREDITS else None
     if command is None:
         return None
-    launcher.deny_key_command(command, task.work, task.repo.main)
+    pin.deny_key_command(command, task.work, task.repo.main)
     path = task.settings(session_id)
     path.parent.mkdir(exist_ok=True)
     path.unlink(missing_ok=True)
     with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w", encoding="utf-8") as file:
-        json.dump(launcher.keyed_run_settings(command, allow), file)
+        json.dump(pin.keyed_run_settings(command, allow), file)
     return str(path)
 
 
@@ -603,7 +593,7 @@ def _start_turn(
 ) -> subprocess.Popen[bytes]:
     """Start the process of one turn of ``session_id``. Raises ``OSError``, no file of the turn left."""
     try:
-        argv = launcher.phase_run_argv(
+        argv = claude_cli.phase_run_argv(
             resolve_agent_for_next_cmd(phase),
             session_id,
             resume=resume,
@@ -642,7 +632,7 @@ def start(task: _Task, phase: str, model: str | None, given: str | None) -> dict
         record = sessions.load(task.record)
         said += _refuse_beside(task, record, phase, new=True)
         # Under the lock until the run is recorded: a second start waits, then sees it working.
-        for mode in (launcher.AUTO_MODE, launcher.EDITS_MODE):
+        for mode in (claude_cli.AUTO_MODE, claude_cli.EDITS_MODE):
             session_id = str(uuid.uuid4())
             path = task.events(session_id)
             try:
@@ -655,13 +645,13 @@ def start(task: _Task, phase: str, model: str | None, given: str | None) -> dict
             events = _Events(path)
             told = events.follow(_running(process), lambda seen: seen.session_id is not None, FIRST_EVENT_S)
             ended = process.poll() is not None
-            if told and (events.seen.permission_mode == launcher.AUTO_MODE or mode != launcher.AUTO_MODE):
+            if told and (events.seen.permission_mode == claude_cli.AUTO_MODE or mode != claude_cli.AUTO_MODE):
                 break
             _end(process, 0)
             events.close()
             path.unlink(missing_ok=True)
             task.settings(session_id).unlink(missing_ok=True)
-            if mode == launcher.AUTO_MODE and (told or ended):
+            if mode == claude_cli.AUTO_MODE and (told or ended):
                 continue  # not run in auto mode: once more, with file edits allowed
             if ended:
                 return unstarted(events.seen, _no_result(events.seen, process.returncode))
@@ -677,7 +667,10 @@ def start(task: _Task, phase: str, model: str | None, given: str | None) -> dict
             model=model,
             permission_mode=events.seen.permission_mode or mode,
         )
+        sessions.move_told(record)  # a new conversation reads the worktree as it is
         sessions.save(task.record, record)
+        # The task goes on in this run: the notices of its archived sessions, of this phase or of one before, are settled.
+        sessions.drop_notices(task.record.parent, {entry["id"] for entry in record["sessions"]})
         try:
             api_mode.put_run(task.repo, session_id, task=task.issue, phase=phase, account=account, epic=epic)
         except api_mode.Refused as unkept:
@@ -721,10 +714,7 @@ def _close_gone_turn(task: _Task, run: dict[str, Any]) -> None:
     if events.seen.refused is not None and api_mode.account_of(task.repo, run["session_id"]) == api_mode.CREDITS:
         refused = _refused_text(events.seen.refused, run["session_id"])
     ended = _outcome(run["session_id"], run["phase"], run["permission_mode"], events.seen, NOT_ENDED, cut, refused)
-    try:
-        task.outcome(run["session_id"]).write_text(json.dumps(ended, indent=2) + "\n", encoding="utf-8")
-    except OSError as exc:
-        print(f"warning: the outcome of the turn could not be written ({exc})", file=sys.stderr)
+    task.write_outcome(run["session_id"], ended)
     sessions.end_turn(run)
 
 
@@ -764,20 +754,25 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str], given: 
             )
         # Before the account changes: what the last turn cost is the old one's.
         cut = _last_turn_cut(task, run)
-        if cut:
-            message = "\n\n".join([message.rstrip("\n"), launcher.RESUMED_LINE, launcher.TURN_CUT_LINE])
+        lines = [
+            *([phase_launch.RESUMED_LINE] if cut else []),
+            *phase_launch.moved_lines(record.get("moved")),
+            *([phase_launch.TURN_CUT_LINE] if cut else []),
+        ]
+        if lines:
+            message = "\n\n".join([message.rstrip("\n"), *lines])
         phase = run["phase"]
         own, account, warning = _resumed_account(task, session_id, given)
         epic, unread = _epic(task.issue) if account == api_mode.CREDITS != own else (None, None)
         warnings = [*filter(None, (warning, unread)), *warnings]
-        goes_on_from = launcher.kept_cost(session_id)
-        if goes_on_from is None and cut and launcher.conversation_file(session_id) is not None:
+        goes_on_from = transcripts.kept_cost(session_id)
+        if goes_on_from is None and cut and transcripts.conversation_file(session_id) is not None:
             goes_on_from = 0  # killed before Claude Code kept any total
         api_mode.put_run(
             task.repo, session_id, task=task.issue, phase=phase, account=account, epic=epic, goes_on_from=goes_on_from
         )
         # On another account, auto mode is asked again: one account may have it and the other not.
-        modes = (run["permission_mode"],) if account == own else (launcher.AUTO_MODE, launcher.EDITS_MODE)
+        modes = (run["permission_mode"],) if account == own else (claude_cli.AUTO_MODE, claude_cli.EDITS_MODE)
         for mode in modes:
             try:
                 process = _start_turn(
@@ -800,6 +795,7 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str], given: 
         task.outcome(session_id).unlink(missing_ok=True)
         run["pid"], run["started"] = process.pid, sessions.process_started(process.pid)
         run["permission_mode"] = mode
+        sessions.move_told(record)
         if set_aside:  # the task's current run again, once its process has started
             sessions.bring_back_run(record, run)
         sessions.save(task.record, record)
@@ -834,6 +830,13 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
             raise api_mode.Refused(
                 "taken over", f"the run {session_id} was already taken over (session {run['taken_over']})"
             )
+        word = phase_word(run["phase"])
+        # Before anything is stopped: a refusal changes nothing.
+        _refuse(
+            phase_launch.in_the_way(
+                _open(claude_cli.listing()), str(task.work), word, record, task.record.parent, new=True, own=session_id
+            )
+        )
         agent = resolve_agent_for_next_cmd(run["phase"])
         working = sessions.run_works(run)
         if not working and run["pid"] is not None and task.written(session_id) is None:
@@ -849,37 +852,40 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
             task.settings(session_id).unlink(missing_ok=True)
             outcome = _outcome(session_id, run["phase"], run["permission_mode"], events.seen, sessions.TAKEN_OVER)
             outcome["ok"], outcome["error"] = False, sessions.TAKEN_OVER
-            try:
-                task.outcome(session_id).write_text(json.dumps(outcome, indent=2) + "\n", encoding="utf-8")
-            except OSError as exc:
-                print(f"warning: the outcome of the turn could not be written ({exc})", file=sys.stderr)
+            task.write_outcome(session_id, outcome)
             sessions.end_turn(run)
         short_name = record.get("short_name") or str(task.issue)
-        title = launcher.session_title(task.issue, run["phase"], short_name)
-        first = f"{message}\n\n{CUT_LINE}" if stopped else message
-        argv = launcher.session_argv(
+        title = phase_launch.session_title(task.issue, run["phase"], short_name)
+        first = "\n\n".join([message, *phase_launch.moved_lines(record.get("moved")), *([CUT_LINE] if stopped else [])])
+        argv = phase_launch.session_argv(
             agent, title, first, model=run["model"], resume=session_id, permission_mode=run["permission_mode"]
         )
-        started, error = launcher.launch_session(str(task.work), argv)
+        replaced, lines = phase_launch.sessions_of(record, word), []
+        started, error = claude_cli.launch_session(str(task.work), argv)
         if started is not None:
+            sessions.move_told(record)
             # The session continues the run's conversation, under the same id: it is its conversation when the listing
             # cannot say, and the run names the session by it.
-            full = (launcher.listed_sessions() or {}).get(started) or session_id
+            full = (claude_cli.listed_sessions() or {}).get(started) or session_id
             sessions.add_session(record, phase=run["phase"], id=started, session_id=full, title=title)
             run["taken_over"] = full
             leader = _leader(message)
             if leader is not None:  # a led session: no sweep removes it once its worktree is gone
                 sessions.write_leader(task.record.parent, started, leader, run["model"])
+            lines = phase_launch.remove_replaced(
+                task.record, record, replaced, str(task.work), task.issue, led=leader is not None
+            )
         recorded = sessions.save(task.record, record)
-    text = launcher._launch_message(
+    text = phase_launch._launch_message(
         title=title,
-        manual=launcher.manual_command(str(task.work), argv),
+        manual=phase_launch.manual_command(str(task.work), argv),
         started=started,
         running=None,
         removable=False,
         refused=None,
         error=error,
         recorded=recorded,
+        warnings=lines,
     )
     return {"session": started, "stopped": stopped, "launch_error": error, "message": text}
 
@@ -925,7 +931,7 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
 def _message() -> str:
     message = sys.stdin.read()
     if not message.strip():
-        raise api_mode.Refused("empty message", "the message, on standard input, is empty")
+        raise task_names.stop_with("empty message", "the message, on standard input, is empty")
     return message
 
 
@@ -949,7 +955,9 @@ def main(argv: list[str] | None = None) -> int:
         else:
             answer = take_over(task, args.take_over, _message())
     except UnknownPhaseError as exc:
-        output_json({"error": "unknown phase", "detail": str(exc)})
+        raise task_names.stop_with("unknown phase", str(exc)) from None
+    except sessions.UnusableRecord as exc:
+        output_json({"error": sessions.UNUSABLE, "detail": str(exc)})
         return 1
     except project_settings.SettingsError as exc:
         raise task_names.stop(exc) from None

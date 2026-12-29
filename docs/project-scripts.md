@@ -41,7 +41,15 @@ a brick is the project's: another environment, another language.
   later version of the harness may bring one, and `check_project.py`
   ([install.md](install.md)) starts `verify.sh` with a verb that does not
   exist: one that runs its tests then would run them all.
-- **Say how to rerun** what failed. Its output is shown as it is, with
+- **Say how to rerun** what failed, at the end of its output. That of
+  `verify.sh` is shown whole in CI only. On a developer's machine, `verify.py`
+  shows the last 40 lines of a verb that did not pass; of one that passed, its
+  last line, and before it the first 10 lines that hold "warning", in a longer
+  word too, or the word "warn", with the count of the others. So end on a line
+  that sums up the run, and write "warning" in a line that must be seen. The rest is in
+  `.sph/verify/<mode>.log`, which the run names ([quality-gate.md](quality-gate.md),
+  "What a run says"). A program that `verify.sh` leaves running can write no
+  more one second after the verb has ended: send its output elsewhere. The output of the other bricks is shown as it is, with
   three exceptions below.
 - **Leave the harness's tests out**: `test` and `test-all` never run
   `SPHarness/tests`, even when given a directory that holds it.
@@ -67,31 +75,30 @@ does not want to choose ignores them.
 A test may start the project's own gate: take the two variables out of
 the environment once read, but keep `SPH_VERIFY_LOCK_HELD`, which tells
 the gate that its parent holds the machine's lock: without it, the gate
-waits for its own parent ([quality-gate.md](quality-gate.md), "One heavy
-run at a time").
+waits for its own parent ([quality-gate.md](quality-gate.md), "The turns of
+the heavy runs").
+
+## Where the tests run: `SPH_TESTS_IN`
+
+`test`, `test-impacted` and `test-all` get `SPH_TESTS_IN` from `verify.py`: `machine`,
+or `docker` when the user chose a container for the tests that run before a commit
+([harness-tests.md](harness-tests.md), "Where the tests run") and Docker answers. It
+is always `machine` for `test-all`, and in a project that holds the harness as a
+submodule. A project that has no container for its tests ignores it.
+
+A signal that stops `verify.py` reaches `verify.sh` and all that it started, which then
+have 4 seconds to end. A container is no child of the script that started it: a script
+that starts one removes it when it is stopped.
 
 ## What the harness does around them
 
-- **`verify.py --commit`** fetches the base (a fetch is remembered for ten
-  minutes) and computes the change set, once; then runs the lane check,
-  doc drift, `check`, `test-impacted`, and the harness's tests that the
-  change set calls for.
-- **`verify.py --full`** runs `check`, `test-all`, then all the harness's
-  tests.
-- **`verify.py --quick <paths>`** gives `test` the project's paths, then
-  runs the harness's tests on its own. A side with no path starts nothing.
-- In the two first, the test verbs and the harness's tests run under the
-  machine's lock: one heavy run at a time on a machine, the others wait
-  ([quality-gate.md](quality-gate.md), "One heavy run at a time").
-- In the two first, a lane check, doc drift or `check` that fails, or
-  could not run, stops the run before any test. From the tests on,
-  nothing stops the rest. The last line gives the verdict
-  ([quality-gate.md](quality-gate.md), "The verdict").
+- **The gate** starts them from `verify.py`: which one in each run, in what order,
+  under which lock, what stops the run and what gives the verdict are in
+  [quality-gate.md](quality-gate.md), "The contract".
 - **The setup** runs `worktree.sh` once, in a new or rebuilt worktree,
   after it has linked `.sph/venv` and before it pushes the branch; not in
-  a worktree already set up. Its output goes to the setup's stderr. When
-  it fails, nothing is pushed, the worktree is removed with whatever the
-  brick left in it, its branch is kept, and the next setup starts again.
+  a worktree already set up. Its output goes to the setup's stderr. What a
+  failure leaves: [phase-protocols.md](phase-protocols.md), "setup-task".
 - **The finish** reports the last line of `after_merge.sh`'s output; a
   failure is a warning. The brick prints one line that stands alone, and
   starts anything long in the background.
@@ -104,8 +111,14 @@ run at a time").
   does its exit 2 (`the release step's dry run failed`): no release is
   offered. The real run does not run it again. It runs inside the dry
   run, an ordinary command of the session: it starts nothing long.
-- **The release** runs `release.sh` on a clean tree, then commits whatever
-  it changed, pushes and tags. The session waits for it up to an hour: a
+- **The release** runs `release.sh` on a clean tree, then compares the base
+  with the approved commit again, here and on origin: a commit that reached
+  it during the step refuses the release, and so do a checkout that left the
+  base and an origin that cannot be asked. What the step wrote is then set aside in one entry of
+  `git stash`, which names the tag. Else it commits whatever the step
+  changed, and pushes that commit on the base and under the tag together:
+  origin takes both or neither. A commit that slipped in before it, in the
+  checkout, publishes nothing. The session waits for it up to an hour: a
   step may run long; a step longer than that is stopped, and nothing is
   then committed or tagged (a run stopped after its step may have been:
   `release.py --state <tag>` reads what it left, and says when GitHub
@@ -113,6 +126,14 @@ run at a time").
   the `detail` of the release's JSON; nothing is then committed or tagged.
   What a failed or stopped step wrote stays in the tree: the next dry run
   refuses the tree as unclean until it is put back.
+- **The publication** is what the project's workflows do on the tag. Once the
+  release is sent, the session runs `release.py --wait <tag>`, which finds
+  their runs by the tag: the workflow file has the name that the project
+  wants. The release then ends on what became of it, with the link of a run
+  that did not pass and the name of each workflow file that should have started
+  and has no run. A project where no workflow starts on a tag waits
+  2 minutes, then is told that nothing was expected
+  ([phase-protocols.md](phase-protocols.md), "`release`").
 
 The module that starts the bricks is `SPHarness/scripts/bricks.py`; the
 setup's is `SPHarness/scripts/worktree-setup.sh`.

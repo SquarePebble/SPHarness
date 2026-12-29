@@ -15,12 +15,13 @@ own branch, which must never be a base.
 only a script's ``main`` calls :func:`require_setting`, which stops the
 script with exit 2 (the guard ``test_only_a_main_stops`` keeps it so).
 
-The git and ``gh`` calls go through ``utils.run_git`` / ``utils.run_gh``.
+The git and ``gh`` calls go through ``utils.git_in`` / ``utils.run_gh``.
 """
 
 from __future__ import annotations
 
-import subprocess
+import shlex
+from collections.abc import Sequence
 from pathlib import Path
 
 import project_settings  # type: ignore[import-not-found]
@@ -116,6 +117,15 @@ def of_task(labels: list[str] | None, setting: str, names: task_names.TaskNames)
     return from_labels(labels, names) or setting
 
 
+def of_issue(issue: int, setting: str, names: task_names.TaskNames) -> tuple[str, list[str]]:
+    """The base of the task ``issue`` as GitHub has it now (:func:`of_task`), and the labels of the issue.
+
+    Raises ``utils.IssueReadError`` when the issue cannot be read, :class:`TaskBaseError` when its labels give no base.
+    """
+    labels = utils.read_issue(issue)["labels"]
+    return of_task(labels, setting, names), labels
+
+
 def ensure_label(base: str) -> str | None:
     """Make sure the repository has the label ``base:<base>``; ``None``, or the error text (:func:`utils.make_label`)."""
     return utils.make_label(label(base), LABEL_COLOR, LABEL_DESCRIPTION)[1]
@@ -131,6 +141,31 @@ def edited(labels: list[str], base: str) -> list[str]:
     return [name for name in labels if not is_base_label(name)] + [label(base)]
 
 
+def _edit(issue: int, base: str, labels: list[str]) -> list[str]:
+    """The arguments of ``gh`` that make ``base:<base>`` the one ``base:`` label of ``issue``, whose labels are
+    ``labels``."""
+    wanted = label(base)
+    others = [name for name in labels if is_base_label(name) and name != wanted]
+    return [
+        "issue",
+        "edit",
+        str(issue),
+        "--add-label",
+        wanted,
+        *(w for name in others for w in ("--remove-label", name)),
+    ]
+
+
+def edit_command(issue: int, base: str, labels: list[str]) -> str:
+    """:func:`_edit`, as the command to run by hand."""
+    return shlex.join(["gh", *_edit(issue, base, labels)])
+
+
+def make_command(base: str) -> str:
+    """The command that makes the label ``base:<base>`` in the repository, to run by hand."""
+    return shlex.join(["gh", "label", "create", label(base), "--color", LABEL_COLOR])
+
+
 def set_label(where: str | Path | None, issue: int, base: str, labels: list[str]) -> str | None:
     """Make ``base:<base>`` the one ``base:`` label of ``issue``, whose labels are ``labels``; ``None``, or the error.
 
@@ -144,43 +179,53 @@ def set_label(where: str | Path | None, issue: int, base: str, labels: list[str]
     if unchanged(labels, base):
         return None
     wanted = label(base)
-    others = [name for name in labels if is_base_label(name) and name != wanted]
-    comma = next((name for name in others if "," in name), None)
+    comma = next((name for name in labels if is_base_label(name) and "," in name), None)
     if comma is not None:
         return (
             f"the label {comma} of issue #{issue} holds a comma, which gh cannot remove: remove it from the issue "
             "on GitHub, then run again"
         )
-    args = ["issue", "edit", str(issue), "--add-label", wanted]
-    for other in others:
-        args += ["--remove-label", other]
-    by_hand = " ".join(["gh", *args])
+    by_hand = edit_command(issue, base, labels)
     error = ensure_label(base)
     if error is not None:
-        return f"the label {wanted} could not be made ({error}): run gh label create {wanted} --color {LABEL_COLOR}, then {by_hand}"
-    result = utils.run_gh(args, check=False, cwd=None if where is None else str(where))
+        return f"the label {wanted} could not be made ({error}): run {make_command(base)}, then {by_hand}"
+    result = utils.run_gh(_edit(issue, base, labels), check=False, cwd=None if where is None else str(where))
     if result.returncode != 0:
         return f"issue #{issue} could not be labelled {wanted} ({utils.last_line(result)}): run {by_hand}"
     return None
 
 
-def _git(where: str | Path, args: list[str]) -> subprocess.CompletedProcess[str]:
-    """``git -C <where> <args>``."""
-    return utils.run_git(["-C", str(where), *args], check=False)
-
-
-def remote_heads(where: str | Path, branches: list[str]) -> set[str] | str:
-    """Which of ``branches`` exist on ``origin``, in one ``git ls-remote``; or git's error text."""
-    result = _git(where, ["ls-remote", "--heads", "origin", *(f"refs/heads/{branch}" for branch in branches)])
+def remote_heads(where: str | Path, branches: Sequence[str] = ()) -> dict[str, str] | str:
+    """Those of ``branches`` that exist on ``origin``, every branch there when none is given, each with its commit, in
+    one ``git ls-remote``; or git's error text."""
+    result = utils.git_in(where, "ls-remote", "--heads", "origin", *(f"refs/heads/{branch}" for branch in branches))
     if result.returncode != 0:
         return f"git ls-remote origin failed: {utils.last_line(result)}"
-    heads = {line.split("\t", 1)[-1].strip() for line in result.stdout.splitlines() if "\t" in line}
-    return {branch for branch in branches if f"refs/heads/{branch}" in heads}
+    listed = (line.split("\t", 1) for line in result.stdout.splitlines() if "\t" in line)
+    heads = {ref.strip().removeprefix("refs/heads/"): commit for commit, ref in listed}
+    # git takes each name given for the end of a ref: another branch may end with it.
+    return {branch: commit for branch, commit in heads.items() if not branches or branch in branches}
+
+
+def delete_remote_branch(where: str | Path, branch: str, commit: str | None, *, hooks: bool = True) -> bool | str:
+    """Delete ``branch`` on ``origin`` at ``commit``, the one it was read at, and at no other; ``None``: it was not
+    there. ``True``; ``False`` when it is not there, as when GitHub removed it by itself; or git's error text."""
+    heads = remote_heads(where, [branch])
+    if isinstance(heads, str):
+        return heads
+    if branch not in heads:
+        return False
+    options = [] if hooks else ["-c", "core.hooksPath=/dev/null"]
+    lease = f"--force-with-lease=refs/heads/{branch}:{commit or ''}"
+    result = utils.git_in(where, *options, "push", "origin", "--delete", branch, lease)
+    if result.returncode != 0:
+        return f"it may have received commits since it was read: {utils.last_line(result)}"
+    return True
 
 
 def local_branch(where: str | Path, branch: str) -> bool | str:
     """Whether ``branch`` exists in the repository of ``where``, no network: ``True``, ``False``, or git's error."""
-    local = _git(where, ["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"])
+    local = utils.git_in(where, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}")
     if local.returncode in (0, 1):
         return local.returncode == 0
     return f"git show-ref failed: {utils.last_line(local)}"

@@ -116,11 +116,14 @@ class Fakes:
     def __init__(self, he: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         self.calls: list[list[str]] = []
         self.fail: str | None = None
+        self.pip = True  # whether an environment that is there has its pip
         real = subprocess.run
 
         def run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
             if cmd[0] == "git":
                 return real(cmd, *args, **kwargs)
+            if cmd[1:] == ["-m", "pip", "--version"]:
+                return subprocess.CompletedProcess(cmd, 0 if self.pip else 1)
             self.calls.append([str(part) for part in cmd])
             kind = "venv" if cmd[1:3] == ["-m", "venv"] else "pip" if cmd[1:3] == ["-m", "pip"] else None
             assert kind is not None, cmd
@@ -207,6 +210,15 @@ def test_an_environment_without_its_interpreter_is_built_again(he: Any, fakes: F
     (venv / "bin" / "python").symlink_to(sample.root / "gone-python")
     assert he.setup(sample.main) == 0
     assert fakes.calls[0] == [sys.executable, "-m", "venv", "--clear", str(venv)]
+
+
+def test_an_environment_cut_before_its_pip_is_built_again(he: Any, fakes: Fakes, sample: Sample) -> None:
+    """``venv`` makes the interpreter first: every later run would else find it, and fail on ``pip``."""
+    _requirements_file(sample.main)
+    write_harness_python(sample.main)
+    fakes.pip = False
+    assert he.setup(sample.main) == 0
+    assert fakes.calls[0] == [sys.executable, "-m", "venv", "--clear", str(sample.main / ".sph" / "venv")]
 
 
 def test_the_build_says_its_steps_on_stderr_only(
@@ -319,6 +331,41 @@ def test_the_cli_sets_up_the_tree_it_belongs_to(he: Any, monkeypatch: pytest.Mon
     assert {tree / "SPHarness" / "scripts" for tree, _ in seen} == {HARNESS_SCRIPTS}
 
 
+def test_the_link_of_a_new_worktree(
+    he: Any, fakes: Fakes, sample: Sample, sample_worktree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """To the main checkout's environment, once there is one; what the worktree already holds stays, and nothing is
+    built."""
+    link, main_venv = sample_worktree / ".sph" / "venv", sample.main / ".sph" / "venv"
+    assert he.main(["--link", str(sample_worktree)]) == 0
+    assert not os.path.lexists(link)
+    main_venv.mkdir(parents=True)
+    assert he.main(["--link", str(sample_worktree)]) == 0
+    assert link.is_symlink() and link.resolve() == main_venv.resolve()
+    link.unlink()
+    link.symlink_to(sample.root / "elsewhere")
+    assert he.main(["--link", str(sample_worktree)]) == he.main(["--link", str(sample.main)]) == 0
+    assert os.readlink(link) == str(sample.root / "elsewhere") and not main_venv.is_symlink()
+    assert fakes.calls == []
+
+
+@pytest.mark.parametrize("case", ["no-main-checkout", "in-the-way"])
+def test_a_link_that_cannot_be_made_is_said(
+    he: Any, sample: Sample, sample_worktree: Path, tmp_path: Path, case: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (sample.main / ".sph" / "venv").mkdir(parents=True)
+    tree = tmp_path / "alone" if case == "no-main-checkout" else sample_worktree
+    if case == "in-the-way":
+        shutil.rmtree(tree / ".sph")
+        (tree / ".sph").write_text("a file\n", encoding="utf-8")
+    else:
+        tree.mkdir()
+    assert he.main(["--link", str(tree)]) == 1
+    out, err = capsys.readouterr()
+    [line] = err.splitlines()
+    assert out == "" and line.startswith("error: ") and str(tree) in line
+
+
 def test_the_cli_needs_a_mode(he: Any) -> None:
     with pytest.raises(SystemExit) as caught:
         he.main(["--lint"])
@@ -330,7 +377,7 @@ def test_a_real_build(sample: Sample) -> None:
     file."""
     scripts = sample.main / "SPHarness" / "scripts"
     scripts.mkdir(parents=True)
-    for name in ("harness_env.py", ".python-version", "project_settings.py"):
+    for name in ("harness_env.py", ".python-version", "project_settings.py", "processes.py"):
         shutil.copy2(HARNESS_SCRIPTS / name, scripts / name)
     (scripts / "requirements.txt").write_text("", encoding="utf-8")
     result = subprocess.run(
@@ -370,34 +417,114 @@ def test_explain_names_the_environment_for_the_package_only(
     assert he.explain(exc, "jinja2", tmp_path) == (harness_missing(tmp_path) if explained else str(exc))
 
 
+def _script(tree: Path, name: str, code: str) -> Path:
+    """The script ``name`` of ``tree``, beside a copy of ``harness_env.py``."""
+    scripts = tree / "SPHarness" / "scripts"
+    scripts.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(HARNESS_SCRIPTS / "harness_env.py", scripts / "harness_env.py")
+    script = scripts / name
+    script.write_text(code, encoding="utf-8")
+    return script
+
+
 def test_a_real_rerun_lands_on_the_environment_and_stops_there(tmp_path: Path) -> None:
     """A real venv without the package: the script re-runs once on it, through the worktree's link, then says the
     message."""
     tree = tmp_path / "tree"
-    scripts = tree / "SPHarness" / "scripts"
-    scripts.mkdir(parents=True)
-    shutil.copy2(HARNESS_SCRIPTS / "harness_env.py", scripts / "harness_env.py")
-    (scripts / "tool.py").write_text(
+    tool = _script(
+        tree,
+        "tool.py",
         "import sys\n"
         "import harness_env\n"
         "print('run on', sys.prefix, sys.argv[1:])\n"
         "missing = harness_env.reach('no_such_package_anywhere')\n"
         "print(missing)\n",
-        encoding="utf-8",
     )
     built = tmp_path / "built"
     subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(built)], check=True)
     (tree / ".sph").mkdir()
     (tree / ".sph" / "venv").symlink_to(built)
-    result = subprocess.run(
-        [sys.executable, str(scripts / "tool.py"), "x"], capture_output=True, text=True, check=False
-    )
+    result = subprocess.run([sys.executable, str(tool), "x"], capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
     assert len(lines) == 3, lines
     assert Path(lines[1].split()[2]).resolve() == built.resolve()
     assert lines[1].endswith("['x']")
     assert lines[2] == harness_missing(tree)
+
+
+def test_a_rerun_that_still_lacks_the_package_stops(tmp_path: Path) -> None:
+    """The interpreter of ``.sph/venv`` is a wrapper of another Python: its prefix never says that the script was re-run.
+    The script bounds itself, so that a loop leaves no process."""
+    tree = tmp_path / "tree"
+    write_harness_python(tree)
+    starts = tmp_path / "starts"
+    tool = _script(
+        tree,
+        "tool.py",
+        "import sys\n"
+        "import harness_env\n"
+        "with open(sys.argv[1], 'a+') as starts:\n"
+        "    starts.write('start\\n')\n"
+        "    starts.seek(0)\n"
+        "    if len(starts.readlines()) == 3:\n"
+        "        sys.exit('started again without end')\n"
+        "print(harness_env.reach('no_such_package_anywhere'))\n",
+    )
+    result = subprocess.run([sys.executable, str(tool), str(starts)], capture_output=True, text=True, check=False)
+    assert (result.returncode, result.stderr) == (0, "")
+    assert result.stdout == harness_missing(tree) + "\n"
+    assert len(starts.read_text().splitlines()) == 2
+
+
+def test_what_a_rerun_starts_is_put_on_the_environment_too(tmp_path: Path) -> None:
+    """What says that a script was re-run stays with it: a script that it starts has its own re-run."""
+    tree = tmp_path / "tree"
+    log = tmp_path / "log"
+    write_harness_python(tree, f'#!/bin/sh\necho "$1" >> "{log}"\nexec "{sys.executable}" "$@"\n')
+    reach = "import harness_env\nharness_env.reach('no_such_package_anywhere')\n"
+    second = _script(tree, "second.py", reach)
+    first = _script(
+        tree,
+        "first.py",
+        f"{reach}import subprocess, sys\nsubprocess.run([sys.executable, {str(second)!r}], check=True)\n",
+    )
+    # The timeout ends a script that starts itself again without end: its process id never changes.
+    result = subprocess.run([sys.executable, str(first)], capture_output=True, text=True, check=False, timeout=30)
+    assert result.returncode == 0, result.stderr
+    assert log.read_text().splitlines() == [str(first), str(second)]
+
+
+def test_a_run_of_the_tests_on_a_python_without_the_packages_ends_at_once(tmp_path: Path, harness_alone: Path) -> None:
+    """An interpreter that has the packages in the home directory only: pytest starts on it, but the tests move ``HOME``,
+    and the scripts that they start would lack the packages."""
+    import gate_helpers  # type: ignore[import-not-found]
+    import jinja2
+
+    venv = tmp_path / "venv"
+    subprocess.run([sys.executable, "-m", "venv", "--system-site-packages", "--without-pip", str(venv)], check=True)
+    python = str(venv / "bin" / "python")
+    env = {**os.environ, "PYTHONUSERBASE": str(tmp_path / "home")}
+
+    def run(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([python, *args], cwd=harness_alone, env=env, capture_output=True, text=True, check=False)
+
+    user_site = Path(run("-c", "import site; print(site.getusersitepackages())").stdout.strip())
+    user_site.parent.mkdir(parents=True)
+    user_site.symlink_to(Path(jinja2.__file__).parents[1])
+    packages = ("-c", "import jinja2, yaml")
+    assert run(*packages).returncode == 0
+    if run("-s", *packages).returncode == 0:
+        pytest.skip("the base Python holds the packages itself")
+    result = run(
+        *("-B", "-m", "pytest", "-p", "no:cacheprovider"),
+        *(*gate_helpers.HARNESS_SETTINGS, gate_helpers.HARNESS_CONFCUTDIR),
+        f"{gate_helpers.HARNESS_TESTS}/test_harness_env.py::test_any_python3_parses_the_module",
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 2, output
+    for part in (python, str(harness_alone / ".sph" / "venv" / "bin" / "python"), SETUP):
+        assert part in output
 
 
 # --------------------------------------------------------------------------- #
@@ -455,17 +582,25 @@ def test_run_without_the_packages_or_the_environment_the_check_of_the_project_go
     assert lines[-1].endswith(" missing")
 
 
-@pytest.mark.parametrize("script", ["render_agents.py", "check_doc_drift.py", "check_project.py"])
+@pytest.mark.parametrize(
+    ("script", "args"),
+    [
+        ("render_agents.py", ["--a", "b"]),
+        ("check_doc_drift.py", ["--a", "b"]),
+        ("check_project.py", ["--a", "b"]),
+        ("release.py", ["--wait", "v1"]),
+    ],
+)
 def test_run_without_the_package_the_script_reruns_on_the_environment(
-    bare_python: Path, tmp_path: Path, script: str
+    bare_python: Path, tmp_path: Path, script: str, args: list[str]
 ) -> None:
     tree = _harness_copy(tmp_path / "tree")
     log = tmp_path / "argv"
     write_harness_python(tree, f'#!/bin/sh\nprintf "%s\\n" "$@" > "{log}"\nexit 0\n')
     path = str(tree / "SPHarness" / "scripts" / script)
-    result = subprocess.run([str(bare_python), path, "--a", "b"], capture_output=True, text=True, check=False)
+    result = subprocess.run([str(bare_python), path, *args], capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
-    assert log.read_text().splitlines() == [path, "--a", "b"]
+    assert log.read_text().splitlines() == [path, *args]
 
 
 @pytest.mark.parametrize(("module", "package"), [("render_agents", "jinja2"), ("check_doc_drift", "yaml")])

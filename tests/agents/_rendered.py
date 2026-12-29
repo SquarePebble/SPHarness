@@ -21,7 +21,7 @@ from typing import Any
 
 from SPHarness.tests import _reads
 from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
-from SPHarness.tests._sample import built_state, state_key, write_sample_pages
+from SPHarness.tests._sample import SAMPLE_NAMES, built_state, state_key, write_sample_pages
 
 # ``render_agents`` is a top-level module under ``SPHarness/scripts/`` — put it on
 # ``sys.path`` here (idempotent with the autouse fixture) so this module can
@@ -29,6 +29,7 @@ from SPHarness.tests._sample import built_state, state_key, write_sample_pages
 sys.path.insert(0, str(HARNESS_SCRIPTS))
 
 import render_agents as _r  # type: ignore[import-not-found]  # noqa: E402
+import update_harness  # type: ignore[import-not-found]  # noqa: E402
 
 _cache: list[Path] = []
 
@@ -59,6 +60,14 @@ def agents_dir() -> Path:
     return rendered_root() / ".claude" / "agents"
 
 
+def move_steps(names: Any = SAMPLE_NAMES) -> str:
+    """The steps of a move of the harness, which ``update_harness.py steps`` prints for its agent, no task bound."""
+    script = f"{rendered_root().resolve()}/SPHarness/scripts/update_harness.py"
+    return str(
+        update_harness.render_steps(names, "<N>", "<worktree>", script, str(HARNESS_SCRIPTS / "abandon_task.py"))
+    )
+
+
 def agents_for(labels: list[str] | None) -> Path:
     """The ``.claude/agents`` dir rendered for the task 42, "A title", with these labels; ``None``: no task bound.
 
@@ -75,11 +84,23 @@ def agents_for(labels: list[str] | None) -> Path:
     return built_state(f"rendered-{state_key(labels)}", build) / ".claude" / "agents"
 
 
+def holders(text: str) -> dict[str, int]:
+    """The rendered agents that hold ``text``, no task bound, each with how many times."""
+    texts = {path.stem: path.read_text(encoding="utf-8") for path in agents_dir().glob("*.md")}
+    return {stem: held.count(text) for stem, held in texts.items() if text in held}
+
+
 def section(text: str, start: str, end: str) -> str:
     """The text from the line that starts with ``start`` up to the next line that starts with ``end``."""
     match = re.search(rf"^[ \t]*{re.escape(start)}.*?(?=^[ \t]*{re.escape(end)})", text, re.DOTALL | re.MULTILINE)
     assert match, f"section {start!r} … {end!r} not found"
     return match.group(0)
+
+
+def plan_roster(planner: str) -> list[str]:
+    """The reviewers that a planner, its prompt given, names in the command that opens a round."""
+    [named] = re.findall(r"plan_review\.py round .*--reviewers (\S+)", section(planner, "## REVIEW", "## TRIAGE"))
+    return str(named).split(",")
 
 
 def collapsed(text: str) -> str:

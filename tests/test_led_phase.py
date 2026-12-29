@@ -153,7 +153,7 @@ def test_the_user_takes_over_and_gives_back(session: Session) -> None:
 def test_lead_is_refused_in_a_session_that_nobody_leads(session: Session, to: str) -> None:
     code, out = session.lead(to)
     assert code == 1
-    assert list(out) == ["error"]
+    assert list(out) == ["error", "detail"]
     assert not session.state.exists()
     session.monkeypatch.delenv("CLAUDE_CODE_SESSION_ID")
     assert session.lead(to)[0] == 1
@@ -194,3 +194,27 @@ def test_a_state_that_cannot_be_written_blocks_nothing(session: Session) -> None
     (session.root / ".sph").write_text("a file", encoding="utf-8")
     session.prompt(LEADS)
     assert session.card()
+
+
+def test_a_take_over_that_cannot_be_written_is_said(session: Session) -> None:
+    """The user would go on in a session whose cards are still refused."""
+
+    def full(*_args: object) -> None:
+        raise OSError("No space left on device")
+
+    session.prompt(LEADS)
+    session.monkeypatch.setattr(session.module, "atomic_write", full)
+    code, out = session.lead("user")
+    assert (code, list(out)) == (1, ["error", "detail"]) and "No space left" in out["detail"]
+    assert not session.card()
+
+
+def test_who_leads_a_session_of_another_worktree(session: Session, tmp_path: Path) -> None:
+    """The session that watches the phases reads it in the worktree of each."""
+    session.prompt(LEADS)
+    assert session.module.leader(session.root, SESSION) == "orchestrator"
+    session.lead("user")
+    assert session.module.leader(session.root, SESSION) == "user"
+    assert session.module.leader(session.root, OTHER) is None
+    assert session.module.leader(tmp_path / "elsewhere", SESSION) is None
+    assert session.module.leader(session.root, None) is None

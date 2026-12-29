@@ -40,11 +40,18 @@ HARNESS_RERUN_HINT = (
 
 # The mark of a test that checks the project around the harness.
 PROJECT_CHECK = "project_check"
+# The mark of a test that also runs on the machine before a commit when the others run in Docker.
+ON_MACHINE = "on_machine"
 
 
 def is_project_check(node: ast.AST) -> bool:
     """``pytest.mark.project_check`` (or ``mark.project_check``)."""
     return isinstance(node, ast.Attribute) and node.attr == PROJECT_CHECK
+
+
+def is_on_machine(node: ast.AST) -> bool:
+    """``pytest.mark.on_machine`` (or ``mark.on_machine``)."""
+    return isinstance(node, ast.Attribute) and node.attr == ON_MACHINE
 
 
 def declares_project_check(tree: ast.Module) -> bool:

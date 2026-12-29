@@ -8,7 +8,7 @@ Everything patches **``utils.run`` and only ``utils.run``**: ``run_gh``
 and ``run_git`` resolve ``run`` from ``utils.__dict__`` at call time, so
 a single patch catches every subprocess. Patching ``utils.run_gh`` would
 miss ``context._issue_title`` (it holds its own reference); patching
-``context.run_gh`` would miss ``utils.find_pr_for_branch``.
+``context.run_gh`` would miss ``utils.open_pr``.
 
 ``context`` / ``utils`` are imported *inside* each test because
 ``SPHarness/tests/conftest.py``'s autouse ``_add_harness_scripts_to_syspath`` fixture
@@ -23,17 +23,16 @@ import subprocess
 import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Literal, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import pytest
 
+from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._sample import SAMPLE_BASE
 
 PR_URL = "https://github.com/acme/sample/pull/7"
-PR_JSON = f'[{{"number": 7, "url": "{PR_URL}", "state": "OPEN"}}]'
 
 GIT_BRANCH = ["git", "branch", "--show-current"]
-GIT_ROOT = ["git", "rev-parse", "--show-toplevel"]
 # The issue is read with ONE GraphQL call (title, labels, body and the
 # native links); `gh issue view` is the fallback's.
 GH_ISSUE = ["gh", "api", "graphql"]
@@ -64,9 +63,25 @@ class _Call(NamedTuple):
     stdin: int | None
 
 
-def _completed(cmd: list[str], stdout: str, returncode: int = 0) -> subprocess.CompletedProcess[str]:
+def _completed(cmd: list[str], stdout: str) -> subprocess.CompletedProcess[str]:
     """Build a ``CompletedProcess`` the way ``utils.run`` would."""
-    return subprocess.CompletedProcess(args=cmd, returncode=returncode, stdout=stdout, stderr="")
+    return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=stdout, stderr="")
+
+
+# What the lookup of the top directory answers; ``None``: git fails.
+_ROOT: list[Path | None] = []
+
+
+@pytest.fixture(autouse=True)
+def _top_directory(monkeypatch: pytest.MonkeyPatch) -> None:
+    import utils  # type: ignore[import-not-found]
+
+    def toplevel_of(_where: str) -> Path:
+        if _ROOT[0] is None:
+            raise subprocess.CalledProcessError(128, ["git", "rev-parse", "--show-toplevel"])
+        return _ROOT[0]
+
+    monkeypatch.setattr(utils, "toplevel_of", toplevel_of)
 
 
 def _make_fake_run(
@@ -78,47 +93,51 @@ def _make_fake_run(
     body: str = "",
     parent: int | None = None,
     parent_labels: Sequence[str] = (),
-    documents_pr: str = "[]",
-    blockers: Sequence[tuple[int, str]] = (),
-    graphql_answer: str | None = None,
-    gh_rc: dict[str, int] | None = None,
+    documents: dict[str, Any] | None = None,
+    blockers: Sequence[tuple[int, str] | tuple[int, str, str]] = (),
     barrier: threading.Barrier | None = None,
     raise_on: Sequence[RaiseTarget] = (),
     git_root_fails: bool = False,
+    **switches: Any,
 ) -> tuple[Callable[..., subprocess.CompletedProcess[str]], list[_Call]]:
     """Return ``(fake_run, recorder)`` matching ``utils.run``'s signature.
 
-    Dispatch is on ``cmd[:3]``: the first three tokens discriminate the
-    git commands, the GraphQL issue read (``GH_ISSUE``), the PR lookup and
-    the fallback's ``gh issue view --json title,labels,body``. The GraphQL
-    read answers with ``title``, ``labels``, ``body``, ``parent`` and
-    ``blockers`` (``(number, state)`` pairs), or with ``graphql_answer``
-    verbatim. ``gh_rc`` maps ``"issue"`` (the GraphQL read),
-    ``"fallback"``, ``"pr"`` and ``"documents"`` (the lookup of an epic's
-    documents, answered by ``documents_pr``) to a return code
-    (non-zero only ever for ``gh`` — the fake ignores ``check``, so a
-    non-zero ``git`` response would silently return fake stdout instead of
-    raising). ``barrier`` gates **only** ``gh`` commands: the pool block
+    Git is answered here, on ``branch`` and ``repo_root``. GitHub is the fake, with its ``switches``: the issue of
+    ``branch`` has ``title``, ``labels``, ``body``, ``parent`` and ``blockers`` (``(number, state)``, then the
+    repository of one of another), and ``branch`` has the open pull request 7. ``documents`` is the pull request of the
+    documents of the epic ``parent``. ``barrier`` gates **only** ``gh`` commands: the pool block
     issues ``git`` concurrently too, so an ungated barrier would be
     satisfied by git+gh and stop discriminating serial from parallel.
 
-    ``raise_on`` is a *sequence* of targets rather than a single value:
-    both targets are honoured — a silent no-op for ``"pr"`` is what
-    blocked the "both raise" case — and a sequence is what lets one
-    case raise from both. Unsupported values assert rather than no-op.
-    ``git_root_fails`` makes ``git rev-parse
-    --show-toplevel`` raise ``CalledProcessError`` the way
-    ``check=True`` would, which is how the local git work is failed
-    while both ``gh`` futures are in flight.
+    ``raise_on`` names the calls that raise: the GraphQL read (``"issue"``), its fallback, the lookup of the pull
+    request; a sequence is what lets one case raise from both.
+    ``git_root_fails`` makes the lookup of the top directory
+    raise git's ``CalledProcessError``, which is how the local git work
+    is failed while both ``gh`` futures are in flight.
 
     The recorder is written from both pool workers and the main thread, so
     it is guarded by an internal lock; all assertions on it must be
     order-independent.
     """
     assert not isinstance(raise_on, str), "raise_on takes a sequence, e.g. ('issue',)"
-    unsupported = set(raise_on) - {"issue", "pr", "fallback"}
-    assert not unsupported, f"unsupported raise_on target(s): {sorted(unsupported)}"
-    codes = gh_rc or {}
+    _ROOT[:] = [None if git_root_fails else repo_root]
+    github = FakeGitHub(**switches)
+    keys = {
+        "issue": ("read", GH_ISSUE_BOOM),
+        "fallback": ("issue view:title,labels,body", GH_FALLBACK_BOOM),
+        "pr": (f"prs:{branch}", GH_PR_BOOM),
+    }
+    github.answers |= {key: [RuntimeError(boom)] for key, boom in (keys[target] for target in raise_on)}
+    github.add_pr(branch, 7)
+    issue = int(branch.rpartition("_")[2]) if "_" in branch else 0
+    blocked_by = [number for number, *_ in blockers]
+    github.add(issue, title=title, labels=list(labels), body=body, parent=parent, blocked_by=blocked_by)
+    for number, state, *repo in blockers:
+        github.add(number, title=f"Blocker {number}", state=state, repo=repo[0] if repo else REPO)
+    if parent is not None:
+        github.add(parent, labels=list(parent_labels))
+    if documents is not None:
+        github.add_pr(f"SMP-{parent}-docs", 9, **documents)
     recorder: list[_Call] = []
     lock = threading.Lock()
 
@@ -129,73 +148,18 @@ def _make_fake_run(
         capture: bool = True,
         cwd: str | None = None,
         stdin: int | None = None,
+        timeout: float | None = None,
     ) -> subprocess.CompletedProcess[str]:
         with lock:
             recorder.append(_Call(list(cmd), stdin))
         head = cmd[:3]
         if head == GIT_BRANCH:
             return _completed(cmd, f"{branch}\n" if branch else "")
-        if head == GIT_ROOT:
-            if git_root_fails:
-                raise subprocess.CalledProcessError(128, cmd)
-            return _completed(cmd, f"{repo_root}\n")
-        if barrier is not None and cmd[0] == "gh":
+        if head not in (GH_ISSUE, GH_ISSUE_FALLBACK, GH_PR):
+            raise AssertionError(f"unexpected command: {cmd}")
+        if barrier is not None:
             barrier.wait()
-        if head == GH_ISSUE:
-            if "issue" in raise_on:
-                raise RuntimeError(GH_ISSUE_BOOM)
-            # One GraphQL call returns the issue with its links.
-            node = {
-                "number": int(next(a for a in cmd if a.startswith("number=")).removeprefix("number=")),
-                "title": title,
-                "body": body,
-                "repository": {"nameWithOwner": REPO},
-                "labels": {"nodes": [{"name": name} for name in labels]},
-                "parent": None
-                if parent is None
-                else {
-                    "number": parent,
-                    "state": "OPEN",
-                    "labels": {"nodes": [{"name": name} for name in parent_labels]},
-                    "repository": {"nameWithOwner": REPO},
-                },
-                "blockedBy": {
-                    "nodes": [
-                        {
-                            "number": b[0],
-                            "title": f"Blocker {b[0]}",
-                            "state": b[1],
-                            "stateReason": None,
-                            "closedAt": None,
-                            "repository": {"nameWithOwner": REPO},
-                        }
-                        for b in blockers
-                    ]
-                },
-            }
-            answer = graphql_answer
-            if answer is None:
-                answer = json.dumps({"data": {"repository": {"issue": node}}})
-            return _completed(cmd, f"{answer}\n", returncode=codes.get("issue", 0))
-        if head == GH_ISSUE_FALLBACK:
-            assert _json_field(cmd) == "title,labels,body", cmd
-            if "fallback" in raise_on:
-                raise RuntimeError(GH_FALLBACK_BOOM)
-            issue_json = json.dumps(
-                {
-                    "title": title,
-                    "labels": [{"name": name} for name in labels],
-                    "body": body,
-                }
-            )
-            return _completed(cmd, f"{issue_json}\n", returncode=codes.get("fallback", 0))
-        if head == GH_PR and cmd[cmd.index("--head") + 1].endswith("-docs"):
-            return _completed(cmd, documents_pr, returncode=codes.get("documents", 0))
-        if head == GH_PR:
-            if "pr" in raise_on:
-                raise RuntimeError(GH_PR_BOOM)
-            return _completed(cmd, PR_JSON, returncode=codes.get("pr", 0))
-        raise AssertionError(f"unexpected command: {cmd}")
+        return github(cmd, check=check, cwd=cwd, stdin=stdin)
 
     return fake_run, recorder
 
@@ -272,6 +236,7 @@ def test_stdout_is_byte_identical(
         "open_blockers": [],
         "links_state": "github",
         "epic": None,
+        "pr_lookup": "github",
     }
     assert capsys.readouterr().out == json.dumps(expected, indent=2) + "\n"
 
@@ -319,6 +284,7 @@ def test_stdout_is_byte_identical_labelled_task(
         "open_blockers": [],
         "links_state": "github",
         "epic": None,
+        "pr_lookup": "github",
     }
     assert capsys.readouterr().out == json.dumps(expected, indent=2) + "\n"
 
@@ -438,6 +404,7 @@ def test_guard_combinations(
     if want_pr_head is None:
         assert pr_calls == []
         assert ctx["pr_number"] is None
+        assert ctx["pr_lookup"] == ""
         assert ctx["pr_url"] == ""
     else:
         assert len(pr_calls) == 1
@@ -454,21 +421,21 @@ def test_guard_combinations(
 
 
 @pytest.mark.parametrize(
-    ("gh_rc", "raise_on"),
+    ("refuse", "raise_on"),
     [
         # A failing GraphQL read falls back to `gh issue view`, so
         # "the title degrades" now needs both calls to fail.
-        pytest.param({"issue": 1, "fallback": 1}, (), id="title-fails"),
-        pytest.param({"pr": 1}, (), id="pr-fails"),
-        pytest.param(None, ("issue",), id="title-raises"),
-        pytest.param({"issue": 1}, ("fallback",), id="fallback-raises"),
+        pytest.param({"read", "issue view"}, (), id="title-fails"),
+        pytest.param({"pr list"}, (), id="pr-fails"),
+        pytest.param(set(), ("issue",), id="title-raises"),
+        pytest.param({"read"}, ("fallback",), id="fallback-raises"),
     ],
 )
 def test_gh_failure_paths(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
-    gh_rc: dict[str, int] | None,
+    refuse: set[str],
     raise_on: Sequence[RaiseTarget],
 ) -> None:
     """A failing ``gh`` degrades its own field; a raising one still issues both calls.
@@ -484,7 +451,7 @@ def test_gh_failure_paths(
 
     import utils  # type: ignore[import-not-found]
 
-    fake_run, recorder = _make_fake_run(branch="SMP_42", repo_root=tmp_path, gh_rc=gh_rc, raise_on=raise_on)
+    fake_run, recorder = _make_fake_run(branch="SMP_42", repo_root=tmp_path, refuse=refuse, raise_on=raise_on)
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr("sys.argv", ["context.py"])
 
@@ -498,15 +465,16 @@ def test_gh_failure_paths(
     _run_main(monkeypatch, [])
     ctx = json.loads(capsys.readouterr().out)
 
-    codes = gh_rc or {}
-    assert ctx["title"] == ("" if codes.get("issue") else "Fake title")
-    if codes.get("issue"):
+    assert ctx["title"] == ("" if "read" in refuse else "Fake title")
+    if "read" in refuse:
         # Both reads failed — the links are unknown, never "not blocked".
         assert ctx["open_blockers"] is None
         assert ctx["parent"] is None
         assert ctx["parent_story"] == ""
         assert ctx["links_state"] == "unknown"
-    if codes.get("pr"):
+    # A lookup that failed is never read as "no pull request".
+    assert ctx["pr_lookup"] == ("unknown" if "pr list" in refuse else "github")
+    if "pr list" in refuse:
         assert ctx["pr_number"] is None
         assert ctx["pr_url"] == ""
     else:
@@ -639,6 +607,7 @@ def test_caller_side_interrupt_is_not_settled_as_a_worker_outcome(worker_failed:
 # ---------------------------------------------------------------------------
 
 LINK_KEYS = ["parent", "parent_story", "open_blockers", "links_state", "epic"]
+LAST_KEY = "pr_lookup"
 
 
 def _context(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **fake_kwargs: object) -> tuple[dict, list[_Call]]:
@@ -659,7 +628,7 @@ def test_native_links_are_emitted(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     ctx, recorder = _context(monkeypatch, tmp_path, parent=467, blockers=[(471, "OPEN")], body="brief")
 
     keys = list(ctx)
-    assert keys[keys.index("lane") + 1 :] == LINK_KEYS
+    assert keys[keys.index("lane") + 1 :] == [*LINK_KEYS, LAST_KEY]
     assert ctx["parent"] == 467
     assert ctx["parent_story"] == str(stories / "SMP-467.story.md")
     assert ctx["open_blockers"] == [471]
@@ -680,13 +649,21 @@ def test_parent_without_story_gives_empty_parent_story(monkeypatch: pytest.Monke
 
 
 DOCUMENTS_PR = "https://github.com/acme/sample/pull/9"
+LEDGER_FILE = "docs/epics/SMP-467/ledger.json"
+
+
+DOCUMENTS_KEY = "prs:SMP-467-docs"
+
+
+def _documents_pr(*paths: str) -> dict[str, Any]:
+    """An open pull request of the documents that changes ``paths``."""
+    return {"documents": {"url": DOCUMENTS_PR, "headRefOid": "a" * 40, "files": [{"path": path} for path in paths]}}
 
 
 def test_the_parent_is_an_epic(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The epic, its documents and the ref to read them on: the remote's base, never the worktree's copy."""
     ctx, recorder = _context(monkeypatch, tmp_path, parent=467, parent_labels=["scale:epic", "kind:feature"])
 
-    assert list(ctx)[-1] == "epic"
     assert ctx["epic"] == {
         "issue": 467,
         "documents": "docs/epics/SMP-467",
@@ -699,26 +676,32 @@ def test_the_parent_is_an_epic(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
 
 
 @pytest.mark.parametrize(
-    ("answer", "code", "waiting"),
+    ("world", "waiting"),
     [
-        pytest.param(json.dumps([{"number": 9, "url": DOCUMENTS_PR}]), 0, DOCUMENTS_PR, id="open"),
-        pytest.param("[]", 0, None, id="none"),
-        pytest.param("", 1, "unknown", id="gh-fails"),
-        pytest.param("not json", 0, "unknown", id="unreadable"),
+        pytest.param(
+            _documents_pr(LEDGER_FILE), {"url": DOCUMENTS_PR, "head": "a" * 40, "ledger_only": True}, id="ledger"
+        ),
+        pytest.param(
+            _documents_pr("docs/epics/SMP-467/README.md", LEDGER_FILE),
+            {"url": DOCUMENTS_PR, "head": "a" * 40, "ledger_only": False},
+            id="another-document-too",
+        ),
+        pytest.param({}, None, id="none"),
+        pytest.param({"refuse": {DOCUMENTS_KEY}}, "unknown", id="gh-fails"),
+        pytest.param({"answers": {DOCUMENTS_KEY: [(0, "not json", "")]}}, "unknown", id="unreadable"),
         # Anyone may open one from a fork, on a branch of the same name: it is no document of the epic.
-        pytest.param(json.dumps([{"number": 9, "url": DOCUMENTS_PR, "isCrossRepository": True}]), 0, None, id="fork"),
+        pytest.param({"documents": {"url": DOCUMENTS_PR, "isCrossRepository": True}}, None, id="fork"),
     ],
 )
 def test_a_waiting_document_is_said(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: str, code: int, waiting: str | None
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, world: dict[str, Any], waiting: dict[str, Any] | str | None
 ) -> None:
     ctx, _recorder = _context(
         monkeypatch,
         tmp_path,
         parent=467,
         parent_labels=["scale:epic"],
-        documents_pr=answer,
-        gh_rc={"documents": code},
+        **world,
     )
     assert ctx["epic"]["waiting"] == waiting
 
@@ -728,6 +711,15 @@ def test_open_blockers_are_sorted_and_closed_ones_dropped(monkeypatch: pytest.Mo
 
     assert ctx["open_blockers"] == [3, 9]
     assert ctx["links_state"] == "github"
+
+
+def test_an_open_blocker_of_another_repository_is_listed_with_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    ctx, _recorder = _context(
+        monkeypatch, tmp_path, blockers=[(901, "OPEN", "acme/library"), (900, "CLOSED", "acme/library"), (3, "OPEN")]
+    )
+    assert ctx["open_blockers"] == [3, "acme/library#901"]
 
 
 def test_issue_without_links(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -750,7 +742,7 @@ def test_unreadable_links_fall_back_to_issue_view(
         title="Real title",
         body="Real body\n\n- Born from: #467\n- Blocked by: #471",
         labels=["kind:feature", "target:factory"],
-        gh_rc={"issue": 1},
+        refuse={"read"},
     )
     monkeypatch.setattr(utils, "run", fake_run)
 
@@ -784,7 +776,7 @@ def test_a_link_github_does_not_show_makes_the_links_unknown(monkeypatch: pytest
         }
     )
 
-    ctx, _recorder = _context(monkeypatch, tmp_path, graphql_answer=answer)
+    ctx, _recorder = _context(monkeypatch, tmp_path, read_answer=answer)
 
     assert ctx["open_blockers"] is None
     assert ctx["links_state"] == "unknown"
@@ -816,4 +808,4 @@ def test_another_prefix_finds_its_story(
     out = json.loads(raw)
     assert out["issue"] == 7
     assert out["story_file"].endswith("docs/stories/ZZ-7.story.md")
-    assert leaked_prefixes(raw, exempt=True) == []
+    assert leaked_prefixes(raw) == []

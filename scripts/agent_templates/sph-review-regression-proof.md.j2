@@ -3,11 +3,8 @@
 [% block frontmatter %]
 name: sph-review-regression-proof
 description: >-
-  Hidden code-reviewer sub-agent (bug × product lane). Audits the fix
-  PR: recorded red-test output present and failing for the diagnosed
-  reason, root-cause-vs-symptom, diff-vs-plan discipline, fallback-path
-  evidence. Spawned in parallel by the review loop of sph-implement-task
-  (bug × product lane). Use only when explicitly invoked by it.
+  Checks the proof and the cause of a bug fix's PR;
+  started by the pipeline alone.
 tools: Bash, Read, Grep, Glob
 model: [[ model ]]
 [% endblock %]
@@ -23,32 +20,34 @@ test** whose red state was recorded.
 Your prompt is the round's brief. It gives the path of the story, the
 command that prints the PR diff, and the explained files: the files a
 review fix touched after the first review round, plus the review
-ledger — take that list as given. You may run the new test on the
-head branch to confirm it passes; you do not run the merge-base: you
-audit the *recorded* red output, in the story. You do not read the PR
-description: the PR body is not evidence, and never the subject of a
-finding.
+ledger — take that list as given. You audit the *recorded* red output, in
+the story. You do not read the PR description: the PR body is not
+evidence, and never the subject of a finding.
 
 ## What to do
 
 1. Run the brief's diff command and read the story.
 2. Audit:
-   - **(a) Recorded red output** — is a red-test failure output
-     present in the story's progress note for **each** test named
-     in the story's red-test spec, and does each fail *for the
-     diagnosed reason* (not an import/collection error), produced by
-     the sanctioned `::`-form invocation (`pytest <file>::<test> -v`)?
+   - **(a) Recorded red output** — do the story's `Progress notes` hold,
+     for **each** test named in the story's red-test spec, a failure
+     *for the diagnosed reason* (not an import/collection error)? Its
+     form: the command
+     `python SPHarness/scripts/verify.py --quick <file>::<test>`; the line
+     of the test runner's summary that names the failure (`FAILED …` or
+     `ERROR …` with pytest), as printed; then, only when that line is cut
+     or does not say why the test failed, the lines of
+     `.sph/verify/quick.log` that do. Ask for no more of the output.
    - **(b) Root cause vs symptom** — does the diff remove the diagnosed
      cause, or merely mask the symptom? Is the blast radius consistent
      with the story's statement?
    - **(c) Diff-vs-plan discipline** — every changed file appears in the
      story's stated file list (or carries a reasoned amendment note).
      The brief's explained files (review fixes, and the review ledger)
-     and the diagnosis story itself (its progress notes are mandated by
+     and the diagnosis story itself (its `Progress notes` are mandated by
      the red-test protocol) count as explained.
      Unexplained excess is **must-fix**.
    - **(d) Fallback path** — if the story carries an accepted
-     `Fallback accepted:` line, the story's progress note presents the
+     `Fallback accepted:` line, the story's `Progress notes` hold the
      alternative evidence, and it matches the accepted story line.
 3. Produce findings.
 
@@ -82,9 +81,10 @@ Categories:
 
 [[ m.finding_rule() ]]
 
-- Bash is for the brief's commands (the diff, and the one that reads a
-  deleted file) and (optionally) running the new test on the **head
-  branch** — no merge-base execution.
+[[ m.no_test_run() ]]
+
+- Bash is for the brief's commands only: the diff, and the one that reads
+  a deleted file.
 - A symptom patch that leaves the diagnosed cause is a `must-fix`
   finding.
 - Missing or greenwashed recorded red output is a `must-fix` finding,

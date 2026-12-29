@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import sys
 from pathlib import Path
 
 import pytest
@@ -23,9 +24,12 @@ def _imports(tree: ast.Module) -> set[str]:
 
 def _project_modules(root: Path) -> set[str]:
     """What a module of the project ``root`` is imported by: the repository's top-level packages but the harness's, and
-    the modules of its ``scripts/``."""
-    packages = {path.parent.name for path in root.glob("*/__init__.py")} - {HARNESS_DIR.name}
-    return packages | {path.stem for path in (root / "scripts").glob("*.py")}
+    the modules of its ``scripts/``. A name that the harness's scripts or Python have too is not the project's: Python
+    finds theirs first."""
+    theirs = {path.stem for path in HARNESS_SCRIPTS.glob("*.py")} | sys.stdlib_module_names
+    theirs |= {path.parent.name for path in HARNESS_SCRIPTS.glob("*/__init__.py")} | {HARNESS_DIR.name}
+    packages = {path.parent.name for path in root.glob("*/__init__.py")}
+    return (packages | {path.stem for path in (root / "scripts").glob("*.py")}) - theirs
 
 
 def test_no_harness_module_or_test_imports_the_project() -> None:
@@ -47,3 +51,17 @@ def test_the_import_scan_sees_an_import(tmp_path: Path) -> None:
     assert _project_modules(tmp_path) == {"gate", "library"}
     source = "import gate\nfrom gate import x\nfrom a.b import c\nfrom .library import d\n"
     assert _imports(ast.parse(source)) == {"gate", "a"}
+
+
+def test_a_project_module_named_like_one_of_the_harness_or_of_python_is_no_import(tmp_path: Path) -> None:
+    """Python finds the harness's own module, or its own, first: the project's is never the one imported."""
+    for path in (
+        "scripts/gate.py",
+        "scripts/utils.py",
+        "scripts/json.py",
+        "models/__init__.py",
+        "launchers/__init__.py",
+    ):
+        (tmp_path / path).parent.mkdir(exist_ok=True)
+        (tmp_path / path).touch()
+    assert _project_modules(tmp_path) == {"gate"}

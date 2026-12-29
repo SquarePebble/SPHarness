@@ -12,14 +12,11 @@ For a follow-up (the alignment check), only on the user's yes, and for
 the Iceberg issue of a bug.
 
 The title goes in single quotes (a `'` inside it is written `'\''`) and
-the body in a quoted heredoc, so that the shell expands neither
+the body in a temporary file, so that the shell expands neither
 backticks, `$` nor quotes:
 
 ```bash
-python SPHarness/scripts/create_issue.py --title '<title>' --labels "<labels>" --parent <N> --blocked-by <M> --body "$(cat <<'ISSUE_BODY'
-<body>
-ISSUE_BODY
-)"
+python SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "<labels>" --parent <N> --blocked-by <M>
 ```
 
 `--parent <N>` makes it a sub-issue of the task. Drop `--blocked-by <M>`
@@ -46,7 +43,7 @@ number in the story. Before filing, look for it:
 
 - **a follow-up** — an open issue with that exact title whose body opens
   with `Follow-up of <prefix>-<N>`:
-  `gh issue list --state open --search "\"<title>\" in:title" --json number,title,body`
+  `gh issue list --state open --search '"<title>" in:title' --json number,title,body`
 - **the Iceberg issue** — an open issue whose body holds
   `Supersedes #<N>`, with exactly that number; not by title, which a
   re-run may word differently:
@@ -59,33 +56,32 @@ another task — is ignored.
 
 ## Leaving a bug without a fix
 
-`sph-diagnose-task` ends without a fix in two cases. Both offer the
-finish ("Finish the task? It removes the worktree and the remote
-branch."), run as an `sph-finish-task` sub-agent on the user's yes, which
-then only cleans up.
+`sph-diagnose-task` ends without a fix in two cases. Both abandon the task, as
+`/sph-abandon-task` does: its question, which says what is lost, takes the place of
+"Finish the task?". A fix may already have been tried, the user coming back to
+diagnose after its review: its pull request, when it is open, is named in the
+question and closed unmerged.
 
 - **Superseded** — the Iceberg issue replaces this bug. Close this issue
-  with a comment that links the superseding one
-  (`gh issue close <N> --comment "…"`). The superseding issue's body is
-  the durable record of the diagnosis.
+  as not planned, with a comment that links the superseding one
+  (`gh issue close <N> --reason 'not planned' --comment '<the comment>'`, a `'` in
+  it written `'\''`). The superseding issue's body is the durable record of the
+  diagnosis.
 - **No defect, or cannot diagnose** — works as intended, a duplicate, or
-  the evidence is exhausted. The user decides: close the issue, with the
-  rationale as its comment, or leave it open, awaiting evidence. Either
+  the evidence is exhausted. The user decides: close the issue, by the same
+  command, with the rationale as its comment, or leave it open, awaiting evidence
+  (`--keep-issue`, so that the question does not ask it again). Either
   way, first post the diagnosis so far as an issue comment: cleanup
   removes the worktree that holds the story.
 
-**An open fix PR.** A fix may already have been tried, the user coming
-back to diagnose after its review. Run `python SPHarness/scripts/context.py`:
-when `pr_number` is not null, close that PR before offering the finish —
-`gh pr close <pr_number> --comment "superseded — see issue"` — because
-`finish-task` merges an open PR as soon as its CI is green. If the close
-fails, tell the user that the PR is still open and would be merged, and
-stop before offering the finish.
-
 **The commit.** When no story was written (an early exit), skip the
 commit: the issue comment, or the superseding issue, is the record. The
-line printed before the finish offer is then
+line printed before the abandon is then
 `✅ Diagnosis posted to the issue (no story file).`
+
+**Always as not planned.** Closed as completed, the issue would say that a pull
+request fixed it: when an earlier one of the same branch was merged, the abandon
+would take it for the task's, and refuse.
 
 ## Finalize before a review
 
@@ -95,7 +91,14 @@ words, to finalize without a review. Then, in this order:
 
 1. write a row of the story's `Decisions` saying that the user skipped
    the review;
-2. write a section `## Review skipped` in the review record, ending with
-   its `story_hash:` line — the output of `git hash-object` on the story
-   once the row is in it;
-3. go on to the alignment check.
+2. record it, once the row is in the story, whether or not a round or a
+   check is open:
+
+   ```bash
+   python SPHarness/scripts/plan_review.py note --issue <N> --review-skipped <<'SKIPPED'
+   <what the user said>
+   SKIPPED
+   ```
+
+3. do its `next`: the alignment check, or first the question about a
+   finding still open.

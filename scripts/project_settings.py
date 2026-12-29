@@ -2,7 +2,7 @@
 
 Two files. Where they are read depends on what the read is for: a read
 that describes a tree's own files (``paths``; the check of the project's
-traces, ``project_traces.py``; the prefix guard) reads those of that tree; every
+traces, ``project_traces.py``) reads those of that tree; every
 other read, those of the **main checkout**, never a worktree's copy
 (which may be at an older commit):
 
@@ -44,16 +44,33 @@ key the pipeline does not know is ignored. These keys are read:
   an epic run at once, and whether a phase may run on a stronger model
   than the session that leads it; read by :func:`epic_tasks_at_once` and
   :func:`epic_stronger_model` from either file, the local one first.
-- ``epic_phases``: how the phases of an epic run, ``"sessions"`` (each a
+- ``epic_phases``: how the phases that a session leads run, of an epic or
+  of a task alone, ``"sessions"`` (each a
   background session) or ``"processes"`` (each a ``claude -p`` process);
   read by :func:`epic_phases` from either file, the local one first.
+- ``phase_context_limit``: the size, in tokens, near which Claude Code
+  may summarise the conversation of a phase, or ``false``; read by
+  :func:`phase_context_limit` from either file, the local one first.
+- ``epic_context_limit``: the size, in tokens, from which the session
+  that leads an epic tells its user to start it afresh, or ``false``;
+  read by :func:`epic_context_limit` from either file, the local one
+  first.
+- ``tests_in``: where the tests run before a commit, ``"machine"`` or
+  ``"docker"``; read by :func:`tests_in` from either file, the local one
+  first.
+- ``gate_runs_at_once``: how many heavy runs of the gate go at once on the
+  machine; read by :func:`gate_runs_at_once` from either file, the local
+  one first.
 
-The lookup of a directory's main checkout (:func:`main_checkout_of`)
-lives here too; ``utils.py`` re-exports it. The user's doc is
+Where a directory is in git lives here too, and ``utils.py`` re-exports
+it: its main checkout (:func:`main_checkout_of`), its git directory
+(:func:`git_common_dir`), the top of its work tree (:func:`toplevel_of`),
+each asked once per run, and the repository's worktrees
+(:func:`listed_worktrees`), asked at each call. The user's doc is
 ``SPHarness/docs/settings.md``.
 
-Standard library only, and no sibling import: ``task_names.py`` imports
-this module.
+Standard library only, and one sibling import, ``processes``, which has
+none: ``task_names.py`` imports this module.
 """
 
 from __future__ import annotations
@@ -64,11 +81,19 @@ import re
 import subprocess
 from collections.abc import Callable, Collection
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
+
+import processes  # type: ignore[import-not-found]
 
 DEFAULT_WORKTREES_DIR = "../{project}-worktrees"
 DEFAULT_EPIC_TASKS_AT_ONCE = 3
 EPIC_PHASES = ("sessions", "processes")
+DEFAULT_EPIC_CONTEXT_LIMIT = 400_000
+TESTS_PLACES = ("machine", "docker")
+DEFAULT_GATE_RUNS_AT_ONCE = 1
+# The smallest size of a conversation that a setting may name. Claude Code takes no smaller one: it ignores it without a
+# word; and a session that leads an epic is about there before any work.
+MIN_CONTEXT_LIMIT = 100_000
 
 # The base branch of a project whose settings name none, and the branches never taken for a task branch.
 DEFAULT_BASE_BRANCH = "main"
@@ -119,7 +144,7 @@ def project_prefix(main: str | Path) -> str:
     """The prefix the settings of the tree ``main`` give; runs no git command.
 
     ``main`` is the main checkout for every read that names a task, the
-    tree it checks for the check of the traces and the prefix guard.
+    tree it checks for the check of the traces.
 
     Raises :class:`SettingsError`, whose message starts with the file's
     path, when ``.sph/settings.json`` cannot be read, decoded or parsed,
@@ -291,13 +316,23 @@ def reviewer_api_key_helper(main: str | Path) -> str | None:
 
 def epic_tasks_at_once(main: str | Path) -> int:
     """How many tasks of an epic run at once, 1 or more; raises what :func:`_either` raises."""
+    return _count(main, "epic_tasks_at_once", DEFAULT_EPIC_TASKS_AT_ONCE)
+
+
+def gate_runs_at_once(main: str | Path) -> int:
+    """How many heavy runs of the gate go at once on the machine, 1 or more; raises what :func:`_either` raises."""
+    return _count(main, "gate_runs_at_once", DEFAULT_GATE_RUNS_AT_ONCE)
+
+
+def _count(main: str | Path, key: str, default: int) -> int:
+    """The whole number from 1 that ``key`` gives; raises what :func:`_either` raises."""
 
     def problem(value: object) -> str | None:
         if isinstance(value, int) and not isinstance(value, bool) and value >= 1:
             return None
-        return f"epic_tasks_at_once must be a whole number from 1, not {json.dumps(value)}"
+        return f"{key} must be a whole number from 1, not {json.dumps(value)}"
 
-    return int(_either(main, "epic_tasks_at_once", DEFAULT_EPIC_TASKS_AT_ONCE, problem))
+    return int(_either(main, key, default, problem))
 
 
 def epic_stronger_model(main: str | Path) -> bool:
@@ -315,13 +350,48 @@ def epic_stronger_model(main: str | Path) -> bool:
 def epic_phases(main: str | Path) -> str:
     """How the phases of an epic run, one of :data:`EPIC_PHASES`, the first by default; raises what :func:`_either`
     raises."""
+    return _one_of(main, "epic_phases", EPIC_PHASES)
+
+
+def tests_in(main: str | Path) -> str:
+    """Where the tests run before a commit, one of :data:`TESTS_PLACES`, the first by default; raises what
+    :func:`_either` raises."""
+    return _one_of(main, "tests_in", TESTS_PLACES)
+
+
+def _one_of(main: str | Path, key: str, values: tuple[str, ...]) -> str:
+    """The one of ``values`` that ``key`` gives, the first by default; raises what :func:`_either` raises."""
 
     def problem(value: object) -> str | None:
-        if value in EPIC_PHASES:
+        if value in values:
             return None
-        return f"epic_phases must be {' or '.join(json.dumps(one) for one in EPIC_PHASES)}, not {json.dumps(value)}"
+        return f"{key} must be {' or '.join(json.dumps(one) for one in values)}, not {json.dumps(value)}"
 
-    return str(_either(main, "epic_phases", EPIC_PHASES[0], problem))
+    return str(_either(main, key, values[0], problem))
+
+
+def phase_context_limit(main: str | Path) -> int | None:
+    """The size, in tokens, near which Claude Code may summarise the conversation of a phase; ``None``, no limit of the
+    harness's, for ``false`` as with no key. Raises what :func:`_either` raises."""
+    return _context_limit(main, "phase_context_limit", False)
+
+
+def epic_context_limit(main: str | Path) -> int | None:
+    """The size, in tokens, from which the session that leads an epic tells its user to start it afresh; ``None`` for
+    ``false``, which switches that off. Raises what :func:`_either` raises."""
+    return _context_limit(main, "epic_context_limit", DEFAULT_EPIC_CONTEXT_LIMIT)
+
+
+def _context_limit(main: str | Path, key: str, default: int | bool) -> int | None:
+    """The size of a conversation that ``key`` gives; ``None`` for ``false``. Raises what :func:`_either` raises."""
+
+    def problem(value: object) -> str | None:
+        # ``True`` is an ``int`` in Python.
+        if value is False or (isinstance(value, int) and value is not True and value >= MIN_CONTEXT_LIMIT):
+            return None
+        return f"{key} must be a whole number from {MIN_CONTEXT_LIMIT}, or false, not {json.dumps(value)}"
+
+    return _either(main, key, default, problem) or None
 
 
 def _either(main: str | Path, key: str, default: Any, problem: Callable[[Any], str | None]) -> Any:
@@ -374,7 +444,7 @@ def base_problem(value: object) -> str | None:
         return f"a base branch has at most {_BASE_MAX} characters: {value}"
     if not _is_path(value):  # a NUL or a lone surrogate, which no git argument can hold
         return f"a base branch cannot hold a NUL or a lone surrogate: {json.dumps(value)}"
-    result = subprocess.run(["git", "check-ref-format", "--branch", value], capture_output=True, text=True, check=False)
+    result = processes.run(["git", "check-ref-format", "--branch", value], check=False)
     if result.returncode != 0 or result.stdout.strip() != value:
         return f"not a valid branch name: {value}"
     return None
@@ -460,48 +530,95 @@ def _resolve(main: str | Path, value: str) -> Path:
     return Path(os.path.normpath(os.path.join(root, path)))
 
 
+class Worktree(NamedTuple):
+    """A worktree that git lists: its ``path`` as git writes it, and its ``branch``, ``None`` when detached."""
+
+    path: Path
+    branch: str | None
+
+
+# What :func:`_remembered` keeps for the process: the place found, by lookup and by resolved directory.
+_PLACES: dict[tuple[str, str], Path] = {}
+
+
+def _remembered(lookup: str, path: str | Path, ask: Callable[[], Path | None]) -> Path | None:
+    """The answer of ``ask``, asked once per run for ``path``: the place of a directory in git does not change during
+    one. A failure is not kept, and the answer kept for a directory that no longer exists is not given."""
+    try:
+        where = os.path.realpath(path)
+    except OSError:  # a relative path, from a directory that is gone
+        return ask()
+    known = _PLACES.get((lookup, where))
+    if known is not None and os.path.isdir(where):
+        return known
+    found = ask()
+    if found is not None:
+        _PLACES[lookup, where] = found
+    return found
+
+
 def git_common_dir(path: Path) -> Path | None:
-    """The git common dir of the repository ``path`` is in (``<main>/.git``), or ``None``.
+    """The git common dir of the repository ``path`` is in (``<main>/.git``), or ``None``; asked once per run.
 
     ``None`` when git fails — a ``path`` that does not exist or is outside
     any repository included. ``git -C`` names the directory, so
-    no ``cwd=``: the caller's own directory may already be gone. Calls
-    :func:`subprocess.run` directly.
+    no ``cwd=``: the caller's own directory may already be gone.
     """
-    result = subprocess.run(
-        ["git", "-C", str(path), "rev-parse", "--git-common-dir"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0 or not result.stdout.strip():
-        return None
-    common = Path(result.stdout.strip())
-    if not common.is_absolute():
-        common = path / common
-    return Path(os.path.realpath(common))
+
+    def ask() -> Path | None:
+        result = processes.run(["git", "-C", str(path), "rev-parse", "--git-common-dir"], check=False)
+        if result.returncode != 0 or not result.stdout.strip():
+            return None
+        common = Path(result.stdout.strip())
+        if not common.is_absolute():
+            common = path / common
+        return Path(os.path.realpath(common))
+
+    return _remembered("git directory", path, ask)
 
 
 def main_checkout_of(path: str | Path) -> Path | None:
-    """The main checkout of the repository ``path`` is in, resolved; else ``None`` (git fails).
+    """The main checkout of the repository ``path`` is in, resolved; else ``None`` (git fails); asked once per run.
 
-    The first worktree ``git worktree list --porcelain`` gives, as the setup
+    The first worktree of :func:`listed_worktrees`, as the setup
     and the finish find it: in a ``--separate-git-dir`` layout the parent of
     the git common dir is not the main checkout.
-    ``git -C`` names the directory, so no ``cwd=``.
     """
-    result = subprocess.run(
-        ["git", "-C", str(path), "worktree", "list", "--porcelain"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        return None
-    for line in result.stdout.splitlines():
-        if line.startswith("worktree "):
-            return Path(os.path.realpath(line.removeprefix("worktree ")))
-    return None
+
+    def ask() -> Path | None:
+        try:
+            listed = listed_worktrees(path)
+        except subprocess.CalledProcessError:
+            return None
+        return Path(os.path.realpath(listed[0].path)) if listed else None
+
+    return _remembered("main checkout", path, ask)
+
+
+def toplevel_of(path: str | Path) -> Path:
+    """The top directory of the work tree ``path`` is in, as git writes it; asked once per run. Raises
+    ``subprocess.CalledProcessError``, with git's code and its error text, when git fails."""
+
+    def ask() -> Path:
+        return Path(processes.run(["git", "-C", str(path), "rev-parse", "--show-toplevel"]).stdout.strip())
+
+    found = _remembered("top directory", path, ask)
+    assert found is not None  # ``ask`` gives a path, or raises
+    return found
+
+
+def listed_worktrees(path: str | Path) -> list[Worktree]:
+    """The worktrees that git lists in the repository ``path`` is in, the main checkout first, whether or not their
+    directories still exist; asked at each call, for they change during a setup and a finish. Raises as
+    :func:`toplevel_of` does."""
+    listing = processes.run(["git", "-C", str(path), "worktree", "list", "--porcelain"]).stdout
+    found = []
+    for entry in listing.split("\n\n"):
+        first, *others = entry.splitlines() or [""]
+        if first.startswith("worktree "):
+            branches = [line.removeprefix("branch refs/heads/") for line in others if line.startswith("branch ")]
+            found.append(Worktree(Path(first.removeprefix("worktree ")), branches[0] if branches else None))
+    return found
 
 
 def unignored_problem(main: str | Path, directory: Path, probe: str) -> str | None:
@@ -535,13 +652,8 @@ def unignored_problem(main: str | Path, directory: Path, probe: str) -> str | No
     if inside == where:
         return f"the worktrees directory {directory} is the main checkout itself: choose another worktrees_dir"
     relative = Path(os.path.relpath(where, inside)).as_posix()
-    result = subprocess.run(
-        # "./": a leading ":" would be read as pathspec magic, even after "--".
-        ["git", "-C", root, "check-ignore", "-q", "--", f"./{relative}/{probe}"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    # "./": a leading ":" would be read as pathspec magic, even after "--".
+    result = processes.run(["git", "-C", root, "check-ignore", "-q", "--", f"./{relative}/{probe}"], check=False)
     if result.returncode == 0:
         return None
     if result.returncode == 1:

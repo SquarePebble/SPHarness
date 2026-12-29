@@ -1,13 +1,12 @@
 """What the harness puts in a project's ``.claude/settings.json``: the agents run their scripts without a prompt.
 
-The original is read, ``SPHarness/install/claude-settings.json``;
+The original is read, ``SPHarness/install/claude-settings.json``, as ``sync_project.py`` gives it;
 ``check_project.py`` says whether a project holds it.
 """
 
 from __future__ import annotations
 
 import fnmatch
-import json
 import os
 import re
 import subprocess
@@ -17,23 +16,28 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests.agents._rendered import agents_dir
+from SPHarness.tests.agents.test_prompts_match_code import agent_prompts
 from SPHarness.tests.conftest import write_harness_python, write_step
 
 # The check of the project's traces: the one script whose rules name each form it may run in.
 TRACES = "SPHarness/scripts/project_traces.py"
 
 SCRIPTS = (
+    "abandon_task.py",
     "api_mode.py",
+    "before_merge.py",
     "check_doc_drift.py",
+    "close_session.py",
     "epic_docs.py",
     "epic_ledger.py",
     "epic_session.py",
     "epic_state.py",
+    "epic_watch.py",
     "finish_task.py",
     "harness_env.py",
     "issue_links.py",
     "led_phase.py",
-    "pr_ready.py",
+    "plan_review.py",
     "review_ledger.py",
     "run_phase.py",
     "run_reviewers.py",
@@ -44,7 +48,10 @@ SCRIPTS = (
 
 
 def _settings() -> dict:
-    return json.loads((HARNESS_INSTALL / "claude-settings.json").read_text(encoding="utf-8"))
+    """As a project receives them."""
+    import sync_project  # type: ignore[import-not-found]
+
+    return sync_project.settings_original(HARNESS_INSTALL)
 
 
 def _allow() -> list[str]:
@@ -67,10 +74,14 @@ def test_the_matcher_matches_a_prefix_rule() -> None:
     assert not _allows("Bash(python SPHarness/scripts/what_next.py:*)", f"python {TRACES} --json")
 
 
-@pytest.mark.parametrize("script", ["sync_project.py", "check_project.py"])
+@pytest.mark.parametrize("script", ["adopt.py", "sync_project.py", "check_project.py"])
 def test_no_rule_allows_the_installation_by_itself(script: str) -> None:
     """With one for the sync, an agent could change the original, run it, and widen its own rights unasked."""
-    commands = [f"python SPHarness/scripts/{script}", f"python /x/SPHarness/scripts/{script} --check"]
+    commands = [
+        f"{python} {place}SPHarness/scripts/{script}{option}"
+        for python in ("python", "python3")
+        for place, option in (("", ""), ("/x/", " --check"))
+    ]
     assert [rule for rule in _allow() for command in commands if _allows(rule, command)] == []
 
 
@@ -84,13 +95,14 @@ def test_settings_allow_the_script_from_any_directory(script: str) -> None:
 
 
 def test_settings_allow_every_script_a_rendered_agent_runs() -> None:
-    """In both forms; the rules of the check of the traces are exact, and no agent runs it."""
+    """In both forms, the steps of a move included; the rules of the check of the traces are exact, and no agent runs
+    it."""
     called = {
         script
-        for path in agents_dir().glob("*.md")
-        for script in re.findall(r"\bpython SPHarness/scripts/(\w+\.py)", path.read_text(encoding="utf-8"))
+        for text in agent_prompts().values()
+        for script in re.findall(r"\bpython (?:\S*/)?SPHarness/scripts/(\w+\.py)", text)
     }
-    assert {"review_ledger.py", "setup_task.py"} <= called
+    assert {"review_ledger.py", "setup_task.py", "update_harness.py"} <= called
     allow = _allow()
     for form in ("python SPHarness/scripts/{}", "python /x/SPHarness/scripts/{}"):
         commands = [f"{form.format(script)} --flag" for script in sorted(called)]
@@ -113,6 +125,32 @@ def test_no_rule_allows_a_module_of_the_harness(command: str) -> None:
     ] == []
 
 
+def test_the_command_that_closes_a_finished_session_is_allowed(tmp_path: Path) -> None:
+    """By the script, which checks that the session is one of the task's; ``claude rm`` closes any, and takes an option
+    that drops work. The sessions can be listed, and nothing else of ``claude`` runs without asking."""
+    for command in ("claude agents", "claude agents --json", "claude agents --json --all"):
+        assert [rule for rule in _allow() if _allows(rule, command)], command
+    for command in (
+        "claude rm abcd1234",
+        "claude --bg x",
+        "claude -p x",
+        "claude agents --dangerously-skip-permissions",
+    ):
+        assert [rule for rule in _allow() if _allows(rule, command)] == [], command
+    from types import SimpleNamespace
+
+    import finish_task  # type: ignore[import-not-found]
+
+    script = tmp_path / "SPHarness" / "scripts" / "close_session.py"
+    script.parent.mkdir(parents=True)
+    script.touch()
+    worktree = tmp_path.with_name(f"{tmp_path.name}-worktrees") / "SMP_42"
+    task = SimpleNamespace(main_dir=tmp_path, work_dir=worktree, issue=42)
+    close = finish_task._close_command(task, "abcd1234")
+    assert close is not None and "close_session.py" in close
+    assert [rule for rule in _allow() if _allows(rule, close)], close
+
+
 def test_settings_allow_git_show() -> None:
     """A planner reads its parent task's story from ``main`` with ``git show``."""
     assert "Bash(git show:*)" in _allow()
@@ -132,7 +170,7 @@ MISSING = (
 EMPTY = (
     "SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py is missing"
     " — run: git submodule update --init SPHarness; when git says that the directory is not empty, move out what you want"
-    " to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness"
+    " to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness"  # wording: a message of the hooks
 )
 GUARD = (
     '[ -d "$CLAUDE_PROJECT_DIR" ] || exit 0; '
@@ -140,7 +178,7 @@ GUARD = (
     f'echo "{EMPTY}" >&2; exit 1; }}; '
     'if [ -x "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" ]; then exec "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" '
     '"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py"; fi; '
-    f'echo "{MISSING}" >&2; exit 1'
+    f'echo "{MISSING}" >&2; exit 1'  # wording: the command of the hooks, which the agents hold too
 )
 
 
@@ -231,7 +269,7 @@ def test_a_command_may_run_as_long_as_the_release_agent_waits_for_its_real_run()
     """Claude Code stops a command at its ceiling, whatever limit the agent gives it: the original raises it to at
     least the limit the release agent gives its real run, whose release step may run long."""
     release = (agents_dir() / "sph-release.md").read_text(encoding="utf-8")
-    [limit] = re.findall(r"a time limit of (\d+) ms", release)
+    [limit] = re.findall(r"\b(\d+) ms\b", release)
     assert int(_settings()["env"]["BASH_MAX_TIMEOUT_MS"]) >= int(limit)
 
 
@@ -245,6 +283,6 @@ def test_a_command_may_run_as_long_as_the_pre_commit_run_may_wait(stem: str) -> 
     prompt = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
     # The paragraph right under the block of the pre-commit run.
     [_, after] = prompt.split("python SPHarness/scripts/verify.py --commit\n```\n")
-    [limit] = re.findall(r"a time limit of (\d+) ms", after.strip().split("\n\n")[0])
+    [limit] = re.findall(r"\b(\d+) ms\b", after.strip().split("\n\n")[0])
     assert int(_settings()["env"]["BASH_MAX_TIMEOUT_MS"]) >= int(limit)
     assert int(limit) > verify_lock.WAIT_LIMIT * 1000

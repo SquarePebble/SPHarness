@@ -1,33 +1,24 @@
-#!/usr/bin/env python3
-"""Clean up a git worktree after a task is done.
+"""The removal of a git worktree, for the finish and the abandon of a task, and for the documents of an epic.
 
-Un-registers the worktree and deletes its directory — uncommitted and
-unpushed work included, which is why ``--force`` must be given: the
-caller checks for unsaved work first. The directory is removed only once
-it is proven to be a linked worktree of this repo (``remove_worktree``).
-
-Usage::
-
-    python SPHarness/scripts/cleanup_worktree.py --work-dir /path --issue 42 --force
-
-The branch is never touched (finish-task deletes the remote branch on
-its own). Project settings that cannot give the prefix stop it with exit
-2 before the removal (the JSON stop ``bad project settings``,
-its line on stderr); a directory that does not exist keeps its own
-message, checked first.
+:func:`remove_worktree` un-registers the worktree and deletes its directory,
+uncommitted and unpushed work included: the caller checks for unsaved work
+first. The directory is removed only once it is proven to be a linked worktree
+of this repo. The branch is never touched.
 """
 
 from __future__ import annotations
 
-import argparse
 import os
 import shutil
 import subprocess
 from pathlib import Path
 
-import task_names  # type: ignore[import-not-found]
-
-from utils import get_main_worktree, output_json  # type: ignore[import-not-found]
+from utils import (  # type: ignore[import-not-found]
+    get_main_worktree,
+    listed_worktrees,
+    main_checkout_of,
+    run_git,
+)
 from utils import git_common_dir as _git_common_dir  # type: ignore[import-not-found]
 
 
@@ -90,12 +81,8 @@ def remove_worktree(work_dir: Path) -> str | None:
         )
 
     error: str | None = None
-    result = subprocess.run(
-        ["git", "-C", str(main_wt), "worktree", "remove", str(work_dir), "--force"],
-        capture_output=True,
-        text=True,
-        cwd=str(main_wt),
-    )
+    # From the main checkout: git may refuse to remove the directory that it was started in.
+    result = run_git(["worktree", "remove", str(work_dir), "--force"], cwd=str(main_wt), check=False)
     if result.returncode != 0:
         error = result.stderr.strip() or f"git worktree remove exited {result.returncode}"
 
@@ -117,38 +104,26 @@ def _registered_branch(main_wt: Path, work_dir: Path) -> tuple[str, str | None]:
     ``"branch"`` (checks out ``branch``), ``"detached"``, ``"absent"`` (no
     entry for ``work_dir``) or ``"unreadable"`` (the listing itself failed).
     """
-    result = subprocess.run(
-        ["git", "-C", str(main_wt), "worktree", "list", "--porcelain"],
-        capture_output=True,
-        text=True,
-        cwd=str(main_wt),
-        check=False,
-    )
-    if result.returncode != 0:
+    try:
+        listed = listed_worktrees(main_wt)
+    except subprocess.CalledProcessError:
         return "unreadable", None
     # Compare resolved paths, not raw strings — the porcelain path and the
     # caller's ``work_dir`` can differ byte-for-byte yet name the same directory
     # (a symlinked component, ``/var`` vs ``/private/var`` on macOS, …).
     target = work_dir.resolve()
-    current: Path | None = None
-    for line in result.stdout.splitlines():
-        if line.startswith("worktree "):
-            current = Path(line[len("worktree ") :]).resolve()
-        elif current == target and line.startswith("branch "):
-            ref = line[len("branch ") :]
-            short = ref[len("refs/heads/") :] if ref.startswith("refs/heads/") else ref
-            return "branch", short
-        elif current == target and line == "detached":
-            return "detached", None
-    return "absent", None
+    found = next((worktree for worktree in listed if worktree.path.resolve() == target), None)
+    if found is None:
+        return "absent", None
+    return ("detached", None) if found.branch is None else ("branch", found.branch)
 
 
 def _main_worktree_or_fallback() -> Path:
     """The main worktree — resolved from the cwd, else from this script.
 
-    ``get_main_worktree()`` runs ``git worktree list`` in the *process cwd*. In
+    ``get_main_worktree()`` asks git in the *process cwd*. In
     the retry path the cwd is often the just-removed worktree, so it dies. Fall
-    back to running the same listing anchored at this script's own repo
+    back to asking the same of this script's own repo
     (``SPHarness/scripts/`` → repo root two levels up). If both fail, re-raise the
     original error so the caller can report it.
 
@@ -159,19 +134,10 @@ def _main_worktree_or_fallback() -> Path:
     try:
         return get_main_worktree()
     except RuntimeError, subprocess.CalledProcessError, OSError:
-        anchor = Path(__file__).resolve().parents[2]
-        result = subprocess.run(
-            ["git", "-C", str(anchor), "worktree", "list", "--porcelain"],
-            capture_output=True,
-            text=True,
-            cwd=str(anchor),
-            check=False,
-        )
-        if result.returncode == 0:
-            for line in result.stdout.splitlines():
-                if line.startswith("worktree "):
-                    return Path(line[len("worktree ") :])
-        raise
+        main_wt = main_checkout_of(Path(__file__).resolve().parents[2])
+        if main_wt is None:
+            raise
+        return main_wt
 
 
 def _abandoned_worktree_gitdir(main_wt: Path, work_dir: Path) -> bool:
@@ -215,77 +181,4 @@ def _abandoned_worktree_gitdir(main_wt: Path, work_dir: Path) -> bool:
 
 
 def _prune_worktrees(main_wt: Path) -> None:
-    subprocess.run(
-        ["git", "-C", str(main_wt), "worktree", "prune"],
-        capture_output=True,
-        text=True,
-        cwd=str(main_wt),
-        check=False,
-    )
-
-
-def _emit(work_dir: Path, *, status: str, wt_error: str | None, fields: dict, message: str) -> None:
-    """One place that writes the cleanup result JSON."""
-    output_json(
-        {
-            "status": status,
-            "worktree_path": str(work_dir),
-            "worktree_remove_error": wt_error,
-            "branch_deleted": fields.get("branch_deleted", False),
-            "branch_delete_error": fields.get("branch_delete_error"),
-            "branch_absent": fields.get("branch_absent", False),
-            "message": message,
-        }
-    )
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Clean up a git worktree.")
-    parser.add_argument("--work-dir", required=True)
-    parser.add_argument("--issue", type=int, required=True)
-    parser.add_argument(
-        "--force",
-        action="store_true",
-        required=True,
-        help="Required: the removal discards uncommitted and unpushed work.",
-    )
-    args = parser.parse_args()
-
-    work_dir = Path(args.work_dir).resolve()
-
-    if not work_dir.exists():
-        output_json(
-            {
-                "status": "error",
-                "message": f"Worktree directory does not exist: {work_dir}",
-            }
-        )
-        return
-
-    names = task_names.require_names(work_dir)
-    wt_error = remove_worktree(work_dir)
-    if wt_error and work_dir.exists():
-        _emit(
-            work_dir,
-            status="error",
-            wt_error=wt_error,
-            fields={},
-            message=f"Worktree removal failed: {wt_error}",
-        )
-        return
-    if wt_error:
-        # remove_worktree flagged an error but the directory is actually
-        # gone — prune the stale registration and report success with the
-        # error noted, rather than dead-ending on a spurious failure.
-        _prune_worktrees(_main_worktree_or_fallback())
-    _emit(
-        work_dir,
-        status="removed",
-        wt_error=wt_error,
-        fields={},
-        message=f"Worktree {names.branch(args.issue)} fully cleaned up.",
-    )
-
-
-if __name__ == "__main__":  # pragma: no cover
-    main()
+    run_git(["worktree", "prune"], cwd=str(main_wt), check=False)

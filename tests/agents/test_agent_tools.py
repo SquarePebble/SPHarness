@@ -15,6 +15,7 @@ from SPHarness.tests.agents._rendered import agents_dir
 import render_agents  # type: ignore[import-not-found]  # isort: skip
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
+PUBLISHING_TOOL = "mcp__claude-artifacts__publish_files"
 IMPLEMENT_AGENTS = ("sph-implement-task", "sph-implement-setup-task")
 # The agents that talk to the user: they hold the question tool, nobody else does.
 # Setup asks its one question too; sph-finish-task asks when run as its own
@@ -29,6 +30,7 @@ INTERACTIVE_AGENTS = (
     "sph-update-harness",
 )
 VERIFIER = "sph-review-finding-verifier"
+HELPER = "sph-review-runner"
 # Sub-agents that read the repository and must not change it.
 READ_ONLY_REVIEWERS = (
     "sph-plan-concrete-planner",
@@ -62,14 +64,30 @@ def test_question_tool_is_held_by_the_interactive_agents_only() -> None:
         assert ("AskUserQuestion" in _claude_tools(stem)) is (stem in INTERACTIVE_AGENTS), stem
 
 
-def test_artifact_tool_is_held_by_the_planners_only() -> None:
+def test_planners_hold_only_the_publishing_artifact_tool() -> None:
+    """``Artifact`` in ``tools:`` loads every tool of its server, read again on each request; a planner
+    names the one that publishes a page."""
     for stem in ALL_AGENTS:
-        assert ("Artifact" in _claude_tools(stem)) is (stem in PLANNERS), stem
+        held = {tool for tool in _claude_tools(stem) if "artifact" in tool.lower()}
+        assert held == ({PUBLISHING_TOOL} if stem in PLANNERS else set()), stem
 
 
 @pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
 def test_implement_agents_can_spawn_the_finish(stem: str) -> None:
     assert "Agent" in _claude_tools(stem)
+
+
+def test_the_finish_alone_receives_no_entry_file() -> None:
+    """It only runs a script. The other agents work from ``AGENTS.md``, which this key drops whole."""
+    assert [stem for stem in ALL_AGENTS if "omitClaudeMd" in _frontmatter(stem)] == ["sph-finish-task"]
+    assert _frontmatter("sph-finish-task")["omitClaudeMd"] is True
+
+
+def test_the_helper_starts_reviewers_and_does_nothing_else() -> None:
+    """It reads the reports and spawns: it asks nobody, runs nothing and writes nothing. No reviewer spawns."""
+    assert _claude_tools(HELPER) == {"Read", "Agent"}
+    assert HELPER in render_agents.SUBAGENTS
+    assert {stem for stem in render_agents.SUBAGENTS if "Agent" in _claude_tools(stem)} == {HELPER}
 
 
 @pytest.mark.parametrize("stem", REPO_CODE_REVIEWERS)

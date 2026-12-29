@@ -1,8 +1,8 @@
 """In-process unit tests for ``SPHarness/scripts/next_step.py``.
 
 ``test_next_step_cli.py`` runs the script as a process on its happy path, and
-holds the refusals of an empty argument. These tests hold the JSON errors of
-an unknown phase and of a phase with no model, and the sweep of a hand-off.
+holds the refusals of a bad argument. These tests hold the JSON error of
+a phase with no model, and the sweep of a hand-off.
 
 Importing ``next_step`` in-process is safe under the launcher conftest
 which adds ``SPHarness/scripts/`` to ``sys.path`` and tears it down per-test.
@@ -34,32 +34,6 @@ def _set_argv(monkeypatch: pytest.MonkeyPatch, next_cmd: str = "create-plan") ->
     )
 
 
-def test_next_step_catches_unknown_phase_error(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """``UnknownPhaseError`` is caught and JSON-formatted as exit 1."""
-    import json
-
-    import next_step  # type: ignore[import-not-found]
-    from launchers.phases import UnknownPhaseError  # type: ignore[import-not-found]
-
-    def build_payload(*_args: object, **_kwargs: object) -> dict:
-        raise UnknownPhaseError("synthetic-bad", ["a", "b"])
-
-    monkeypatch.setattr(next_step.claude_launcher, "build_payload", build_payload)
-    _set_argv(monkeypatch)
-
-    with pytest.raises(SystemExit) as excinfo:
-        next_step.main()
-    assert excinfo.value.code == 1
-
-    out = capsys.readouterr().out
-    payload = json.loads(out)
-    assert payload["error"] == "unknown phase"
-    assert payload["value"] == "synthetic-bad"
-    assert payload["known"] == ["a", "b"]
-
-
 def test_next_step_catches_model_policy_error(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: object
 ) -> None:
@@ -67,12 +41,12 @@ def test_next_step_catches_model_policy_error(
     import json
 
     import next_step  # type: ignore[import-not-found]
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     def _no_row(_lane: object, stem: str) -> str:
-        raise claude_launcher.models.ModelPolicyError(stem)
+        raise phase_launch.models.ModelPolicyError(stem)
 
-    monkeypatch.setattr(claude_launcher.models, "resolve", _no_row)
+    monkeypatch.setattr(phase_launch.models, "resolve", _no_row)
     _set_argv(monkeypatch)
     # Keep the render prelude's side effects inside tmp_path.
     argv = list(sys.argv)
@@ -85,7 +59,7 @@ def test_next_step_catches_model_policy_error(
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["error"] == "no model policy row"
-    assert payload["value"] == "sph-create-plan"
+    assert "value" not in payload
     assert "sph-create-plan" in payload["detail"]
 
 
@@ -110,7 +84,7 @@ def _sweep_returns(monkeypatch: pytest.MonkeyPatch, lines: list[str], seen: list
         seen.append(main_dir)
         return {"lines": lines, "listing_error": None}
 
-    monkeypatch.setattr(next_step.claude_launcher, "sweep", sweep)
+    monkeypatch.setattr(next_step.sweep, "sweep", sweep)
 
 
 def _main_with(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], work_dir: object) -> dict:
@@ -119,7 +93,7 @@ def _main_with(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[st
     import next_step  # type: ignore[import-not-found]
 
     monkeypatch.setattr(
-        next_step.claude_launcher, "build_payload", lambda *_a, **_k: {"launch_error": None, "message": "LAUNCH TEXT"}
+        next_step.phase_launch, "build_payload", lambda *_a, **_k: {"launch_error": None, "message": "LAUNCH TEXT"}
     )
     argv = [
         "next_step.py",
@@ -181,7 +155,7 @@ def test_an_unknown_phase_runs_no_sweep(
     monkeypatch.setattr(sys, "argv", argv)
     with pytest.raises(SystemExit) as excinfo:
         next_step.main()
-    assert excinfo.value.code == 1
+    assert excinfo.value.code == 2
     assert seen == []
 
 
@@ -195,7 +169,7 @@ def test_a_sweep_that_cannot_list_does_not_fail_the_hand_off(
 
     fake_claude.agents("{not json")
     monkeypatch.setattr(
-        next_step.claude_launcher, "build_payload", lambda *_a, **_k: {"launch_error": None, "message": "LAUNCH TEXT"}
+        next_step.phase_launch, "build_payload", lambda *_a, **_k: {"launch_error": None, "message": "LAUNCH TEXT"}
     )
     argv = [
         "next_step.py",

@@ -1,11 +1,14 @@
 """Shared utilities for the pipeline's scripts.
 
 Git, gh, story-file discovery and commit/PR plumbing. What is specific to
-Claude Code lives in :mod:`SPHarness.scripts.launchers.claude`.
+Claude Code lives in :mod:`SPHarness.scripts.launchers`.
 
 Exit codes of the scripts: 0 = success; 1 = the check failed, or the
 answer is "no"; 2 = usage or environment error (bad arguments, ``gh`` or
 git unusable). A script that departs from it says so in its docstring.
+Its error is one JSON object on stdout, ``{"error": <what failed>, "detail":
+<why, or what to do>}``, both always there
+(``SPHarness/docs/harness-files.md``, "The errors of a script").
 """
 
 from __future__ import annotations
@@ -13,15 +16,21 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
+import stat
 import subprocess
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 import task_names  # type: ignore[import-not-found]
+from processes import run, time_limit  # type: ignore[import-not-found]  # noqa: F401  # re-exported
 from project_settings import (  # type: ignore[import-not-found]  # noqa: F401  # re-exported
     git_common_dir,
+    listed_worktrees,
     main_checkout_of,
+    toplevel_of,
 )
 
 # ---------------------------------------------------------------------------
@@ -29,40 +38,7 @@ from project_settings import (  # type: ignore[import-not-found]  # noqa: F401  
 # ---------------------------------------------------------------------------
 
 
-def run(
-    cmd: list[str],
-    *,
-    check: bool = True,
-    capture: bool = True,
-    cwd: str | None = None,
-    stdin: int | None = None,
-    env: dict[str, str] | None = None,
-) -> subprocess.CompletedProcess[str]:
-    """Run a command, returning the completed process.
-
-    ``stdin`` is an **opt-in** passthrough to :func:`subprocess.run`.
-    ``capture_output=True`` does not redirect stdin, so by default a child
-    inherits the caller's TTY — which every existing caller relies on, and
-    which ``stdin=None`` preserves exactly. Callers that launch children
-    *concurrently* pass ``subprocess.DEVNULL`` so two of them cannot race
-    for the same terminal on an auth prompt.
-
-    ``env`` is merged **over** ``os.environ`` — the given keys
-    are added or overridden, everything else is inherited. ``None`` (the
-    default) inherits the environment unchanged.
-    """
-    return subprocess.run(
-        cmd,
-        capture_output=capture,
-        text=True,
-        check=check,
-        cwd=cwd,
-        stdin=stdin,
-        env={**os.environ, **env} if env is not None else None,
-    )
-
-
-def last_line(result: subprocess.CompletedProcess[str]) -> str:
+def last_line(result: subprocess.CompletedProcess[str] | subprocess.CalledProcessError) -> str:
     """The last line of a failed command's stderr, else of its stdout, else ``exit <code>``."""
     lines = ((result.stderr or "").strip() or (result.stdout or "").strip()).splitlines()
     return lines[-1] if lines else f"exit {result.returncode}"
@@ -78,24 +54,28 @@ def run_git(args: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
     return run(["git", *args], **kwargs)
 
 
+def git_in(where: str | Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """``git -C <where> <args>``, whatever it answers: the caller reads the exit code."""
+    return run_git(["-C", str(where), *args], check=False)
+
+
 # ---------------------------------------------------------------------------
 # Repo / worktree discovery
 # ---------------------------------------------------------------------------
 
 
 def get_main_worktree() -> Path:
-    """Return the primary (non-worktree) git directory for this repo."""
-    result = run_git(["worktree", "list", "--porcelain"])
-    for line in result.stdout.splitlines():
-        if line.startswith("worktree "):
-            return Path(line.split(" ", 1)[1])
-    raise RuntimeError("No git worktrees found")
+    """The main checkout of the repository of the current directory; git's ``CalledProcessError`` outside one."""
+    main = main_checkout_of(".")
+    if main is None:
+        listed_worktrees(".")  # git's error
+        raise RuntimeError("No git worktrees found")
+    return main
 
 
 def get_repo_root() -> Path:
     """Return the git repo root of the current working directory."""
-    result = run_git(["rev-parse", "--show-toplevel"])
-    return Path(result.stdout.strip())
+    return toplevel_of(".")
 
 
 def get_current_branch() -> str:
@@ -121,17 +101,10 @@ def worktrees(main: str | Path) -> dict[str, Path] | None:
     Whether or not their directories still exist. ``None`` when git fails.
     """
     try:
-        result = run_git(["-C", str(main), "worktree", "list", "--porcelain"], check=False)
-    except OSError:
+        linked = listed_worktrees(main)[1:]
+    except OSError, subprocess.CalledProcessError:
         return None
-    if result.returncode != 0:
-        return None
-    found: dict[str, Path] = {}
-    for lines in [block.splitlines() for block in result.stdout.split("\n\n")][1:]:
-        on = next((line for line in lines if line.startswith("branch refs/heads/")), None)
-        if on is not None and lines[0].startswith("worktree "):
-            found[on.removeprefix("branch refs/heads/")] = Path(lines[0].removeprefix("worktree "))
-    return found
+    return {worktree.branch: worktree.path for worktree in linked if worktree.branch is not None}
 
 
 def worktree_of_branch(branch: str, main: str | Path) -> Path | None:
@@ -150,7 +123,7 @@ def is_worktree(work_dir: str | Path) -> bool:
     whichever repo the *ambient* cwd sits in, so even this repo's own main
     checkout answers ``True`` when called from elsewhere. Callers needing
     "is a worktree of this repo" must add their own check — see
-    ``launchers/claude.py::_is_linked_worktree``.
+    ``launchers/pin.py::_is_linked_worktree``.
     """
     try:
         return Path(work_dir).resolve() != get_main_worktree().resolve()
@@ -168,27 +141,57 @@ def output_json(data: dict) -> None:
     print(json.dumps(data, indent=2))
 
 
-def atomic_write(path: Path, text: str, *, tmp_dir: Path | None = None) -> None:
+def read_object(path: Path, empty: dict[str, Any], valid: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
+    """The JSON object of ``path``, a file that the harness writes; ``empty`` when it does not exist. ``ValueError``,
+    which names the file, when it cannot be read or is not ``valid``."""
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return empty
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ValueError(f"{path}: {exc}") from None
+    if not isinstance(found, dict) or not valid(found):
+        raise ValueError(f"{path}: it does not hold what the harness writes there")
+    return found
+
+
+def private_mode(path: Path) -> int:
+    """The mode to write ``path`` with, a settings file that may hold a token: its own when it exists, else its
+    owner's alone."""
+    try:
+        return stat.S_IMODE(path.stat().st_mode)
+    except FileNotFoundError:
+        return 0o600
+
+
+def atomic_write(path: Path, text: str, *, tmp_dir: Path | None = None, mode: int | None = None) -> None:
     """Write ``text`` to ``path`` as UTF-8 at once: a temporary file, then ``os.replace``; parents created.
 
-    The temporary file is a sibling of ``path``, or in ``tmp_dir``, a
-    directory of the same filesystem, when a file left there by a crash
-    must never be taken for one of ``path``'s directory. The file gets the
-    mode a plain ``open`` gives (``0o666`` less the umask), not the
-    ``0o600`` of a temporary file. Raises ``OSError``, or ``ValueError`` for
-    a text UTF-8 cannot encode (a lone surrogate); the temporary file never
-    outlives the call.
+    The one way a script of the harness writes a state file
+    (``SPHarness/docs/harness-files.md``, "Writing a file").
+
+    The temporary file, ``<name of path>.<random>.tmp``, is a sibling of
+    ``path``, or in ``tmp_dir``, a directory of the same filesystem, when a
+    file left there by a crash must never be taken for one of ``path``'s
+    directory. The file gets ``mode``, by default the one a plain ``open``
+    gives (``0o666`` less the umask); on a disk that refuses to set it, it
+    keeps the ``0o600`` of a temporary file. Raises ``OSError``, or
+    ``ValueError`` for a text UTF-8 cannot encode (a lone surrogate); the
+    temporary file never outlives the call.
     """
     tmp: Path | None = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_name = tempfile.mkstemp(dir=str(tmp_dir or path.parent), suffix=".tmp")
+        fd, tmp_name = tempfile.mkstemp(dir=str(tmp_dir or path.parent), prefix=f"{path.name}.", suffix=".tmp")
         tmp = Path(tmp_name)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
-        umask = os.umask(0)
-        os.umask(umask)
-        os.chmod(tmp, 0o666 & ~umask)
+        if mode is None:
+            umask = os.umask(0)
+            os.umask(umask)
+            mode = 0o666 & ~umask
+        with contextlib.suppress(OSError):
+            os.chmod(tmp, mode)
         os.replace(tmp, path)
     finally:
         # The cleanup never masks the error in flight: missing_ok for a replaced temp, suppress for a directory
@@ -201,6 +204,10 @@ def atomic_write(path: Path, text: str, *, tmp_dir: Path | None = None) -> None:
 def table_cell(text: str) -> str:
     """``text`` as a Markdown table cell: ``\\`` escaped first, so that ``\\|`` never ends the cell."""
     return text.replace("\\", "\\\\").replace("|", "\\|")
+
+
+# The form of a version, ``YYYY.MM.DD.N``, a group for each number; a tag puts its prefix before it.
+VERSION_FORM = r"(\d{4})\.(\d{2})\.(\d{2})\.(\d+)"
 
 
 # ---------------------------------------------------------------------------
@@ -221,18 +228,33 @@ class IssueReadError(Exception):
         self.detail = detail
 
 
-def read_issue(issue: int, fields: str = "labels", *, stdin: int | None = None) -> dict:
-    """``gh issue view <issue> --json <fields>``, the one reader of an issue's labels.
+def read_issue(
+    issue: int,
+    fields: str = "labels",
+    *,
+    stdin: int | None = None,
+    cwd: str | None = None,
+    timeout: float | None = None,
+) -> dict:
+    """``gh issue view <issue> --json <fields>``, the one reader of an issue's fields when its links are not needed
+    (``SPHarness/docs/harness-files.md``, "Reading an issue").
 
     ``fields`` is ``gh``'s comma list. ``labels`` comes back as a list of
     names and ``number`` as GitHub sends it; any other field is a string.
     A field GitHub answers ``null`` is its empty value (``[]``, ``""``).
-    Raises :class:`IssueReadError` on a non-zero exit, an answer that is
-    not a JSON object, a missing ``number`` or a malformed label; an
-    exception of the subprocess call itself propagates. ``stdin`` is
+    Raises :class:`IssueReadError` when ``gh`` cannot be run, when it does not
+    answer within ``timeout`` seconds, on a non-zero
+    exit, an answer that is
+    not a JSON object, a missing ``number`` or a malformed label. ``stdin``,
+    ``cwd``, the directory whose repository is asked, and ``timeout`` are
     forwarded to :func:`run`.
     """
-    result = run_gh(["issue", "view", str(issue), "--json", fields], check=False, stdin=stdin)
+    try:
+        result = run_gh(
+            ["issue", "view", str(issue), "--json", fields], check=False, stdin=stdin, cwd=cwd, timeout=timeout
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise IssueReadError(f"Failed to fetch issue #{issue}", str(exc) or repr(exc)) from exc
     if result.returncode != 0:
         raise IssueReadError(f"Failed to fetch issue #{issue}", result.stderr.strip())
     try:
@@ -323,6 +345,23 @@ class PrReadError(Exception):
     """The open pull request of a branch could not be read: never to be taken for "none"."""
 
 
+# The part before the repository's name, in an address of either form: https://host/owner/name, git@host:owner/name.
+_OWNER = re.compile(r"[/:]([\w-]+)/[^/]+/?$")
+
+
+def _origin_owner(stdin: int | None, cwd: str | None) -> str:
+    """The owner of the repository that ``origin`` is, in lower case, read from its address; raises
+    :class:`PrReadError` when that gives none."""
+    address = run_git(["remote", "get-url", "origin"], check=False, stdin=stdin, cwd=cwd)
+    found = _OWNER.search(address.stdout.strip()) if address.returncode == 0 else None
+    if found is None:
+        raise PrReadError(
+            "a pull request of this branch comes from a fork, and the address of origin "
+            f"({address.stdout.strip() or last_line(address)}) does not say whether the fork is the user's"
+        )
+    return found[1].lower()
+
+
 def prs_of(
     branch: str,
     fields: Sequence[str],
@@ -334,17 +373,27 @@ def prs_of(
     """``fields`` of each open pull request from ``branch``, the newest first; ``options`` go to ``gh pr list``, as
     ``--state all``.
 
-    One from a fork, where anyone may give a branch this name, counts only with ``forks``. Raises
-    :class:`PrReadError` when GitHub cannot say; an exception of the
-    subprocess call itself propagates. ``stdin`` and ``cwd`` are forwarded
-    to :func:`run`.
+    Anyone may give a branch of a fork this name. One from a fork counts only with ``forks``, and when the owner of the
+    fork is the one of ``origin``: the user's clone is one of their own fork. Raises :class:`PrReadError` when GitHub, or
+    the address of ``origin``, cannot say; an exception of the subprocess call itself propagates. ``stdin`` and ``cwd``
+    are forwarded to :func:`run`.
     """
-    asked = ",".join([*fields, "isCrossRepository"])
+    asked = ",".join([*fields, "isCrossRepository", *(["headRepositoryOwner"] if forks else [])])
     result = run_gh(["pr", "list", "--head", branch, *options, "--json", asked], check=False, stdin=stdin, cwd=cwd)
     if result.returncode != 0:
         raise PrReadError(f"gh pr list failed: {last_line(result)}")
     try:
-        own = [pr for pr in json.loads(result.stdout) if forks or not pr.get("isCrossRepository")]
+        found = json.loads(result.stdout)
+        if forks and any(pr.get("isCrossRepository") for pr in found):
+            user = _origin_owner(stdin, cwd)
+            # GitHub gives no owner for a fork that was deleted.
+            own = [
+                pr
+                for pr in found
+                if not pr.get("isCrossRepository") or (pr["headRepositoryOwner"] or {}).get("login", "").lower() == user
+            ]
+        else:
+            own = [pr for pr in found if not pr.get("isCrossRepository")]
         return [{field: pr[field] for field in fields} for pr in own]
     except (ValueError, TypeError, KeyError, AttributeError) as exc:
         raise PrReadError(f"gh pr list gave an answer that cannot be read ({exc!r})") from None
@@ -357,13 +406,30 @@ def open_pr(branch: str, *, forks: bool = False, stdin: int | None = None, cwd: 
     return {"pr_number": found[0]["number"], "url": found[0]["url"]} if found else None
 
 
-def find_pr_for_branch(branch: str, *, stdin: int | None = None) -> dict | None:
-    """:func:`open_pr`, a fork's included (the user's clone may be one), where a lookup that fails counts as none.
-
-    ``context.py`` passes ``subprocess.DEVNULL`` as ``stdin`` because it
-    issues this call concurrently with a second ``gh`` child.
-    """
+def find_pr_for_branch(branch: str) -> dict | None:
+    """:func:`open_pr`, the user's fork's included, where a lookup that fails counts as none: for ``create_pr.py``
+    alone, whose creation GitHub refuses when there is one."""
     try:
-        return open_pr(branch, forks=True, stdin=stdin)
+        return open_pr(branch, forks=True)
     except PrReadError:
         return None
+
+
+class GhFailed(Exception):
+    """``gh`` could not do it."""
+
+
+def close_prs(branch: str, comment: str, *, cwd: str | None = None) -> bool:
+    """Close the open PRs of ``branch`` unmerged, that of the user's own fork included, with ``comment``; whether it now
+    has one closed unmerged, an earlier one included. Raises :class:`GhFailed`."""
+    try:
+        listed = prs_of(branch, ("number", "state"), "--state", "all", forks=True, cwd=cwd)
+    except PrReadError as exc:
+        raise GhFailed(f"the PRs of {branch} could not be read: {exc}") from None
+    states = [(pr["number"], pr["state"]) for pr in listed]
+    for number, state in states:
+        if state == "OPEN":
+            closed = run_gh(["pr", "close", str(number), "--comment", comment], check=False, cwd=cwd)
+            if closed.returncode != 0:
+                raise GhFailed(f"the PR #{number} could not be closed: {last_line(closed)}")
+    return any(state in ("OPEN", "CLOSED") for _, state in states)

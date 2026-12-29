@@ -1,6 +1,16 @@
 # Installing the harness in a project
 
-Read this to put the harness in a project, to set up a new machine, to
+To put the harness in a project, type this line in a terminal, at the root of the
+project, on its main checkout and on the branch where its work starts:
+
+```bash
+git submodule add -b release https://github.com/SquarePebble/SPHarness.git SPHarness && python3 SPHarness/scripts/adopt.py
+```
+
+It asks before it changes anything. What it does, asks and leaves: "The line that starts
+an adoption", below.
+
+Read this page to put the harness in a project, to set up a new machine, to
 move a project to another version of the harness, or to run the reviewers
 on API credits ("The reviewers on API credits", below).
 
@@ -17,6 +27,9 @@ commands do the link:
 - `python SPHarness/scripts/check_project.py` says what the project lacks,
   with what to do for each thing. It changes nothing.
 
+A third one, `python3 SPHarness/scripts/adopt.py`, the second half of the line above, starts
+an adoption: it runs both, and writes a first text of what the project must write.
+
 **Versions.** The harness's repository publishes each version on its branch
 `release`, which holds the harness alone, at its root, under a tag
 `release-vYYYY.MM.DD.N`. A project takes the harness from there, never from
@@ -27,9 +40,93 @@ pages and stories beside it. As plain files, `SPHarness/` is the content of
 [upgrade-notes.md](upgrade-notes.md) what each version asks of the
 projects that move to it.
 
+## The line that starts an adoption
+
+The line adds the harness as a submodule, at the last published version, then runs
+`SPHarness/scripts/adopt.py`, which does the four steps of "Install", below, but for what only
+the project can write.
+
+**It checks first**, and changes nothing when it refuses. It needs the Python of
+`SPHarness/scripts/.python-version` or a newer one, `gh` logged in with a repository of the
+project on GitHub, a last commit that does not hold the harness, and a clean tree: commit or stash your own
+changes before you type the line. Each cause is one `error:` line, with what to correct and
+the command to go on.
+
+**Then it asks one question**, in the terminal: whether to give Claude Code the rights that the
+harness needs in this repository. It shows them, the broad ones with what they can do, and
+says what a yes starts. What they are: "2. What the harness gives", below. Any answer but `y`
+or `yes` is a no, and changes nothing. No option answers for you, and with no terminal it refuses.
+
+**On a yes, it leaves**:
+
+- the environment of the harness, `.sph/venv`, which git ignores;
+- the branch `sph-adoption`, cut from the commit that you were on;
+- one commit on it, `Add the harness`, which is not pushed: the submodule, the files that
+  `sync_project.py` gives, and a **skeleton** of each file that the project must write and
+  does not have;
+- the labels of the lanes and of the epics, in the project's repository on GitHub. One that
+  cannot be made is a `warning:` line;
+- `.claude/settings.json`, **not committed**: it holds the rights. Read it
+  (`git diff .claude/settings.json`, or the whole file when it is new), then commit it.
+
+It replaces no file of the project. `.gitignore` and `.claude/settings.json` receive the harness's
+part. An `AGENTS.md` or a `CLAUDE.md` that exists receives its line at its end. One that is a link
+is left as it is, and named, `left: …`: make it a file of its own, then run the script again. When `AGENTS.md` is
+the link, both are left. So is an entry file that cannot be read, that ends in a block of code that is not closed, or
+whose name has other capitals, such as `claude.md`: the line says what to do.
+
+It refuses, before its question, a project where `.claude`, `.github` or another directory that it writes
+in is a link or a submodule, or has other capitals in its name, such as `Docs`: git could not commit the
+files there.
+
+A file that the project's `.gitignore` hides is written, left out of the commit, and named with
+the pattern, `not committed: …`, by each run until the pattern is corrected.
+
+**Last, it says what is still missing**, as `check_project.py` does. A skeleton counts as missing
+until it is written: it holds one line with the text `SPHarness skeleton:`, which says what to write.
+Write the file, then delete that line. "3. What the project writes", below, says more of each
+file. Then commit, and render the agents ("4. The agents").
+
+**When a step fails**, what was done stays: correct the cause and run
+`python3 SPHarness/scripts/adopt.py` again, which goes on from there. When a hook of the
+project refuses the commit, the script gives the `git add` and the `git commit` to run by hand, with
+the message that you want. Once the harness is committed, the script commits nothing more: run
+again, it only says what is still missing.
+
+## Give an adoption up
+
+**Before the branch is cut**, after a refusal, a no or an environment that could not be
+built, the script prints the commands that undo the line. Run them as they are: `git status` then shows what it showed before the line.
+
+**Once the branch `sph-adoption` exists**, go back to the branch where you were and delete it. This
+loses all that was written on it, by the script and by you:
+
+```bash
+git add -A
+git stash push -m "the adoption given up"
+git switch <the branch where you were>
+git branch -D sph-adoption
+rm -rf SPHarness .git/modules/SPHarness .sph/venv
+git config --remove-section submodule.SPHarness
+```
+
+The stash keeps what was not committed, in case you want it back: `git stash drop` deletes it.
+
+**These commands leave the files that git ignores**, those that the script named
+`not committed: … git ignores it`. Remove them by hand, `.claude/settings.json` first: while it is
+there, the agents keep the rights, and the hooks run a script that is gone. In a file that the project had
+before, take out the harness's part alone: in `.claude/settings.json`, the rules and the hooks that name `SPHarness/scripts/`,
+the `git` and `gh` rules that you do not want, `autoMemoryEnabled` and `BASH_MAX_TIMEOUT_MS`; in an entry
+file, its line.
+
+The labels made on GitHub stay: delete those that you do not want with `gh label delete <name>`.
+Once the adoption is merged, the project has the harness, and removing it is an ordinary change of the
+project.
+
 ## Install
 
-Run everything from the root of the repository, on the main checkout.
+By hand, step by step: what the line above does, as the reference, and the way for a harness held as
+plain files. Run everything from the root of the repository, on the main checkout.
 
 ### 1. The environment
 
@@ -69,7 +166,7 @@ git diff .claude/settings.json
 **Read that diff before you commit it** (the whole file, when it is
 new). The command also turns Claude Code's auto-memory off in the
 project, and adds three hooks, which all run
-`SPHarness/scripts/session_guard.py` ([harness.md](harness.md),
+`SPHarness/scripts/session_guard.py` ([sessions.md](sessions.md),
 "The record, and the sessions' end").
 
 Last, it makes the label of the epics, `scale:epic`, in the project's
@@ -94,11 +191,12 @@ Do what each `missing:` line says and run it again, until it ends on
 | Thing | What to write |
 |---|---|
 | `.sph/settings.json` | below; every key is in [settings.md](settings.md) |
-| `docs/project/context.md`, `docs/project/rules.md`, `docs/product/principles.md` | what each holds is in [rules.md](rules.md), "Sources of truth" |
+| `docs/project/context.md`, `docs/project/rules.md` | what each holds is in [rules.md](rules.md), "Sources of truth" |
+| `docs/product/principles.md` | the project's principles, a numbered list where each one opens with its title in bold: [principles-interview.md](principles-interview.md), "The form of the page" |
 | the sections of `docs/project/rules.md` | "Lanes", "The quality gate" and "Doc maintenance", each opening on a link to the rule of the method it completes; `check_project.py` prints the link |
 | `AGENTS.md` | what the project is, in a few lines, and the line `@SPHarness/docs/method.md` |
 | `CLAUDE.md` | the line `@AGENTS.md`; a project that has one adds the line to it. When it is a link to the page of another tool, make it a file of its own first: else that page would import itself |
-| `scripts/project/verify.sh` | the project's checks and tests, [project-scripts.md](project-scripts.md); the three other bricks only when the project needs them |
+| `scripts/project/verify.sh` | the project's checks and tests, [project-scripts.md](project-scripts.md); the four other bricks only when the project needs them |
 | the labels `kind:bug`, `kind:feature`, `target:product` and `target:factory` | on GitHub: `check_project.py` prints each command |
 | the lane of each issue form | exactly one `kind:*` and one `target:*` label ([lane-model.md](lane-model.md)), in the project's own forms too |
 
@@ -153,9 +251,11 @@ phone either.
 The same key pays for whole phases, **only in API mode**: tell the session
 that leads your epic or your task "API mode", and every phase that it then
 starts runs on the credits, its reviewers included, until you say "quota mode"
-or the quota of your subscription has recovered. It also proposes API mode
-when the subscription needs sparing, and never switches to it without your yes
-([led-phase.md](led-phase.md), "API mode and quota mode"). A task that you
+or the quota of your subscription is back, even when you ordered it while the
+quota was fine; after "API mode, keep it", only "quota mode" ends it. The session
+also proposes API mode when the subscription needs sparing, and never switches to
+it without your yes
+([leading-a-phase.md](leading-a-phase.md), "API mode and quota mode"). A task that you
 lead by hand stays on the subscription. Measured on past tasks at the public
 prices, reviewers included, a plan costs about $11 and an implementation about
 $22, twice as much for one in ten. You are told what each phase cost and
@@ -209,7 +309,7 @@ mode.
     Claude Code pays a reviewer or a phase with it, and the line of the review, or
   the session that leads the phase, says so.
   Unset it to use the key stored here.
-- A reviewer on the credits loads no MCP server, the claude.ai connectors
+- A reviewer loads no MCP server, the claude.ai connectors
     included: no reviewer uses one. A phase on the credits loads the MCP servers of
   a session, but the claude.ai connectors, which an API key does not load.
 - A phase on the credits is a process, not a session: the app and the phone do
@@ -234,8 +334,8 @@ Read the diff of `.claude/settings.json` again: a version can bring new
 rights. Then commit all of it at once, the harness and what the two
 commands changed. Nothing does it for you, so that nothing changes in a
 project without a person seeing it; a forgotten `sync_project.py` fails
-the project's CI, which runs `check_project.py` on every pull request
-([quality-gate.md](quality-gate.md), "CI").
+the project's CI, whose check `SPH Harness tests` looks at what the project
+lacks on every pull request ([quality-gate.md](quality-gate.md), "CI").
 
 ## The harness as a submodule
 
@@ -281,25 +381,41 @@ working.
 /sph-update-harness [release-vYYYY.MM.DD.N]
 ```
 
-With no tag it takes the newest published version. It first checks the
-version, and does nothing when the project's base already records it, or
-when the tag is not a published version. A version older than the one the
-base records is a rollback: the command asks, on a card that names the
-two versions, whether to roll back, and on yes moves the same way. A move
-still open, set up by an earlier run and not finished, is offered on a
-card: pick it up, or abandon it and start this one.
+With no tag it takes the newest published version. It does nothing when the
+project's base already records that version, or when the tag is not a published
+one. It may first ask, on a card:
+
+- **the version is older** than the one the base records: whether to roll back.
+  On yes, it moves the same way;
+- **a move is still open**, set up by an earlier run and not finished: pick it up,
+  or abandon it and start this one. An abandoned move loses its worktree, with the
+  files that are not committed there, and its branch, and a phase at work there is
+  stopped; its pull request is closed unmerged, and its issue as not planned.
+  When nothing else keeps some of its commits, it asks first; on a no, the
+  move stays open, its pull request already closed.
 
 Then it sets a task of the project up, and that task's session,
 `sph-update-harness`, does the move in its worktree: the steps below,
 the three commands of "Update", the pre-commit run, a commit
-and a pull request. It writes no code of the project. When the new
-version's [upgrade notes](upgrade-notes.md) ask the project something,
-or a check fails and needs a real fix, it asks whether to hand the work
-to an issue of the project, which goes through the normal pipeline, and
-abandons the move. Otherwise it shows the summary of the pull request,
-the change of the agents' rights first, and asks "Finish the task?".
-Its steps: [phase-protocols.md](phase-protocols.md),
-"`update-harness`".
+and a pull request. It writes no code of the project. It asks:
+
+- **the new version's [upgrade notes](upgrade-notes.md) ask the project
+  something**: file an issue of the project for that work and abandon the move, go
+  on when the project needs nothing for them, or stop;
+- **a check fails**: try again, when the cause may pass, file an issue and abandon
+  the move, or stop;
+- **"Finish the task?"**, under the summary of the pull request, the change of the
+  agents' rights first: read it, for no review loop reads the move. The checks, CI
+  and your reading stand for it.
+
+An issue filed so goes through the normal pipeline. A stop keeps the task as it
+is. In its worktree, `claude --agent sph-update-harness` picks the move up; tell
+that session "abandon the move" to abandon it: it says what is lost, asks once,
+and merges nothing.
+
+The newer of the two versions, the one in place and the one asked for, leads the
+move. Why, and what happens when it cannot run: the docstring of
+`SPHarness/scripts/update_harness.py`.
 
 **By hand**, in a task of the project, the way without the command:
 
@@ -326,7 +442,8 @@ project's `git status` as ` M SPHarness`, as an edited file does, until
 the project records it; from then on, or when it is on another local
 branch, nothing shows it. Nothing ever shows a stash. All of it goes away
 with the worktree. The finish looks for them: it merges nothing and
-removes nothing while one is on no branch of the harness's origin.
+removes nothing while one is on no branch of the harness's origin. The
+question of `/sph-abandon-task` names those that go.
 
 **The harness's repository changes its address.** Git keeps the first one
 on each machine, whatever `.gitmodules` says since. Once the main checkout
@@ -377,7 +494,8 @@ Each other checkout meets the same leftovers when it takes the move in:
   ```
 
   Until then each hook of Claude Code says it. For the worktree of a task,
-  the setup of the task, run again, fills it too, as the finish does.
+  the setup of the task, run again, fills it too, as the finish does; with any
+  other file there, it stops.
 
 ## What `sync_project.py` owns
 
@@ -400,20 +518,25 @@ with one line for each difference, 2 when a file cannot be used.
 `sync_project.py --files-only` writes the files and leaves the label out.
 Neither asks anything of GitHub.
 
-## Why no right for these two commands
+## Why no right for these three commands
 
-Claude Code asks before it runs them, and it must: no permission of the
-harness names them. With a right for `sync_project.py`, an agent could
-change the original of the permissions, run the command, and widen its
-own rights with no question asked.
+Claude Code asks before it runs `sync_project.py`, `check_project.py` and `adopt.py`, and it
+must: no permission of the harness names them. With a right for `sync_project.py`, an agent
+could change the original of the permissions, run the command, and widen its own rights with
+no question asked. `adopt.py` runs that same command. It also asks its own question, in the
+terminal, which an agent cannot answer.
 
-`/sph-update-harness` runs them with no question, through the verb `sync`
+`/sph-update-harness` runs the first two with no question, through the verb `sync`
 of `update_harness.py`, and only on the files that the harness's
 maintainer published: `sync` refuses, and runs nothing, unless
 `SPHarness/` holds exactly the commit that the harness's origin publishes
 under the move's tag, with nothing that `git status` reports in it (an
 edited or added file, a commit made there; Python's caches, which the
-harness's own `.gitignore` ignores, do not count). The rights then come
+harness's own `.gitignore` ignores, do not count). The script that checks
+it is published too when the version moved to leads: the main checkout's
+passes the call on to that version's, extracted from the published commit
+at each call and never kept, so that no edit between two calls reaches it.
+The rights then come
 from the harness's maintainer, not from the agent, and the user reads
 their change in the pull request before the merge. A question there would
 stop a move started from the phone, which only a terminal answers.

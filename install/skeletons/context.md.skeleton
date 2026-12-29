@@ -1,0 +1,24 @@
+> SPHarness skeleton: replace the text of each section below by what is true of this project, then delete this line.
+
+# Project context
+
+What this project is, and the rules of its code. Every phase of the pipeline reads this
+page: keep it short. The method's own rules are in
+[SPHarness/docs/rules.md](../../SPHarness/docs/rules.md); this project's part of them is
+in [rules.md](rules.md).
+
+## What it is
+
+Write what the project does and for whom, in a few sentences, then its main parts and
+where each one is in the repository.
+
+## Technology
+
+Write the languages, the frameworks and the services that the code relies on, with the
+versions that matter, and how the project is started on a developer's machine.
+
+## Code rules
+
+Write the rules that a reviewer would hold a change to and that no tool checks: how the
+code is organized, how things are named, what is forbidden and why. Link to the pages
+that say more, rather than copy them.

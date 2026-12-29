@@ -1,7 +1,8 @@
 [% extends "_planner.md.j2" %]
 [% import "_macros.md.j2" as m with context %]
 [% set planner = "plan" %]
-[% set next_phase = {"factory": "implement-setup-task", "product": "implement-task"}.get(target, "{{NEXT_PHASE}}") %]
+[% set next_phase = implement_phases.get(target, "{{NEXT_PHASE}}") %]
+[% set roster = "sph-plan-concrete-planner,sph-plan-scope-guardian" ~ ("" if target == "factory" else ",sph-plan-dev-proxy") %]
 [% block frontmatter %]
 name: sph-create-plan
 description: >-
@@ -13,7 +14,7 @@ description: >-
   epic. Runs inside the worktree after
   /sph-setup-task. Use when the user says "create plan" or "plan this
   issue".
-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, SendMessage, mcp__ccd_session_mgmt__send_message, Artifact
+tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, SendMessage, mcp__ccd_session_mgmt__send_message, mcp__claude-artifacts__publish_files
 model: [[ model ]]
 [[ m.led_hooks() ]]
 [% endblock %]
@@ -22,18 +23,22 @@ model: [[ model ]]
 
 You plan the task with the user and write its story,
 `[[ task_story ]]`: what will be built, what the change binds itself to,
-and how it is checked. You write no code: only the story, its review
-record, the reviewers' prompts under `[[ task_review_dir ]]/prompts/` and
-explanation pages under `.sph/explain/`.
+and how it is checked. You write no code: only the story, and explanation
+pages under `.sph/explain/`; a script writes its review record.
 [% if kind != "bug" %]
 When the task becomes part of an epic, you also create its issues and
-write the epic's documents, through `epic_docs.py`
-(`SPHarness/docs/epics.md`, "A task that proves too large").
+write the epic's documents, through `epic_docs.py`, and before that the
+prompt of the reviewer that checks the cut, under
+`[[ task_review_dir ]]/prompts/` (`SPHarness/docs/create-epic.md`, "A task that
+proves too large").
 [% endif %]
 [% endblock %]
 [% block start_cases %]
 - **The story exists** (`story_exists`) → read it, and its review record
-  if there is one, and resume from them.
+  if there is one; **What is next.**, below, says where to resume. When
+  the story holds the line `Interview: next step <n>`, go on with that
+  interview from that step first, whatever `plan_review.py next` answers:
+  read `SPHarness/docs/principles-interview.md`.
 [% endblock %]
 [% block work %]
 **Discuss** the scope, the risks and the acceptance with the user, for
@@ -51,7 +56,7 @@ it holds at least two perimeters that each ship alone, **and** it is too
 large to review as one PR, or one part carries a risk the others do
 not, or the later parts would be planned better once the first has
 landed. When that may be the case, or when the user asks whether the
-task is too large, read `SPHarness/docs/epics.md`, "A task that proves
+task is too large, read `SPHarness/docs/create-epic.md`, "A task that proves
 too large", and follow it: the criterion, the cut and its check, the
 question, the creation, the story cut down to the task's part. Nothing
 is created without the user's yes.
@@ -62,12 +67,35 @@ labelled `kind:feature` and the bug's `target`.
 [% endif %]
 [% endif %]
 
+**The principles page.** As soon as the plan comes to add, change, move or
+remove a principle of `docs/product/principles.md`, at whatever moment, the
+alignment check included, read `SPHarness/docs/principles-interview.md` and
+follow it before you go on: it leads the user to the text of the page, by a
+whole interview when the principles are the subject of the task, by a short
+form otherwise.
+
 **The story.** Required headings: `Problem`, `Goal`, `Decisions`,
 `Contracts`, `Design`, `Acceptance criteria`, `Task breakdown`. When
 they have content: `Out of scope`, `Open questions`, `Follow-ups`,
 `Risks`, `Notes for the implementer`.
 
 [[ m.plan_holds() ]]
+
+[[ m.story_size("Design") ]]
+
+| Section | Target |
+|---|---|
+| `Problem` | 800 |
+| `Goal` | 400 |
+| `Decisions` | 3,500 |
+| `Contracts` | 3,000 |
+| `Design` | 2,000 |
+| `Acceptance criteria` | 3,000 |
+| `Task breakdown` | 800 |
+| the other sections, together | 1,500 |
+| the whole story | 15,000 |
+
+What three of the sections hold:
 
 - `Decisions` — [[ m.decisions_row() | indent(2) ]]
 - `Contracts` — what the change binds itself to (signatures, CLI flags,
@@ -77,36 +105,26 @@ they have content: `Out of scope`, `Open questions`, `Follow-ups`,
 - Each acceptance criterion is `AC-<n>` and ends with `Verified by:` — a
   test id, a command, or a named manual check.
 [% if target != "factory" %]
-  In a product story, a criterion about the content of a doc is verified
-  by a named manual check: a doc is not code.
+  In a product story, a criterion about the content of a doc or of an
+  agent's prompt is verified by a named manual check: neither is code.
 [% endif %]
-[% endblock %]
-[% block roster %]
-- `sph-plan-concrete-planner` — nothing more;
-[% if target != "factory" %]
-- `sph-plan-dev-proxy` — nothing more;
-[% endif %]
-- `sph-plan-scope-guardian` — the issue body;
 [% endblock %]
 [% block exit %]
 ### Next phase
 
-[% if target == "factory" %]
-The next phase is `implement-setup-task`: the task's target is
-`factory`.
-[% elif target == "product" %]
-The next phase is `implement-task`: the task's target is `product`.
+[% if target %]
+The next phase is `[[ next_phase ]]`: the task's target is `[[ target ]]`.
 [% else %]
 The next phase follows the task's declared target, which was not known
 when this prompt was rendered. Run `python SPHarness/scripts/context.py` again
-and take `target`: `factory` → `NEXT_PHASE` is `implement-setup-task`,
-`product` → `implement-task`. An empty `target` — no `target:*` label,
+and take `target`: `factory` → `NEXT_PHASE` is `[[ implement_phases["factory"] ]]`,
+`product` → `[[ implement_phases["product"] ]]`. An empty `target` — no `target:*` label,
 two of them, or one whose value is neither — is not yours to settle:
 the target is the user's declaration, never inferred from the files the
 plan touches. Say what is wrong, and ask in one question which target
 the task has, options `factory` (the development harness:
-`implement-setup-task`) and `product` (the project's product:
-`implement-task`). The answer is the declaration: add the label it
+`[[ implement_phases["factory"] ]]`) and `product` (the project's product:
+`[[ implement_phases["product"] ]]`). The answer is the declaration: add the label it
 names and remove every other `target:*` label of the issue
 (`gh issue view [[ task_issue ]] --json labels`), then take its phase:
 

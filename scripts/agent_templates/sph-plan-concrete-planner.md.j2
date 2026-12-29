@@ -3,11 +3,8 @@
 [% block frontmatter %]
 name: sph-plan-concrete-planner
 description: >-
-  Hidden plan-reviewer sub-agent. File-level concreteness and
-  completeness review — verifies the plan translates to concrete diffs
-  (exact paths, functions, test specs) and that nothing an implementer
-  needs is missing. Spawned in parallel by sph-create-plan. Use only when
-  explicitly invoked by sph-create-plan.
+  Checks that a plan is concrete and complete;
+  started by the pipeline alone.
 tools: Read, Glob, Grep
 model: [[ model ]]
 [% endblock %]

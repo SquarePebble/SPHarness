@@ -76,8 +76,7 @@ guess costs a whole session.
 Ask one question with the question tool (in text in a session without
 it): **"Set up as `<kind>` · `<target>`, sessions named "`<short name>`",
 and start the `<phase word>` session?"** — the phase word is
-`[[ phase_words["diagnose-task"] ]]` for `bug` · `product` and
-`[[ phase_words["create-plan"] ]]` otherwise. Options `Set it up` ·
+[[ m.first_phase_by_lane(true) ]]. Options `Set it up` ·
 `Change something`. With `--no-worktree` leave the session out of the
 question: no session is started. When the request gives `--base
 <branch>`, add "on base `<base>`" after the lane: "Set up as `<kind>` ·
@@ -99,24 +98,26 @@ script reads the lane from the labels:
 
 New issue (free text or plan file): write a short title (one line, about
 80 characters at most), put the body in a temporary file (the user's
-text as given, logs included), then:
+text as given, logs included), then, the title and the short name in single
+quotes (a `'` in one written `'\''`), since a backtick or `$(…)` in double
+quotes would run:
 
 ```bash
-python SPHarness/scripts/setup_task.py --new --title "<title>" --body-file <file> --labels "kind:<kind>,target:<target>" --short-name "<short name>"
+python SPHarness/scripts/setup_task.py --new --title '<title>' --body-file <file> --labels "kind:<kind>,target:<target>" --short-name '<short name>'
 ```
 
 Existing issue, or the `--auto` pick (its number, not `--auto` again:
 the script would pick anew):
 
 ```bash
-python SPHarness/scripts/setup_task.py <N> --short-name "<short name>"
+python SPHarness/scripts/setup_task.py <N> --short-name '<short name>'
 ```
 
 Add `--no-worktree` or `--despite-blockers` when the request has them,
 and the request's `--base <branch>` to either command:
 
 ```bash
-python SPHarness/scripts/setup_task.py <N> --short-name "<short name>" --base <branch>
+python SPHarness/scripts/setup_task.py <N> --short-name '<short name>' --base <branch>
 ```
 
 Give the command a timeout of 300000 ms: it starts the next session.
@@ -130,10 +131,9 @@ Give the command a timeout of 300000 ms: it starts the next session.
   run the next phase in this session: each phase runs in its own
   session. A non-null `launch_error` is an error (**Waiting for the
   user.**, point 4): `Try again` starts the session with
-  `python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir "<worktree>" --issue <N> --title '<issue title>' --launch`,
-  `<phase>` being `diagnose-task` for `bug` · `product` and `create-plan`
-  otherwise, the title in single quotes (a `'` in it written `'\''`),
-  with a timeout of 300000 ms — when `message` says the session may
+  `python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir "<worktree>" --issue <N> --launch`,
+  `<phase>` being `agent` of the script's answer without its `sph-`, with a
+  timeout of 300000 ms — when `message` says the session may
   have started anyway, first look for it with `claude agents`, and start
   nothing when it runs; `Stop here` ends the setup, the command to start
   it by hand in `message`.

@@ -4,9 +4,8 @@
 Usage::
 
     python SPHarness/scripts/what_next.py [--text]
-    python SPHarness/scripts/what_next.py --unblocked-by N [--text]
 
-The first form lists every open issue worth starting, in two sections:
+It lists every open issue worth starting, in two sections:
 
 - **Unblocked** — the issues that had at least one native blocker link,
   all now closed; most recently unblocked first (the time the last
@@ -17,7 +16,8 @@ The first form lists every open issue worth starting, in two sections:
   that are not in progress, plus every root in progress.
 
 Issues still waiting on an open (or hidden) blocker are counted under
-the table. An epic (label ``scale:epic``) is never listed nor picked: its
+the table; the ``open_blockers`` of each, in ``still_blocked``, are the
+numbers of its own repository, then ``<owner>/<repo>#<N>`` for another one's. An epic (label ``scale:epic``) is never listed nor picked: its
 tasks are what starts. No other label leaves an issue out. An issue is "in progress" when a
 ``<prefix>_<N>`` branch exists on ``origin`` (a worktree setup pushes it at
 birth). ``pick`` is the issue ``setup-task --auto`` sets up: the first
@@ -25,10 +25,10 @@ Unblocked entry that is not in progress, has no abandoned blocker and
 declares its lane — ``null`` when there is none, or when the branches
 could not be read.
 
-``--unblocked-by N`` lists only the issues that have ``N`` among their
-blockers and no other open blocker; ``N`` counts as closed even when
-GitHub still shows it open (``finish-task`` runs it right after the
-merge, before GitHub closes the issue).
+The finish asks :func:`ready` for the issues that its own one unblocks: those
+that have it among their blockers and no other open blocker. It counts as
+closed even when GitHub still shows it open: the finish asks right after the
+merge, before GitHub closes the issue.
 
 Output: JSON ``{"unblocked", "roots", "still_blocked", "pick", "table",
 "warnings"}`` — or, with ``--text``, the ``table`` alone. Exit codes: 0 =
@@ -53,7 +53,8 @@ import task_names  # type: ignore[import-not-found]
 from utils import output_json, run_git, table_cell  # type: ignore[import-not-found]
 
 ROOTS_CAP = 5
-_READ_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
+# What :func:`ready` raises when GitHub does not give the open issues.
+READ_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
 _SEPARATOR = " · "
 
 
@@ -148,7 +149,7 @@ def rank(
     unblocked_by: int | None,
     now: str,
 ) -> dict[str, Any]:
-    """The JSON of :func:`main` without ``table``, from :func:`issue_links.read_open_issues`.
+    """The JSON of :func:`main` without ``table`` nor the warning on the branches, from :func:`issue_links.read_open_issues`.
 
     ``in_progress`` is ``None`` when the branches could not be read: then
     nothing is marked and ``pick`` is ``None``. ``warnings`` holds one
@@ -177,6 +178,7 @@ def rank(
         if hidden:
             warnings.append(f"#{issue['number']} has a blocker this token cannot see")
         open_blockers = [ref["number"] for ref in blockers if ref["state"] != "closed"]
+        open_blockers += [issue_links.shown(ref) for ref in issue["outside_blockers"]]
         if open_blockers or hidden:
             if unblocked_by is None:
                 still_blocked.append(
@@ -239,6 +241,18 @@ def render_table(result: dict[str, Any], unblocked_by: int | None) -> str:
     return "\n\n".join(parts)
 
 
+def ready(unblocked_by: int | None = None) -> dict[str, Any]:
+    """The JSON of :func:`main`, read on GitHub now: what can start, or with ``unblocked_by`` what the end of that
+    issue unblocks. Raises one of :data:`READ_ERRORS` when the open issues cannot be read; branches that cannot be
+    are a warning."""
+    issues = issue_links.read_open_issues()
+    in_progress, warning = in_progress_branches()
+    result = rank(issues, in_progress, unblocked_by, _now())
+    warnings = [*result.pop("warnings"), *([warning] if warning else [])]
+    table = render_table({**result, "warnings": warnings}, unblocked_by)
+    return {**result, "table": table, "warnings": warnings}
+
+
 class _BadArguments(Exception):
     pass
 
@@ -250,7 +264,6 @@ class _Parser(argparse.ArgumentParser):
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _Parser(description="The open issues worth starting, and why.")
-    parser.add_argument("--unblocked-by", type=issue_links.positive, default=None, metavar="N")
     parser.add_argument("--text", action="store_true", help="print the table alone, as plain text")
     try:
         args = parser.parse_args(argv)
@@ -259,28 +272,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     task_names.require_names()
     try:
-        issues = issue_links.read_open_issues()
-    except _READ_ERRORS as exc:
+        result = ready()
+    except READ_ERRORS as exc:
         output_json({"error": "the open issues could not be read", "detail": str(exc) or repr(exc)})
         return 2
-    in_progress, warning = in_progress_branches()
-    result = rank(issues, in_progress, args.unblocked_by, _now())
-    if warning:
-        result["warnings"].append(warning)
-    table = render_table(result, args.unblocked_by)
     if args.text:
-        print(table)
+        print(result["table"])
         return 0
-    output_json(
-        {
-            "unblocked": result["unblocked"],
-            "roots": result["roots"],
-            "still_blocked": result["still_blocked"],
-            "pick": result["pick"],
-            "table": table,
-            "warnings": result["warnings"],
-        }
-    )
+    output_json(result)
     return 0
 
 

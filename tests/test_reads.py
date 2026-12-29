@@ -93,6 +93,16 @@ def test_a_listed_reader_passes(harness: Path) -> None:
     assert "2 passed" in result.stdout
 
 
+def test_a_reader_left_to_ci_passes(harness: Path) -> None:
+    """A module that reads a file whose change does not select it is on a list of its own."""
+    template = "SPHarness/scripts/agent_templates/a.md.j2"
+    reads = READS.replace("HARNESS_DOCS", "AGENT_TEMPLATES").replace("overview.md", "a.md.j2")
+    write_files(harness, {template: "text\n", "SPHarness/tests/test_chain.py": reads})
+    result = run_small_harness(harness)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "1 passed" in result.stdout
+
+
 def test_a_checkout_named_like_the_harness_is_not_one(harness: Path, tmp_path: Path) -> None:
     """The harness's own repository has the harness's name: a project's page there is no page of the harness."""
     checkout = harness.rename(tmp_path / "SPHarness")

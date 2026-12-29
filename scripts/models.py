@@ -81,6 +81,7 @@ _FLAT: dict[str, str] = {
     "sph-review-acceptance-auditor": "frontier",
     "sph-review-regression-proof": "frontier",
     "sph-review-finding-verifier": "deep",
+    "sph-review-runner": "frontier",
     "sph-finish-task": "fast",
     "sph-setup-task": "light",
     "sph-release": "fast",
@@ -91,15 +92,10 @@ STEMS: frozenset[str] = frozenset(_FLAT) | _PLANNING
 
 
 class ModelPolicyError(ValueError):
-    """Raised by :func:`resolve` for a stem with no policy row.
-
-    ``stem`` carries the offending agent so callers can report it
-    structurally (``next_step``'s JSON error payload).
-    """
+    """Raised by :func:`resolve` for a stem with no policy row, which its message names."""
 
     def __init__(self, stem: str) -> None:
         super().__init__(f"no model policy row for agent {stem!r}")
-        self.stem = stem
 
 
 def effort_for(cls: str) -> str | None:

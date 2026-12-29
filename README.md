@@ -10,10 +10,24 @@ A project holds it in `SPHarness/`, at its root, as plain files or as a git
 submodule, taken from the branch `release` at a tag `release-vYYYY.MM.DD.N`;
 `VERSION` says which version it is.
 
+## Put it in a project
+
+Type this in a terminal, at the root of the project:
+
+```bash
+git submodule add -b release https://github.com/SquarePebble/SPHarness.git SPHarness && python3 SPHarness/scripts/adopt.py
+```
+
+It asks before it changes anything, then leaves a branch, `sph-adoption`, that holds the
+harness and a skeleton of each file that the project must write.
+[docs/install.md](docs/install.md) says what it asks, what it leaves and how to undo it.
+
+## Its pages
+
 - [docs/install.md](docs/install.md): put it in a project, set up a machine,
   move to another version.
 - [docs/overview.md](docs/overview.md): the phases, and who decides what.
-- [docs/method.md](docs/method.md): the page where a project's agents start.
+- [docs/method.md](docs/method.md): the page that a project's `AGENTS.md` imports.
 
 ## Check the harness alone
 
@@ -39,4 +53,4 @@ While you work on a test, run it alone:
 .sph/venv/bin/python SPHarness/scripts/verify.py --quick SPHarness/tests/<file>
 ```
 
-More: [docs/quality-gate.md](docs/quality-gate.md).
+More: [docs/harness-tests.md](docs/harness-tests.md).

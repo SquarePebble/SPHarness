@@ -1,0 +1,10 @@
+{
+  "skeleton": "SPHarness skeleton: write project_prefix, the letters that open the name of each task (AB gives AB_17), and the project's directories in paths: shipped for its code, product for its tests, neutral for the rest; base_branch too, when the tasks do not start from main. SPHarness/docs/settings.md says more. Then delete this line",
+  "project_prefix": "",
+  "paths": {
+    "shipped": [],
+    "product": [],
+    "factory": ["scripts/", ".github/", ".gitignore"],
+    "neutral": []
+  }
+}

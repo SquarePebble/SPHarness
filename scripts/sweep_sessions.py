@@ -11,12 +11,12 @@ background session named ``<prefix>_<N> <phase word> …`` whose directory is
 named ``<prefix>_<N>``, no longer exists, and sits in the default worktrees
 directory or in the one the project settings give now
 (``SPHarness/docs/settings.md``); the session this command runs in
-is never one. Each ghost is removed (``claude rm``) and leaves its
-task's record. The conversations of every task worktree that is gone, in
+is never one. Each ghost is removed (``claude rm``) and set aside in its
+task's record, with its conversation. The conversations of every task worktree that is gone, in
 the same directories, are marked archived, so that they leave the desktop
 app's list; each can still be resumed. The notices of the sessions the archive guard found
-archived (``session_guard.py``) are printed once. The setup, the
-hand-offs and the finish run the same sweep.
+archived (``session_guard.py``) are printed, each until its phase is
+resumed or over. The setup, the hand-offs and the finish run the same sweep.
 
 Output: JSON with ``listing_error`` (why ``claude agents --json --all``
 could not be read, else ``null``) and ``message``, one line per session
@@ -36,7 +36,7 @@ import argparse
 import os
 
 import task_names  # type: ignore[import-not-found]
-from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+from launchers import sweep  # type: ignore[import-not-found]
 
 from utils import main_checkout_of, output_json  # type: ignore[import-not-found]
 
@@ -45,7 +45,7 @@ def main() -> None:
     argparse.ArgumentParser(description="Remove the background sessions whose worktree is gone.").parse_args()
     # The project of the current directory; a current directory that is gone stops here.
     task_names.require_names()
-    result = claude_launcher.sweep(main_checkout_of(os.getcwd()))
+    result = sweep.sweep(main_checkout_of(os.getcwd()))
     lines = list(result["lines"])
     if result["listing_error"] is not None:
         lines.insert(

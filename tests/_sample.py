@@ -23,6 +23,7 @@ the ``sample`` fixture. Import it only as
   way; a build writes an absolute path nowhere but in git's files.
 - :data:`SAMPLE_BRICKS` are its bricks, for ``files``: in ``sh``, with
   no Python behind them; :data:`SAMPLE_ENTRY_FILES` its entry files.
+- :data:`SAMPLE_LIVED` are the files of another project, which lived before the harness.
 - :func:`make_submodule` turns the ``SPHarness/`` of a built project into a
   submodule, from a local origin, which :func:`publish_harness` makes: no
   network. :meth:`HarnessOrigin.publish` publishes a version there, as the
@@ -39,7 +40,7 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Container, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -124,8 +125,27 @@ SAMPLE_ENTRY_FILES = {
     "CLAUDE.md": "@AGENTS.md\n",
 }
 
+# A project that lived before the harness, with a process of its own: what an adoption finds, and must leave.
+SAMPLE_LIVED = {
+    "README.md": "The sample project.\n",
+    "src/app.sh": "echo hello\n",
+    "CLAUDE.md": "# The sample\n\nRun `make check` before each commit.\n",
+    ".gitignore": "dist/\n*.log\n",
+    ".claude/settings.json": json.dumps(
+        {
+            "permissions": {"allow": ["Bash(make check:*)"], "deny": ["Read(.env)"]},
+            "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "make lint"}]}]},
+        },
+        indent=4,
+    )
+    + "\n",
+    ".claude/commands/ship.md": "Ship the project.\n",
+    ".github/workflows/tests.yml": "name: tests\non: push\njobs: {}\n",
+    # A form that declares no lane.
+    ".github/ISSUE_TEMPLATE/idea.yml": 'name: An idea\ndescription: An idea\nlabels: ["enhancement"]\nbody: []\n',
+}
+
 SAMPLE_IDENTITY = ("Sample Author", "author@example.invalid")
-_CLEARED = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 
 
 @dataclass
@@ -172,6 +192,80 @@ class Sample:
         return subprocess.run(
             ["git", *args], cwd=str(cwd or self.main), env=self.env, capture_output=True, text=True, check=check
         )
+
+    def push_from_elsewhere(
+        self, files: Mapping[str, str | Recorded | None], branch: str = SAMPLE_BASE, *, message: str = "someone else's"
+    ) -> str:
+        """Another computer pushes one commit on ``branch``, with ``files`` over the last one (:func:`commit_on`): the
+        main checkout has neither the commit nor the ref. The commit."""
+        return commit_on(self.origin, branch, files, start=self.base, message=message)
+
+
+@dataclass(frozen=True)
+class Recorded:
+    """The commit that a repository records for a submodule."""
+
+    commit: str
+
+
+def refs_of(repository: Path, under: str = "refs/heads") -> dict[str, str]:
+    """The references that the git directory ``repository`` holds ``under`` a place, the branches by default: the name of
+    each one there, and its commit (a tag, its object)."""
+    listed = subprocess.run(
+        ["git", "--git-dir", str(repository), "for-each-ref", "--format=%(objectname) %(refname)", under],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    return {name.removeprefix(f"{under}/"): commit for commit, _, name in (line.partition(" ") for line in listed)}
+
+
+def commit_on(
+    repository: Path,
+    branch: str,
+    files: Mapping[str, str | Recorded | None],
+    *,
+    start: str = SAMPLE_BASE,
+    message: str = "a change",
+    tag: str | None = None,
+    programs: Container[str] = (),
+) -> str:
+    """One more commit on ``branch`` of the git directory ``repository``, which no checkout is on, as a push from another
+    computer leaves it, with no hook run: ``files`` over the last one, a path with no text deleted, a :class:`Recorded` a
+    submodule, the paths of ``programs`` executable; under ``tag`` too. A ``branch`` that is not there is cut from
+    ``start``. The commit.
+
+    One ``git fast-import``, where a clone, a commit and a push start some thirty processes.
+    """
+    last = branch if branch in refs_of(repository) else start
+
+    def data(text: str) -> bytes:
+        content = text.encode()
+        return b"data %d\n%s\n" % (len(content), content)
+
+    name, email = SAMPLE_IDENTITY
+    stream = [f"commit refs/heads/{branch}\nmark :1\ncommitter {name} <{email}> now\n".encode(), data(message)]
+    stream.append(f"from refs/heads/{last}^0\n".encode())
+    for path, content in files.items():
+        if content is None:
+            stream.append(f"D {path}\n".encode())
+        elif isinstance(content, Recorded):
+            stream.append(f"M 160000 {content.commit} {path}\n".encode())
+        else:
+            mode = "100755" if path in programs else "100644"
+            stream += [f"M {mode} inline {path}\n".encode(), data(content)]
+    if tag is not None:
+        stream.append(f"reset refs/tags/{tag}\nfrom :1\n\n".encode())
+    # One pack, whatever its size: git would start another command to unpack a small one.
+    done = subprocess.run(
+        ["git", "-c", "fastimport.unpackLimit=1", "fast-import", "--quiet", "--date-format=now"],
+        cwd=repository,
+        input=b"".join([*stream, b"get-mark :1\n"]),
+        capture_output=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr.decode()
+    return done.stdout.decode().strip()
 
 
 def write_files(root: Path, files: dict[str, str]) -> None:
@@ -302,6 +396,13 @@ def copy_state(state: Path, dst: Path, monkeypatch: pytest.MonkeyPatch) -> dict[
     return _isolate(dst, monkeypatch)
 
 
+def clear_git_variables(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Git is told nothing by the environment: a repository that is not the test's, settings that win over every file,
+    a template of hooks."""
+    for name in [name for name in os.environ if name.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+
+
 def _isolate(root: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     """Git reads the configuration of ``root`` only, in the process environment; that environment."""
     home = root / "home"
@@ -312,10 +413,9 @@ def _isolate(root: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
         "HOME": str(home),
         "XDG_CONFIG_HOME": str(home / ".config"),
     }
+    clear_git_variables(monkeypatch)
     for key, value in isolation.items():
         monkeypatch.setenv(key, value)
-    for key in _CLEARED:
-        monkeypatch.delenv(key, raising=False)
     return dict(os.environ)
 
 
@@ -373,6 +473,8 @@ def _build_sample(root: Path, monkeypatch: pytest.MonkeyPatch, base: str, conten
     (root / "gitconfig").write_text(
         f"[user]\n\tname = {SAMPLE_IDENTITY[0]}\n\temail = {SAMPLE_IDENTITY[1]}\n"
         f"[init]\n\tdefaultBranch = {SAMPLE_BASE}\n[advice]\n\tdetachedHead = false\n"
+        # No housekeeping: git would start it, two processes, after each commit, fetch, push and merge.
+        "[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n"
         # A submodule from a local origin, which git refuses by default.
         '[protocol "file"]\n\tallow = always\n',
         encoding="utf-8",
@@ -413,34 +515,20 @@ class HarnessOrigin:
 
     def version(self, files: dict[str, str], *, branch: str = SAMPLE_BASE) -> str:
         """Publish a new version, ``files`` written over the last one, on ``branch``; its commit."""
-        if branch != SAMPLE_BASE:
-            known = self.git("branch", "--list", branch)
-            self.git("checkout", "-q", *([] if known else ["-b"]), branch)
-        write_files(self.clone, files)
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", "a version")
-        self.git("push", "-q", "origin", branch)
-        commit = self.git("rev-parse", "HEAD")
-        self.git("checkout", "-q", SAMPLE_BASE)
-        return commit
+        return commit_on(self.origin, branch, files, message="a version")
 
     def publish(self, number: str, files: dict[str, str] | None = None, *, removed: tuple[str, ...] = ()) -> str:
         """Publish the version ``number`` (``YYYY.MM.DD.N``) as the harness's repository does: one commit on its
         release branch, ``files`` written over the last one and ``removed`` deleted, with its ``VERSION``, under the
         tag ``release-v<number>``; its commit."""
-        self.git("fetch", "-q", "origin")
-        self.git("checkout", "-q", "-B", HARNESS_RELEASE, f"origin/{HARNESS_RELEASE}")
-        write_files(self.clone, {**(files or {}), "VERSION": f"{number}\n"})
-        for path in removed:
-            self.git("rm", "-q", path)
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", f"Publish v{number}")
-        tag = f"release-v{number}"
-        self.git("tag", tag)
-        self.git("push", "-q", "origin", HARNESS_RELEASE, tag)
-        commit = self.git("rev-parse", "HEAD")
-        self.git("checkout", "-q", SAMPLE_BASE)
-        return commit
+        content = {**(files or {}), "VERSION": f"{number}\n", **dict.fromkeys(removed)}
+        programs = [path for path in content if os.access(self.clone / path, os.X_OK)]
+        tag, message = f"release-v{number}", f"Publish v{number}"
+        return commit_on(self.origin, HARNESS_RELEASE, content, message=message, tag=tag, programs=programs)
+
+    def published(self, number: str) -> str:
+        """The commit of the version ``number``, published before."""
+        return refs_of(self.origin, "refs/tags")[f"release-v{number}"]
 
     def commit_inside(self, tree: Path) -> str:
         """Make a commit in the submodule of ``tree``, which nobody publishes; the commit."""
@@ -451,25 +539,13 @@ class HarnessOrigin:
         return self.git("rev-parse", "HEAD", cwd=inside)
 
     def recorded_elsewhere(self, commit: str, *, branch: str = SAMPLE_BASE) -> None:
-        """``branch`` of the project's origin, beside the harness's, records ``commit``: pushed from another checkout,
-        which holds no file of the submodule."""
-        other = self.clone.parent / "elsewhere"
-        if not other.exists():
-            self.git("clone", "-q", str(self.origin.parent / "origin.git"), str(other), cwd=other.parent)
-        self.git("fetch", "-q", "origin", cwd=other)
-        self.git("checkout", "-q", "-B", branch, f"origin/{branch}", cwd=other)
-        self.git("update-index", "--cacheinfo", f"160000,{commit},SPHarness", cwd=other)
-        self.git("commit", "-q", "-m", "move the harness", cwd=other)
-        self.git("push", "-q", "origin", branch, cwd=other)
+        """``branch`` of the project's origin, beside the harness's, records ``commit``: pushed from another computer."""
+        project = self.origin.parent / "origin.git"
+        commit_on(project, branch, {"SPHarness": Recorded(commit)}, message="move the harness")
 
     def drop(self, branch: str) -> None:
         """Delete ``branch`` on the origin: its commits stay there, on no branch."""
         self.git("push", "-q", "origin", "--delete", branch)
-
-    def forget(self, branch: str) -> None:
-        """:meth:`drop` ``branch``, and its commits with it: the origin answers, and has them no more."""
-        self.drop(branch)
-        self.git("gc", "-q", "--prune=now", cwd=self.origin)
 
     def gone(self) -> None:
         """The origin cannot be reached any more; :meth:`back` undoes it."""
