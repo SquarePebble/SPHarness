@@ -453,9 +453,13 @@ def _submodules(where: Path) -> dict[str, Module]:
     return found
 
 
+def _line_of(*args: str) -> str:
+    return shlex.join(["git", *args])
+
+
 def _command(*args: str) -> str:
-    """A command of git, on its line."""
-    return f"      {shlex.join(['git', *args])}"
+    """A command of git, on a line of its own."""
+    return f"      {_line_of(*args)}"
 
 
 def _repositories(paths: list[str], within: str = "") -> list[str]:
@@ -474,7 +478,7 @@ def _settle_inside(root: Path, path: str) -> list[str]:
     nested = _submodules(root / path)
     own = [each for each in _changed(root / path) if each.rstrip("/") not in nested]
     lines = _repositories(own, f"{path}/")
-    if any(not each.endswith("/") for each in own) or any(module.staged != "." for module in nested.values()):
+    if any(not each.endswith("/") for each in own):
         lines += [
             f"  {path} is a submodule with changes inside it. Stash them there, or clean them:",
             _command("-C", path, "stash", "push", "--include-untracked"),
@@ -486,10 +490,13 @@ def _settle_inside(root: Path, path: str) -> list[str]:
             _command("-C", path, "submodule", "foreach", "--recursive", stash),
         ]
     if any(each.moved or each.staged != "." or each.there != "M" or each.edited[0] == "M" for each in nested.values()):
+        # The update obeys the index, where a stash leaves what is staged of a submodule.
+        staged = [name for name, each in nested.items() if each.staged != "." and each.known]
+        first = f"{_line_of('-C', path, 'restore', '--staged', '--', *staged)} && " if staged else ""
         lines += [
             f"  A submodule of {path} may be at another commit than the one that {path} records. To go back to that one,",
             "  which leaves behind a commit made inside:",
-            _command("-C", path, "submodule", "update", "--checkout", "--recursive"),
+            f"      {first}{_line_of('-C', path, 'submodule', 'update', '--checkout', '--recursive')}",
         ]
     return lines
 
@@ -497,54 +504,84 @@ def _settle_inside(root: Path, path: str) -> list[str]:
 def _settle(root: Path, path: str, module: Module, *, alone: bool) -> list[str]:
     """What to do with the submodule ``path`` of the project, which makes the tree not clean, in lines: the changes
     inside it first, then its commit. ``alone``: ``.gitmodules`` stays out of the commit, for it holds the harness
-    too."""
+    too. One that ``.gitmodules`` does not declare is never updated: git would not know from where."""
     if module.merging:
         return [f"  {path} is a submodule in a merge that is not finished: finish the merge, or give it up, first"]
-    paths = [path] if alone else [path, MODULES]
-    if module.staged == "D" and not os.path.lexists(str(root / path)):
+    sections = set(_sections(root))
+    declared, clone = path in sections, (root / path / ".git").exists()
+    # Without another submodule than the harness, and not known to the last commit, the undo of the line removes it.
+    modules = not alone and (_committed(root, MODULES) or bool(sections - {NAME}))
+    paths = [path, MODULES] if modules else [path]
+    if module.staged == "D" and not (declared and clone) or module.there == "D" and module.known and not declared:
+        said = [f"  {path} is a submodule whose removal is not committed. To commit it:"]
+        if os.path.lexists(str(root / path)):
+            # A commit that names the path would take a clone back, and fails on other files.
+            said = [
+                f"  {path} is a submodule whose removal is not committed, and its files are still there, or others. Move",
+                "  them out of the project, stash or delete them, then commit the removal:",
+            ]
+        return [*said, _command("commit", "-m", f"Remove {path}", "--", *paths)]
+    gone, replaced = "D" in (module.staged, module.there), "T" in (module.staged, module.there) and module.known
+    if gone and not declared:
         return [
-            f"  {path} is a submodule whose removal is not committed. To commit it:",
-            _command("commit", "-m", f"Remove {path}", "--", *paths),
+            f"  {path} is a submodule that was added, then removed. To forget it:",
+            _command("rm", "--cached", "--", path),
+        ]
+    if replaced and not declared:
+        return [
+            f"  {path} is a submodule, and something else is in its place. To commit that:",
+            _command("commit", "-m", f"Replace {path}", "--", *paths),
         ]
     lines = _settle_inside(root, path) if module.edited != ".." else []
-    gone, replaced = "D" in (module.staged, module.there), "T" in (module.staged, module.there) and module.known
     # The update obeys the index, where what is staged would stay; the project may have set another way to update; and a
     # submodule that was never fetched is there only with --init.
+    restore = [_line_of("restore", "--staged", "--", path)] if module.staged != "." and module.known else []
     init = ["--init"] if gone or replaced else []
-    back = _command("submodule", "update", *init, "--checkout", "--recursive", "--", path)
-    if replaced:
-        back = f"      {shlex.join(['rm', '-rf', path])} && {back.lstrip()}"
-    if module.staged != "." and module.known:
-        back = f"{_command('restore', '--staged', '--', path)} && {back.lstrip()}"
+    update = _line_of("submodule", "update", *init, "--checkout", "--recursive", "--", path)
     if replaced:
         lines += [
             f"  {path} is a submodule, and something else is in its place. To delete that, and put it back:",
-            back,
+            f"      {' && '.join([*restore, shlex.join(['rm', '-rf', path]), update])}",
         ]
     elif gone:
-        lines += [f"  {path} is a submodule that was removed. To put it back:", back]
+        left = f", which leaves behind a commit made inside {path}" if clone else ""
+        lines += [
+            f"  {path} is a submodule that was removed. To put it back{left}:",
+            f"      {' && '.join([*restore, update])}",
+        ]
     if not module.known:
         lines += [
             f"  {path} is a submodule that no commit of the project holds yet. To commit it:",
             _command("commit", "-m", f"Add {path}", "--", *paths),
         ]
     elif (module.moved or module.staged != ".") and not gone and not replaced:
-        # Not known there: the commit was made elsewhere, and the submodule was not updated since.
-        if _git(root / path, "merge-base", "--is-ancestor", "HEAD", module.recorded).returncode != 1:
-            lines += [
-                f"  {path} is a submodule behind the commit that the project records, a newer one. To go to that one, which",
-                f"  leaves behind a commit made inside {path}:",
-                back,
-            ]
-        else:
-            lines += [
-                f"  {path} is a submodule at another commit than the one that the project records. To record that commit in",
-                "  its place:",
-                _command("commit", "-m", f"Move {path}", "--", path),
-                f"  or to go back to the recorded one, which leaves behind a commit made inside {path}:",
-                back,
-            ]
+        lines += _settle_commit(root, path, module.recorded, restore, update if declared else "")
     return lines
+
+
+def _settle_commit(root: Path, path: str, recorded: str, restore: list[str], update: str) -> list[str]:
+    """What to do with the submodule ``path``, at another commit than the one ``recorded``, in lines. ``restore`` takes
+    it out of the index; ``update`` goes back to the recorded commit, nothing when git cannot do it by itself."""
+    # 0 when it is behind, 1 when it is not, anything else when the recorded commit is not known there: made elsewhere, it
+    # is newer than the last update of the submodule.
+    behind = _git(root / path, "merge-base", "--is-ancestor", "HEAD", recorded).returncode
+    back = [*restore, update]
+    if not update:
+        fetch = [_line_of("-C", path, "fetch")] if behind not in (0, 1) else []
+        back = [*restore, *fetch, _line_of("-C", path, "checkout", recorded)]
+    if behind != 1:
+        return [
+            f"  {path} is a submodule behind the commit that the project records, a newer one. To go to that one, which",
+            f"  leaves behind a commit made inside {path}:",
+            f"      {' && '.join(back)}",
+        ]
+    return [
+        f"  {path} is a submodule at another commit than the one that the project records. To record that commit in",
+        "  its place:",
+        _command("commit", "-m", f"Move {path}", "--", path),
+        f"  or to go back to the recorded one, which leaves behind a commit made inside {path}:",
+        f"      {' && '.join(back)}",
+    ]
 
 
 def _check(root: Path) -> Ready:
@@ -786,7 +823,7 @@ def _entry_files(root: Path) -> None:
             rename = f"git mv {other.name} {name} && git commit -m 'Rename {other.name}'"
             print(
                 f"left: {name} — git has it under the name {other.name}. After this run, type: {rename}, then run "
-                f"{COMMAND} again, which adds the line {wanted}"
+                f"{COMMAND} again, which adds the line {wanted}, then commit it"
             )
         elif other is not None:
             print(f"left: {name} — it is there under the name {other.name}: rename it, and add the line {wanted}")
