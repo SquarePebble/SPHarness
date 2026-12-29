@@ -368,12 +368,15 @@ def test_start_answers_for_the_version_asked(move: Move) -> None:
     """The main checkout's copy is cut at the version in place: git sees none of the older ones behind it."""
     sample, inside = move.chain.sample, move.main / "SPHarness"
     first = move.harness.published(FIRST)
-    sample.git("submodule", "deinit", "-q", "-f", "SPHarness")
-    shutil.rmtree(move.main / ".git" / "modules" / "SPHarness")
-    sample.git("submodule", "--quiet", "update", "--init", "--depth", "1", "SPHarness")
-    behind = sample.git("rev-parse", "-q", "--verify", f"{first}^", cwd=inside, check=False)
-    assert behind.returncode != 0, "the copy is not cut at the version in place"
 
+    def cut() -> None:
+        sample.git("submodule", "deinit", "-q", "-f", "SPHarness")
+        shutil.rmtree(move.main / ".git" / "modules" / "SPHarness")
+        sample.git("submodule", "--quiet", "update", "--init", "--depth", "1", "SPHarness")
+        behind = sample.git("rev-parse", "-q", "--verify", f"{first}^", cwd=inside, check=False)
+        assert behind.returncode != 0, "the copy is not cut at the version in place"
+
+    cut()
     rollback = move.start("--tag", f"release-v{OLDEST}")
     assert rollback["status"] == "rollback"
     assert OLDEST in rollback["message"] and FIRST in rollback["message"]
@@ -395,12 +398,14 @@ def test_start_answers_for_the_version_asked(move: Move) -> None:
     assert move.issue(started["issue"]).title == f"Roll the harness back to {OLDEST}"
     assert move.worktree(started["issue"]).is_dir()
 
-    # A move forward goes to the version asked, not to the newest. A setup that fails after it filed the issue names it,
+    # A move forward goes to the version asked, not to the newest; the copy is cut again, since the rollback brought it the
+    # rest of the history. A setup that fails after it filed the issue names it,
     # with the command that sets it up again.
     move.publish(THIRD)
     with move.chain.program.changed() as github:
         del github.issues[started["issue"]]
     (move.main / "scripts" / "project" / "worktree.sh").write_text("exit 1\n", encoding="utf-8")
+    cut()
     failed = move.start("--tag", f"release-v{SECOND}", code=2)
     assert failed["status"] == "error"
     [filed] = [number for number in move.filed() if number not in (90, 91)]
