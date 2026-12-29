@@ -1,7 +1,9 @@
 """``epic_ledger.py``: what is under way between the user and the orchestrator, kept by one script.
 
-Git is real: the sample project and its bare origin. GitHub is the fake
-(``SPHarness/tests/_fake_github.py``), set up as in ``test_epic_docs.py``.
+What the entries become is tested on a documents' directory that is open already, a plain one (the fixture ``ledger``):
+the script asks nothing of git there. How the ledger goes through that directory and the remote is tested on the real git (``git_ledger``): the sample
+project and its bare origin, set up as in ``test_epic_docs.py``. GitHub is the fake (``SPHarness/tests/_fake_github.py``)
+in both.
 """
 
 from __future__ import annotations
@@ -9,14 +11,16 @@ from __future__ import annotations
 import io
 import json
 import os
+import subprocess
 import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from SPHarness.tests._sample import SAMPLE_BASE
-from SPHarness.tests.test_epic_docs import BRANCH, Docs, make_docs
+from SPHarness.tests._fake_github import FakeGitHub
+from SPHarness.tests._sample import SAMPLE_BASE, Sample
+from SPHarness.tests.test_epic_docs import BRANCH, Docs, Runner, make_docs
 
 EPIC = 47
 DOCUMENTS = f"docs/epics/SMP-{EPIC}"
@@ -67,8 +71,31 @@ class Ledger(Docs):
 
 
 @pytest.fixture
-def ledger(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Ledger:
+def git_ledger(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Ledger:
     return make_docs(Ledger, tmp_path, monkeypatch, capsys)
+
+
+@pytest.fixture
+def ledger(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Ledger:
+    """A ledger whose documents' directory is there, a plain one: any command of git fails the test."""
+    import epic_docs  # type: ignore[import-not-found]
+    import epic_ledger  # type: ignore[import-not-found]
+
+    import utils  # type: ignore[import-not-found]
+
+    def no_git(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        raise AssertionError(f"this ledger has no repository: {cmd}")
+
+    sample = Sample.at((tmp_path / "sample").resolve(), dict(os.environ))
+    github = FakeGitHub(only={"issue view"})
+    github.add(EPIC, labels=["scale:epic"])
+    runner = Runner(no_git, github)
+    monkeypatch.setattr(utils, "run", runner)
+    monkeypatch.setattr(epic_ledger, "get_main_worktree", lambda: sample.main)
+    monkeypatch.setattr(epic_docs, "is_open", lambda epic: True)
+    ledger = Ledger(sample, runner, capsys)
+    (ledger.work / DOCUMENTS).mkdir(parents=True)
+    return ledger
 
 
 def _unchanged(ledger: Ledger, *args: str) -> dict[str, Any]:
@@ -117,11 +144,11 @@ def test_ask_records_the_question_as_the_phase_sent_it(ledger: Ledger) -> None:
 
 
 @pytest.mark.parametrize("original", [None, "", "  \n"])
-def test_a_question_without_its_original_text_is_refused(ledger: Ledger, original: str | None) -> None:
+def test_a_question_without_its_original_text_is_refused(git_ledger: Ledger, original: str | None) -> None:
     args = ["--task", "10", "--phase", "create-plan", "--number", "1", "--whose", "user"]
-    _unchanged(ledger, "ask", *args, *([] if original is None else ["--original", original]))
-    assert ledger.file() is None
-    assert not ledger.work.exists()
+    _unchanged(git_ledger, "ask", *args, *([] if original is None else ["--original", original]))
+    assert git_ledger.file() is None
+    assert not git_ledger.work.exists()
 
 
 def test_a_number_is_required_but_for_the_orchestrators_own_question(ledger: Ledger) -> None:
@@ -795,45 +822,45 @@ def test_init_writes_an_empty_ledger_once(ledger: Ledger) -> None:
     assert len(ledger.file()["entries"]) == 1  # type: ignore[index]
 
 
-def test_writes_go_to_the_documents_directory_and_are_pushed_by_epic_docs(ledger: Ledger) -> None:
-    head = ledger.head(SAMPLE_BASE)
-    question = ledger.ask()
+def test_writes_go_to_the_documents_directory_and_are_pushed_by_epic_docs(git_ledger: Ledger) -> None:
+    head = git_ledger.head(SAMPLE_BASE)
+    question = git_ledger.ask()
     # Only the directory of the documents, nothing committed nor pushed.
-    assert ledger.file() is not None
-    assert ledger.sample.git("status", "--porcelain", cwd=ledger.sample.main).stdout == ""
-    assert ledger.sample.git("rev-parse", "HEAD", cwd=ledger.work).stdout.strip() == head
-    assert ledger.head(SAMPLE_BASE) == head
-    assert sorted(path.name for path in ledger.work.parent.iterdir()) == [f"SMP-{EPIC}", f"SMP-{EPIC}.lock"]
+    assert git_ledger.file() is not None
+    assert git_ledger.sample.git("status", "--porcelain", cwd=git_ledger.sample.main).stdout == ""
+    assert git_ledger.sample.git("rev-parse", "HEAD", cwd=git_ledger.work).stdout.strip() == head
+    assert git_ledger.head(SAMPLE_BASE) == head
+    assert sorted(path.name for path in git_ledger.work.parent.iterdir()) == [f"SMP-{EPIC}", f"SMP-{EPIC}.lock"]
 
-    assert ledger.push()["status"] == "pushed"
-    assert not ledger.work.exists()
-    assert json.loads(ledger.remote(LEDGER) or "")["entries"][0]["id"] == question
+    assert git_ledger.push()["status"] == "pushed"
+    assert not git_ledger.work.exists()
+    assert json.loads(git_ledger.remote(LEDGER) or "")["entries"][0]["id"] == question
     # Read from the base once pushed, then written again in a directory opened from it.
-    assert ledger.entry(question)["state"] == "for-user"
-    assert not ledger.work.exists()
-    ledger("settle", "--id", question, "--by", "user", "--answer", "A")
-    assert [entry["id"] for entry in ledger.file()["entries"]] == [question]  # type: ignore[index]
+    assert git_ledger.entry(question)["state"] == "for-user"
+    assert not git_ledger.work.exists()
+    git_ledger("settle", "--id", question, "--by", "user", "--answer", "A")
+    assert [entry["id"] for entry in git_ledger.file()["entries"]] == [question]  # type: ignore[index]
 
 
-def test_an_absent_ledger_reads_as_empty_and_opens_nothing(ledger: Ledger) -> None:
-    assert ledger("show") == {"entries": []}
-    assert ledger("next") == {"entry": None}
-    assert not ledger.work.exists()
+def test_an_absent_ledger_reads_as_empty_and_opens_nothing(git_ledger: Ledger) -> None:
+    assert git_ledger("show") == {"entries": []}
+    assert git_ledger("next") == {"entry": None}
+    assert not git_ledger.work.exists()
 
 
-def test_the_ledger_waiting_in_the_documents_pull_request_is_the_one_read(ledger: Ledger) -> None:
+def test_the_ledger_waiting_in_the_documents_pull_request_is_the_one_read(git_ledger: Ledger) -> None:
     """Where the base refuses direct pushes: what was pushed is on the documents' branch, not on the base."""
-    hook = ledger.sample.origin / "hooks" / "update"
+    hook = git_ledger.sample.origin / "hooks" / "update"
     hook.parent.mkdir(exist_ok=True)
     hook.write_text(f'#!/bin/sh\n[ "$1" != refs/heads/{SAMPLE_BASE} ] || exit 1\n', encoding="utf-8")
     hook.chmod(0o755)
-    question = ledger.ask()
-    assert ledger.push()["status"] == "pull-request"
-    assert ledger.remote(LEDGER) is None and ledger.remote(LEDGER, BRANCH) is not None
-    assert ledger.entry(question)["state"] == "for-user"
-    ledger("settle", "--id", question, "--by", "user", "--answer", "A")
-    assert ledger.push()["status"] == "pull-request"
-    assert json.loads(ledger.remote(LEDGER, BRANCH) or "")["entries"][0]["state"] == "settled"
+    question = git_ledger.ask()
+    assert git_ledger.push()["status"] == "pull-request"
+    assert git_ledger.remote(LEDGER) is None and git_ledger.remote(LEDGER, BRANCH) is not None
+    assert git_ledger.entry(question)["state"] == "for-user"
+    git_ledger("settle", "--id", question, "--by", "user", "--answer", "A")
+    assert git_ledger.push()["status"] == "pull-request"
+    assert json.loads(git_ledger.remote(LEDGER, BRANCH) or "")["entries"][0]["state"] == "settled"
 
 
 def test_a_write_that_fails_leaves_the_ledger_as_it_was(ledger: Ledger, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -849,7 +876,7 @@ def test_a_write_that_fails_leaves_the_ledger_as_it_was(ledger: Ledger, monkeypa
     assert "no space left" in out["detail"]
     assert (ledger.work / LEDGER).read_text(encoding="utf-8") == before
     assert sorted(path.name for path in ledger.work.parent.iterdir()) == [f"SMP-{EPIC}", f"SMP-{EPIC}.lock"]
-    assert ledger.sample.git("status", "--porcelain", "--untracked-files=all", cwd=ledger.work).stdout.count("\n") == 1
+    assert [path for path in ledger.work.rglob("*") if path.is_file()] == [ledger.work / LEDGER]
 
 
 def test_writers_in_turn_lose_nothing(ledger: Ledger, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -873,11 +900,11 @@ def test_writers_in_turn_lose_nothing(ledger: Ledger, monkeypatch: pytest.Monkey
     assert sorted(entry["id"] for entry in entries) == [f"O-{n}" for n in range(1, 7)]
 
 
-def test_only_an_epic_has_a_ledger(ledger: Ledger) -> None:
-    ledger.github.issue(EPIC).labels = ["kind:feature", "target:product"]
-    assert ledger("summary", code=1)["error"] == "not an epic"
-    assert ledger("order", "--words", "go", code=1)["error"] == "not an epic"
-    assert not ledger.work.exists()
+def test_only_an_epic_has_a_ledger(git_ledger: Ledger) -> None:
+    git_ledger.github.issue(EPIC).labels = ["kind:feature", "target:product"]
+    assert git_ledger("summary", code=1)["error"] == "not an epic"
+    assert git_ledger("order", "--words", "go", code=1)["error"] == "not an epic"
+    assert not git_ledger.work.exists()
 
 
 def test_a_ledger_that_cannot_be_read_is_an_error(ledger: Ledger) -> None:
@@ -1049,26 +1076,26 @@ def test_a_question_that_arrives_during_an_unstacking_is_its_next_card(ledger: L
     assert ledger("next", "--after", merge)["entry"]["id"] == second
 
 
-def test_a_ledger_left_in_a_closed_pull_request_stops_the_reads(ledger: Ledger) -> None:
+def test_a_ledger_left_in_a_closed_pull_request_stops_the_reads(git_ledger: Ledger) -> None:
     """Where the base refuses direct pushes, the base's ledger is older: reading it would open answered questions
     again without a word."""
-    ledger.refuse_by("remote")
-    question = ledger.ask()
-    ledger("settle", "--id", question, "--by", "user", "--answer", "A")
-    assert ledger.push()["status"] == "pull-request"
-    assert ledger.pr is not None
-    ledger.pr["state"] = "CLOSED"
+    git_ledger.refuse_by("remote")
+    question = git_ledger.ask()
+    git_ledger("settle", "--id", question, "--by", "user", "--answer", "A")
+    assert git_ledger.push()["status"] == "pull-request"
+    assert git_ledger.pr is not None
+    git_ledger.pr["state"] = "CLOSED"
     for args in (["summary"], ["order", "--words", "go"]):
-        out = ledger(*args, code=1)
+        out = git_ledger(*args, code=1)
         assert out["error"] == "the ledger's pull request was closed unmerged"
         assert BRANCH in out["detail"]
     # Nor can the directory be opened to edit another document: the ledger would then be read from it.
-    assert ledger.open(code=1)["error"] == "the ledger's pull request was closed unmerged"
-    assert not ledger.work.exists()
-    assert ledger("summary", code=1)["error"] == "the ledger's pull request was closed unmerged"
+    assert git_ledger.open(code=1)["error"] == "the ledger's pull request was closed unmerged"
+    assert not git_ledger.work.exists()
+    assert git_ledger("summary", code=1)["error"] == "the ledger's pull request was closed unmerged"
     # Once the user let that work go, the base is read.
-    ledger.sample.git("push", "-q", "origin", f":refs/heads/{BRANCH}")
-    assert ledger("summary")["for_user"]["questions"] == []
+    git_ledger.sample.git("push", "-q", "origin", f":refs/heads/{BRANCH}")
+    assert git_ledger("summary")["for_user"]["questions"] == []
 
 
 def test_a_repeat_that_marks_a_question_the_users_takes_back_the_orchestrators_answer(ledger: Ledger) -> None:

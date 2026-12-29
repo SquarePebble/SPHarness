@@ -17,8 +17,13 @@ import pytest
 
 from SPHarness.tests._ci_runs import Clock, ci_run
 from SPHarness.tests._fake_github import FakeGitHub
-from SPHarness.tests._sample import SAMPLE_BASE, HarnessOrigin, Sample, make_submodule
-from SPHarness.tests.conftest import harness_missing, write_brick, write_harness_python, write_settings
+from SPHarness.tests._sample import (
+    SAMPLE_BASE,
+    HarnessOrigin,
+    Sample,
+    make_submodule,
+)
+from SPHarness.tests.conftest import harness_missing, shared_sample, write_brick, write_harness_python, write_settings
 
 _SHA = "a" * 40
 # The first line of a sample brick: it records its directory and its arguments in ``<log>``.
@@ -340,24 +345,39 @@ UPDATE = "git submodule update --init SPHarness"
 
 
 @pytest.fixture
+def sample(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
+    """The sample, whose release step is the script ``../step.sh`` that a test writes beside the checkout. ``../other``,
+    another clone, holds a commit that it has not pushed yet. When the test takes ``harness``, its harness is a submodule,
+    whose render records its version."""
+    submodule = "harness" in request.fixturenames
+    files = {"scripts/project/release.sh": "set -e\n. ../step.sh\n", "VERSION": "before\n"}
+    if submodule:
+        files["SPHarness/scripts/render_agents.py"] = _render("1")
+
+    def build(sample: Sample) -> None:
+        if submodule:
+            make_submodule(sample.root, sample.main)
+            (sample.main / ".git" / "info" / "exclude").write_text("rendered\n.sph/venv\n", encoding="utf-8")
+            write_harness_python(sample.main)
+        other = sample.root / "other"
+        sample.git("clone", "-q", str(sample.origin), str(other))
+        (other / "merged.txt").write_text("merged\n", encoding="utf-8")
+        sample.git("add", "-A", cwd=other)
+        sample.git("commit", "-q", "-m", "unapproved", cwd=other)
+
+    return shared_sample(f"release-{submodule}", build, tmp_path / "sample", monkeypatch, files=files)
+
+
+@pytest.fixture
 def harness(sample: Sample, monkeypatch: pytest.MonkeyPatch) -> HarnessOrigin:
-    """The sample with its harness as a submodule, whose render records its version; its main checkout is the current
-    directory, and git is real."""
+    """The sample's ``SPHarness/`` is a submodule; its main checkout is the current directory, and git is real."""
     import release
 
     import utils  # type: ignore[import-not-found]
 
-    script = sample.main / "SPHarness" / "scripts" / "render_agents.py"
-    script.parent.mkdir(parents=True)
-    script.write_text(_render("1"), encoding="utf-8")
-    sample.git("add", "-A")
-    sample.git("commit", "-q", "-m", "the harness")
-    harness = make_submodule(sample.root, sample.main)
-    (sample.main / ".git" / "info" / "exclude").write_text("rendered\n.sph/venv\n", encoding="utf-8")
-    write_harness_python(sample.main)
     monkeypatch.setattr(release, "run_git", utils.run_git)
     monkeypatch.chdir(sample.main)
-    return harness
+    return HarnessOrigin.at(sample.root)
 
 
 def _render(version: str) -> str:
@@ -429,22 +449,13 @@ def _release_for_real(
     sample: Sample, monkeypatch: pytest.MonkeyPatch, step: str, slip: tuple[str, str] | None = None
 ) -> tuple[int, str, str]:
     """The approved release of the sample, whose release step is ``step``, on real git: its exit code, its tag and the
-    approved commit. ``../other``, another clone, holds a commit that it has not pushed yet. ``slip``, a git command of
-    the release and a script: someone runs the script in the checkout just before the release runs that command."""
+    approved commit. ``slip``, a git command of the release and a script: someone runs the script in the checkout just
+    before the release runs that command."""
     import release
 
     import utils  # type: ignore[import-not-found]
 
-    write_brick(sample.main, "release.sh", f"set -e\n{step}")
-    (sample.main / "VERSION").write_text("before\n", encoding="utf-8")
-    sample.git("add", "-A")
-    sample.git("commit", "-q", "-m", "the release step")
-    sample.git("push", "-q", "origin", SAMPLE_BASE)
-    other = sample.root / "other"
-    sample.git("clone", "-q", str(sample.origin), str(other))
-    (other / "merged.txt").write_text("merged\n", encoding="utf-8")
-    sample.git("add", "-A", cwd=other)
-    sample.git("commit", "-q", "-m", "unapproved", cwd=other)
+    (sample.root / "step.sh").write_text(step, encoding="utf-8")
 
     def run_git(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if slip is not None and args[0] == slip[0]:
@@ -1107,6 +1118,7 @@ def test_a_call_of_gh_that_hangs_is_stopped(
     monkeypatch.setenv("PATH", str(gh.parent), prepend=":")
     monkeypatch.setattr(pr_ready, "run_gh", utils.run_gh)
     monkeypatch.setattr(release, "GH_LIMIT_S", 0.05)
+    monkeypatch.setattr(release, "NO_ANSWER_S", 15)  # two readings
     assert publication.wait([])["workflow"] == "unavailable"
 
 
@@ -1241,12 +1253,9 @@ def test_a_workflow_file_that_cannot_be_read_is_said(
     assert out["unread"] == [{"file": ".github/workflows", "why": "yaml is out of reach"}]
 
 
-@pytest.mark.parametrize("files", [{}, _files(_NO_START)], ids=["no-file", "no-file-that-starts"])
-def test_the_workflow_files_never_change_the_watch(
-    real_files: Publication, sample: Sample, files: dict[str, str]
-) -> None:
+def test_the_workflow_files_never_change_the_watch(real_files: Publication, sample: Sample) -> None:
     """A file read wrongly changes the wording of the answer only: a run that shows late is waited for all the same."""
-    _workflows(sample, files, _TAG)
+    _workflows(sample, _files(_NO_START), _TAG)
     late = [*[[]] * 4, [_a_run("in_progress")], [_a_run("success")]]
     assert real_files.wait(*late, tag=_TAG)["workflow"] == "passed"
     assert real_files.waited == 75

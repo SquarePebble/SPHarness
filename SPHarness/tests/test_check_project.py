@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -28,6 +29,8 @@ pytestmark = [pytest.mark.real_task_names, pytest.mark.real_task_base, pytest.ma
 LABELS = ["kind:bug", "kind:feature", "target:product", "target:factory"]
 FORMS = ".github/ISSUE_TEMPLATE"
 RULES = "docs/project/rules.md"
+PRINCIPLES = "docs/product/principles.md"
+THE_FORM = f"{PRINCIPLES}, its form"
 VERIFY = "scripts/project/verify.sh"
 SETTINGS = ".sph/settings.json"
 ENVIRONMENT = "the harness's environment (.sph/venv)"
@@ -103,8 +106,9 @@ def test_a_complete_project_lacks_nothing_and_stays_as_it_was(project: Checked, 
     said = project.said()
     assert said["ok"] == [
         SETTINGS,
-        *["docs/project/context.md", RULES, "docs/product/principles.md"],
+        *["docs/project/context.md", RULES, PRINCIPLES],
         f"{RULES}, its sections",
+        THE_FORM,
         "AGENTS.md",
         "CLAUDE.md",
         *[VERIFY, *(f"scripts/project/{name}.sh" for name in ("worktree", "after_merge", "release"))],
@@ -188,12 +192,18 @@ def test_a_key_that_the_local_settings_may_not_hold_is_said(project: Checked) ->
 
 
 def test_a_missing_page(project: Checked) -> None:
-    """Each page is said the same way; the project's rules are the one with a line of its own besides."""
+    """Each page is said the same way; the sections of the project's rules are skipped besides, and nothing is said of
+    the form of the principles."""
     (project.root / RULES).unlink()
     said = project.said()
     [line] = said["missing"]
     assert line.startswith(f"{RULES} — write it: ")
     assert said["skipped"] == [f"{RULES}, its sections — {RULES} is missing", f"the agents — missing: {RULES}"]
+
+    (project.root / PRINCIPLES).unlink()
+    said = project.said()
+    assert [line.split(" — ")[0] for line in said["missing"]] == [RULES, PRINCIPLES]
+    assert [line for state in STATES for line in said[state] if line.startswith(THE_FORM)] == []
 
 
 def _opening(heading: str) -> str:
@@ -224,6 +234,57 @@ def test_the_sections_of_the_projects_rules(project: Checked, old: str, new: str
 def test_the_product_rules_are_the_projects_alone(project: Checked) -> None:
     project.replace(RULES, "## Lanes", "## Product rules\n\nOurs.\n\n## Lanes")
     assert project.said()["missing"] == []
+
+
+HOW = 'write each principle as "1. **<Title>.** …", as SPHarness/docs/principles-interview.md, "The form of the page", says'
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "# Ours\n\nWe like **simple** things.\n",
+        "# Ours\n\n- **Simple.** Always.\n",
+        "# Ours\n\n```markdown\n1. **Simple.** Always.\n```\n",
+    ],
+    ids=["empty", "paragraphs", "bullets", "in-a-fence"],
+)
+def test_a_principles_page_with_no_list(project: Checked, text: str) -> None:
+    """The page is there: the agents are checked all the same."""
+    project.put(PRINCIPLES, text)
+    said = project.said()
+    assert said["missing"] == [f"{THE_FORM} — it has no numbered list of principles: {HOW}"]
+    assert {PRINCIPLES, "the agents"} <= set(said["ok"])
+
+
+def test_principles_with_no_title_in_bold(project: Checked) -> None:
+    """A title that comes late, an empty one, one never closed, with bold text further down, and one in the
+    paragraph after an empty item."""
+    page = (
+        "# Ours\n\n1. **Simple.** Always.\n2. Fast, **always.**\n3) **** Nothing.\n4. **Open. Text.\n\n   More **bold**.\n"
+        "5. **Clear.** Always.\n6.\n\n**After.** The item is empty.\n\n"
+        "7. **Open. Text.\n   - **Forbids:** a maze.\n8. **Open. Text.\n   1. **First.** A case.\n9. **Open. Not **bold**.\n"
+    )
+    project.put(PRINCIPLES, page)
+    assert project.said()["missing"] == [f"{THE_FORM} — no title in bold opens 2, 3, 4, 6, 7, 8, 9: {HOW}"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "1. **A title that goes on\n   over two lines.** Always.\n",
+        "1. **Simple.** Always.\n   - Forbids: a maze.\n   1. a first case;\n   2. a second one.\n2. **Fast.** Always.\n",
+        " 9. **Simple.** Always.\n10. **Fast.** Always.\n",
+        "1) **Simple.** Always.\n2) **Fast.** Always.\n",
+        "1. **Simple.** Always.\n\n## The spirit\n\n1. First, listen.\n2. Then, write.\n",
+    ],
+    ids=["two-lines", "lists-under-it", "aligned-on-the-right", "parentheses", "a-later-list"],
+)
+def test_a_principles_page_in_the_form(project: Checked, text: str) -> None:
+    project.put(PRINCIPLES, f"# Ours\n\nWhat every task respects.\n\n{text}")
+    said = project.said()
+    assert said["missing"] == []
+    assert THE_FORM in said["ok"]
 
 
 # --------------------------------------------------------------------------- #
@@ -401,7 +462,7 @@ MARK = "SPHarness skeleton:"
 SKELETONS = {
     "docs/project/context.md": True,
     RULES: True,
-    "docs/product/principles.md": True,
+    PRINCIPLES: False,
     SETTINGS: False,
     "AGENTS.md": True,
     VERIFY: True,
@@ -430,7 +491,23 @@ def test_a_skeleton_is_missing(project: Checked, path: str) -> None:
 
     project.put(path, text.replace(f"{marked}\n", ""))
     missing = project.said()["missing"]
-    assert missing == [] if SKELETONS[path] else [line.split(" — ")[0] for line in missing] == [path]
+    assert missing == [] if SKELETONS[path] else [line.split(" — ")[0].split(", ")[0] for line in missing] == [path]
+
+
+def test_the_title_of_the_skeleton_is_no_principle(project: Checked) -> None:
+    """The line of its mark deleted, the page is in the form and says nothing; the title may be wrapped elsewhere."""
+    import skeletons  # type: ignore[import-not-found]
+
+    text = "".join(line for line in skeletons.original(PRINCIPLES).splitlines(keepends=True) if MARK not in line)
+    [title] = re.findall(r"^1\. \*\*(.+?)\*\*", text, flags=re.MULTILINE)
+    for page in (text, text.replace(title, title.replace(" ", "\n   ", 1))):
+        project.put(PRINCIPLES, f"{page}2. **Simple.** Always.\n")
+        assert project.said()["missing"] == [
+            f"{THE_FORM} — 1 still has the title of the skeleton: put a principle of the project in its place, by the "
+            "interview of SPHarness/docs/principles-interview.md"
+        ]
+    project.put(PRINCIPLES, text.replace(title, "Simple."))
+    assert project.said()["missing"] == []
 
 
 @pytest.mark.parametrize("verb", ["check", "test", "test-impacted", "test-all"])
@@ -594,28 +671,24 @@ def harness(project: Checked) -> HarnessOrigin:
     return make_submodule(project.sample.root, project.root)
 
 
-def test_a_submodule_at_another_commit_is_said_with_the_two_ways_out(project: Checked, harness: HarnessOrigin) -> None:
-    """After a merge of the base, the recorded commit moved and the files did not. The index is what counts: a task that
-    moves the harness stages it."""
+def test_what_is_wrong_with_a_submodule_is_said(project: Checked, harness: HarnessOrigin) -> None:
+    # After a merge of the base, the recorded commit moved and the files did not. The index is what counts: a task that
+    # moves the harness stages it.
     commit = harness.version({"tool.py": "2\n"})
     project.sample.git("update-index", "--cacheinfo", f"160000,{commit},SPHarness")
     ways = f"{AT_THE_COMMIT} — run: {UPDATE}, or git add SPHarness when this task moves the harness"
-    assert project.said()["missing"] == [ways]
+    fetched = ".gitmodules, no fetch of SPHarness/ with the project"
+    said = project.said()
+    assert said["missing"] == [ways] and fetched in said["ok"]
     project.sample.git("add", "SPHarness")
-    assert AT_THE_COMMIT in project.said()["ok"]
 
-
-def test_a_submodule_fetched_with_the_project_is_said(project: Checked, harness: HarnessOrigin) -> None:
-    """Without the line, a harness whose origin does not answer stops every fetch of the project."""
-    thing = ".gitmodules, no fetch of SPHarness/ with the project"
-    assert thing in project.said()["ok"]
+    # Without the line, a harness whose origin does not answer stops every fetch of the project.
     key = "submodule.SPHarness.fetchRecurseSubmodules"
     project.sample.git("config", "-f", ".gitmodules", "--unset", key)
+    said = project.said()
     command = f"git config -f .gitmodules {key} false"
-    assert project.said()["missing"] == [f"{thing} — run: {command}, then git add .gitmodules"]
+    assert said["missing"] == [f"{fetched} — run: {command}, then git add .gitmodules"] and AT_THE_COMMIT in said["ok"]
 
-
-def test_a_submodule_git_cannot_read_is_missing(project: Checked, harness: HarnessOrigin) -> None:
     project.put("SPHarness/.git", "gitdir: nowhere\n")
     [line] = [line for line in project.said()["missing"] if line.startswith(AT_THE_COMMIT)]
     assert "git rev-parse failed" in line

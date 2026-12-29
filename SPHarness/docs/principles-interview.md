@@ -29,6 +29,9 @@ questions that correct a draft, and it holds only what is worth that stop.
 <A direction: what the project leans to when no principle decides.>
 ```
 
+- All the principles are in the first numbered list of the page, with no heading
+  between them: `check_project.py` reads that list, up to the next heading, and
+  refuses one where a principle does not open with its title in bold.
 - The title is what a question names, and what a `Principle accepted:` line
   repeats: a few words that say the principle by themselves.
 - `Forbids:` is always there. It says what stops an agent, concretely enough for

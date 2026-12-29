@@ -380,10 +380,7 @@ class FakeGitHub:
         """The pull request is merged on GitHub, as it is now: a merge commit on its base."""
         pr = self.pr(number)
         base, head, files = self._shown(pr, "baseRefName"), self._shown(pr, "headRefOid"), self._files(pr)
-        tree = self._git("merge-tree", "--write-tree", base, head).splitlines()[0]
-        author = ("-c", "user.name=GitHub", "-c", "user.email=noreply@github.com")
-        commit = self._git(*author, "commit-tree", tree, "-p", base, "-p", head, "-m", f"Merge #{number}")
-        self._git("update-ref", f"refs/heads/{base}", commit)
+        commit = self.merge_commit(base, head, f"Merge #{number}")
         pr.update(state="MERGED", headRefOid=head, files=files, mergeCommit={"oid": commit}, isInMergeQueue=False)
         if base == self.default_branch:
             for issue in _CLOSES.findall(self._shown(pr, "body")):
@@ -719,6 +716,14 @@ class FakeGitHub:
     def _head(self, branch: str) -> str | None:
         """The last commit of ``branch`` on the ``origin``, ``None`` when it is not there."""
         return self._git("for-each-ref", "--format=%(objectname)", f"refs/heads/{branch}") or None
+
+    def merge_commit(self, base: str, head: str, message: str) -> str:
+        """A merge commit of ``head``, the new tip of the branch ``base``."""
+        tree = self._git("merge-tree", "--write-tree", base, head).splitlines()[0]
+        author = ("-c", "user.name=GitHub", "-c", "user.email=noreply@github.com")
+        commit = self._git(*author, "commit-tree", tree, "-p", base, "-p", head, "-m", message)
+        self._git("update-ref", f"refs/heads/{base}", commit)
+        return commit
 
     def _files(self, pr: dict[str, Any]) -> list[dict[str, str]]:
         if "files" in pr or self.origin is None:

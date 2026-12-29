@@ -33,7 +33,8 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests import _reads
+from SPHarness.tests import _fake_claude, _reads
+from SPHarness.tests._in_process import Machine
 from SPHarness.tests._paths import (
     HARNESS_DIR,
     HARNESS_PYTEST_INI,
@@ -47,8 +48,11 @@ from SPHarness.tests._sample import (
     SAMPLE_NAMES,
     SAMPLE_PATHS,
     SAMPLE_PREFIX,
+    SAMPLE_SETTINGS,
     Sample,
+    built_state,
     clear_git_variables,
+    copy_state,
     make_sample,
     run_directory,
     use_states,
@@ -301,7 +305,15 @@ def small_harness(tmp_path: Path) -> Path:
     tests.mkdir()
     (root / "SPHarness" / "__init__.py").touch()
     shutil.copy(HARNESS_PYTEST_INI, root / "SPHarness")
-    for name in ("__init__.py", "_paths.py", "_reads.py", "_sample.py", "conftest.py"):
+    for name in (
+        "__init__.py",
+        "_fake_claude.py",
+        "_in_process.py",
+        "_paths.py",
+        "_reads.py",
+        "_sample.py",
+        "conftest.py",
+    ):
         shutil.copy(HARNESS_TESTS / name, tests)
     return root
 
@@ -321,26 +333,40 @@ def run_small_harness(root: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
+def shared_sample(
+    name: str, build: Callable[[Sample], None], root: Path, monkeypatch: pytest.MonkeyPatch, **given: Any
+) -> Sample:
+    """The sample made with ``given``, then changed by ``build``, once per run under ``name``, and copied under
+    ``root``."""
+    state = built_state(name, lambda work: build(make_sample(work, monkeypatch, **given)))
+    env = copy_state(state, root, monkeypatch)
+    return Sample.at(root.resolve(), env, {**SAMPLE_SETTINGS, **given.get("settings", {})})
+
+
 @pytest.fixture
-def sample(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
-    """The sample project, built under ``<tmp>/sample`` (``SPHarness/tests/_sample.py``)."""
-    return make_sample(tmp_path / "sample", monkeypatch)
+def sample(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
+    """The sample project, built under ``<tmp>/sample`` (``SPHarness/tests/_sample.py``), with its worktree when the test
+    takes it too (:func:`sample_worktree`)."""
+    if "sample_worktree" not in request.fixturenames:
+        return make_sample(tmp_path / "sample", monkeypatch)
+
+    def build(sample: Sample) -> None:
+        sample.git("worktree", "add", "-q", "-b", "feature", str(sample.root / "wt"))
+
+    return shared_sample("sample-worktree", build, tmp_path / "sample", monkeypatch)
 
 
 @pytest.fixture
 def sample_worktree(sample: Sample) -> Path:
     """A worktree of the sample, ``<sample root>/wt``, on ``feature``: a branch that is not a task branch, so a
     script run there looks up no issue."""
-    worktree = sample.root / "wt"
-    sample.git("worktree", "add", "-q", "-b", "feature", str(worktree))
-    return worktree
+    return sample.root / "wt"
 
 
 # --------------------------------------------------------------------------- #
 # No test reaches a real session, the real sessions directory, GitHub or the developer's settings of git
 # --------------------------------------------------------------------------- #
 
-FAKE_CLAUDE_MARK = "the fake claude of the harness's tests"
 SESSION_VARIABLES = (
     "CLAUDE_CODE_SESSION_ID",
     "CLAUDE_CODE_BRIDGE_SESSION_ID",
@@ -349,97 +375,6 @@ SESSION_VARIABLES = (
     "CLAUDE_PID",
     "SPH_PHASE_ACCOUNT",
 )
-_FAKE_CLAUDE = f'''#!{sys.executable}
-"""{FAKE_CLAUDE_MARK}: logs its call, answers ``agents``, ``rm`` and ``--bg``, plays the scripted ``-p`` runs, does
-nothing else. It ends once the process of the tests that started it is gone."""
-import json, os, sys, time
-
-log = os.environ.get("SPH_FAKE_CLAUDE_LOG")
-if log:
-    with open(log, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(sys.argv[1:]) + "\\n")
-    with open(log + ".cwd", "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(os.getcwd()) + "\\n")
-args = sys.argv[1:]
-played = os.environ.get("SPH_FAKE_CLAUDE_RUNS")
-owner = os.environ.get("SPH_FAKE_CLAUDE_OWNER")
-
-
-def wait(seconds):
-    """Sleep, in steps short enough to end soon after the process of the tests, whatever ended it."""
-    end = time.monotonic() + seconds
-    while (left := end - time.monotonic()) > 0:
-        try:
-            if owner:
-                os.kill(int(owner), 0)
-        except OSError:  # gone, or its pid is another user's now
-            sys.exit("the tests that started this fake claude are over")
-        time.sleep(min(left, 0.2))
-
-
-def play(directory):
-    """One ``claude -p`` run: record it, then do the steps its script holds."""
-    settings = args[args.index("--settings") + 1] if "--settings" in args else None
-    given = None
-    if settings and settings.startswith("{{"):  # settings given as JSON
-        given = {{"path": None, "mode": None, "data": json.loads(settings)}}
-    elif settings:
-        with open(settings, encoding="utf-8") as fh:
-            given = {{"path": settings, "mode": os.stat(settings).st_mode & 0o777, "data": json.load(fh)}}
-    if "/usage" in args:
-        name = "usage"
-    elif "--permission-mode" in args:  # a phase's turn: "phase:<mode>", or "resume:<mode>"
-        name = ("resume" if "--resume" in args else "phase") + ":" + args[args.index("--permission-mode") + 1]
-    elif "--agent" in args:
-        name = ("keyed" if given and "apiKeyHelper" in given["data"] else "subscription") + ":" + args[args.index("--agent") + 1]
-    else:
-        name = "probe"
-    run = {{"name": name, "args": args, "cwd": os.getcwd(), "pid": os.getpid(), "stdin": sys.stdin.read(),
-           "group": os.getsid(0), "wait": os.environ.get("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"), "account": os.environ.get("SPH_PHASE_ACCOUNT"),
-           "background": os.environ.get("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS")}}
-    if given:
-        run["settings"] = given
-    with open(os.path.join(directory, "runs.jsonl"), "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(run) + "\\n")
-    with open(os.path.join(directory, "runs.jsonl"), encoding="utf-8") as fh:
-        nth = sum(json.loads(line)["name"] == name for line in fh)
-    with open(os.path.join(directory, "script.json"), encoding="utf-8") as fh:
-        script = json.load(fh)
-    steps = script.get(name + "@" + str(nth), script.get(name, script.get(name.partition(":")[0], [])))
-    for step in steps:
-        if "sleep" in step:
-            wait(step["sleep"])
-        elif "init" in step:  # a phase's first event: its conversation, and the mode given or the one asked
-            session = args[args.index("--session-id" if "--session-id" in args else "--resume") + 1]
-            mode = step["init"] or args[args.index("--permission-mode") + 1]
-            event = {{"type": "system", "subtype": "init", "session_id": session, "permissionMode": mode}}
-            print(json.dumps(event | ({{"apiKeySource": step["pays"]}} if "pays" in step else {{}})), flush=True)
-        elif "say" in step:  # an answer of the agent
-            print(json.dumps({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": step["say"]}}]}}}}), flush=True)
-        elif "exit" in step:
-            sys.exit(step["exit"])
-        elif "together" in step:  # wait until that many runs are there at once
-            open(os.path.join(directory, "there-" + str(os.getpid())), "w").close()
-            end = time.monotonic() + 20
-            while sum(each.startswith("there-") for each in os.listdir(directory)) < step["together"]:
-                if time.monotonic() > end:
-                    sys.exit(3)
-                wait(0.02)
-        else:
-            print(step["text"] if "text" in step else json.dumps(step), flush=True)
-
-
-if args[:1] == ["-p"] and played:
-    play(played)
-elif args[:1] == ["agents"]:
-    answer = os.environ.get("SPH_FAKE_CLAUDE_AGENTS")
-    print(open(answer, encoding="utf-8").read() if answer else "[]")
-elif args[:1] == ["--bg"] and os.environ.get("SPH_FAKE_CLAUDE_BG"):
-    print("backgrounded · " + os.environ["SPH_FAKE_CLAUDE_BG"] + " · " + args[args.index("-n") + 1])
-elif args[:1] == ["rm"] and args[1:2] and args[1] in os.environ.get("SPH_FAKE_CLAUDE_RM_FAIL", "").split(","):
-    print("error: the removal failed", file=sys.stderr)
-    sys.exit(1)
-'''
 _FAKE_GH = """#!/bin/sh
 echo "the harness's tests reach no GitHub: this test needs a gh of its own (gh $*)" >&2
 exit 1
@@ -489,7 +424,8 @@ def _fake_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The directory of the fake ``claude``, ``gh`` and ``docker``, which a test's own comes before on ``PATH``."""
     bin_dir = tmp_path_factory.mktemp("fake-bin")
     write_step(bin_dir, "docker", _FAKE_DOCKER)
-    write_step(bin_dir, "claude", _FAKE_CLAUDE)
+    program = Path(_fake_claude.__file__).read_text(encoding="utf-8")
+    write_step(bin_dir, "claude", f"#!{sys.executable}\n{program}")
     write_step(bin_dir, "gh", _FAKE_GH)
     return bin_dir
 
@@ -685,7 +621,7 @@ class FakeClaude:
         """What the ``claude -p`` runs do, by name: ``usage``, ``probe``, ``keyed`` and ``subscription`` — the runs
         of an agent, one agent's alone under ``"keyed:<agent>"``, its second one under ``"keyed:<agent>@2"`` —, and a
         phase's turns, ``phase`` and ``resume``, one mode's alone under ``"phase:<mode>"``. A step is an event to print as JSON, or ``{"text": …}``,
-        ``{"sleep": <s>}``, ``{"exit": <code>}``, ``{"together": <runs to wait for>}``, ``{"init": <mode or
+        ``{"sleep": <s>}``, ``{"until": <path>}`` (until that file is there), ``{"exit": <code>}``, ``{"together": <runs to wait for>}``, ``{"init": <mode or
         null>}`` (a phase's first event, ``null`` for the mode asked; its ``"pays"``, when given, is the
         ``apiKeySource``) or ``{"say": <text>}`` (an answer)."""
         (self._runs / "script.json").write_text(json.dumps(steps), encoding="utf-8")
@@ -725,6 +661,18 @@ class FakeClaude:
 @pytest.fixture
 def fake_claude(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
     return FakeClaude(tmp_path_factory.mktemp("fake-claude"), monkeypatch)
+
+
+@pytest.fixture
+def machine(_fake_bin: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Machine]:
+    """The fake ``claude`` that the code of this process starts is played in it, on the clock of the test
+    (``SPHarness/tests/_in_process.py``)."""
+    machine = Machine(_fake_bin / "claude")
+    monkeypatch.setattr(subprocess, "Popen", machine.popen)
+    monkeypatch.setattr(os, "kill", machine.kill)
+    monkeypatch.setattr(os, "killpg", machine.killpg)
+    yield machine
+    machine.close()
 
 
 # ---------------------------------------------------------------------------

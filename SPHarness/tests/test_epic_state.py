@@ -17,12 +17,31 @@ import pytest
 
 from SPHarness.tests._conversation import requested
 from SPHarness.tests._fake_github import FakeGitHub
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, Sample, make_sample, write_files
-from SPHarness.tests.conftest import FakeClaude, write_settings
+from SPHarness.tests._in_process import Machine
+from SPHarness.tests._sample import (
+    SAMPLE_BASE,
+    SAMPLE_NAMES,
+    Sample,
+    state_key,
+    write_files,
+)
+from SPHarness.tests.conftest import FakeClaude, shared_sample, write_settings
 
 EPIC = 47
 LANE = ["kind:feature", "target:product"]
 PR_URL = "https://github.com/acme/sample/pull/"
+
+
+def _push(sample: Sample, number: int) -> None:
+    sample.git("push", "-q", "origin", f"HEAD:refs/heads/{SAMPLE_NAMES.branch(number)}")
+
+
+def set_up(sample: Sample, number: int) -> Path:
+    """The branch of the task ``number`` on the origin of ``sample``, and its worktree."""
+    _push(sample, number)
+    work = sample.worktrees / SAMPLE_NAMES.branch(number)
+    sample.git("worktree", "add", "-q", "-b", SAMPLE_NAMES.branch(number), str(work))
+    return work
 
 
 class State:
@@ -69,25 +88,35 @@ class State:
 
     def branch(self, number: int) -> None:
         """The task's branch, on the origin alone."""
-        self.sample.git("push", "-q", "origin", f"HEAD:refs/heads/{SAMPLE_NAMES.branch(number)}")
+        _push(self.sample, number)
 
     def worktree(self, number: int) -> Path:
         """The task as its setup leaves it: its branch on the origin, and its worktree."""
-        self.branch(number)
         work = self.sample.worktrees / SAMPLE_NAMES.branch(number)
-        self.sample.git("worktree", "add", "-q", "-b", SAMPLE_NAMES.branch(number), str(work))
-        return work
+        return work if work.is_dir() else set_up(self.sample, number)
 
     def pull_request(self, number: int, state: str, at: int = 9) -> None:
         pr = {"number": at, "url": f"{PR_URL}{at}", "state": state}
         self.github.prs.setdefault(SAMPLE_NAMES.branch(number), []).insert(0, pr)
 
 
-def make_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> State:
-    """The sample, its GitHub holding one epic, run from its main checkout."""
+def make_state(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    worktrees: tuple[int, ...] = (),
+) -> State:
+    """The sample, its GitHub holding one epic, run from its main checkout; ``worktrees``, the tasks that are as their
+    setup leaves them (:meth:`State.worktree`)."""
     import utils  # type: ignore[import-not-found]
 
-    sample = make_sample(tmp_path / "sample", monkeypatch, files={".gitignore": "*.log\n.claude/\n"})
+    def build(sample: Sample) -> None:
+        for number in worktrees:
+            set_up(sample, number)
+
+    files, name = {".gitignore": "*.log\n.claude/\n"}, f"epic-{state_key(worktrees)}"
+    sample = shared_sample(name, build, tmp_path / "sample", monkeypatch, files=files)
     state = State(sample, FakeGitHub(), utils.run, capsys)
     monkeypatch.setattr(utils, "run", state.run)
     monkeypatch.chdir(sample.main)
@@ -95,8 +124,20 @@ def make_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.C
 
 
 @pytest.fixture
-def epic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> State:
-    return make_state(tmp_path, monkeypatch, capsys)
+def task_10() -> None:
+    """The task 10 of ``epic`` is set up already, in the state that the tests share: :meth:`State.worktree` gives it."""
+
+
+@pytest.fixture
+def epic(
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    machine: Machine,
+) -> State:
+    worktrees = (10,) if "task_10" in request.fixturenames else ()
+    return make_state(tmp_path, monkeypatch, capsys, worktrees=worktrees)
 
 
 def lead(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, cached: int = 0) -> None:
@@ -106,6 +147,7 @@ def lead(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, cached: int = 0) ->
     write_files(tmp_path / "claude", {"projects/p/0c28-own.jsonl": json.dumps(requested("m-1", 2, 0, cached)) + "\n"})
 
 
+@pytest.mark.usefixtures("task_10")
 def test_each_task_has_the_first_status_that_applies(
     epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -165,6 +207,7 @@ def test_an_open_blocker_of_another_repository_blocks_a_task(epic: State) -> Non
     assert (task["abandoned_blockers"], epic.task(11)["status"]) == ([], "ready")
 
 
+@pytest.mark.usefixtures("task_10")
 def test_a_merged_task_is_done_before_github_closes_its_issue(epic: State) -> None:
     """Else it would be started again, and what waits for it would not start."""
     epic.add(10)
@@ -182,6 +225,7 @@ def test_a_merged_task_is_done_before_github_closes_its_issue(epic: State) -> No
     assert epic.task(10)["pr"]["number"] == 12
 
 
+@pytest.mark.usefixtures("task_10")
 def test_a_running_task_says_what_it_changed_and_where_it_is(epic: State, fake_claude: FakeClaude) -> None:
     epic.add(10)
     work = epic.worktree(10)
@@ -212,6 +256,7 @@ def test_a_running_task_says_what_it_changed_and_where_it_is(epic: State, fake_c
     assert SAMPLE_NAMES.story_path(10) in task["changed"]
 
 
+@pytest.mark.usefixtures("task_10")
 def test_the_last_message_of_a_session(
     epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -273,6 +318,7 @@ def test_the_sessions_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
 
 
 @pytest.mark.parametrize("full", ["a-full", None], ids=["", "its full id not recorded"])
+@pytest.mark.usefixtures("task_10")
 def test_a_recorded_session_listed_with_no_process_is_stopped(
     epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, full: str | None
 ) -> None:
@@ -328,6 +374,7 @@ def test_free_follows_the_setting(epic: State) -> None:
     assert (out["at_once"], out["stronger_model"], out["phases"], out["free"]) == (1, True, "processes", 0)
 
 
+@pytest.mark.usefixtures("task_10")
 def test_the_account_is_the_modes_and_each_process_has_its_own(epic: State, fake_claude: FakeClaude) -> None:
     """A phase keeps its account when the mode changes. Files that cannot be read: the subscription and a warning for
     the mode, no account for the process."""
@@ -358,6 +405,7 @@ def test_the_account_is_the_modes_and_each_process_has_its_own(epic: State, fake
     assert str(repo.mode_file) in " ".join(epic()["warnings"])
 
 
+@pytest.mark.usefixtures("task_10")
 def test_the_runs_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
     """A phase run as a process is an entry of its own, beside the sessions: working, ended, or taken over. Claude Code
     also lists a ``claude -p`` that works among its sessions: that one is the process, not a session opened by hand."""
@@ -408,6 +456,7 @@ def test_the_runs_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
     ]
 
 
+@pytest.mark.usefixtures("task_10")
 def test_each_phase_says_what_resuming_it_needs(
     epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -613,6 +662,7 @@ def test_the_documents_pull_request_is_read_once(epic: State) -> None:
     assert sum(branch in call for call in epic.github.select("pr_list")) == 1
 
 
+@pytest.mark.usefixtures("task_10")
 def test_only_the_current_phase_is_offered_its_resume(
     epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -641,6 +691,7 @@ def test_only_the_current_phase_is_offered_its_resume(
     assert resume["impl0000"] and resume["impl0000"].endswith("--resume impl0000")
 
 
+@pytest.mark.usefixtures("task_10")
 def test_the_current_session_of_a_task_is_the_latest_of_its_phase(
     epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -715,6 +766,7 @@ def test_a_task_led_alone_has_the_state_of_an_epics(epic: State) -> None:
     assert [task["number"] for task in whole["tasks"]] == [10] and whole["ledger"] is not None
 
 
+@pytest.mark.usefixtures("task_10")
 def test_a_brief_state_reads_nothing_that_is_long(epic: State, monkeypatch: pytest.MonkeyPatch) -> None:
     """Neither the documents, their ledger and their pull request, nor what each task changed."""
     import epic_docs  # type: ignore[import-not-found]
@@ -763,6 +815,7 @@ def test_the_size_of_the_conversation_of_the_one_who_leads(
     assert epic_state.state(5, SAMPLE_NAMES, epic.sample.main, alone=True)["context"] is None
 
 
+@pytest.mark.usefixtures("task_10")
 def test_a_cleared_session_is_read_in_the_conversation_it_goes_on_in(
     epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -87,7 +87,6 @@ READ_THE_ISSUE = frozenset({"sph-plan-scope-guardian", "sph-diag-fix-minimalist"
 # The reviewer that answers for the principles in a plan: the first of them that its round has. A diagnosis changes no
 # principle.
 READ_THE_PRINCIPLES = ("sph-plan-dev-proxy", "sph-plan-concrete-planner")
-PRINCIPLES = f"{targets.CODE_DOCS_ROOT}principles.md"
 # The section of a story that says what goes against a principle that the plan changes.
 IMPACT_LIST = "Impact list"
 # The characters of the open issues' bodies in a prompt: of one body, and of all of them together.
@@ -153,7 +152,7 @@ def reader_of_the_principles(reviewers: Sequence[str]) -> str | None:
 
 def _changes_the_principles(story: str) -> bool:
     """Whether the plan changes the page of the principles: its contracts name it, or it has an impact list."""
-    return PRINCIPLES in _contracts(story).get(CONTRACTS[0], "") or any(
+    return targets.PRINCIPLES in _contracts(story).get(CONTRACTS[0], "") or any(
         section["title"] == IMPACT_LIST for section in issue_links.sections(story)
     )
 

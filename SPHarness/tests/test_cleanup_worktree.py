@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, make_sample
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, Sample
+from SPHarness.tests.conftest import shared_sample
 
 BRANCH = SAMPLE_NAMES.branch(77)
 
@@ -29,10 +30,12 @@ def _git(cwd: Path, *args: str) -> str:
 def main_and_worktree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
     """The sample's main checkout, on its base, its settings tracked, and a linked worktree of the task ``BRANCH``; git
     isolated."""
-    sample = make_sample(tmp_path, monkeypatch)
-    work = sample.worktrees / BRANCH
-    _git(sample.main, "worktree", "add", "-q", "-b", BRANCH, str(work))
-    return sample.main, work
+
+    def build(sample: Sample) -> None:
+        _git(sample.main, "worktree", "add", "-q", "-b", BRANCH, str(sample.worktrees / BRANCH))
+
+    sample = shared_sample("cleanup-worktree", build, tmp_path, monkeypatch)
+    return sample.main, sample.worktrees / BRANCH
 
 
 def _branches(main: Path) -> list[str]:
