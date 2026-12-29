@@ -73,11 +73,11 @@ It replaces no file of the project. `.gitignore` and `.claude/settings.json` rec
 part. An `AGENTS.md` or a `CLAUDE.md` that exists receives its line at its end. One that is a link
 is left as it is, and named, `left: …`: make it a file of its own, then run the script again. When `AGENTS.md` is
 the link, both are left. So is an entry file that cannot be read, that ends in a block of code that is not closed, or
-whose name has other capitals, such as `claude.md`: the line says what to do.
+whose name has other capitals, on the disk or in git, such as `claude.md`: the line says what to do.
 
 It refuses, before its question, a project where `.claude`, `.github` or another directory that it writes
-in is a link or a submodule, or has other capitals in its name, such as `Docs`: git could not commit the
-files there.
+in is a link or a submodule, or has other capitals in its name, on the disk or in git, such as `Docs`: git
+could not commit the files there. On a disk that ignores capitals, git may keep a name that the disk shows no more.
 
 A file that the project's `.gitignore` hides is written, left out of the commit, and named with
 the pattern, `not committed: …`, by each run until the pattern is corrected.
@@ -191,7 +191,8 @@ Do what each `missing:` line says and run it again, until it ends on
 | Thing | What to write |
 |---|---|
 | `.sph/settings.json` | below; every key is in [settings.md](settings.md) |
-| `docs/project/context.md`, `docs/project/rules.md`, `docs/product/principles.md` | what each holds is in [rules.md](rules.md), "Sources of truth" |
+| `docs/project/context.md`, `docs/project/rules.md` | what each holds is in [rules.md](rules.md), "Sources of truth" |
+| `docs/product/principles.md` | the project's principles, a numbered list where each one opens with its title in bold: [principles-interview.md](principles-interview.md), "The form of the page" |
 | the sections of `docs/project/rules.md` | "Lanes", "The quality gate" and "Doc maintenance", each opening on a link to the rule of the method it completes; `check_project.py` prints the link |
 | `AGENTS.md` | what the project is, in a few lines, and the line `@SPHarness/docs/method.md` |
 | `CLAUDE.md` | the line `@AGENTS.md`; a project that has one adds the line to it. When it is a link to the page of another tool, make it a file of its own first: else that page would import itself |

@@ -65,6 +65,13 @@ METHOD_RULES = "SPHarness/docs/rules.md"
 # The sections an agent is sent to, and the one that has no heading of the method's.
 REQUIRED_SECTIONS = ("Lanes", "The quality gate", "Doc maintenance")
 OWN_SECTION = "Product rules"
+INTERVIEW = "SPHarness/docs/principles-interview.md"
+# An item of the list of the principles: further from the margin, it belongs to the item above. Then what ends the
+# paragraph that opens it, a blank line or a list under it, and the title in bold that opens that paragraph, up to the
+# next ``**``.
+PRINCIPLE = re.compile(r"^ {0,2}(\d+)[.)](?=\s)", re.MULTILINE)
+PARAGRAPH_END = re.compile(r"\n[ \t]*(?:\n|(?:[-*+]|\d+[.)])\s)")
+TITLE = re.compile(r"\*\*([^\s*](?:(?!\*\*).)*)(?<!\s)\*\*", re.DOTALL)
 # Each entry file, and the line it must hold.
 ENTRY_FILES = ((skeletons.AGENTS, "@SPHarness/docs/method.md"), ("CLAUDE.md", "@AGENTS.md"))
 BRICKS_PAGE = "SPHarness/docs/project-scripts.md"
@@ -205,6 +212,41 @@ def _rules(root: Path) -> list[Line]:
     return [
         Line(MISSING, f'{targets.PROJECT_RULES}, section "{heading}"', what) for heading, what in problems.items()
     ] or [Line(OK, thing)]
+
+
+def principles(text: str) -> list[tuple[str, str]]:
+    """The number and the title of each item of the first numbered list of a page, up to the next heading; the title is
+    empty when no text in bold opens the item. A fenced block holds no item."""
+    text = issue_links.without_fences(text)
+    first = PRINCIPLE.search(text)
+    if first is None:
+        return []
+    parts = PRINCIPLE.split(re.split(r"^#{1,6}\s", text[first.start() :], maxsplit=1, flags=re.MULTILINE)[0])
+    found = []
+    for number, body in zip(parts[1::2], parts[2::2], strict=True):
+        title = TITLE.match(PARAGRAPH_END.split(body, maxsplit=1)[0].strip())
+        found.append((number, " ".join(title[1].split()) if title else ""))
+    return found
+
+
+def _principles(root: Path) -> list[Line]:
+    """The form of the principles, which a reviewer names by their titles; nothing while the page itself is missing."""
+    page, thing = root / targets.PRINCIPLES, f"{targets.PRINCIPLES}, its form"
+    if not page.is_file() or _still_skeleton(root, targets.PRINCIPLES) is not None:
+        return []
+    how = f'write each principle as "1. **<Title>.** …", as {INTERVIEW}, "The form of the page", says'
+    found = principles(_text(page))
+    if not found:
+        return [Line(MISSING, thing, f"it has no numbered list of principles: {how}")]
+    untitled = [number for number, title in found if not title]
+    if untitled:
+        return [Line(MISSING, thing, f"no title in bold opens {', '.join(untitled)}: {how}")]
+    given = {title for _, title in principles(skeletons.original(targets.PRINCIPLES))}
+    unwritten = [number for number, title in found if title in given]
+    if unwritten:
+        what = f"put a principle of the project in its place, by the interview of {INTERVIEW}"
+        return [Line(MISSING, thing, f"{', '.join(unwritten)} still has the title of the skeleton: {what}")]
+    return [Line(OK, thing)]
 
 
 def holds_line(text: str, wanted: str) -> bool:
@@ -453,6 +495,7 @@ def installation(root: Path) -> Iterator[Line]:
     yield from settings
     yield from pages
     yield from _rules(root)
+    yield from _principles(root)
     yield from _entry_files(root)
     yield from _bricks(root)
     yield from _installed(root)

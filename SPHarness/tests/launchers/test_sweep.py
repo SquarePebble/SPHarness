@@ -1,8 +1,9 @@
 """The sweep of the sessions whose worktree is gone.
 
 ``claude`` is the fake on ``PATH`` (``SPHarness/tests/conftest.py``): the sweep runs
-its real commands against it. The records go to ``_record_under_tmp``, the
-guard's files and the notices to ``$SPH_SESSIONS_DIR``.
+its real commands against it, played in the process (``SPHarness/tests/_in_process.py``).
+The records go to ``_record_under_tmp``, the guard's files and the notices to
+``$SPH_SESSIONS_DIR``.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._in_process import Machine
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, Sample
 from SPHarness.tests.conftest import (
     FakeClaude,
@@ -28,6 +30,8 @@ from SPHarness.tests.conftest import (
 )
 
 from launchers import claude_cli, phase_launch, sweep  # type: ignore[import-not-found]  # isort: skip
+
+pytestmark = pytest.mark.usefixtures("machine")
 
 
 def _sessions() -> Any:
@@ -550,11 +554,12 @@ def test_remove_session_detached_never_raises(monkeypatch: pytest.MonkeyPatch) -
     claude_cli.remove_session_detached("aaaa1111")
 
 
-def test_remove_session_detached_really_runs(fake_claude: FakeClaude) -> None:
+def test_remove_session_detached_really_runs(fake_claude: FakeClaude, machine: Machine) -> None:
+    machine.real = True
     claude_cli.remove_session_detached("aaaa1111")
     deadline = time.monotonic() + 10
     while ["rm", "aaaa1111"] not in fake_claude.calls() and time.monotonic() < deadline:
-        time.sleep(0.05)
+        time.sleep(0.01)
     assert ["rm", "aaaa1111"] in fake_claude.calls()
 
 

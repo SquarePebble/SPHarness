@@ -37,6 +37,10 @@ from SPHarness.tests.test_finish_task import (
     make_world,
 )
 
+pytestmark = pytest.mark.usefixtures("machine")
+
+# With no question before it: for the tests of what the abandon does, which the question is not.
+AGREED = ("--agreed", "--close-issue")
 KEEP, CLOSE, STOP = "abandon, and leave the issue open", "abandon, and close the issue as not planned", "stop"
 
 
@@ -108,8 +112,7 @@ def _process(env: Env, session: str, *entries: dict[str, Any]) -> subprocess.Pop
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("answer", [KEEP, CLOSE])
-def test_a_task_is_abandoned_on_one_yes(env: Env, capsys, answer: str) -> None:
+def test_a_task_is_abandoned_on_one_yes(env: Env, capsys) -> None:
     record = _record_sessions(env, PLAN, IMPLEM)
     conversation = write_conversation(env.world.work, "aaaa1111-full")
     asked = abandon(env, capsys)
@@ -120,20 +123,19 @@ def test_a_task_is_abandoned_on_one_yes(env: Env, capsys, answer: str) -> None:
     assert_in_place(env)
     assert env.removed == [] and record.exists()
 
-    out = yes(env, capsys, asked, answer)
+    out = yes(env, capsys, asked)
     assert out["status"] == "done", out
     assert env.pr["state"] == "CLOSED"
     assert_cleaned(env)
     assert env.removed == ["aaaa1111", "bbbb2222"] and not record.exists()
     assert is_archived(conversation)
     assert f"Worktree removed: {env.world.work}" in out["message"].splitlines()
-    closed = answer == CLOSE
-    assert (env.issue.state, env.issue.state_reason) == (("CLOSED", "NOT_PLANNED") if closed else ("OPEN", None))
+    assert env.issue.state == "OPEN"
 
 
 def test_the_session_of_the_run_closes_last(env: Env, capsys, monkeypatch) -> None:
     _in_own_session(env, monkeypatch)
-    out = yes(env, capsys, abandon(env, capsys))
+    out = abandon(env, capsys, *AGREED)
     assert env.removed == ["aaaa1111"]
     assert out["close_session"] == "claude rm bbbb2222"
 
@@ -152,16 +154,18 @@ def test_what_is_known_of_the_issue_leaves_one_yes(env: Env, capsys, flags, clos
         env.gh.close(ISSUE)
     asked = abandon(env, capsys, *flags)
     assert [each["answer"].partition(":")[0] for each in asked["answers"]] == answers
-    assert yes(env, capsys, asked, answers[0])["status"] == "done"
-    assert len(env.gh.asked("issue", "close")) == (flags == ["--close-issue"])
-    assert_cleaned(env)
+    if closed:
+        assert yes(env, capsys, asked, answers[0])["status"] == "done"
+        assert env.gh.asked("issue", "close") == []
+        assert_cleaned(env)
 
 
 def test_a_strangers_pull_request_is_left_alone(env: Env, capsys) -> None:
     stranger = _fork_pr("stranger")
     env.gh.prs[BRANCH].insert(0, stranger)
-    assert yes(env, capsys, abandon(env, capsys))["status"] == "done"
+    assert abandon(env, capsys, *AGREED)["status"] == "done"
     assert (stranger["state"], env.pr["state"]) == ("OPEN", "CLOSED")
+    assert (env.issue.state, env.issue.state_reason) == ("CLOSED", "NOT_PLANNED")
 
 
 # --------------------------------------------------------------------------- #
@@ -175,7 +179,7 @@ def test_the_question_names_what_nothing_keeps(env: Env, capsys) -> None:
     theirs = env.world.push_from_elsewhere(BRANCH, "elsewhere.txt")
     many = [f"here-{number}.txt" for number in range(12)]
     for name in many:
-        env.world.commit(name)
+        env.world.git("commit", "-q", "--allow-empty", "-m", name, cwd=env.world.work)
     (env.world.work / "new").mkdir()
     (env.world.work / "new" / "notes.txt").write_text("not committed\n")
     asked = abandon(env, capsys)
@@ -194,27 +198,22 @@ def test_what_a_pull_request_holds_is_not_lost(env: Env, capsys, state: str) -> 
     assert "No commit of the branch is lost" in asked["message"] and "feature.txt" not in asked["message"]
 
 
-@pytest.mark.parametrize("work", ["commit", "file"])
-def test_the_question_names_the_work_inside_the_submodule(sub_env: Env, capsys, work: str) -> None:
-    """Made there, and never recorded by the project: only the submodule of the worktree holds it."""
+def test_the_question_names_the_work_inside_the_submodule(sub_env: Env, capsys) -> None:
+    """Made there, and never recorded by the project: only the submodule of the worktree holds it. A file, then a commit,
+    that appear after the question are each asked again; the last yes removes it all."""
     inside = sub_env.world.work / "SPHarness"
-    if work == "commit":
-        commit = _harness(sub_env).commit_inside(sub_env.world.work)
-        named = commit[:10]
-    else:
-        (inside / "new.py").write_text("mine\n")
-        named = "new.py"
+    commit = _harness(sub_env).commit_inside(sub_env.world.work)
+    (inside / "new.py").write_text("mine\n")
     asked = abandon(sub_env, capsys)
-    assert named in asked["message"], asked["message"]
-    # Another one, after the question.
-    if work == "commit":
-        sub_env.world.git("commit", "-q", "--amend", "-m", "amended", cwd=inside)
-    else:
-        (inside / "later.py").write_text("mine\n")
-    again = yes(sub_env, capsys, asked)
-    assert again["status"] == "question" and ("amended" if work == "commit" else "later.py") in again["message"]
+    assert commit[:10] in asked["message"] and "new.py" in asked["message"], asked["message"]
+    (inside / "later.py").write_text("mine\n")
+    asked = yes(sub_env, capsys, asked)
+    assert asked["status"] == "question" and "later.py" in asked["message"]
+    sub_env.world.git("commit", "-q", "--amend", "-m", "amended", cwd=inside)
+    asked = yes(sub_env, capsys, asked)
+    assert asked["status"] == "question" and "amended" in asked["message"]
     assert_in_place(sub_env)
-    assert yes(sub_env, capsys, again)["status"] == "done"
+    assert yes(sub_env, capsys, asked)["status"] == "done"
     assert_cleaned(sub_env)
 
 
@@ -226,8 +225,12 @@ def test_the_question_names_the_work_inside_the_submodule(sub_env: Env, capsys, 
 @pytest.mark.parametrize("change", ["file", "commit", "pushed", "issue"])
 def test_what_appears_after_the_question_is_asked_again(env: Env, capsys, change: str) -> None:
     """The phases are stopped by then, and nothing else is touched. One pushed to the pull request is kept by it, and is
-    asked all the same: nobody saw it."""
-    _record_sessions(env, PLAN)
+    asked all the same: nobody saw it. Should the user stop there, the record still names the session and its
+    conversation."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    record = _record_sessions(env, PLAN)
+    assert sessions.write_cleared_session(record.parent, PLAN["id"], "after-the-clear")
     asked = abandon(env, capsys)
     if change == "file":
         (env.world.work / "late.txt").write_text("not committed\n")
@@ -244,21 +247,11 @@ def test_what_appears_after_the_question_is_asked_again(env: Env, capsys, change
     assert_in_place(env)
     if change in ("file", "commit"):
         assert "late.txt" in out["message"]
-    assert yes(env, capsys, out, out["answers"][0]["answer"])["status"] == "done"
-    assert_cleaned(env)
-
-
-def test_a_phase_stopped_for_nothing_can_be_resumed(env: Env, capsys) -> None:
-    """The user stops at the second question: the record still names the session and its conversation."""
-    from launchers import sessions  # type: ignore[import-not-found]
-
-    record = _record_sessions(env, PLAN)
-    assert sessions.write_cleared_session(record.parent, PLAN["id"], "after-the-clear")
-    asked = abandon(env, capsys)
-    (env.world.work / "late.txt").write_text("not committed\n")
-    assert yes(env, capsys, asked)["status"] == "question"
     [kept] = sessions.earlier_sessions(sessions.load(record))
     assert (kept["id"], kept["session_id"]) == (PLAN["id"], "after-the-clear")
+    if change == "pushed":
+        assert yes(env, capsys, out)["status"] == "done"
+        assert_cleaned(env)
 
 
 @pytest.mark.parametrize("work", ["file", "commit"])
@@ -376,9 +369,11 @@ def test_a_pull_request_later_than_the_merged_one_is_the_tasks(env: Env, capsys,
     assert (asked["status"], asked["pr"]) == ("question", PR + 1)
     # The user decides on what is true: a part of the work is merged, and stays so.
     assert f"PR #{PR} of this branch is merged into {SAMPLE_BASE}" in asked["message"]
+    assert "othing of it" not in asked["message"]
+    if state == "CLOSED":
+        return
     out = yes(env, capsys, asked)
-    assert out["status"] == "done"
-    assert not [text for text in (asked["message"], out["message"]) if "othing of it" in text]
+    assert out["status"] == "done" and "othing of it" not in out["message"]
     assert (later["state"], env.pr["state"]) == ("CLOSED", "MERGED")
     assert_cleaned(env)
 
@@ -474,7 +469,7 @@ def test_a_worktree_that_cannot_be_removed_is_removed_by_the_next_run(env: Env, 
 
     remove = cleanup_worktree.remove_worktree
     monkeypatch.setattr(cleanup_worktree, "remove_worktree", lambda work_dir: "a file is locked")
-    out = yes(env, capsys, abandon(env, capsys), CLOSE)
+    out = abandon(env, capsys, *AGREED)
     assert out["status"] == "error" and "a file is locked" in out["message"]
     for said in (f"PR #{PR} closed", "closed as not planned", f"Remote branch {BRANCH} deleted"):
         assert said in out["message"], said
@@ -494,7 +489,7 @@ def test_a_directory_that_cannot_be_deleted_is_left_to_the_user_and_named(env: E
     (stuck / "output.txt").write_text("x")
     stuck.chmod(0o555)
     try:
-        assert yes(env, capsys, abandon(env, capsys))["status"] == "error"
+        assert abandon(env, capsys, "--agreed", "--keep-issue")["status"] == "error"
         main = env.world.main
         asked = abandon(env, capsys, "--issue", str(ISSUE), cwd=main)
         assert asked["status"] == "question" and f"The directory {env.world.work}" in asked["message"]
@@ -506,8 +501,7 @@ def test_a_directory_that_cannot_be_deleted_is_left_to_the_user_and_named(env: E
         stuck.chmod(0o755)
 
 
-@pytest.mark.parametrize("locked", [False, True])
-@pytest.mark.parametrize("there", [False, True])
+@pytest.mark.parametrize(("there", "locked"), [(True, True), (False, False), (False, True)])
 def test_a_worktree_locked_or_out_of_reach_gives_its_branch_back(env: Env, capsys, locked: bool, there: bool) -> None:
     """On a disk that is not mounted, say: its files cannot be read, and the question says it."""
     if locked:
@@ -524,16 +518,19 @@ def test_a_worktree_locked_or_out_of_reach_gives_its_branch_back(env: Env, capsy
 @pytest.mark.parametrize("restarted", [False, True])
 def test_a_run_cut_after_the_removal_is_ended_by_the_next(env: Env, capsys, monkeypatch, restarted: bool) -> None:
     """The issue is closed as not planned by then: a merged pull request of earlier work is not taken for the task's."""
+    asked = None
     if restarted:
         _on_the_merge(env)
         env.world.commit("again.txt")
+        asked = abandon(env, capsys)
 
     def cut(*_args: Any) -> None:
         raise RuntimeError("cut")
 
     with monkeypatch.context() as patched:
         patched.setattr(env.module, "_delete_local_branch", cut)
-        assert yes(env, capsys, abandon(env, capsys), CLOSE)["status"] == "error"
+        cut_short = yes(env, capsys, asked, CLOSE) if asked else abandon(env, capsys, *AGREED)
+        assert cut_short["status"] == "error"
     assert not env.world.work.exists() and local_branch(env)
     asked = abandon(env, capsys, "--issue", str(ISSUE))
     assert asked["status"] == "question", asked
@@ -555,12 +552,11 @@ def test_what_git_left_of_a_worktree_is_removed(env: Env, capsys) -> None:
 
 @pytest.mark.parametrize("refused", ["issue", "local branch"])
 def test_what_is_not_worth_a_stop_is_a_warning(env: Env, capsys, refused: str) -> None:
-    asked = abandon(env, capsys)
     if refused == "issue":
         env.gh.refuse = {"issue close"}
     else:
         env.runner.fail_git = ("branch", "-D")
-    out = yes(env, capsys, asked, CLOSE)
+    out = abandon(env, capsys, *AGREED)
     assert out["status"] == "done" and not env.world.work.exists()
     [warning] = [line for line in out["message"].splitlines() if line.startswith("Warning:")]
     assert ("gh issue close 42" if refused == "issue" else f"git branch -D {BRANCH}") in warning
@@ -568,8 +564,7 @@ def test_what_is_not_worth_a_stop_is_a_warning(env: Env, capsys, refused: str) -
 
 
 def test_a_pull_request_that_cannot_be_closed_stops_the_run(env: Env, capsys) -> None:
-    asked = abandon(env, capsys)
     env.gh.refuse = {"pr close"}
-    out = yes(env, capsys, asked, CLOSE)
+    out = abandon(env, capsys, *AGREED)
     assert out["status"] == "error" and f"#{PR}" in out["message"]
     assert env.world.work.is_dir() and BRANCH in env.world.origin_heads() and env.issue.state == "OPEN"

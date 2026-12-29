@@ -1,7 +1,7 @@
 """``scripts/publish_release.py``: ``SPHarness/`` of a tagged commit of ``main``, written on ``release`` with its tag.
 
-Each test builds a bare origin and a clone of it, as the release workflow's checkout is, and runs the script there:
-no network.
+Each test runs the script in a clone of a bare origin of its own, as the release workflow's checkout is: no network.
+Several releases follow one another there, as they do on GitHub, and each refusal leaves the origin as it was.
 """
 
 from __future__ import annotations
@@ -17,6 +17,8 @@ from conftest import ROOT, git, run
 SCRIPT = str(ROOT / "scripts" / "publish_release.py")
 FIRST = "2026.12.18.1"
 SECOND = "2026.12.18.2"
+THIRD = "2026.12.18.3"
+FOURTH = "2026.12.18.4"
 
 
 @dataclass
@@ -97,85 +99,65 @@ def test_a_release_is_published(repo: Repo) -> None:
     assert git(repo.work, "log", "-1", "--format=%B", commit) == f"Publish v{FIRST}\n\nPublished-from: {tagged}"
     assert {ref: sha for ref, sha in after.items() if ref not in before} == {f"refs/tags/release-v{FIRST}": commit}
 
-
-def test_a_tag_not_on_main_is_refused(repo: Repo) -> None:
-    git(repo.work, "checkout", "-q", "-b", "elsewhere")
-    repo.release(SECOND)  # pushes the tag, and main as it was
-    git(repo.work, "push", "-q", "origin", "elsewhere")
-    before = repo.remote()
-    code, output = repo.publish("--tag", f"v{SECOND}")
-    assert code == 1
-    assert "main" in output["error"]
-    assert repo.remote() == before
-
-
-def test_a_version_other_than_the_tag_s_is_refused(repo: Repo) -> None:
-    repo.release(SECOND, "The harness, changed.\n", file_version=FIRST)
-    before = repo.remote()
-    code, output = repo.publish("--tag", f"v{SECOND}")
-    assert code == 1
-    assert "VERSION" in output["error"]
-    assert FIRST in output["detail"]
-    assert repo.remote() == before
-
-
-def test_a_run_started_again_is_already_published(repo: Repo) -> None:
-    code, first = repo.publish("--tag", f"v{FIRST}")
-    assert code == 0, first
-    before = repo.remote()
-    code, output = repo.publish("--tag", f"v{FIRST}")
-    assert code == 0, output
-    assert output == {
+    # A run started again.
+    code, again = repo.publish("--tag", f"v{FIRST}")
+    assert code == 0, again
+    release_tag = f"release-v{FIRST}"
+    assert again == {
         "status": "already published",
         "tag": f"v{FIRST}",
-        "release_tag": f"release-v{FIRST}",
-        "commit": first["commit"],
+        "release_tag": release_tag,
+        "commit": commit,
     }
-    assert repo.remote() == before
+    assert repo.remote() == after
 
-
-def test_a_release_tag_on_another_commit_is_refused(repo: Repo) -> None:
-    git(repo.work, "push", "-q", "origin", f"release:refs/tags/release-v{FIRST}")
-    before = repo.remote()
-    code, output = repo.publish("--tag", f"v{FIRST}")
-    assert code == 1
-    assert f"release-v{FIRST}" in output["error"]
-    assert repo.remote() == before
-
-
-def test_a_release_that_changes_the_version_alone_is_published(repo: Repo) -> None:
-    code, first = repo.publish("--tag", f"v{FIRST}")
-    assert code == 0, first
+    # The next release changes the version alone.
     tagged = repo.release(SECOND)
-    code, output = repo.publish("--tag", f"v{SECOND}")
-    assert code == 0, output
-    assert output["status"] == "published"
-    assert output["release"] == first["commit"]
+    code, second = repo.publish("--tag", f"v{SECOND}")
+    assert code == 0, second
+    assert (second["status"], second["release"]) == ("published", commit)
+    assert repo.remote()[f"refs/tags/release-v{SECOND}"] == second["commit"]
     git(repo.work, "fetch", "-q", "origin")
-    changed = git(repo.work, "diff", "--name-only", first["commit"], output["commit"]).splitlines()
-    assert changed == ["VERSION"]
-    assert git(repo.work, "show", f"{output['commit']}:VERSION") == SECOND
-    assert repo.remote()[f"refs/tags/release-v{SECOND}"] == output["commit"]
-    assert git(repo.work, "log", "-1", "--format=%B", output["commit"]).endswith(f"Published-from: {tagged}")
+    assert git(repo.work, "diff", "--name-only", commit, second["commit"]).splitlines() == ["VERSION"]
+    assert git(repo.work, "show", f"{second['commit']}:VERSION") == SECOND
+    assert git(repo.work, "log", "-1", "--format=%B", second["commit"]).endswith(f"Published-from: {tagged}")
 
 
-def test_a_release_older_than_the_last_published_is_refused(repo: Repo) -> None:
-    """A run of an older release started again after a newer one was published (a re-run on GitHub): ``release``
-    never goes back."""
+def test_what_is_refused(repo: Repo) -> None:
+    def refused(version: str) -> dict[str, str]:
+        before = repo.remote()
+        code, output = repo.publish("--tag", f"v{version}")
+        assert code == 1, output
+        assert repo.remote() == before
+        return output
+
+    # A run of an older release started again after a newer one was published (a re-run on GitHub): ``release`` never
+    # goes back.
     repo.release(SECOND)
     code, newer = repo.publish("--tag", f"v{SECOND}")
     assert code == 0, newer
-    before = repo.remote()
-    code, output = repo.publish("--tag", f"v{FIRST}")
-    assert code == 1
-    assert "older" in output["error"]
-    assert f"v{FIRST}" in output["error"]
-    assert repo.remote() == before
+    error = refused(FIRST)["error"]
+    assert "older" in error and f"v{FIRST}" in error
+
+    # Its release tag is on another commit.
+    git(repo.work, "push", "-q", "origin", f"release:refs/tags/release-v{FIRST}")
+    assert f"release-v{FIRST}" in refused(FIRST)["error"]
+
+    # The file does not hold the version of the tag.
+    repo.release(THIRD, "The harness, changed.\n", file_version=FIRST)
+    output = refused(THIRD)
+    assert "VERSION" in output["error"] and FIRST in output["detail"]
+
+    # The tag is not on main.
+    git(repo.work, "checkout", "-q", "-b", "elsewhere")
+    repo.release(FOURTH)  # pushes the tag, and main as it was
+    git(repo.work, "push", "-q", "origin", "elsewhere")
+    assert "main" in refused(FOURTH)["error"]
 
 
-@pytest.mark.parametrize("args", [(), ("--tag", "2026.12.18.1"), ("--tag", "v2026.12.18"), ("--tag", "v1.2.3.4")])
-def test_bad_arguments_exit_2(repo: Repo, args: tuple[str, ...]) -> None:
+def test_bad_arguments_exit_2(repo: Repo) -> None:
     before = repo.remote()
-    code, _ = repo.publish(*args)
-    assert code == 2
+    for args in ((), ("--tag", "2026.12.18.1"), ("--tag", "v2026.12.18"), ("--tag", "v1.2.3.4")):
+        code, _ = repo.publish(*args)
+        assert code == 2, args
     assert repo.remote() == before

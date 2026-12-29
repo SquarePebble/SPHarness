@@ -5,39 +5,35 @@ Its rules, on a sample tree, are in ``test_verify_brick.py``.
 
 from __future__ import annotations
 
+import json
 import sys
-from pathlib import Path
 
-import pytest
 from conftest import ROOT, run
 
-CALLED_FOR = 3
-
-
-@pytest.mark.parametrize(
-    ("changed", "code"),
-    [
-        # What scripts/try_harness.py imports.
-        ("SPHarness/scripts/bricks.py", CALLED_FOR),
-        ("SPHarness/scripts/gate_helpers.py", CALLED_FOR),
-        ("SPHarness/scripts/harness_env.py", CALLED_FOR),
-        ("SPHarness/scripts/harness_submodule.py", CALLED_FOR),
-        ("SPHarness/scripts/project_settings.py", CALLED_FOR),
-        ("SPHarness/scripts/verify.py", CALLED_FOR),
-        ("SPHarness/scripts/verify_lock.py", CALLED_FOR),
-        # What it starts by its path.
-        ("SPHarness/scripts/sync_project.py", CALLED_FOR),
-        ("SPHarness/scripts/check_project.py", CALLED_FOR),
-        # What one of those imports inside a function.
-        ("SPHarness/scripts/render_agents.py", CALLED_FOR),
-        # What the tests import.
-        ("SPHarness/tests/_sample.py", CALLED_FOR),
-        # What none of them uses.
-        ("SPHarness/scripts/review_ledger.py", 0),
-    ],
+USED = (
+    # What scripts/try_harness.py imports.
+    "SPHarness/scripts/bricks.py",
+    "SPHarness/scripts/gate_helpers.py",
+    "SPHarness/scripts/harness_env.py",
+    "SPHarness/scripts/harness_submodule.py",
+    "SPHarness/scripts/project_settings.py",
+    "SPHarness/scripts/verify.py",
+    "SPHarness/scripts/verify_lock.py",
+    # What it starts by its path.
+    "SPHarness/scripts/sync_project.py",
+    "SPHarness/scripts/check_project.py",
+    # What one of those imports inside a function.
+    "SPHarness/scripts/render_agents.py",
+    # What the tests import.
+    "SPHarness/tests/_sample.py",
 )
-def test_what_scripts_uses_of_the_harness(tmp_path: Path, changed: str, code: int) -> None:
-    listing = tmp_path / "changed-files"
-    listing.write_text(f"{changed}\n", encoding="utf-8")
-    result = run(ROOT, sys.executable, "scripts/impacted_tests.py", str(listing))
-    assert result.returncode == code, result.stdout + result.stderr
+
+
+def test_what_scripts_uses_of_the_harness() -> None:
+    """Read by a process of its own, which imports none of them: the code is read once, for every file."""
+    listed = "import json, impacted_tests; print(json.dumps(sorted(impacted_tests.used_files())))"
+    result = run(ROOT, sys.executable, "-c", listed, PYTHONPATH=str(ROOT / "scripts"))
+    assert result.returncode == 0, result.stderr
+    used = json.loads(result.stdout)
+    assert [path for path in USED if path not in used] == []
+    assert "SPHarness/scripts/review_ledger.py" not in used
