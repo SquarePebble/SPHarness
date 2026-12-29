@@ -31,8 +31,10 @@ from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_LIVED,
     HarnessOrigin,
+    Recorded,
     Sample,
     built_state,
+    commit_on,
     copy_state,
     make_sample,
     publish_harness,
@@ -650,10 +652,12 @@ def _lib_replaced(bare: Adoption) -> None:
 
 def _nested_in_lib(bare: Adoption) -> None:
     """``lib`` has a submodule of its own, ``sub``."""
-    bare.harness.git("submodule", "--quiet", "add", f"file://{bare.harness.origin}", "sub")
-    newer = bare.harness.version({})
+    declared = f'[submodule "sub"]\n\tpath = sub\n\turl = file://{bare.harness.origin}\n'
+    sub = Recorded(bare.git("-C", "lib", "rev-parse", "HEAD"))
+    newer = commit_on(bare.harness.origin, SAMPLE_BASE, {".gitmodules": declared, "sub": sub})
     bare.shell(f"git -C lib fetch -q && git -C lib checkout -q {newer} && git -C lib submodule --quiet update --init")
     bare.git("commit", "-q", "-m", "move lib", "--", "lib")
+    assert (bare.root / "lib/sub/.git").exists()
 
 
 def _edit_nested_in_lib(bare: Adoption) -> None:
