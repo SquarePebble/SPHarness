@@ -634,6 +634,38 @@ def _lib_staged_as_removed(bare: Adoption) -> None:
     bare.git("rm", "-q", "--cached", "lib")
 
 
+def _lib_behind_and_a_stash_shown(bare: Adoption) -> None:
+    """``git status`` then says a line of its own before those of the files."""
+    bare.git("config", "status.showStash", "true")
+    bare.put("README.md", "Another.\n")
+    bare.git("add", "README.md")
+    bare.git("stash", "push", "-q")
+    _lib_behind(bare)
+
+
+def _lib_replaced(bare: Adoption) -> None:
+    _lib_removed(bare)
+    bare.put("lib", "mine\n")
+
+
+def _nested_in_lib(bare: Adoption) -> None:
+    """``lib`` has a submodule of its own, ``sub``."""
+    bare.harness.git("submodule", "--quiet", "add", f"file://{bare.harness.origin}", "sub")
+    newer = bare.harness.version({})
+    bare.shell(f"git -C lib fetch -q && git -C lib checkout -q {newer} && git -C lib submodule --quiet update --init")
+    bare.git("commit", "-q", "-m", "move lib", "--", "lib")
+
+
+def _edit_nested_in_lib(bare: Adoption) -> None:
+    _nested_in_lib(bare)
+    bare.put("lib/sub/built.txt", "a product\n")
+
+
+def _commit_nested_in_lib(bare: Adoption) -> None:
+    _nested_in_lib(bare)
+    bare.shell("git -C lib/sub commit -q --allow-empty -m mine")
+
+
 def _nothing(bare: Adoption) -> None:
     """``lib`` is what the case leaves out of the last commit."""
 
@@ -653,6 +685,10 @@ KEEP, BACK = ["commit"], ["submodule update"]
         (_staged_lib, True, True, KEEP + BACK, BACK),
         (_lib_behind, True, True, BACK, BACK),
         (_staged_lib_behind, True, True, BACK, BACK),
+        (_lib_behind_and_a_stash_shown, True, True, BACK, BACK),
+        (_edit_nested_in_lib, True, True, ["stash"], ["stash"]),
+        (_commit_nested_in_lib, True, True, BACK, BACK),
+        (_lib_replaced, True, True, BACK, BACK),
         (_lib_removed, True, True, BACK, BACK),
         (_lib_staged_as_removed, True, True, BACK, BACK),
         (_nothing, False, True, KEEP, KEEP),
@@ -661,7 +697,8 @@ KEEP, BACK = ["commit"], ["submodule update"]
     ],
     ids=[
         *("edited", "commit-kept", "commit-left", "commit-kept-and-edit", "commit-left-and-edit"),
-        *("staged-kept", "staged-left", "behind", "behind-staged", "removed", "removal-staged"),
+        *("staged-kept", "staged-left", "behind", "behind-staged", "behind-and-a-stash-shown"),
+        *("edited-in-a-nested-one", "commit-in-a-nested-one", "replaced", "removed", "removal-staged"),
         *("added", "added-on-the-project-s-branch", "added-then-removed"),
     ],
 )
@@ -686,7 +723,7 @@ def test_another_submodule_is_settled_as_printed(
         bare.git("switch", "-q", "-c", BRANCH)
     said = bare.refused()
     assert "the tree is not clean: lib" in said[0]
-    commands = [line.strip() for line in said if line.startswith("      git ")]
+    commands = [line.strip() for line in said if line.startswith("      ")]
     kinds = [next(kind for kind in ("stash", "commit", "submodule update") if f" {kind} " in each) for each in commands]
     assert kinds == printed
     if printed[-2:] == KEEP + BACK or change in (_lib_behind, _staged_lib_behind):
@@ -695,7 +732,7 @@ def test_another_submodule_is_settled_as_printed(
     if not adopting:
         bare.shell("\n".join(_commands(said)))
     recorded = bare.git("rev-parse", "HEAD:lib") if known else ""
-    inside = bare.git("-C", "lib", "rev-parse", "HEAD") if (bare.root / "lib").exists() else ""
+    inside = bare.git("-C", "lib", "rev-parse", "HEAD") if (bare.root / "lib").is_dir() else ""
     bare.shell("\n".join(command for kind, command in zip(kinds, commands, strict=True) if kind in followed))
     if not adopting:
         assert bare.committed() == {"lib", ".gitmodules"}
@@ -761,6 +798,75 @@ def _docs_on_the_disk(bare: Adoption) -> None:
     bare.put("docs/guide.md", "A guide.\n")
     bare.commit()
     _on_disk(bare, "docs", "Docs")
+
+
+@pytest.mark.parametrize("where", ["project", "adoption", "committed"])
+def test_another_submodule_that_is_removed_for_good(bare: Adoption, where: str) -> None:
+    """``git rm`` takes it out of ``.gitmodules`` too, which goes in the commit unless it holds the harness's part of an
+    adoption that is not committed."""
+    bare.shell(f"git submodule add file://{bare.harness.origin} lib")
+    bare.commit()
+    if where != "project":
+        bare.add()
+        bare.git("switch", "-q", "-c", BRANCH)
+    if where == "committed":
+        bare.run()
+    bare.git("rm", "-q", "lib")
+    if where == "project":
+        bare.add()
+    said = bare.refused()
+    assert not [line for line in said if "git stash" in line]
+    [command] = [line.strip() for line in said if line.startswith("      ")]
+    if where == "project":
+        bare.shell("\n".join(_commands(said)))
+    bare.shell(command)
+    assert bare.committed() == ({"lib"} if where == "adoption" else {"lib", ".gitmodules"})
+    if where == "project":
+        bare.add()
+    bare.run()
+    assert bare.git("ls-files", "lib") == ""
+    assert bare.status() == [f" M {RIGHTS}"]
+
+
+@pytest.mark.parametrize("adopting", [False, True])
+def test_a_repository_that_git_holds_no_more(bare: Adoption, adopting: bool) -> None:
+    """``.gitmodules`` still declares it: no stash would take it, and it is no submodule to put back."""
+    bare.shell(f"git submodule add file://{bare.harness.origin} lib")
+    bare.commit()
+    bare.git("rm", "-q", "--cached", "lib")
+    bare.git("commit", "-q", "-m", "no lib")
+    bare.add()
+    if adopting:
+        bare.git("switch", "-q", "-c", BRANCH)
+    said = bare.refused()
+    assert "the tree is not clean: lib/" in said[0]
+    assert not [line for line in said if "git stash" in line]
+    assert [line for line in said if line.startswith("  lib/ is a repository") and "delete it" in line]
+    if not adopting:
+        bare.shell("\n".join(_commands(said)))
+    shutil.rmtree(bare.root / "lib")
+    if not adopting:
+        bare.add()
+    bare.run()
+    assert bare.status() == [f" M {RIGHTS}"]
+
+
+def test_another_submodule_in_a_merge(bare: Adoption) -> None:
+    """The merge is the person's to finish: no command is printed that would drop one of its sides."""
+    bare.shell(f"git submodule add file://{bare.harness.origin} lib")
+    bare.commit()
+    for branch in ("one", "two"):
+        bare.git("switch", "-q", "-c", branch, SAMPLE_BASE)
+        bare.shell("git submodule --quiet update --checkout -- lib")
+        bare.shell(f"git -C lib commit -q --allow-empty -m {branch} && git commit -q -m {branch} -- lib")
+    bare.add()
+    bare.git("commit", "-q", "-m", "the harness")
+    bare.git("branch", "-m", BRANCH)
+    with pytest.raises(subprocess.CalledProcessError):
+        bare.git("merge", "one")
+    said = bare.refused()
+    assert [line for line in said if line.startswith("  lib is a submodule in a merge")]
+    assert not [line for line in said if line.startswith("      ")]
 
 
 @pytest.mark.on_machine
