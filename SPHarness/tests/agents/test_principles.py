@@ -13,11 +13,15 @@ import pytest
 from SPHarness.tests.agents._rendered import agents_for, holders, plan_roster, section
 from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS, principles_readers
 
+import plan_review  # type: ignore[import-not-found]  # isort: skip
 from review_loop import rounds  # type: ignore[import-not-found]  # isort: skip
 
 RULE = "**A breach of a principle.**"
 # The part of the one reviewer that answers for them.
 PART = "**The principles.**"
+# The planner's way to the interview that writes the page, and the section of the story that a reviewer checks.
+INTERVIEW = "**The principles page.**"
+IMPACT = "`Impact list`"
 PLANNERS = {"sph-create-plan", "sph-diagnose-task"}
 IMPLEMENTERS = {"sph-implement-task", "sph-implement-setup-task"}
 FIT, HUNTER = "sph-review-fit-auditor", "sph-review-correctness-hunter"
@@ -50,6 +54,17 @@ def test_one_plan_reviewer_answers_for_the_principles(labels: list[str] | None) 
     else:
         expected = "sph-plan-dev-proxy"
     assert [stem for stem in roster if PART in agents[stem]] == [expected]
+    assert [stem for stem in roster if IMPACT in agents[stem]] == ([] if bug_product else [expected])
+    # The same one gets the open issues from the script.
+    assert plan_review.reader_of_the_principles(roster) == (None if bug_product else expected)
+
+
+@pytest.mark.parametrize("labels", LANES, ids=str)
+def test_a_plan_that_changes_the_page_goes_through_the_interview(labels: list[str] | None) -> None:
+    """In every lane that ``sph-create-plan`` may plan; a diagnosis changes no principle."""
+    agents = _render(labels)
+    assert agents["sph-create-plan"].count(INTERVIEW) == 1
+    assert INTERVIEW not in agents["sph-diagnose-task"]
 
 
 @pytest.mark.parametrize("bug_product", [False, True])

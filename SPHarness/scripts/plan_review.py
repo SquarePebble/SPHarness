@@ -15,7 +15,8 @@ The planner judges: it sorts the findings, corrects the story, and says whether 
 script does the rest, and keeps nothing but the record that people read, ``docs/stories/<prefix>-<N>.plan-review.md``.
 
 - ``next`` changes nothing in the record;
-- ``round`` opens a round and writes the prompt of each reviewer; from round 2 on it adds the delta auditor. A round
+- ``round`` opens a round and writes the prompt of each reviewer; from round 2 on it adds the delta auditor. When the
+  plan changes the page of the principles, the reviewer that answers for them gets the project's open issues. A round
   that nobody recorded is opened again under its number, and a check that nobody recorded gives way to the round;
 - ``check`` opens a check, the delta auditor alone; refused when none is due;
 - ``record`` records the findings of what is open, a JSON list on the standard input, each
@@ -66,6 +67,7 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NoReturn
@@ -73,6 +75,7 @@ from typing import Any, NoReturn
 import change_set  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import models  # type: ignore[import-not-found]
+import targets  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from review_loop import store  # type: ignore[import-not-found]
 
@@ -81,6 +84,14 @@ import utils  # type: ignore[import-not-found]
 DELTA = "sph-plan-delta-auditor"
 # The reviewers that compare the story with the issue: their prompt holds its body.
 READ_THE_ISSUE = frozenset({"sph-plan-scope-guardian", "sph-diag-fix-minimalist"})
+# The reviewer that answers for the principles in a plan: the first of them that its round has. A diagnosis changes no
+# principle.
+READ_THE_PRINCIPLES = ("sph-plan-dev-proxy", "sph-plan-concrete-planner")
+PRINCIPLES = f"{targets.CODE_DOCS_ROOT}principles.md"
+# The section of a story that says what goes against a principle that the plan changes.
+IMPACT_LIST = "Impact list"
+# The characters of the open issues' bodies in a prompt: of one body, and of all of them together.
+ISSUE_BODY, ISSUE_BODIES = 1_000, 100_000
 CATEGORIES = ("critical", "redesign", "improve", "clarify", "discuss")
 STATES = ("resolved", "resolved (note)", "rejected", "open", "left open")
 NEED_A_NOTE = ("rejected", "left open")
@@ -133,6 +144,18 @@ def _contracts(story: str) -> dict[str, str]:
         if section["title"] in CONTRACTS:
             found[section["title"]] = found.get(section["title"], "") + section["text"]
     return found
+
+
+def reader_of_the_principles(reviewers: Sequence[str]) -> str | None:
+    """The one of ``reviewers`` that answers for the principles in a plan."""
+    return next((agent for agent in READ_THE_PRINCIPLES if agent in reviewers), None)
+
+
+def _changes_the_principles(story: str) -> bool:
+    """Whether the plan changes the page of the principles: its contracts name it, or it has an impact list."""
+    return PRINCIPLES in _contracts(story).get(CONTRACTS[0], "") or any(
+        section["title"] == IMPACT_LIST for section in issue_links.sections(story)
+    )
 
 
 def _cell(text: str) -> str:
@@ -655,6 +678,9 @@ class _Review:
         if with_issue:
             body = f"\nThe body of the issue #{self._issue}:\n\n{_fenced(self._body(), 'markdown')}\n"
             prompts |= {agent: prompts[agent] + body for agent in reviewers if agent in with_issue}
+        reader = reader_of_the_principles(reviewers)
+        if reader and _changes_the_principles(self._text(now) or ""):
+            prompts[reader] += self._open_issues()
         message = self._no_auditor()
         if unread and message is None:
             what = f"round {number}"
@@ -668,6 +694,27 @@ class _Review:
             return str(utils.read_issue(self._issue, "body")["body"])
         except utils.IssueReadError as exc:
             raise _Refused(f"the issue #{self._issue} could not be read", "try again", detail=exc.detail) from None
+
+    def _open_issues(self) -> str:
+        """The open issues of the project but the task's own, for a reviewer that has no tool to read one. Each is
+        there; a body is cut, shorter when they are many."""
+        try:
+            result = utils.run_gh(
+                ["issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title,body"], check=False
+            )
+            if result.returncode != 0:
+                raise ValueError(utils.last_line(result))
+            issues = [each for each in json.loads(result.stdout) if each["number"] != self._issue]
+            room = min(ISSUE_BODY, ISSUE_BODIES // max(len(issues), 1))
+            texts = []
+            for each in issues:
+                body = (each["body"] or "").strip()
+                cut = body if len(body) <= room else f"{body[:room]} […]"
+                texts.append(f"#{each['number']} — {each['title']}\n{cut}")
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            raise _Refused("the open issues could not be read", "try again", detail=str(exc)) from None
+        listed = _fenced("\n\n".join(texts) or "none", "markdown")
+        return f"\nThe other open issues of the project, a long body cut at `[…]`:\n\n{listed}\n"
 
     def check(self, _args: argparse.Namespace) -> dict[str, Any]:
         now, record = self._now(), self._record

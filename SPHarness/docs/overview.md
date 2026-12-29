@@ -126,6 +126,7 @@ start a phase").
 | Release             | `/sph-release` (runs in the session)    | `claude --agent sph-release`                   | main checkout |
 | Move the harness    | `/sph-update-harness` (main checkout)   | `claude --agent sph-update-harness`            | worktree      |
 | Lead an epic        | `/sph-epic` (runs in the session)       | —                                              | main checkout |
+| Revise the principles | `/sph-principles` (runs in the session; starts a plan) | —                             | main checkout |
 | What next           | `/sph-what-next`                        | `python SPHarness/scripts/what_next.py --text` | any checkout  |
 
 The implement agent, reopened on a branch that has a PR, resumes the review
