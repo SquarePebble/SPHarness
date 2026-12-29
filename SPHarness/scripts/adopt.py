@@ -146,9 +146,16 @@ def _sections(top: Path, commit: str = "") -> dict[str, str]:
     return {path: key[: -len(".path")] for key, _, path in pairs}
 
 
+def _staged(top: Path, path: str) -> bool:
+    """Whether the index holds ``path`` as it is on the disk. Git takes no submodule out of it while ``.gitmodules`` has a
+    change that is not staged."""
+    return _git(top, "diff", "--quiet", "--", path).returncode == 0
+
+
 def _undo(top: Path, path: str, root: Path) -> list[str]:
     """The commands that take back all that the line did, to run in ``top``; ``path`` is the harness's there."""
-    commands = [
+    commands = [] if _staged(top, MODULES) else [shlex.join(["git", "add", "--", MODULES])]
+    commands += [
         shlex.join(["git", "submodule", "deinit", "--quiet", "--force", "--", path]),
         shlex.join(["git", "rm", "--quiet", "--force", "--", path]),
     ]
@@ -540,8 +547,8 @@ def _checkout(root: Path, path: str, commit: str) -> list[str]:
 
 
 def _way_back(root: Path, holder: str, name: str, module: Module, section: str | None) -> list[str]:
-    """The command that puts the submodule ``name`` of ``holder`` as the last commit there records it, then what it
-    leaves to do by hand, in lines. ``section``: its own in ``.gitmodules``, ``None`` when it is not declared: git then
+    """The command that puts the submodule ``name`` of ``holder`` as the last commit there records it, between what is to
+    do by hand before it and after it, in lines. ``section``: its own in ``.gitmodules``, ``None`` when it is not declared: git then
     does not know where it comes from."""
     path = f"{holder}/{name}" if holder else name
     clone = (root / path / ".git").exists()
@@ -564,21 +571,37 @@ def _way_back(root: Path, holder: str, name: str, module: Module, section: str |
         steps.append(shlex.join(["mkdir", "-p", path]))
     now, then = _nested_clones(root, path), _held(root / path, module.recorded) if clone else {}
     sections = _sections(root / path, module.recorded) if clone else {}
-    lines = []
+    # Emptied, not removed: git takes a submodule whose directory is missing for a change, and refuses a checkout.
+    first, last = [], []
     for nested, commit in now.items():
-        if then is None or nested not in then:
-            said = (
-                f"does not hold {path}/{nested}: git"
-                if then is not None
-                else f"may not hold {path}/{nested}: if so, git"
-            )
-            lines += [
-                f"  The recorded commit of {path} {said} leaves it there. Once back,",
-                f"  move {path}/{nested} out of the project, or delete it.",
+        inside = f"{path}/{nested}"
+        if then is None:
+            first += [
+                f"  First empty {inside}: move what it holds out of the project, or delete it. The recorded commit of {path}",
+                "  is not known there, and may hold something else in that place; else the command fills it again.",
             ]
-        elif then[nested] != commit and not _registered(root / path, sections.get(nested)):
-            steps += _checkout(root, f"{path}/{nested}", then[nested])
-    return [_shown_command(*steps), *lines]
+        elif nested in then:
+            if then[nested] != commit and not _registered(root / path, sections.get(nested)):
+                steps += _checkout(root, inside, then[nested])
+        elif _in_the_way(root / path, module.recorded, nested):
+            first += [
+                f"  First empty {inside}: move what it holds out of the project, or delete it. The recorded commit of {path}",
+                "  holds something else in that place, which git does not write over it.",
+            ]
+        else:
+            last += [
+                f"  The recorded commit of {path} does not hold {inside}: git leaves it there. Once back,",
+                f"  move {inside} out of the project, or delete it.",
+            ]
+    return [*first, _shown_command(*steps), *last]
+
+
+def _in_the_way(where: Path, commit: str, path: str) -> bool:
+    """Whether ``commit`` holds files at ``path``, or a file in the place of one of the directories that lead to it."""
+    if _git(where, "cat-file", "-e", f"{commit}:{path}").returncode == 0:
+        return True
+    parents = [parent.as_posix() for parent in Path(path).parents if parent.name]
+    return any(_git(where, "cat-file", "-t", f"{commit}:{parent}").stdout.strip() == "blob" for parent in parents)
 
 
 def _nested_clones(root: Path, path: str) -> dict[str, str]:
@@ -626,9 +649,8 @@ def _settle(root: Path, path: str, module: Module, *, alone: bool) -> list[str]:
             ]
         return [*said, _shown_command(_in("", "commit", "-m", f"Remove {path}", "--", *paths))]
     if gone and not section:
-        # Git takes nothing out of its index while .gitmodules has a change that is not staged. The undo may remove it.
-        changed = (alone or modules) and _git(root, "diff", "--quiet", "--", MODULES).returncode != 0
-        stage = [_in("", "add", "--", MODULES)] if changed else []
+        # The undo, printed on the project's branch, may remove .gitmodules.
+        stage = [_in("", "add", "--", MODULES)] if (alone or modules) and not _staged(root, MODULES) else []
         return [
             f"  {path} is a submodule that was added, then removed. To forget it:",
             _shown_command(*stage, _in("", "rm", "--cached", "--", path)),

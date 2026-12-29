@@ -694,12 +694,8 @@ def _undeclared_and_behind(bare: Adoption) -> None:
 
 def _undeclared_with_a_nested_one_and_behind(bare: Adoption) -> None:
     """The newer commit of ``lib`` moves its own submodule too."""
-    _nested_in_lib(bare)
+    _behind_one_that_moves_the_nested_one(bare)
     _undeclared(bare)
-    moved = Recorded(bare.git("-C", "lib", "rev-parse", "HEAD"))
-    newer = commit_on(bare.harness.origin, SAMPLE_BASE, {"sub": moved})
-    bare.git("update-index", "--cacheinfo", f"160000,{newer},lib")
-    bare.git("commit", "-q", "-m", "move lib")
 
 
 def _unregistered_and_commit_in_lib(bare: Adoption) -> None:
@@ -746,6 +742,28 @@ def _behind_one_that_drops_the_nested_one(bare: Adoption) -> None:
     newer = commit_on(bare.harness.origin, SAMPLE_BASE, {".gitmodules": None, "sub": None})
     bare.git("update-index", "--cacheinfo", f"160000,{newer},lib")
     bare.git("commit", "-q", "-m", "move lib")
+
+
+def _behind_one_that_moves_the_nested_one(bare: Adoption) -> None:
+    _nested_in_lib(bare)
+    moved = Recorded(bare.git("-C", "lib", "rev-parse", "HEAD"))
+    newer = commit_on(bare.harness.origin, SAMPLE_BASE, {"sub": moved})
+    bare.git("update-index", "--cacheinfo", f"160000,{newer},lib")
+    bare.git("commit", "-q", "-m", "move lib")
+
+
+def _behind_one_with_files_there(bare: Adoption) -> None:
+    """The newer one holds the files of ``sub`` itself: git does not write them over a clone."""
+    _nested_in_lib(bare)
+    commit_on(bare.harness.origin, SAMPLE_BASE, {".gitmodules": None, "sub": None})
+    newer = commit_on(bare.harness.origin, SAMPLE_BASE, {"sub/VERSION": "1\n"})
+    bare.git("update-index", "--cacheinfo", f"160000,{newer},lib")
+    bare.git("commit", "-q", "-m", "move lib")
+
+
+def _behind_a_known_one_with_files_there(bare: Adoption) -> None:
+    _behind_one_with_files_there(bare)
+    bare.shell("git -C lib fetch -q")
 
 
 def _behind_one_that_moves_an_undeclared_nested_one(bare: Adoption) -> None:
@@ -801,6 +819,9 @@ KEEP, BACK, CHECKOUT = ["commit"], ["submodule update"], ["checkout"]
         (_commit_that_adds_a_nested_one, True, True, KEEP + BACK, KEEP),
         (_commit_that_adds_a_nested_one, True, True, KEEP + BACK, BACK),
         (_behind_one_that_drops_the_nested_one, True, True, BACK, BACK),
+        (_behind_one_that_moves_the_nested_one, True, True, BACK, BACK),
+        (_behind_one_with_files_there, True, True, BACK, BACK),
+        (_behind_a_known_one_with_files_there, True, True, BACK, BACK),
         (_behind_one_that_moves_an_undeclared_nested_one, True, True, CHECKOUT, CHECKOUT),
         (_behind_with_an_edit_that_git_hides, True, True, ["stash", *BACK], ["stash", *BACK]),
         (_lib_replaced, True, True, BACK, BACK),
@@ -822,7 +843,8 @@ KEEP, BACK, CHECKOUT = ["commit"], ["submodule update"], ["checkout"]
             "nested-added",
             "edited-and-removal-staged",
         ),
-        *("nested-one-kept", "nested-one-left", "nested-one-dropped", "nested-undeclared-moved", "edit-hidden"),
+        *("nested-one-kept", "nested-one-left", "nested-one-dropped", "nested-one-moved"),
+        *("nested-one-now-files", "nested-one-now-files-known", "nested-undeclared-moved", "edit-hidden"),
         *("replaced", "removed", "removal-staged"),
         *("added", "added-on-the-project-s-branch", "added-then-removed"),
     ],
@@ -863,10 +885,12 @@ def test_another_submodule_is_settled_as_printed(
         bare.shell("\n".join(_commands(said)))
     recorded = bare.git("rev-parse", "HEAD:lib") if known else ""
     inside = bare.git("-C", "lib", "rev-parse", "HEAD") if (bare.root / "lib").is_dir() else ""
+    # What is said to be done by hand, before the command or after it.
+    if any(line.startswith("  First empty lib/sub: ") for line in said):
+        shutil.rmtree(bare.root / "lib/sub")
+        (bare.root / "lib/sub").mkdir()
     bare.shell("\n".join(command for kind, command in zip(kinds, commands, strict=True) if kind in followed))
-    left = change in (_commit_that_adds_a_nested_one, _behind_one_that_drops_the_nested_one) and followed == BACK
-    if left or change is _nested_just_added:
-        # What is said to be done by hand.
+    if change is _nested_just_added or (change is _commit_that_adds_a_nested_one and followed == BACK):
         assert any("move lib/sub out of the project, or delete it" in line for line in said)
         shutil.rmtree(bare.root / "lib/sub")
     if not adopting:
@@ -1041,18 +1065,28 @@ def test_a_repository_that_git_add_took(bare: Adoption, gone: bool) -> None:
     assert bare.status() == [f" M {RIGHTS}"]
 
 
-def test_a_submodule_added_then_taken_out_by_hand(adoption: Adoption) -> None:
-    """Git takes nothing out of its index while the change of ``.gitmodules`` is not staged."""
-    adoption.git("switch", "-q", "-c", BRANCH)
-    adoption.shell(f"git submodule add file://{adoption.harness.origin} lib")
-    _lib_removed(adoption)
-    adoption.git("config", "-f", ".gitmodules", "--remove-section", "submodule.lib")
-    said = adoption.refused()
+@pytest.mark.parametrize("adopting", [False, True])
+def test_a_submodule_added_then_taken_out_by_hand(bare: Adoption, adopting: bool) -> None:
+    """Git takes nothing out of its index while the change of ``.gitmodules`` is not staged: neither ``lib`` nor, in the
+    undo, the harness."""
+    bare.shell(f"git submodule add file://{bare.harness.origin} lib")
+    bare.add()
+    if adopting:
+        bare.git("switch", "-q", "-c", BRANCH)
+    _lib_removed(bare)
+    bare.git("config", "-f", ".gitmodules", "--remove-section", "submodule.lib")
+    said = bare.refused()
     [command] = [line.strip() for line in said if line.startswith("      ")]
-    adoption.shell(command)
-    adoption.run()
-    assert adoption.git("ls-files", "lib") == ""
-    assert adoption.status() == [f" M {RIGHTS}"]
+    if not adopting:
+        bare.shell("\n".join(_commands(said)))
+        assert not (bare.root / "SPHarness").exists()
+    bare.shell(command)
+    if not adopting:
+        assert bare.status() == []
+        bare.add()
+    bare.run()
+    assert bare.git("ls-files", "lib") == ""
+    assert bare.status() == [f" M {RIGHTS}"]
 
 
 @pytest.mark.parametrize("adopting", [False, True])
