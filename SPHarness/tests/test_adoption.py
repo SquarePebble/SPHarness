@@ -29,6 +29,7 @@ from SPHarness.tests._sample import (
     SAMPLE_LIVED,
     SAMPLE_PAGES,
     SAMPLE_PREFIX,
+    Recorded,
     Sample,
     built_state,
     copy_state,
@@ -208,11 +209,15 @@ def test_the_inventory(adopting: Adopting) -> None:
 def test_where_the_adoption_stands(start: Start) -> None:
     adopting = start("adopted")
     adopting.adoption.put(".sph/settings.json", "{")
-    assert "settings.json" in adopting.inventory("error", 2)["message"]
+    message = adopting.inventory("error", 2)["message"]
+    assert "settings.json" in message and "/sph-adopt" in message
     adopting.git("stash", "push", "-q", "--include-untracked")
 
     adopting.git("switch", "-q", SAMPLE_BASE)
     assert f"git switch {BRANCH}" in adopting.inventory("elsewhere", 1)["message"]
+    # As a rebase that stopped leaves it.
+    adopting.git("checkout", "-q", "--detach", BRANCH)
+    assert "git rebase --abort" in adopting.inventory("elsewhere", 1)["message"]
     # A branch cut from the adoption's holds the harness as the base does, once merged.
     adopting.git("switch", "-q", "-C", SAMPLE_BASE, BRANCH)
     message = adopting.inventory("adopted", 1)["message"]
@@ -364,10 +369,19 @@ def test_what_can_be_no_adoption_is_refused(filled: Adopting) -> None:
     assert "nothing to finish" in filled.finish("blocked", head="0" * 40)["message"]
 
 
-# A word of the command that each step of the return runs.
+def test_a_base_that_was_never_checked_out_here(filled: Adopting) -> None:
+    """It follows the one of GitHub, for the ``git pull`` that comes later."""
+    filled.git("branch", "-q", "-D", SAMPLE_BASE)
+    filled.finish("done")
+    assert filled.git("rev-parse", "--abbrev-ref", f"{SAMPLE_BASE}@{{upstream}}") == f"origin/{SAMPLE_BASE}"
+    filled.is_back()
+
+
+# The end of a word of the command that each step of the return runs.
 STEPS = {
     "fetch": f"refs/heads/{SAMPLE_BASE}:refs/heads/{SAMPLE_BASE}",
     "switch": "switch",
+    "harness": "submodule",
     "render": "render_agents.py",
     "on-github": "--delete",
     "here": "-D",
@@ -378,9 +392,9 @@ STEPS = {
 def test_a_finish_run_again(filled: Adopting, step: str) -> None:
     """After a merge made on GitHub, of another commit than the one shown, and a return cut at one step."""
     shown = filled.head
-    filled.adoption.put("more.txt", "more\n")
-    filled.adoption.commit()
-    filled.push()
+    # It holds another version of the harness too, which the return brings.
+    moved = Recorded(filled.adoption.harness.publish("2026.02.01.1", {"more.txt": "more\n"}))
+    filled.adoption.sample.push_from_elsewhere({"more.txt": "more\n", "SPHarness": moved}, BRANCH)
     filled.github.merge(PR)
     filled.fail = STEPS[step]
     assert filled.finish("blocked", head=shown)["merged"] is True
@@ -468,7 +482,7 @@ def test_the_way_before_still_works(filled: Adopting, capfd: pytest.CaptureFixtu
 
 def _way_back() -> list[str]:
     """The blocks of commands of the section that removes the harness, in their order: what finds the commits, the
-    versions, the revert of a merge commit, the one of a squash or a rebase, and what each machine does."""
+    versions, the revert, and what each machine does."""
     page = (HARNESS_DOCS / "install.md").read_text(encoding="utf-8")
     section = page.split("\n## Remove the harness\n")[1].split("\n## ")[0]
     return re.findall(r"^```bash\n(.*?)^```$", section, re.MULTILINE | re.DOTALL)
@@ -483,19 +497,19 @@ def test_the_way_back(filled: Adopting, method: str, lived: bool) -> None:
     if lived:
         theirs = _a_task_and_a_version(filled)
 
-    find, versions, of_a_merge, of_the_others, machine = _way_back()
-    first, *parents = filled.git(*shlex.split(find.splitlines()[0])[1:]).split()
-    last = filled.pr["mergeCommit"]["oid"]
-    assert (first == last, len(parents)) == (method != "rebase", 2 if method == "merge" else 1)
+    find, versions, revert, machine = _way_back()
+    first, last = filled.git(*shlex.split(find.splitlines()[0])[1:]), filled.pr["mergeCommit"]["oid"]
+    assert (first == last) == (method != "rebase")
 
     def shell(block: str) -> None:
         block = block.replace("<first>", first).replace("<last>", last)
         filled.adoption.shell(block.replace("python SPHarness", f"{shlex.quote(sys.executable)} SPHarness"))
 
     shell(versions)
-    shell(of_a_merge if method == "merge" else of_the_others)
+    shell(revert)
     filled.git("commit", "-q", "-m", "remove the harness")
-    shell(machine)
+    # In zsh, the shell of macOS, a pattern that matches nothing stops the command.
+    subprocess.run(["bash", "-O", "failglob", "-ec", machine], cwd=filled.root, capture_output=True, check=True)
 
     assert filled.adoption.status() == []
     changed = filled.git("diff", "--name-only", before, "HEAD").splitlines()
@@ -536,3 +550,19 @@ def _a_task_and_a_version(adopting: Adopting) -> dict[str, str]:
     adopting.git("push", "-q", "origin", SAMPLE_BASE)
     own = {"cleanupPeriodDays": 20, **json.loads(SAMPLE_LIVED[RIGHTS])}
     return {**theirs, RIGHTS: json.dumps(own, indent=4) + "\n"}
+
+
+def test_the_way_back_stops_once_on_what_changed_since(filled: Adopting) -> None:
+    """After a rebase, in files that several commits of the adoption wrote: what no conflict holds is reverted too."""
+    filled.finish("done", "--method", "rebase")
+    filled.adoption.put("AGENTS.md", FILLED["AGENTS.md"].replace("What it is.", "What it is now."))
+    filled.adoption.commit("a rule written since")
+    find, _, revert, _ = _way_back()
+    first, last = filled.git(*shlex.split(find.splitlines()[0])[1:]), filled.pr["mergeCommit"]["oid"]
+    command = revert.replace("<first>", first).replace("<last>", last)
+    done = subprocess.run(["sh", "-c", command], cwd=filled.root, capture_output=True, text=True, check=False)
+    assert done.returncode == 1
+    assert filled.git("ls-files", "--unmerged", "--format=%(path)").split() == ["AGENTS.md", "AGENTS.md"]
+    filled.git("rm", "-q", "AGENTS.md")
+    filled.git("commit", "-q", "-m", "remove the harness")
+    assert filled.git("diff", "--name-only", filled.git("rev-parse", f"{first}^"), "HEAD") == ""

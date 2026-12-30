@@ -97,7 +97,7 @@ from typing import Any
 
 import harness_submodule  # type: ignore[import-not-found]
 
-from utils import git_in, run_gh  # type: ignore[import-not-found]
+from utils import git_in, last_line, run_gh  # type: ignore[import-not-found]
 
 POLL_S = 15
 
@@ -515,3 +515,42 @@ def merge(
     if result.returncode == 0:
         return result, None
     return result, evaluate(pr, work_dir, 0, local_check=local_check)
+
+
+def merge_once_green(
+    pr: int,
+    head: str,
+    work_dir: str,
+    wait: int,
+    *,
+    method: str = "merge",
+    base: str | None = None,
+    local_check: bool = True,
+) -> tuple[str, dict[str, Any], str]:
+    """Merge the PR at ``head``, the commit that the user said yes to, once its checks are green, or say why it is not
+    merged; its arguments are those of :func:`evaluate` and of :func:`merge`. The outcome, the last verdict read, and what
+    ``gh`` said when it refused:
+
+    - ``merged``, by this call or before it;
+    - ``queued``: GitHub took the merge and has not made it, as a merge queue does;
+    - ``changed``: the PR holds another commit than ``head``;
+    - ``pending`` (:func:`still` says why) or ``blocked``;
+    - ``error``: the PR could not be read; ``unchecked``: nor could it once GitHub had taken the merge.
+    """
+    verdict, refused = evaluate(pr, work_dir, wait, local_check=local_check, expected=head, base=base), ""
+    if verdict["status"] == "ready" and verdict["head_sha"] == head:
+        result, after = merge(pr, head, work_dir, method=method, local_check=local_check)
+        if after is None:
+            # What gh accepted may be a place in a merge queue: the pull request says whether it is merged.
+            verdict = evaluate(pr, work_dir, 2 * POLL_S, local_check=False)
+            if verdict["status"] == "error":
+                return "unchecked", verdict, ""
+            return "merged" if "merged" in verdict["blockers"] else "queued", verdict, ""
+        verdict, refused = after, last_line(result)
+    if verdict["status"] == "error":
+        return "error", verdict, refused
+    if "merged" in verdict["blockers"]:
+        return "merged", verdict, refused
+    if verdict["head_sha"] != head:
+        return "changed", verdict, refused
+    return "pending" if verdict["status"] == "pending" else "blocked", verdict, refused

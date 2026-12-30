@@ -29,9 +29,13 @@ It only reads. Act on its `status`:
 - `elsewhere`, `not-started`, `error`: tell the user its `message`, what to do about it,
   and stop, on a question when they can act from here ("How it asks").
 
-With no `python` on the machine, or one that stops on an error of its own, run
-`.sph/venv/bin/python` in its place. Tell the user that every later command of the
-harness needs a `python` in the terminal's path, and ask them to add one.
+**With no `python` on the machine**, run `.sph/venv/bin/python` in its place for now. Every
+later command of the harness needs a `python` in the terminal's path, so propose to add it
+yourself: a link named `python` to the `python3` of the machine, in a directory of the
+user's that is in that path, such as `~/.local/bin`. Say what you would add and where, ask,
+and do it on their yes: nothing of it is left to do at the computer. When no directory of
+theirs is in the path, the question also names the line to add to the file that their
+terminal reads, `~/.zprofile` for zsh.
 
 **The place in the work** is read, never remembered: an earlier session may have done a
 part. Take the first that holds:
@@ -39,8 +43,9 @@ part. Take the first that holds:
 1. `docs/product/principles.md` holds the line `SPHarness skeleton: Interview: next step
    <n>`: the interview goes on at that step. The skeleton as it was given: it starts;
 2. `gh pr view sph-adoption --json number,url,state,headRefOid` gives a pull request.
-   `OPEN`: "The finish", its question. `MERGED`: "The finish", its command. `CLOSED`, or
-   none: go on;
+   `OPEN`: "The finish", its question. `MERGED`: "The finish", its command; when it answers
+   that the branch has no open pull request, that one is of an adoption removed since: it
+   counts as none. `CLOSED`, or none: go on;
 3. else "The decisions": what the settings, the pages, the commits of the branch and
    `python SPHarness/scripts/check_project.py` show as decided is not asked again.
 
@@ -114,7 +119,8 @@ inventory gives it. The question names them, and says what each answer does with
   ```
 
   The second line replaces the branch that was pushed for the read-back. Say it in the
-  question.
+  question. When the first one stops on a conflict, resolve it, `git add` the file, then
+  `git rebase --continue`, until it says that it is done.
 
 It goes to `base_branch` of `.sph/settings.json` ([settings.md](settings.md)).
 
@@ -167,8 +173,9 @@ No file of it is changed, but in these cases:
 - **A usual command of the project that goes into `SPHarness/`** ("What it writes").
 
 **6. The rights.** `.claude/settings.json` holds what the agents may do without asking, and
-the terminal's yes covered it. Show what it adds, `git diff .claude/settings.json`, the
-broad ones first, then commit it. When the base is another one, make the move of decision
+the terminal's yes covered it. Show what it adds, the broad ones first, then commit it:
+`git diff .claude/settings.json`, or the whole file when the project had none, for git then
+shows no difference. When the base is another one, make the move of decision
 1 now.
 
 **7. What git ignores.** `check_project.py` names each file that a pattern of the project

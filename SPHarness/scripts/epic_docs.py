@@ -596,29 +596,22 @@ def merge_documents(epic: Epic, seen: str) -> dict[str, Any]:
     def answer(status: str, message: str, **more: Any) -> dict[str, Any]:
         return {"status": status, "message": f"{message}\n{url}", "url": url, **more}
 
-    verdict, refused = pr_ready.evaluate(number, where, WAIT_S, local_check=False, expected=seen), ""
-    if verdict["status"] == "ready" and verdict["head_sha"] == seen:
-        result, after = pr_ready.merge(number, seen, where, local_check=False)
-        if after is None:
-            # What gh accepted may be a place in a merge queue: the pull request says whether it is merged.
-            verdict = pr_ready.evaluate(number, where, 2 * pr_ready.POLL_S, local_check=False)
-            if verdict["status"] == "error":
-                detail = f"GitHub accepted the merge, and could not be read since: {verdict['detail']}. See {url}"
-                raise Failure("the merge could not be checked", detail)
-            if "merged" not in verdict["blockers"]:
-                why = "GitHub took the merge and has not made it yet, as a merge queue does: it merges by itself."
-                return answer("waiting", why, again=False)
-        else:
-            verdict, refused = after, last_line(result)
-    if verdict["status"] == "error":
+    outcome, verdict, refused = pr_ready.merge_once_green(number, seen, where, WAIT_S, local_check=False)
+    if outcome == "unchecked":
+        detail = f"GitHub accepted the merge, and could not be read since: {verdict['detail']}. See {url}"
+        raise Failure("the merge could not be checked", detail)
+    if outcome == "error":
         raise Failure("the documents' pull request could not be read", verdict["detail"])
-    if "merged" in verdict["blockers"]:
+    if outcome == "queued":
+        why = "GitHub took the merge and has not made it yet, as a merge queue does: it merges by itself."
+        return answer("waiting", why, again=False)
+    if outcome == "merged":
         done = f"The documents are on {epic.base}." + _delete_branch(epic, verdict["head_sha"])
         return answer("merged", done)
-    if verdict["head_sha"] != seen:
+    if outcome == "changed":
         why = "Not merged: the pull request holds another commit than the one the user said yes to. Ask again."
         return answer("changed", why, head=verdict["head_sha"])
-    if verdict["status"] == "pending":
+    if outcome == "pending":
         why, again = pr_ready.still(verdict)
         return answer("waiting", why, again=again)
     return answer("blocked", f"Not merged: {'GitHub refused it: ' + refused if refused else verdict['detail']}.")

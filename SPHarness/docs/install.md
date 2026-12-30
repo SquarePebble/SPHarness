@@ -157,17 +157,19 @@ Their commands go with the harness.
 **2. Find what brought it**, on the base, up to date:
 
 ```bash
-git log -1 --no-patch --first-parent --diff-merges=first-parent --diff-filter=A --format='%H %P' -- SPHarness
+git log -1 --no-patch --first-parent --diff-merges=first-parent --diff-filter=A --format=%H -- SPHarness
 gh pr list --head sph-adoption --state merged --limit 1 --json mergeCommit --jq '.[0].mergeCommit.oid'
 ```
 
-The first line gives `<first>`, the commit that added the harness, then its parents. The second gives
-`<last>`. They are the same after a merge commit, which has two parents, and after a squash, which has
-one. After a rebase, `<last>` is the last of the commits of the adoption.
+The first line gives `<first>`, the commit that added the harness. The second gives `<last>`: the same
+one after a merge commit or a squash, the last of the commits of the adoption after a rebase. With no
+such pull request, as for a harness put there by hand, `<last>` is `<first>`, and what other commits
+brought for the harness is taken out by hand, in step 4.
 
-**3. Take back what later versions brought**, on a branch. The harness goes back to the version of
-its adoption, and its own command removes what that version did not have. When it is still at that
-version, nothing is committed:
+**3. Take back what later versions brought**, on a branch, before the adoption itself: the command
+that knows what a version brought goes with it. The harness goes back to the version of its adoption,
+and its own command removes what that version did not have. When it is still at that version, nothing
+is committed:
 
 ```bash
 git switch -c remove-the-harness
@@ -177,22 +179,20 @@ git add --all
 git diff --cached --quiet || git commit -m 'Take the harness back to the version of its adoption'
 ```
 
-**4. Revert the adoption**, after a merge commit:
+**4. Revert the adoption**, all its commits at once, whatever the kind of its merge:
 
 ```bash
-git revert --no-commit -m 1 <last>
+git cherry-pick --no-commit $(git commit-tree -p <last> -m 'The project before the harness' '<first>^^{tree}')
 ```
 
-After a squash or a rebase:
+The commit that it makes goes from the end of the adoption to the project as it was before, and
+its changes are put on what the project is now. Git leaves its marks in each file that changed since,
+all in one go. In a file that is the project's, take the adoption's part out, and keep what was written
+since: `git add <path>`. A file that is only the harness's goes: `git rm <path>`. **Never
+`git add --all` from here on**: the harness's part of `.gitignore` is gone, and that would commit its
+directory, its environment and the settings of this machine. Then look at four things:
 
-```bash
-git revert --no-commit <first>^..<last>
-```
-
-Git stops on each file that changed since, and only there. In a file that is the project's, take the
-adoption's part out, and keep what was written since. A file that is only the harness's goes:
-`git rm`. Then look at three things:
-
+- **nothing of the harness is left**: `git ls-files SPHarness` prints nothing;
 - **the rules of the agents** written since in `AGENTS.md`: they go where the project had its own
   before, `CLAUDE.md` for one;
 - **`.claude/settings.json`**: a general right, `git …` or `gh …`, that a later version brought is
@@ -201,7 +201,7 @@ adoption's part out, and keep what was written since. A file that is only the ha
   `docs/project/context.md` and `docs/project/rules.md`. Name them, and ask which to keep. For each
   one that is kept: `git checkout HEAD -- <page>`.
 
-**5. Open the pull request**: commit, run the project's own checks, push, `gh pr create`. It is
+**5. Open the pull request**: commit what is staged, a plain `git commit`, run the project's own checks, push, `gh pr create`. It is
 merged by hand, on GitHub: the finish belongs to the harness. Its body holds the commands of step 6,
 for this page is then gone.
 
@@ -210,7 +210,8 @@ for this page is then gone.
 ```bash
 rm -rf SPHarness .git/modules/SPHarness .sph
 git config --remove-section submodule.SPHarness
-rm -f .claude/agents/sph-*.md .lane_check_cache*
+find .claude -path '*/agents/sph-*.md' -delete
+find . -maxdepth 1 -name '.lane_check_cache*' -delete
 ```
 
 `.sph` holds the settings of that machine, `.sph/settings.local.json`: read it first. In

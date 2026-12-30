@@ -11,7 +11,7 @@ status is the first that holds:
 
 - ``adopted``: the last commit holds the harness, on any branch but ``sph-adoption``. While that branch is still here,
   the message is the ``finish`` that ends the return;
-- ``elsewhere``: the branch exists, and is not the current one;
+- ``elsewhere``: the branch exists, and is not the current one, as in a rebase that stopped;
 - ``not-started``: it holds no commit of the adoption;
 - ``adopting``. The answer then also has:
 
@@ -208,6 +208,13 @@ def _uncovered(root: Path, files: list[str]) -> list[dict[str, Any]]:
 def inventory(root: Path) -> dict[str, Any]:
     branch, tip = utils.git_in(root, "branch", "--show-current").stdout.strip(), _tip(root)
     here = _holds_harness(root, "HEAD")
+    if not branch and tip is not None:
+        message = (
+            "The current commit is on no branch, as in a rebase that stopped. End it, git rebase --continue once its "
+            f"conflicts are resolved, or give it up, git rebase --abort. Then git switch {adopt.BRANCH} when it is not the "
+            "current branch, and /sph-adopt again."
+        )
+        return {"status": "elsewhere", "message": message}
     if here and branch != adopt.BRANCH:
         if tip is None:
             message = "This project has the harness: there is no adoption to lead. Its principles are revised with /sph-principles."
@@ -219,7 +226,7 @@ def inventory(root: Path) -> dict[str, Any]:
         return {"status": "adopted", "message": message}
     if tip is not None and branch != adopt.BRANCH:
         message = (
-            f"The adoption is on the branch {adopt.BRANCH}, and the current one is {branch or 'none'}. To go on with it: "
+            f"The adoption is on the branch {adopt.BRANCH}, and the current one is {branch}. To go on with it: "
             f"git switch {adopt.BRANCH}, then /sph-adopt again."
         )
         return {"status": "elsewhere", "message": message}
@@ -321,28 +328,20 @@ def _merge(root: Path, pr: dict[str, Any], head: str, method: str) -> dict[str, 
             f"main checkout could not go back to it. Push them, or move them to another branch.",
         )
     _check_method(root, method)
-    number, where = pr["number"], str(root)
-    verdict, refused = pr_ready.evaluate(number, where, WAIT_S, expected=head, base=base), ""
-    if verdict["status"] == "ready" and verdict["head_sha"] == head:
-        result, after = pr_ready.merge(number, head, where, method=method)
-        if after is None:
-            # What gh accepted may be a place in a merge queue: the pull request says whether it is merged.
-            verdict = pr_ready.evaluate(number, where, 2 * pr_ready.POLL_S, local_check=False)
-            if verdict["status"] != "error" and "merged" not in verdict["blockers"]:
-                why = (
-                    "GitHub took the merge and has not made it yet, as a merge queue does. Run the same command again."
-                )
-                raise Stop("waiting", why, again=True)
-        else:
-            verdict, refused = after, utils.last_line(result)
-    if verdict["status"] == "error":
+    outcome, verdict, refused = pr_ready.merge_once_green(
+        pr["number"], head, str(root), WAIT_S, method=method, base=base
+    )
+    if outcome in ("error", "unchecked"):
         raise Stop("error", f"the pull request could not be read: {verdict['detail']}. Run the same command again.")
-    if "merged" in verdict["blockers"]:
+    if outcome == "queued":
+        why = "GitHub took the merge and has not made it yet, as a merge queue does. Run the same command again."
+        raise Stop("waiting", why, again=True)
+    if outcome == "merged":
         return verdict
-    if verdict["head_sha"] != head:
+    if outcome == "changed":
         why = "Nothing is merged: the pull request holds another commit than the one the user said yes to. Ask again."
         raise Stop("changed", why, head=verdict["head_sha"])
-    if verdict["status"] == "pending":
+    if outcome == "pending":
         why, again = pr_ready.still(verdict)
         raise Stop("waiting", why, again=again)
     lines = [f"Nothing is merged: {'GitHub refused it: ' + refused if refused else verdict['detail']}."]
@@ -381,19 +380,11 @@ def _to_base(root: Path, base: str, ref: str) -> None:
         )
         if moved.returncode == 0:
             moved = utils.git_in(root, "switch", "--quiet", base)
+    if moved.returncode == 0 and utils.git_in(root, "config", f"branch.{base}.merge").returncode != 0:
+        # A base that was never checked out here: the fetch made it, and it follows nothing.
+        moved = utils.git_in(root, "branch", "--quiet", f"--set-upstream-to=origin/{base}", base)
     if moved.returncode != 0:
         raise _not_back(utils.last_line(moved))
-
-
-def _render(root: Path) -> None:
-    script = root / "SPHarness" / "scripts" / "render_agents.py"
-    try:
-        command = [harness_env.python(root), str(script), "--work-dir", str(root)]
-    except harness_env.Missing as exc:
-        raise _not_back(str(exc)) from None
-    result = utils.run(command, check=False, cwd=str(root))
-    if result.returncode != 0:
-        raise _not_back(f"the agents could not be rendered ({utils.last_line(result)})")
 
 
 def _held(root: Path, commit: str, head: str) -> bool:
@@ -438,7 +429,9 @@ def _back(root: Path, base: str, head: str) -> dict[str, Any]:
     updated = harness_submodule.update(root)
     if updated is not None and not updated.done:
         raise _not_back(updated.text)
-    _render(root)
+    unrendered = utils.render_agents(root)
+    if unrendered is not None:
+        raise _not_back(f"the agents could not be rendered ({unrendered})")
     kept = _drop_branch(root, head)
     message = f"The adoption is merged into {base}, and the main checkout is back on it, ready for a first task."
     return {"status": "done", "message": "\n".join([message, *kept])}
@@ -524,7 +517,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return _print(inventory(REPO_ROOT))
     except (*FAILURES, Stop) as exc:
-        return _print(_failed(exc))
+        answer = _failed(exc)
+        return _print({**answer, "message": f"{answer['message']}. Correct the cause, then run /sph-adopt again."})
 
 
 if __name__ == "__main__":
