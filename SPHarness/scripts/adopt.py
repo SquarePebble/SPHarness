@@ -492,15 +492,32 @@ def _unfinished_merge(path: str) -> list[str]:
     return [f"  {path} is a submodule in a merge that is not finished: finish the merge, or give it up, first"]
 
 
+def _not_in(root: Path, heads: list[str]) -> list[str]:
+    """The commits of the current branch that none of the commits ``heads`` holds, each by its short hash and its subject;
+    one of ``heads`` that is not known here is passed over."""
+    result = _git(root, "log", "--ignore-missing", "--format=%h (%s)", "HEAD", "--not", *heads)
+    if result.returncode != 0:
+        raise StepFailed(f"git log failed: {_said(result)}")
+    return result.stdout.splitlines()
+
+
 def _unpushed(root: Path) -> tuple[str, list[str]]:
     """Why the adoption does not start on commits that GitHub lacks, and how to push them, in lines; empty when it has
     them all. The branch of the adoption, once pushed, would publish them, and its pull request carry them."""
-    # Every branch as GitHub has it now: the copy may follow one alone, or still know one that was deleted there.
-    every = "+refs/heads/*:refs/remotes/origin/*"
-    fetched = _git(root, "fetch", "--quiet", "--prune", "--no-recurse-submodules", "origin", every)
-    if fetched.returncode != 0:
-        return f"whether GitHub has all the commits of the current branch is not known: {_said(fetched)}", []
-    commits = _git(root, "log", "--format=%h (%s)", "HEAD", "--not", "--remotes=origin").stdout.splitlines()
+    # Its branches as it has them now, never as the references here remember them: it may have deleted one since. Nothing
+    # here changes, for this runs before the question.
+    listed = _git(root, "ls-remote", "--heads", "origin")
+    if listed.returncode != 0:
+        return f"whether GitHub has all the commits of the current branch is not known: {_said(listed)}", []
+    heads = sorted({line.split("\t")[0] for line in listed.stdout.splitlines()})
+    unknown = [head for head in heads if _git(root, "cat-file", "-e", f"{head}^{{commit}}").returncode != 0]
+    if unknown and _not_in(root, heads):
+        # Another computer may have pushed them: their commits are fetched, and no reference is written.
+        quiet = ("--quiet", "--no-write-fetch-head", "--no-tags", "--no-recurse-submodules")
+        fetched = _git(root, "fetch", *quiet, "origin", *unknown)
+        if fetched.returncode != 0:
+            return f"whether GitHub has all the commits of the current branch is not known: {_said(fetched)}", []
+    commits = _not_in(root, heads)
     if not commits:
         return "", []
     branch = _branch(root)

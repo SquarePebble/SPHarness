@@ -389,7 +389,8 @@ def test_without_a_yes_nothing_changes(adoption: Adoption, answer: str | None) -
     assert len(_of("error", said)) == 1 and UNDO in said
 
 
-def test_commits_that_github_lacks_are_refused(adoption: Adoption) -> None:
+@pytest.mark.parametrize("elsewhere", [False, True], ids=["pushed-as-printed", "pushed-from-elsewhere"])
+def test_commits_that_github_lacks_are_refused(adoption: Adoption, elsewhere: bool) -> None:
     """Pushed as printed, or from another computer that this one has not heard of, they start it."""
     adoption.unpushed = True
     adoption.git("commit", "-q", "--allow-empty", "-m", "mine alone", "--only")
@@ -403,14 +404,23 @@ def test_commits_that_github_lacks_are_refused(adoption: Adoption) -> None:
     away = origin.rename(origin.with_suffix(".away"))
     assert "is not known" in _of("error", adoption.refused())[0]
     away.rename(origin)
-    # A branch that had them, and that GitHub has deleted since.
+    # A branch that had them, and that GitHub has deleted since: what is known of it here stays.
     adoption.git("push", "-q", "origin", "HEAD:refs/heads/gone")
     adoption.git("fetch", "-q", "origin")
     adoption.sample.git("branch", "-q", "-D", "gone", cwd=origin)
+    known = adoption.git("for-each-ref")
+    assert "refs/remotes/origin/gone" in known
     assert "mine alone" in _of("error", adoption.run(code=2)[1])[0]
-    adoption.shell(commands[0])
-    # As before this computer hears of it.
-    adoption.git("update-ref", f"refs/remotes/origin/{SAMPLE_BASE}", "HEAD^")
+    assert adoption.git("for-each-ref") == known
+
+    if elsewhere:
+        # Under a commit that is not known here.
+        adoption.sample.git("fetch", "-q", str(adoption.root), "HEAD:refs/heads/held", cwd=origin)
+        adoption.sample.push_from_elsewhere({"theirs.txt": "theirs\n"}, "held")
+        adoption.refused(answer="n")
+        assert adoption.git("for-each-ref") == known
+    else:
+        adoption.shell(commands[0])
     adoption.run()
     assert adoption.git("branch", "--show-current") == BRANCH
 
