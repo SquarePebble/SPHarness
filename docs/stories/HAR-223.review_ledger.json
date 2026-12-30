@@ -22,6 +22,27 @@
         "F-002": "new",
         "F-003": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "153f5b8c623e95cc5292920a2bfc2dad8fafd687",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-005": "new",
+        "F-002": "resolved"
+      }
     }
   ],
   "findings": [
@@ -75,7 +96,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -90,6 +111,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix it here (the user's choice, an option added by the orchestrator): the refusal of the last step says what each side has, and advises no push that cannot work, as D1 does for the first step"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adoption.py:332"
         }
       ]
     },
@@ -121,6 +148,74 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/adopt.py:762",
+      "title": "`_once_together`: unhandled when the place to correct is a submodule of the project and the branch has also diverged",
+      "note": "Real but harmless: the correction command names only the corrected paths, so the moved submodule's `.gitmodules` stays staged. It takes a submodule in the harness's place and a diverged branch together; git then refuses the merge, names the file, and nothing is lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:791",
+      "reproduces_when": "`docs` is a committed submodule of the project, the branch has a commit that GitHub lacks and GitHub's branch has one that it lacks: after the undo and `git mv docs vendor`, the printed `git commit … -- docs vendor` leaves `.gitmodules` staged, and the merge that follows is refused",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-223.story.md:100",
+      "title": "The story's `Blast radius` was not updated when D6 widened the fix to the last step of the adoption",
+      "note": "One outdated sentence of the story: it speaks of one refusal, and the fix changes two. The Fix plan, D6 and AC-5 already say so, and no behaviour depends on it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
