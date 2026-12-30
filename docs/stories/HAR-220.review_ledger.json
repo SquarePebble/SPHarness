@@ -1254,5 +1254,12 @@
       "outcome": "dropped",
       "reason": "fixed in this pull request on the user's word, in the commit 33b7e9f: no issue filed"
     }
+  ],
+  "max_review_rounds": 5,
+  "extensions": [
+    {
+      "round": 4,
+      "note": "orchestrator's answer: run one more round to check it — its message with the user's decision to fix the five findings here says to run the review on the result"
+    }
   ]
 }
