@@ -1319,5 +1319,23 @@
       "round": 5,
       "note": "the user chose it with the fix of F-027: one more review round reads that fix, without asking them again"
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-026",
+        "F-029"
+      ],
+      "outcome": "filed",
+      "issue": 223,
+      "title": "The adoption: a push that cannot work, and signed commits that stop it"
+    },
+    {
+      "keys": [
+        "F-028"
+      ],
+      "outcome": "dropped",
+      "reason": "solved by the fix of F-027: the check lists the branches of GitHub with git ls-remote and writes no reference, so two names that differ only by capitals no longer make it fail"
+    }
   ]
 }
