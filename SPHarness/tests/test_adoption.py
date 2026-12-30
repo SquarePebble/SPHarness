@@ -206,6 +206,30 @@ def test_the_inventory(adopting: Adopting) -> None:
     assert found["uncovered"] == [{"path": ".cursor/", "files": 1}]
 
 
+def test_the_inventory_of_a_project_that_shows_signatures(adopting: Adopting, tmp_path: Path) -> None:
+    """With ``log.showSignature``, git says the signature of a commit before what it is asked for."""
+    gpg = tmp_path / "gpg"
+    gpg.write_text(
+        """#!/bin/sh
+case " $* " in
+*" --verify "*)
+    echo "gpg: Good signature" >&2
+    echo "[GNUPG:] GOODSIG 0 ours" ;;
+*)
+    cat > /dev/null
+    echo "[GNUPG:] SIG_CREATED D" >&2
+    printf -- '-----BEGIN PGP SIGNATURE-----\\n\\nours\\n-----END PGP SIGNATURE-----\\n' ;;
+esac
+"""
+    )
+    gpg.chmod(0o755)
+    adopting.git("config", "--global", "gpg.program", str(gpg))
+    adopting.git("config", "--global", "log.showSignature", "true")
+    adopting.git("commit", "-q", "--amend", "--no-edit", "-S")
+    assert len(adopting.git("log", "-1", "--format=%H").splitlines()) > 1
+    assert adopting.inventory("adopting", 0)["cut_from"] == adopting.git("rev-parse", SAMPLE_BASE)
+
+
 def test_where_the_adoption_stands(start: Start) -> None:
     adopting = start("adopted")
     adopting.adoption.put(".sph/settings.json", "{")

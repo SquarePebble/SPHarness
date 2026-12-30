@@ -236,7 +236,9 @@ def inventory(root: Path) -> dict[str, Any]:
         )
         return {"status": "not-started", "message": message}
     # The commit that added the harness, the last one when it was added twice.
-    added = _git(root, "log", "-1", "--format=%H", "--diff-filter=A", "--", harness_submodule.NAME).strip()
+    added = _git(
+        root, "log", "--no-show-signature", "-1", "--format=%H", "--diff-filter=A", "--", harness_submodule.NAME
+    ).strip()
     cut_from = _git(root, "rev-parse", f"{added}^").strip()
     files, written = _files(root), _written(root, cut_from)
     theirs = [path for path in files if path not in written]
@@ -268,7 +270,7 @@ def _ahead(root: Path, base: str, ref: str) -> list[str]:
     """The commits of the local ``base`` that ``ref`` lacks, each by its short hash and its subject."""
     if utils.git_in(root, "show-ref", "--verify", "--quiet", f"refs/heads/{base}").returncode != 0:
         return []
-    return _git(root, "log", "--format=%h %s", f"{ref}..refs/heads/{base}").splitlines()
+    return _git(root, "log", "--no-show-signature", "--format=%h %s", f"{ref}..refs/heads/{base}").splitlines()
 
 
 def _shown(lines: Sequence[str]) -> str:
