@@ -423,8 +423,10 @@ commit that was read.
   finish or release.
 - A merge of the base moves the recorded commit, not the files. The finish
   brings the worktree's `SPHarness/` to that commit after its own merge, and back
-  when it undoes it, and so it does the project's other submodules that are filled
-  there; the
+  when it undoes it. So it does the project's other submodules that are filled
+  there: one that the base removed goes, and comes back when the merge is undone.
+  When one of them holds work, files not committed or commits on no branch of its
+  origin, nothing moves, and the message names it. For `SPHarness/`, the
   advice on a conflict, and on a worktree left so, names that command.
 
 ---

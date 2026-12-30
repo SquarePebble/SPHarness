@@ -1047,34 +1047,102 @@ def test_a_gate_with_no_record_in_a_shell_that_says_ci_names_the_cause(env: Env,
     assert out["status"] == "error" and "CI or GITHUB_ACTIONS" in out["message"] and "unset" in out["message"]
 
 
-def test_the_other_submodules_follow_the_merge_and_its_undoing(env: Env, capsys) -> None:
-    """The base moves a submodule of the project's own, which the worktree has filled: the gate checks the version that
-    will land, and the record is of it."""
+LIBRARY = "my lib"
+
+
+def _with_a_library(env: Env) -> HarnessOrigin:
+    """The project holds a submodule of its own, which the worktree has filled; its repository."""
     world = env.world
     library = HarnessOrigin(origin=world.root / "library.git", clone=world.root / "library")
     library.git("init", "-q", "--bare", str(library.origin), cwd=world.root)
     library.git("clone", "-q", str(library.origin), str(library.clone), cwd=world.root)
     library.git("commit", "-q", "--allow-empty", "-m", "first")
     library.git("push", "-q", "origin", f"HEAD:{SAMPLE_BASE}")
-    world.git("submodule", "--quiet", "add", f"file://{library.origin}", "my lib")
+    world.git("submodule", "--quiet", "add", f"file://{library.origin}", LIBRARY)
     world.git("commit", "-q", "-m", "a library")
     world.git("push", "-q", "origin", SAMPLE_BASE)
     world.git("reset", "-q", "--hard", f"origin/{SAMPLE_BASE}", cwd=world.work)
     world.git("submodule", "--quiet", "update", "--init", cwd=world.work)
     world.commit("feature.txt")
     world.git("push", "-q", "-f", "origin", BRANCH, cwd=world.work)
-    new = library.version({"new.py": "new\n"})
-    commit_on(world.origin, SAMPLE_BASE, {"my lib": Recorded(new)})
+    return library
 
-    def inside() -> str:
-        return world.git("rev-parse", "HEAD", cwd=world.work / "my lib")
 
-    before, old, seen = _state_of(env), inside(), []
-    env.gates.during, env.gates.codes = lambda: seen.append(inside()), [1]
+def _library_at(env: Env, path: str = LIBRARY) -> str | None:
+    """The commit of the submodule in the worktree, ``None`` when it is not filled there."""
+    inside = env.world.work / path
+    return env.world.git("rev-parse", "HEAD", cwd=inside) if (inside / ".git").exists() else None
+
+
+def test_the_other_submodules_follow_the_merge_and_its_undoing(env: Env, capsys) -> None:
+    """The base moves one, which the worktree has filled: the gate checks the version that will land, and the record is
+    of it."""
+    new = _with_a_library(env).version({"new.py": "new\n"})
+    commit_on(env.world.origin, SAMPLE_BASE, {LIBRARY: Recorded(new)})
+    before, old, seen = _state_of(env), _library_at(env), []
+    env.gates.during, env.gates.codes = lambda: seen.append(_library_at(env)), [1]
     out = finish(env, capsys)
     assert out["status"] == "blocked" and "git submodule update --init --recursive -- 'my lib'" in out["message"]
-    assert seen == [new] and inside() == old and _state_of(env) == before
+    assert seen == [new] and _library_at(env) == old and _state_of(env) == before
     assert finish(env, capsys)["status"] == "done"
+
+
+@pytest.mark.parametrize("to", [None, "vendor/lib"], ids=["removed", "renamed"])
+def test_a_submodule_that_the_base_takes_away_goes_and_comes_back(env: Env, capsys, to: str | None) -> None:
+    """Git leaves its directory behind, which would be taken for a repository of the task's."""
+    _with_a_library(env)
+    before, old = _state_of(env), _library_at(env)
+    assert old is not None
+    declared = env.world.git("show", f"{SAMPLE_BASE}:.gitmodules")
+    files: dict[str, str | Recorded | None] = {LIBRARY: None, ".gitmodules": None}
+    if to is not None:
+        files = {LIBRARY: None, ".gitmodules": declared.replace(f"path = {LIBRARY}", f"path = {to}"), to: Recorded(old)}
+    # With another file: without the library alone, the content would be the one that the world's record holds.
+    commit_on(env.world.origin, SAMPLE_BASE, {**files, "theirs.txt": "theirs\n"})
+    seen = []
+    env.gates.during = lambda: seen.append(((env.world.work / LIBRARY).exists(), to and _library_at(env, to)))
+    env.gates.codes = [1]
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and "local gate is red" in out["message"], out
+    assert seen == [(False, to and old)]
+    assert _library_at(env) == old and _state_of(env) == before
+    assert to is None or not (env.world.work / to).exists()
+    out = finish(env, capsys)
+    assert out["status"] == "done", out
+
+
+def test_a_submodule_with_work_that_the_base_takes_away_stops_the_finish(env: Env, capsys) -> None:
+    """Hidden from git's status by a setting, and named before any gate runs."""
+    _with_a_library(env)
+    env.world.git("config", f"submodule.{LIBRARY}.ignore", "all")
+    write_files(env.world.work, {f"{LIBRARY}/mine.txt": "mine\n"})
+    commit_on(env.world.origin, SAMPLE_BASE, {LIBRARY: None, ".gitmodules": None})
+    head = env.world.branch_head()
+    out = finish(env, capsys)
+    assert out["status"] == "error" and LIBRARY in out["message"] and env.gates.runs == []
+    assert (env.world.work / LIBRARY / "mine.txt").is_file()
+    assert env.world.git("rev-parse", "HEAD", cwd=env.world.work) == head == env.world.branch_head()
+
+
+def test_a_commit_made_in_a_submodule_after_a_killed_run_is_not_lost(env: Env, capsys) -> None:
+    """The next run undoes the merge before it reads any state of the worktree: it says where the commit is, and goes on
+    once it is pushed."""
+    library = _with_a_library(env)
+    commit_on(env.world.origin, SAMPLE_BASE, {LIBRARY: Recorded(library.version({"new.py": "new\n"}))})
+    before, old = _state_of(env), _library_at(env)
+    _killed_in_its_gate(env)
+    inside = env.world.work / LIBRARY
+    write_files(inside, {"mine.py": "mine\n"})
+    library.git("add", "mine.py", cwd=inside)
+    library.git("commit", "-q", "-m", "mine", cwd=inside)
+    mine = _library_at(env)
+    out = finish(env, capsys)
+    assert out["status"] == "error" and LIBRARY in out["message"] and "1 commit(s)" in out["message"]
+    assert _library_at(env) == mine
+    library.git("push", "-q", "origin", "HEAD:refs/heads/mine", cwd=inside)
+    env.gates.codes = [1]
+    assert finish(env, capsys)["status"] == "blocked"
+    assert _library_at(env) == old and _state_of(env) == before
 
 
 def test_a_gate_with_no_record_names_the_submodule_that_holds_files(sub_env: Env, capsys) -> None:
@@ -1107,6 +1175,25 @@ def test_a_merge_that_reached_github_is_told_though_its_push_was_cut(env: Env, c
     assert out["status"] == "done", out
     [line] = _brought(out)
     assert "theirs.txt" in line and "[verify] PASS" in line and len(env.gates.runs) == 1
+
+
+def test_a_push_that_nobody_can_tell_the_end_of_is_said_so(env: Env, capsys) -> None:
+    """The network drops while git pushes, and is still down just after: neither "pushed" nor "nothing was pushed" is
+    known. The next run reads it."""
+
+    def answer() -> subprocess.CompletedProcess[str]:
+        env.runner.fail_git = ("ls-remote",)
+        return subprocess.CompletedProcess(["git", "push"], 1, "", "fatal: the remote hung up")
+
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    env.runner.cut_git = (("push", "origin"), answer)
+    for _ in range(2):
+        out = finish(env, capsys)
+        assert out["status"] == "error" and "could not be read" in out["message"]
+        assert "Nothing was merged or pushed" not in out["message"] and "The PR is not merged." in out["message"]
+    env.runner.fail_git = None
+    out = finish(env, capsys)
+    assert out["status"] == "done" and len(_brought(out)) == 1 and len(env.gates.runs) == 1
 
 
 def test_a_merge_refused_because_the_base_moved_starts_over(env: Env, capsys) -> None:
@@ -1268,27 +1355,29 @@ def test_merge_anyway_goes_past_the_local_gate(env: Env, capsys, queued: bool) -
     assert "without the local gate" in line and "on the user's word" in line and head[:10] in line
 
 
+def _killed_in_its_gate(env: Env) -> None:
+    """A finish that ends with its merge of the base in the worktree, as a ``SIGKILL`` leaves it."""
+    real, calls = env.module._undo_merge, []
+
+    def undo(task: Any) -> Any:
+        calls.append(1)
+        if len(calls) > 1:
+            raise SystemExit(137)
+        return real(task)
+
+    env.gates.codes = [1]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(env.module, "_undo_merge", undo)
+        with pytest.raises(SystemExit):
+            env.module.main(["--work-dir", str(env.world.work)])
+
+
 @pytest.mark.parametrize("on_top", ["nothing", "a commit"])
 def test_a_merge_left_by_a_killed_run_is_undone(env: Env, capsys, on_top: str) -> None:
     """The next run undoes it before anything is read; with a commit of the user's on top of it, it is local work."""
     env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
     before = _state_of(env)
-
-    def killed(_task: Any) -> None:
-        raise SystemExit(137)
-
-    with pytest.MonkeyPatch.context() as patch:
-        real = env.module._undo_merge
-        calls: list[int] = []
-
-        def undo(task: Any) -> None:
-            calls.append(1)
-            (real if len(calls) == 1 else killed)(task)
-
-        patch.setattr(env.module, "_undo_merge", undo)
-        env.gates.codes = [1]
-        with pytest.raises(SystemExit):
-            env.module.main(["--work-dir", str(env.world.work)])
+    _killed_in_its_gate(env)
     left = env.world.git("rev-parse", "HEAD", cwd=env.world.work)
     assert left != before[0]
     if on_top == "a commit":
