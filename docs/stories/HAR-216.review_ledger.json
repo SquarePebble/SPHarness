@@ -129,6 +129,36 @@
         "F-023": "resolved",
         "F-024": "resolved"
       }
+    },
+    {
+      "n": 5,
+      "head": "56f84c3a9f4bcf6bee21caac67ee861ba60a3e8f",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-037": "new",
+        "F-038": "new",
+        "F-039": "new",
+        "F-040": "new",
+        "F-041": "new",
+        "F-042": "new",
+        "F-043": "new",
+        "F-044": "new",
+        "F-028": "resolved",
+        "F-029": "resolved",
+        "F-030": "resolved",
+        "F-031": "resolved",
+        "F-032": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1198,7 +1228,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 4,
       "history": [
@@ -1213,6 +1243,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:73"
         }
       ]
     },
@@ -1232,7 +1268,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 4,
       "history": [
@@ -1247,6 +1283,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:113"
         }
       ]
     },
@@ -1266,7 +1308,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 4,
       "history": [
@@ -1281,6 +1323,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:128"
         }
       ]
     },
@@ -1300,7 +1348,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 4,
       "history": [
@@ -1315,6 +1363,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:95"
         }
       ]
     },
@@ -1334,7 +1388,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 4,
       "history": [
@@ -1349,6 +1403,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:113"
         }
       ]
     },
@@ -1482,6 +1542,278 @@
         },
         {
           "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-037",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/other_submodules.py:238",
+      "title": "`_put_back`: the undo fails for good when the gate left ignored files where the base replaced a submodule by plain files",
+      "note": "Traced: rmdir refuses the folder that is not empty, `merging` stays in the state, and every later finish stops there, \"merge anyway\" included, while the submodule is hidden in a place that no message names. AC-4 is not met. Choice: the one that the user recorded in D13 for a must-fix found there in this fifth round: the setting aside goes, and the finish stops before it touches anything, naming the folder and the command to run by hand. Set aside: repairing the mechanism by moving away what is left at the submodule's place.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:238",
+      "reproduces_when": "the worktree has `my lib` filled, the base replaces it by plain files at the same path, the gate imports `my lib/lib.py` and so writes `my lib/__pycache__/`, and the gate is red",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-038",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/other_submodules.py:206",
+      "title": "`_fill` / `carry`: a nested submodule that is new with the merge stays empty, so the gate runs on an incomplete tree",
+      "note": "The gate is red for a missing file, but nothing is lost and the commands of the message do fill the nested one. The half about a new version that adds a nested submodule is F-036, skipped in round 4; the fork is new. Choice: it goes with C-1's fix (D13), where the finish no longer fills a submodule that takes the place of another. Should the mechanism stay: fill the nested ones whose counterpart was filled before. Set aside: always filling everything recursively, which would clone nested ones left empty on purpose (F-025).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:212",
+      "reproduces_when": "`my lib` and `my lib/dep` are filled, the base replaces `my lib` by a fork under another name that also holds `dep`, and the project's tests need `my lib/dep`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-039",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/other_submodules.py:131",
+      "title": "`carry`: when the base changes a submodule's address and keeps its name, every finish ends in `error` with no way out given",
+      "note": "The same defect as F-027 and F-035, both left for a follow-up; it counts as new only because the code was rewritten since. The message now gives no command at all, and says the same when the network is down. Fix: when the address in .gitmodules differs from the folder's, give git -C <path> remote set-url origin <new address>, as worktree-setup.sh does (_sph_say_new_address, line 280), and keep git's own error.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:132",
+      "reproduces_when": "the base changes the `url` of the submodule in .gitmodules under the same name and records a commit that only the new address has, with the submodule filled from the old address in the worktree",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-040",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1664",
+      "title": "`_checked`, first `_move`: when a submodule cannot follow the PR's head, nothing undoes the move and the next finish gives harmful advice",
+      "note": "Traced: HEAD moves before the fetch in the submodule is tried, and this move is not in the state. The next run is blocked with \"commit and push the local files, or drop them\" (line 242), and committing would revert the PR's own change of the submodule. It needs a fetch that fails, hence should-fix. Fix: stop before the move when the wanted commit cannot be had; held() already asks for it (other_submodules.py:96) and ignores a \"no\". This move must be covered whatever is done for C-1.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1666",
+      "reproduces_when": "the PR's head was pushed from another computer and moves the filled submodule `my lib`, the worktree here is behind it, the fetch inside `my lib` fails while the project's works, then the finish is run again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-041",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/other_submodules.py:95",
+      "title": "`held`, `files=files or after is None`: a submodule that the finish itself filled cannot be undone once it holds a file from the gate, or when its fill was cut",
+      "note": "Raised: the merge stays in the worktree and every later finish is an error, so AC-4 (the worktree is left as it was) and AC-12 (a killed run's merge is undone by the next one) are not met. F-031's fix is in place: it kept this refusal on purpose for a submodule that would go, without seeing that the finish may have filled it itself. Choice: D13's way, as for C-1: the finish stops before it touches anything, so it never fills a fork that it must then undo. Set aside: not counting, in an undo, the files of a submodule that the finish filled, and accepting one whose clone was cut.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:95",
+      "reproduces_when": "the base puts a fork, under another name, at the place of a filled submodule; the finish fills the fork, then the gate leaves there a file that git does not ignore and is red, or the run is killed while the fork is being cloned",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-042",
+      "round": 5,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1539",
+      "title": "The undo runs `git reset --keep` without `--no-recurse-submodules`: with `submodule.recurse=true`, the kept folder is never put back",
+      "note": "The code skips the kept folder as soon as the place is filled; that git fills it by itself under this setting was not run. worktree-setup.sh passes --no-recurse-submodules on the same command (line 471). It needs a user's setting that the story does not claim to handle, hence should-fix. Fix: pass --no-recurse-submodules on the reset and on the checkout of other_submodules.py:200, useful whatever is done for C-1.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/other_submodules.py:120",
+      "reproduces_when": "`git config --global submodule.recurse true` is set, the base removes the filled submodule `my lib`, which holds an ignored `.env`, and the gate is red",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-043",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/other_submodules.py:264",
+      "title": "`_links`: a submodule with its own `.git` directory and a filled nested submodule gets absolute links that no longer resolve once set aside",
+      "note": "Hypothetical: the code does break there, but it takes a submodule filled by a plain `git clone` by hand in the task's worktree, with a nested one filled inside it, which git's own submodule commands and the setup do not make. It goes away with the mechanism if D13 is applied (C-1).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:264",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-044",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/other_submodules.py:238",
+      "title": "`_put_back`, forward move: the new place of a renamed submodule already holds ignored files",
+      "note": "Same line as C-1, whose fix covers it. By the report, the undo works here and the message names the folder to remove.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
