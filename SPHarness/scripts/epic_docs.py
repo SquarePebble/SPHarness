@@ -585,20 +585,6 @@ def _delete_branch(epic: Epic, head: str) -> str:
     return f"\nIts branch {epic.branch} was not removed: {deleted}" if isinstance(deleted, str) else ""
 
 
-def _still(verdict: dict[str, Any]) -> tuple[str, bool]:
-    """Why a pull request is ``pending``, and whether the same command can go on by itself."""
-    checks, detail = verdict["checks"], verdict["detail"]
-    if checks["total"] == 0:
-        return "No check has reported on the pull request. If the project runs none, only its link merges it.", False
-    if not checks["pending"] and "mergeStateStatus BEHIND" in detail:
-        why = "Its branch is behind the base: update it from its link. That makes a new last commit, which the yes"
-        return f"{why} does not cover: ask the user again, with the new head.", False
-    if not checks["pending"] and "mergeStateStatus BLOCKED" in detail:
-        why = "Its checks passed and GitHub still holds it: it waits for an approval, or for a required check"
-        return f"{why} that has not reported. Its link says which.", False
-    return f"Not merged yet: {detail}. Run the same command again.", True
-
-
 def merge_documents(epic: Epic, seen: str) -> dict[str, Any]:
     """Merge the documents' open pull request at ``seen``, the commit the user said yes to, once its checks are green."""
     pr = _open_pr(epic)
@@ -633,7 +619,7 @@ def merge_documents(epic: Epic, seen: str) -> dict[str, Any]:
         why = "Not merged: the pull request holds another commit than the one the user said yes to. Ask again."
         return answer("changed", why, head=verdict["head_sha"])
     if verdict["status"] == "pending":
-        why, again = _still(verdict)
+        why, again = pr_ready.still(verdict)
         return answer("waiting", why, again=again)
     return answer("blocked", f"Not merged: {'GitHub refused it: ' + refused if refused else verdict['detail']}.")
 

@@ -25,27 +25,21 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._adoption import BRANCH, LABELS, RIGHTS, Adoption, adoption_state
 from SPHarness.tests._fake_github import FakeGitHub, Program
 from SPHarness.tests._paths import HARNESS_DIR, HARNESS_DOCS, HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_LIVED,
-    HarnessOrigin,
     Recorded,
-    Sample,
-    built_state,
     commit_on,
-    copy_state,
-    make_sample,
-    publish_harness,
     write_files,
 )
-from SPHarness.tests.conftest import write_harness_python
+from SPHarness.tests.conftest import FakeClaude, write_harness_python
 
-BRANCH = "sph-adoption"
 COMMAND = "python3 SPHarness/scripts/adopt.py"
 MARK = "SPHarness skeleton:"
-RIGHTS = ".claude/settings.json"
+GOES_ON = "The adoption goes on with /sph-adopt, in a session here"
 IDEA = ".github/ISSUE_TEMPLATE/idea.yml"
 SKELETONS = {
     "docs/project/context.md",
@@ -55,7 +49,6 @@ SKELETONS = {
     "AGENTS.md",
     "scripts/project/verify.sh",
 }
-LABELS = ["kind:bug", "kind:feature", "target:product", "target:factory"]
 UNDO = "To give up, and remove all that the line added:"
 GIVE_UP = 'To give the adoption up: SPHarness/docs/install.md, "Give an adoption up".'
 # The environment of a run in a process of its own: its interpreter is this one, and installs nothing.
@@ -69,144 +62,13 @@ class Cut(Exception):
     """The run is killed there."""
 
 
-class Adoption:
-    """The sample, GitHub, and the script run on it."""
-
-    def __init__(self, sample: Sample, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> None:
-        import adopt  # type: ignore[import-not-found]
-        import check_project  # type: ignore[import-not-found]
-        import harness_env  # type: ignore[import-not-found]
-        import sync_project  # type: ignore[import-not-found]
-
-        self.script = adopt
-        self.sample = sample
-        self.root = sample.main
-        self.harness = HarnessOrigin.at(sample.root)
-        self.github = FakeGitHub(labels=["bug"])
-        self.asked = 0
-        self._check = check_project.main
-        self._patch = monkeypatch
-        self._capfd = capfd
-        for module in (adopt, check_project, sync_project):
-            monkeypatch.setattr(module, "REPO_ROOT", self.root)
-        monkeypatch.setattr(harness_env, "build", self._build)
-
-    def _build(self, tree: Path) -> None:
-        write_harness_python(tree)
-
-    @property
-    def line(self) -> str:
-        """The first half of what the person types."""
-        return f"git submodule add -b release file://{self.harness.origin} SPHarness"
-
-    def add(self) -> None:
-        self.shell(self.line)
-
-    def shell(self, command: str) -> None:
-        subprocess.run(["sh", "-ec", command], cwd=self.root, capture_output=True, text=True, check=True)
-
-    def run(self, answer: str | None = "y", code: int = 0, *, check: bool = False) -> tuple[list[str], list[str]]:
-        """One run, which must exit ``code``: what it says on stdout and on stderr. ``answer`` is the person's, ``None``
-        for an input that is no terminal; ``check``: with the project check at its end, which the others leave out."""
-
-        def ask(prompt: str) -> str:
-            self.asked += 1
-            print(prompt)
-            assert answer is not None
-            return answer
-
-        self._patch.setattr(self.script.utils, "run_gh", self.github.gh)
-        self._patch.setattr(self.script, "_project_check", lambda root: self._check([]) if check else None)
-        self._patch.setattr("builtins.input", ask)
-        self._patch.setattr(sys, "stdin", type("Input", (), {"isatty": lambda _: answer is not None})())
-        self._capfd.readouterr()
-        found = self.script.main([])
-        out, err = self._capfd.readouterr()
-        assert found == code, f"{out}\n{err}"
-        return out.splitlines(), err.splitlines()
-
-    def refused(self, answer: str | None = "y") -> list[str]:
-        """A run that is refused, and that changes nothing: what it says on stderr."""
-        before = self.state()
-        _, said = self.run(answer, code=2)
-        assert self.state() == before
-        assert said[0].startswith("error: ")
-        return said
-
-    def git(self, *args: str) -> str:
-        return self.sample.git(*args).stdout.strip()
-
-    def status(self) -> list[str]:
-        return self.sample.git("status", "--porcelain", "--untracked-files=all").stdout.splitlines()
-
-    def committed(self) -> set[str]:
-        """What the last commit changed."""
-        return set(self.git("show", "--name-only", "--format=", "HEAD").splitlines())
-
-    def files(self) -> dict[str, bytes]:
-        """Every file of the project, those of git and of the harness aside; a link by where it leads."""
-        found = {}
-        for path in sorted(self.root.rglob("*")):
-            inside = path.relative_to(self.root)
-            if inside.parts[0] == ".git" or "SPHarness" in inside.parts or (path.is_dir() and not path.is_symlink()):
-                continue
-            found[str(inside)] = os.readlink(path).encode() if path.is_symlink() else path.read_bytes()
-        return found
-
-    def state(self) -> tuple[Any, ...]:
-        """All that a refusal must leave: the files, the index, the branches, the last commit and GitHub."""
-        head = (self.root / ".git" / "HEAD").read_text(encoding="utf-8")
-        return self.files(), self.git("ls-files", "-s"), self.git("for-each-ref"), head, list(self.github.labels)
-
-    def put(self, path: str, text: str) -> None:
-        write_files(self.root, {path: text})
-
-    def commit(self, message: str = "ours") -> None:
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", message)
-
-
-def _lived(work: Path, monkeypatch: pytest.MonkeyPatch, *, whole: bool = False) -> Sample:
-    """The sample that lived, and the harness's own repository beside it, ``whole`` or two files of it."""
-    sample = make_sample(work, monkeypatch, empty=True)
-    write_files(sample.main, SAMPLE_LIVED)
-    sample.git("add", "-A")
-    sample.git("commit", "-q", "-m", "a project that lives")
-    sample.git("push", "-q")
-    content = work / "content"
-    write_files(content, {"VERSION": "1\n", ".gitignore": "__pycache__/\n"})
-    if whole:
-        for directory in (HARNESS_SCRIPTS, HARNESS_DOCS, HARNESS_INSTALL):
-            shutil.copytree(directory, content / directory.name, ignore=shutil.ignore_patterns("__pycache__"))
-    publish_harness(work, content)
-    return sample
-
-
-# From a name to a copy of the state: "bare", the project before the line, "whole", the same with the whole harness,
-# "added", after the line, "adopted", after a whole run.
+# From the name of a state of ``_adoption.py`` to a copy of it.
 Make = Callable[[str], Adoption]
 
 
 @pytest.fixture
 def make(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> Make:
-    """A copy of one of the states, each built once per run."""
-
-    def build(name: str, work: Path) -> None:
-        adoption = Adoption(_lived(work, monkeypatch, whole=name == "whole"), monkeypatch, capfd)
-        if name in ("added", "adopted"):
-            adoption.add()
-        if name == "adopted":
-            adoption.run()
-
-    def copied(name: str) -> Adoption:
-        state = built_state(f"adoption-{name}", lambda work: build(name, work))
-        root = (tmp_path / "sample").resolve()
-        adoption = Adoption(Sample.at(root, copy_state(state, root, monkeypatch)), monkeypatch, capfd)
-        if name == "adopted":
-            adoption.github.labels += ["scale:epic", *LABELS]
-        return adoption
-
-    return copied
+    return lambda name: adoption_state(name, tmp_path / "sample", monkeypatch, capfd)
 
 
 @pytest.fixture
@@ -1326,8 +1188,54 @@ def test_the_question_shows_the_rights(adoption: Adoption) -> None:
     assert {re.sub(r"^Bash\(|(:\*)?\)$", "", rule) for rule in others} <= listed
     assert f"{len(rules) - len(others)} rules" in asked
     hooks = "3 hooks run SPHarness/scripts/session_guard.py: "
-    for needed in ("acme/sample", BRANCH, "SPHarness/install/claude-settings.json", "auto-memory", hooks):
+    session = ('"repo adoption"', "one command remains to paste")
+    for needed in ("acme/sample", BRANCH, "SPHarness/install/claude-settings.json", "auto-memory", hooks, *session):
         assert needed in asked, needed
+
+
+# --------------------------------------------------------------------------- #
+# The session
+# --------------------------------------------------------------------------- #
+
+SESSION = "repo adoption"
+
+
+def _started(fake_claude: FakeClaude) -> list[list[str]]:
+    return [call for call in fake_claude.calls() if call[:1] == ["--bg"]]
+
+
+@pytest.mark.usefixtures("machine")
+def test_the_session_of_the_adoption(adoption: Adoption, fake_claude: FakeClaude) -> None:
+    by_hand = f"  cd {shlex.quote(str(adoption.root))} && claude --remote-control '{SESSION}' /sph-adopt"
+    listed = {"id": "ab12", "sessionId": "ab12-full", "name": SESSION, "cwd": str(adoption.root), "pid": 4242}
+
+    # Claude Code refuses to start it: nothing else is lost.
+    said, _ = adoption.run(session=True)
+    [call] = _started(fake_claude)
+    assert call == ["--bg", "-n", SESSION, "--remote-control", SESSION, "/sph-adopt"]
+    assert os.path.realpath(fake_claude.cwds()[-1]) == str(adoption.root)
+    assert by_hand in said and said[-1] == GOES_ON
+
+    # A run that neither asked nor committed starts none, whatever another project has open.
+    fake_claude.background("e1c2")
+    fake_claude.agents([{**listed, "cwd": str(adoption.root.parent / "another")}])
+    said, _ = adoption.run(answer=None, session=True)
+    assert len(_started(fake_claude)) == 1
+    assert by_hand in said and said[-1] == GOES_ON
+
+    # One that asked again starts it, unless it is open here.
+    adoption.git("checkout", "--", RIGHTS)
+    said, _ = adoption.run(session=True)
+    assert len(_started(fake_claude)) == 2
+    assert any(SESSION in line and "e1c2" in line for line in said)
+    assert by_hand not in said and said[-1] == GOES_ON
+    fake_claude.agents([listed])
+    for answer in ("y", None):
+        adoption.git("checkout", "--", RIGHTS) if answer else None
+        said, _ = adoption.run(answer=answer, session=True)
+        assert len(_started(fake_claude)) == 2
+        assert any(SESSION in line and "ab12" in line for line in said)
+        assert by_hand not in said and said[-1] == GOES_ON
 
 
 # --------------------------------------------------------------------------- #
@@ -1390,6 +1298,33 @@ def test_entry_files(
         assert {name: os.readlink(tmp_path / name) for name in links} == links
     if "AGENTS.md" not in {*files, *links}:
         assert MARK in (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
+
+
+def test_two_identical_entry_files(bare: Adoption) -> None:
+    """Tied by a hook of the project: a line added to each would stop the commit of the adoption."""
+    import check_project  # type: ignore[import-not-found]
+
+    texts = {name: f"# {name}\n\n{OURS}" for name in ("AGENTS.md", "CLAUDE.md")}
+    for name, text in texts.items():
+        bare.put(name, text)
+    bare.commit()
+    hook = bare.root / ".git" / "hooks" / "pre-commit"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(
+        "#!/bin/sh\ntail -n +2 AGENTS.md >.git/one\ntail -n +2 CLAUDE.md >.git/two\nexec cmp .git/one .git/two\n"
+    )
+    hook.chmod(0o755)
+    bare.add()
+    said, _ = bare.run()
+    assert _things("left", said) == ["AGENTS.md", "CLAUDE.md"]
+    assert {name: (bare.root / name).read_text(encoding="utf-8") for name in texts} == texts
+    assert "SPHarness" in bare.committed()
+
+    hook.unlink()
+    bare.put("AGENTS.md", f"{texts['AGENTS.md']}\n{METHOD}\n")
+    bare.put("CLAUDE.md", "@AGENTS.md\n")
+    said = [str(line) for line in check_project.installation(bare.root)]
+    assert {"ok: AGENTS.md", "ok: CLAUDE.md"} <= set(said)
 
 
 @pytest.mark.on_machine
@@ -1471,7 +1406,8 @@ def test_the_line_in_a_terminal(make: Make, tmp_path: Path) -> None:
         os.close(theirs)
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
     assert bare.git("branch", "--show-current") == BRANCH and bare.committed() >= SKELETONS
-    assert result.stdout.splitlines()[-1] == f"{len(SKELETONS) + 1} missing"
+    said = result.stdout.splitlines()
+    assert f"{len(SKELETONS) + 1} missing" in said and said[-1] == GOES_ON
 
 
 def test_the_line_is_the_same_on_the_two_pages_and_in_the_script() -> None:

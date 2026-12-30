@@ -46,12 +46,11 @@ from pathlib import Path
 
 import task_names  # type: ignore[import-not-found]
 from issue_links import positive  # type: ignore[import-not-found]
-from launchers import claude_cli, phase_launch, sessions  # type: ignore[import-not-found]
+from launchers import phase_launch, sessions  # type: ignore[import-not-found]
 
 from utils import main_checkout_of, output_json  # type: ignore[import-not-found]
 
 PHASE_WORD = "epic"
-_UNREADABLE = "the running sessions could not be read (claude agents --json): a session of the epic may run already"
 
 
 def _title(raw: str) -> str:
@@ -59,34 +58,6 @@ def _title(raw: str) -> str:
     if not raw.strip():
         raise argparse.ArgumentTypeError("the epic's title is blank")
     return raw
-
-
-def launch_argv(issue: int, name: str) -> list[str]:
-    """The launch command: the session named ``name``, its first message the command that takes the epic over."""
-    return ["claude", "--bg", "-n", name, "--remote-control", name, f"/sph-epic {issue}"]
-
-
-def start(main_dir: Path, issue: int, name: str) -> dict[str, object]:
-    """Start the session ``name`` in ``main_dir`` unless one of that name is listed; the payload of the module's docstring."""
-    argv = launch_argv(issue, name)
-    manual = phase_launch.manual_command(str(main_dir), argv)
-    common = {"title": name, "manual": manual, "removable": False, "refused": None, "recorded": True}
-    # The whole listing: one whose process stopped is woken, with its conversation, by opening it.
-    entries = claude_cli.listing()
-    if entries is None:
-        message = phase_launch._launch_message(started=None, running=None, error=None, warnings=[_UNREADABLE], **common)
-        return {"session": None, "name": name, "launch_error": _UNREADABLE, "message": message}
-    listed = next((entry for entry in entries if entry.get("name") == name), None)
-    if listed is not None:
-        short, full = listed.get("id"), listed.get("sessionId")
-        running = short if isinstance(short, str) else full if isinstance(full, str) else "?"
-        message = phase_launch._launch_message(
-            started=None, running=running, error=None, **{**common, "removable": isinstance(short, str)}
-        )
-        return {"session": running, "name": name, "launch_error": None, "message": message}
-    started, error = claude_cli.launch_session(str(main_dir), argv)
-    message = phase_launch._launch_message(started=started, running=None, error=error, **{**common, "recorded": False})
-    return {"session": started, "name": name, "launch_error": error, "message": message}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -100,7 +71,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         output_json({"error": "no main checkout", "detail": f"{Path.cwd()} is in no git repository"})
         return 2
     short_name = sessions.resolve_short_name({}, None, args.title)
-    output_json(start(main_dir, args.issue, names.session_name(args.issue, PHASE_WORD, short_name)))
+    name = names.session_name(args.issue, PHASE_WORD, short_name)
+    output_json(phase_launch.start_session(main_dir, name, f"/sph-epic {args.issue}"))
     return 0
 
 

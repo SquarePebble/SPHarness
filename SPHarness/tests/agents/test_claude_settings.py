@@ -24,6 +24,7 @@ TRACES = "SPHarness/scripts/project_traces.py"
 
 SCRIPTS = (
     "abandon_task.py",
+    "adoption.py",
     "api_mode.py",
     "before_merge.py",
     "check_doc_drift.py",

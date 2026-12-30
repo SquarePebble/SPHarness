@@ -398,6 +398,45 @@ def _launch_message(
     return "\n".join([f"The session did not start: {error}", _MAY_HAVE_STARTED, by_hand, f"  {manual}", *said])
 
 
+_UNREADABLE = "the running sessions could not be read (claude agents --json): this one may run already"
+
+
+def _said_of(name: str, manual: str, **what: Any) -> str:
+    """What is said of the session ``name``, which leads no phase, and that nothing records."""
+    given = {"started": None, "running": None, "removable": False, "refused": None, "error": None, "recorded": True}
+    return _launch_message(title=name, manual=manual, **{**given, **what})
+
+
+def start_session(
+    main_dir: Path, name: str, order: str, *, manual: str | None = None, here: bool = False, only_look: bool = False
+) -> dict[str, object]:
+    """Start the session ``name`` in ``main_dir``, whose first message is ``order``, unless one of that name is listed: a
+    session that leads no phase, and that nothing records. ``{"session", "name", "launch_error", "message"}``.
+
+    ``manual`` is the command that ``message`` gives to type, by default the one that failed. ``here``: only a session
+    open in ``main_dir`` counts, for a name that another project may have too. ``only_look``: none is started, and
+    ``message`` gives that command."""
+    argv = ["claude", "--bg", "-n", name, "--remote-control", name, order]
+    by_hand = manual or manual_command(str(main_dir), argv)
+    # The whole listing: one whose process stopped is woken, with its conversation, by opening it.
+    entries = claude_cli.listing()
+    if entries is None:
+        message = _said_of(name, by_hand, warnings=[_UNREADABLE])
+        return {"session": None, "name": name, "launch_error": _UNREADABLE, "message": message}
+    known = [entry for entry in entries if entry.get("name") == name]
+    listed = next((entry for entry in known if not here or claude_cli.open_in(str(main_dir), entry)), None)
+    if listed is not None:
+        short, full = listed.get("id"), listed.get("sessionId")
+        running = short if isinstance(short, str) else full if isinstance(full, str) else "?"
+        message = _said_of(name, by_hand, running=running, removable=isinstance(short, str))
+        return {"session": running, "name": name, "launch_error": None, "message": message}
+    if only_look:
+        return {"session": None, "name": name, "launch_error": None, "message": _said_of(name, by_hand)}
+    started, error = claude_cli.launch_session(str(main_dir), argv)
+    message = _said_of(name, by_hand, started=started, error=error, recorded=False)
+    return {"session": started, "name": name, "launch_error": error, "message": message}
+
+
 def open_as(entries: list[dict[str, Any]], entry: dict[str, Any], conversation: str | None) -> dict[str, Any] | None:
     """The listed session of ``entries`` that is the recorded session ``entry``: by its short id, or by its
     conversation."""

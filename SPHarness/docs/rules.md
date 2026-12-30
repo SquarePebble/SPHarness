@@ -29,6 +29,7 @@ Everything else is read on demand:
 | [sessions.md](sessions.md) | you change `launchers/`, the sweep or the archive guard, or a session is missing, listed twice or not resumed |
 | [settings.md](settings.md) | you change the project's paths, where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.sph/settings.json`) |
 | [install.md](install.md) | you put the harness in a project or move it to another version, set up a new machine, or change a file that the harness writes in a project; or the user asks how to run the reviewers or the phases on API credits ("how do I enable the API mode here?"): [install.md](install.md), "The reviewers on API credits", for the key, then [leading-a-phase.md](leading-a-phase.md), "API mode and quota mode", for the mode |
+| [adoption.md](adoption.md) | you received `/sph-adopt`: you lead an adoption to its merged pull request |
 | [project-scripts.md](project-scripts.md) | you write or change what the project gives the harness, its bricks in `scripts/project/`: its checks and tests, its part of a worktree's setup, of a merge and of a release |
 
 ## Sources of truth

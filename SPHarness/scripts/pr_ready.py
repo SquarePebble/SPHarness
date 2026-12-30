@@ -1,4 +1,5 @@
-"""Is this PR ready to merge? :func:`evaluate`, for the finish, ``before_merge.py`` and the documents of an epic.
+"""Is this PR ready to merge? :func:`evaluate`, for the finish, ``before_merge.py``, the documents of an epic and an
+adoption.
 
 It takes the PR number, the task's worktree, for the local check, and ``wait``:
 how many seconds to keep reading while the verdict is ``pending``. ``0`` = one
@@ -489,12 +490,27 @@ def evaluate(
     return _result("error", pr, last_error)
 
 
+def still(verdict: dict[str, Any]) -> tuple[str, bool]:
+    """Why a pull request is ``pending``, and whether the same command can go on by itself."""
+    checks, detail = verdict["checks"], verdict["detail"]
+    if checks["total"] == 0:
+        return "No check has reported on the pull request. If the project runs none, only its link merges it.", False
+    if not checks["pending"] and "mergeStateStatus BEHIND" in detail:
+        why = "Its branch is behind the base: update it from its link. That makes a new last commit, which the yes"
+        return f"{why} does not cover: ask the user again, with the new head.", False
+    if not checks["pending"] and "mergeStateStatus BLOCKED" in detail:
+        why = "Its checks passed and GitHub still holds it: it waits for an approval, or for a required check"
+        return f"{why} that has not reported. Its link says which.", False
+    return f"Not merged yet: {detail}. Run the same command again.", True
+
+
 def merge(
-    pr: int, head: str, work_dir: str, *options: str, local_check: bool = True
+    pr: int, head: str, work_dir: str, *options: str, method: str = "merge", local_check: bool = True
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, Any] | None]:
-    """Merge the PR at exactly ``head``, the commit whose verdict was read: ``gh``'s answer and, when it refused, the
-    verdict read again. What a refusal means is read from the PR, never from ``gh``'s error text."""
-    command = ["pr", "merge", str(pr), "--merge", "--match-head-commit", head, *options]
+    """Merge the PR at exactly ``head``, the commit whose verdict was read, by a merge commit or by the ``method``
+    ``squash`` or ``rebase``: ``gh``'s answer and, when it refused, the verdict read again. What a refusal means is read
+    from the PR, never from ``gh``'s error text."""
+    command = ["pr", "merge", str(pr), f"--{method}", "--match-head-commit", head, *options]
     result = run_gh(command, check=False, cwd=work_dir)
     if result.returncode == 0:
         return result, None

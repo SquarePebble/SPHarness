@@ -5,6 +5,8 @@
   },
   "permissions": {
     "allow": [
+      "Bash(python SPHarness/scripts/adoption.py:*)",
+      "Bash(python **/SPHarness/scripts/adoption.py:*)",
       "Bash(python SPHarness/scripts/setup_task.py:*)",
       "Bash(python **/SPHarness/scripts/setup_task.py:*)",
       "Bash(python SPHarness/scripts/fetch_issue.py:*)",

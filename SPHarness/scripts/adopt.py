@@ -7,8 +7,10 @@ The line that a person types, once, in a terminal, at the root of the project::
 
 It leaves the branch ``sph-adoption``, with one commit that holds the harness, what ``sync_project.py`` gives and a
 skeleton of each file that the project must write (``skeletons.py``). Nothing of the project is replaced, nothing is
-pushed, and ``.claude/settings.json``, which holds the agents' rights, is left out of the commit, to be read first. The
-last thing said is what ``check_project.py`` still finds missing.
+pushed, and ``.claude/settings.json``, which holds the agents' rights, is left out of the commit, to be read first. It
+says last what ``check_project.py`` still finds missing, then what becomes of the session that leads the rest,
+``/sph-adopt``, started in the background with Remote Control: a run starts it when it asked its question or made the
+commit. Any other run, and one whose session Claude Code refuses to start, gives the command to type.
 
 **Before any change**, everything is checked, then the rights are shown and a yes is asked, in the terminal. No option
 answers in the person's place. A refusal says what to correct and how to go on. It also gives the commands that undo the
@@ -17,11 +19,11 @@ cut (:func:`_give_up`).
 
 **Then**, in this order: the environment, first, for it needs the network; the branch; the setting of ``.gitmodules``
 that keeps the project's fetches to the project; the sync, which also makes the label of the epics; the labels of the
-lanes; the skeletons and the lines of the entry files; the commit; the project check. Each step does only what is not
+lanes; the skeletons and the lines of the entry files; the commit; the project check; the session. Each step does only what is not
 done yet, so that a run that stopped is finished by the next one. Once the last commit holds the harness, the script
 commits nothing more: what a person is writing is never committed.
 
-Exit 0: done, also when things are still missing. Exit 2: refused, or the answer was no: nothing was changed; one
+Exit 0: done, also when things are still missing, or when the session did not start. Exit 2: refused, or the answer was no: nothing was changed; one
 ``error:`` line on stderr for each cause. Exit 1: a step failed; what was done stays, and the script, run again, goes on
 from there.
 
@@ -53,6 +55,7 @@ if harness_env.too_old() is None:
     import skeletons  # type: ignore[import-not-found]
     import sync_project  # type: ignore[import-not-found]
     import targets  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     import utils  # type: ignore[import-not-found]
 
@@ -62,6 +65,7 @@ BRANCH = "sph-adoption"
 MESSAGE = "Add the harness"
 URL = "https://github.com/SquarePebble/SPHarness.git"
 COMMAND = "python3 SPHarness/scripts/adopt.py"
+ORDER = "/sph-adopt"
 MODULES = ".gitmodules"
 ORIGINAL = "SPHarness/install/claude-settings.json"
 PAGE = "SPHarness/docs/install.md"
@@ -799,7 +803,12 @@ def question(root: Path, repository: str) -> str:
     starts = [f"  - the branch {BRANCH}" if _branch(root) != BRANCH else f"  - the rest of the branch {BRANCH}"]
     if not _committed(root):
         starts.append("  - one local commit on it, and nothing pushed")
-    starts.append(f"  - the labels of the tasks, visible to all, in {repository} on GitHub")
+    starts += [
+        f"  - the labels of the tasks, visible to all, in {repository} on GitHub",
+        f'  - a session of Claude Code, "{_session_name(root)}", which leads you through the rest, from your phone too',
+        "Stay until the last line: when Claude Code refuses to start that session, as in a folder that it was never told",
+        "to trust, one command remains to paste here.",
+    ]
     return "\n".join(
         [
             "",
@@ -923,8 +932,13 @@ def _entry_file(root: Path, name: str, wanted: str) -> None:
 
 
 def _entry_files(root: Path) -> None:
-    """A link is left, and named: the page that it leads to is another tool's, or would import itself."""
+    """A link is left, and named: the page that it leads to is another tool's, or would import itself. So are two files
+    with one text: the project keeps them identical, and a line added to each would break the check that ties them."""
     agents, claude = (name for name, _ in check_project.ENTRY_FILES)
+    if check_project.same_text(root):
+        for name, other in ((agents, claude), (claude, agents)):
+            print(f"left: {name} — it has the same text as {other}: {ORDER} makes them one text, in {agents}")
+        return
     linked = {name: os.readlink(root / name) for name in (agents, claude) if (root / name).is_symlink()}
     in_git = _in_git(root)
     for name, wanted in check_project.ENTRY_FILES:
@@ -954,11 +968,11 @@ def _ignored(root: Path) -> dict[str, str]:
         raise StepFailed(f"what git ignores is not known: {exc}") from None
 
 
-def _commit(root: Path) -> None:
+def _commit(root: Path) -> bool:
     """The one commit: every path of the script that git shows changed, but the rights. Made while the last commit has
-    no harness, and never again."""
+    no harness, and never again; whether this run made it."""
     if _committed(root):
-        return
+        return False
     paths = [path for path in _changed(root, *_own_paths()) if path != sync_project.SETTINGS]
     add = ["add", "--", *paths]
     commit = ["commit", "-m", MESSAGE, "--", *paths]
@@ -971,6 +985,7 @@ def _commit(root: Path) -> None:
                 f"Correct the cause, then commit by hand, with the message that the project wants:\n{by_hand}"
             )
     print(f"committed: {_short(root, 'HEAD')}, not pushed")
+    return True
 
 
 def _say_uncommitted(root: Path) -> None:
@@ -991,7 +1006,21 @@ def _project_check(root: Path) -> None:
         raise StepFailed(f"check_project.py stopped (exit {code})")
 
 
-def _adopt(root: Path) -> None:
+def _session_name(root: Path) -> str:
+    return f"{root.name} adoption"
+
+
+def _session(root: Path, start: bool) -> None:
+    """The session that leads the rest: started, or, without ``start``, said. The command to type opens it in this
+    terminal, where Claude Code can ask whether the folder is trusted: it starts nothing in the background there."""
+    name = _session_name(root)
+    manual = phase_launch.manual_command(str(root), ["claude", "--remote-control", name, ORDER])
+    said = phase_launch.start_session(root, name, ORDER, manual=manual, here=True, only_look=not start)
+    print(f"\n{said['message']}")
+    print(f"The adoption goes on with {ORDER}, in a session here")
+
+
+def _adopt(root: Path, asked: bool) -> None:
     _build(root)
     said = _cut(root)
     _keep_fetches(root)
@@ -999,10 +1028,11 @@ def _adopt(root: Path) -> None:
     _labels(root)
     _skeletons(root)
     _entry_files(root)
-    _commit(root)
+    committed = _commit(root)
     print(said)
     _say_uncommitted(root)
     _project_check(root)
+    _session(root, start=asked or committed)
 
 
 # --------------------------------------------------------------------------- #
@@ -1038,7 +1068,7 @@ def main(argv: list[str] | None = None) -> int:
         _tell([f"error: {failed}", f"Then run: {COMMAND}", *_give_up(root)])
         return 2
     try:
-        _adopt(root)
+        _adopt(root, ready.rights)
     except (StepFailed, KeyboardInterrupt) as failed:
         why = str(failed) or "it was interrupted"
         _tell([f"error: {why}", f"What was done stays. To go on from there: {COMMAND}", *_give_up(root)])
