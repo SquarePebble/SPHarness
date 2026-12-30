@@ -23,6 +23,29 @@
         "F-003": "new",
         "F-004": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "da931f253bf4f4f68a256344d464212ff995227c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-006": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
     }
   ],
   "findings": [
@@ -42,7 +65,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -57,6 +80,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/commands/sph-harness-issue.md:43"
         }
       ]
     },
@@ -76,7 +105,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -91,6 +120,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/commands/sph-harness-issue.md:62"
         }
       ]
     },
@@ -110,7 +145,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -125,6 +160,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: in a phase run as a process, a call that Claude Code refused follows the rule of led-phase.md, one question to allow it, then the phase files the issue; the text to paste only on a no. Every other failure stays as D7 says."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/commands/sph-harness-issue.md:57"
         }
       ]
     },
@@ -159,6 +200,74 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/install/commands/sph-harness-issue.md:43",
+      "title": "Step 3, led session: the user's yes typed directly in the led session is unhandled",
+      "note": "The list of valid yeses is closed and leaves out the user's own message in the session, which led-phase.md:67 says is the user's. As led-phase.md:217-218 and 312-314 send questions and remarks back to the orchestrator, the user would be asked again for the yes they just gave. Nothing is lost or filed wrongly, hence should-fix. The fix that F-001 called for did land; this is another path of the same yes. Fix: add the user's own message in this session to the list, and to the same sentence of the story's Design (step 3), then run sync_project.py.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/install/commands/sph-harness-issue.md:43",
+      "reproduces_when": "in a phase led by an orchestrator, the user types `/sph-harness-issue ...` in the phase's session, the turn ends on `[phase: question]`, and the user answers there in plain text \"yes, file it\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "should-fix",
+      "where": "SPHarness/install/commands/sph-harness-issue.md:70",
+      "title": "Step 5, failure path: the user is not told which issue form to choose",
+      "note": "Raised from nice-to-have. The link offers four forms and no blank issue, and only the form sets the labels. `Bug (development tools)` is described as a bug \"in the tools the project is developed with (its scripts, checks and workflows)\" (bug-factory.yml:2), which is what the harness is for a user of another project. That choice gives `target:factory`, against D6. That a user picks it cannot be proved by reading, and the label can be corrected afterwards, hence should-fix. Fix: name the form next to the link, `Bug (product)` or `Feature (product)`, by the kind of the issue.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/install/commands/sph-harness-issue.md:72",
+      "reproduces_when": "the filing fails (gh not logged in, HTTP 401 or 403), the user opens the `/issues/new/choose` link to paste the text, and picks `Bug (development tools)`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
