@@ -4,7 +4,8 @@ Git moves the commit that a project records for a submodule, not its folder, whi
 holds files that only this worktree has. So when a commit that the finish
 (``finish_task.py``) would bring to a worktree changes any of them, in any way — its
 version, its place, its address, a new one, one that goes —, the finish stops before
-it does anything (:func:`changed`). It names the work that their folders hold
+it does anything (:func:`changed`), and a conflict with the base says it too
+(:func:`with_the_changes_of`). It names the work that their folders hold
 (:func:`work_in`) and gives the commands that do it by hand (:func:`by_hand`).
 
 They raise ``harness_submodule.GitError`` when git cannot answer.
@@ -13,6 +14,7 @@ They raise ``harness_submodule.GitError`` when git cannot answer.
 from __future__ import annotations
 
 import shlex
+from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
@@ -51,10 +53,22 @@ def recorded(tree: Path, commit: str | None = None, *, harness: bool = False) ->
     return found
 
 
-def changed(tree: Path, commit: str) -> list[str]:
-    """The folders of the submodules that ``commit`` does not record as ``tree`` does, filled or not, sorted: where they
-    are, and where they would be."""
-    here, there = recorded(tree), recorded(tree, commit)
+def with_the_changes_of(tree: Path, head: str, base: str) -> dict[str, Submodule]:
+    """What ``head`` records, with the changes that ``base`` made since ``head`` left it: what their merge should record,
+    where git cannot make it alone. What ``head`` changed itself is no change of the base."""
+    fork = recorded(tree, answer(tree, "merge-base", head, base).strip())
+    tip, found = recorded(tree, base), recorded(tree, head)
+    for name in {*fork, *tip}:
+        if fork.get(name) != tip.get(name):
+            found.pop(name, None)
+            found.update({name: tip[name]} if name in tip else {})
+    return found
+
+
+def changed(tree: Path, there: Mapping[str, Submodule]) -> list[str]:
+    """The folders of the submodules that ``tree`` does not record as they are ``there``, filled or not, sorted: where
+    they are, and where they would be."""
+    here = recorded(tree)
     names = [name for name in {*here, *there} if here.get(name) != there.get(name)]
     return sorted({side[name].path for side in (here, there) for name in names if name in side})
 
@@ -70,21 +84,20 @@ def work_in(inside: Path) -> list[str]:
     return lines
 
 
-def filled_and_changed(tree: Path, commit: str) -> list[str]:
+def filled_and_changed(tree: Path, there: Mapping[str, Submodule]) -> list[str]:
     """Those of :func:`changed` whose folders are filled in ``tree``."""
-    here, there = recorded(tree), recorded(tree, commit)
+    here = recorded(tree)
     return [path for name, path in _filled(tree).items() if here[name] != there.get(name)]
 
 
-def by_hand(tree: Path, commit: str) -> tuple[list[str], list[str]]:
-    """What to run in ``tree`` before it is brought to ``commit`` by hand, and after, for its filled submodules to be
-    what is recorded there.
+def by_hand(tree: Path, there: Mapping[str, Submodule]) -> tuple[list[str], list[str]]:
+    """What to run in ``tree`` before it is brought by hand to a commit that records what is ``there``, and after, for
+    its filled submodules to be that.
 
     One that only changes version is updated in place. Any other one, and one whose own submodules do more than that, is
     made afresh: its folder and the copy of its repository that git keeps are deleted, for that copy goes on asking the
     former address, and git leaves there the folder of a submodule that is gone."""
-    here, there = recorded(tree), recorded(tree, commit)
-    before = _filled(tree)
+    here, before = recorded(tree), _filled(tree)
     afresh = [
         path
         for name, path in before.items()

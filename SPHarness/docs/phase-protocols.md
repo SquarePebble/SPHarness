@@ -426,7 +426,8 @@ commit that was read.
   when it undoes it. It never touches the project's other submodules, whose folders
   hold files that only this worktree has: as soon as the base changes one of them, even
   just to a new version, the finish is `blocked` before it does anything, names the work
-  that the folders hold, and gives the commands that merge the base by hand
+  that the folders hold, and gives the commands that merge the base by hand; a conflict
+  with the base names them too, with what to run before the merge and once it is solved
   (`SPHarness/scripts/other_submodules.py`). The next finish goes through. For
   `SPHarness/`, the
   advice on a conflict, and on a worktree left so, names that command.

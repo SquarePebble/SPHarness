@@ -136,7 +136,8 @@ acts on `blocked` as its own prompt says):
   the commands that merge it here: the finish undid its own merge. Run them, see the
   failure with `verify.py --commit`, fix it, commit and push, then run `next-round`
   and do its action too, for the fix is new code. **A submodule of the project that the
-  base changed** is brought in by hand, with the commands of the message, in their order.
+  base changed** is brought in by hand, with the commands of the message, in their order;
+  after a conflict, before any `git add -A`, which would record the former version again.
   When one of them deletes its folder, first save all the work that the message names, and
   show the user what else would be lost, the files that git ignores there.
   Then

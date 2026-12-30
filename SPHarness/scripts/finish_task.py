@@ -1277,6 +1277,8 @@ def blocked(
         said.pop("conflict", None)
         said["base-changed"] = _base_advice(task, pr, base, labels)
     lines += [f"- {code}: {text}" for code, text in said.items()]
+    if "conflict" in said:
+        lines += _submodules_in_conflict(task, pr["base"], verdict["head_sha"])
     if verdict["local"]["uncommitted"]:
         off_record = _off_record(task, verdict["local"])
         lines += [off_record] if off_record else []
@@ -1471,20 +1473,59 @@ def _move(task: Task, commit: str, *how: str, left: str | None = None) -> str | 
     return None if harness is None or harness.done else str(harness.text)
 
 
+_WHAT_RM_LOSES = (
+    "That rm deletes the folder of a submodule, with the files that git ignores in it, and the copy of its repository, "
+    "with its branches and stashes: first save what you want to keep."
+)
+
+
+def _work_to_save(task: Task, there: dict[str, other_submodules.Submodule]) -> list[str]:
+    """A line for each work that the submodules of the project hold which are not as they are ``there``."""
+    folders = other_submodules.filled_and_changed(task.work_dir, there)
+    work = [line for path in folders for line in other_submodules.work_in(task.work_dir / path)]
+    return [f"Work to save first: {line}." for line in work]
+
+
+def _submodules_in_conflict(task: Task, base: str, head: str) -> list[str]:
+    """What the advice on a conflict with ``base`` says of the project's own submodules that it changed too: the merge by
+    hand leaves their folders at the former version, which a ``git add -A`` would record again."""
+    try:
+        there = other_submodules.with_the_changes_of(task.work_dir, head, _fetched_base(task, base))
+        changed = other_submodules.changed(task.work_dir, there)
+        if not changed:
+            return []
+        first, last = other_submodules.by_hand(task.work_dir, there)
+        work = _work_to_save(task, there)
+    except (Stop, harness_submodule.GitError) as exc:
+        return [
+            f"Whether {base} also changed a submodule of the project could not be read ({exc}): look before a commit."
+        ]
+    lines = [
+        f"{base} also changed submodules of the project ({', '.join(changed)}). The finish touches none of them, and the "
+        "merge leaves their folders as they are: a git add -A would record the former version again.",
+        *work,
+    ]
+    if first:
+        lines += [f"Before the merge: {' && '.join(first)}", _WHAT_RM_LOSES]
+    if last:
+        lines.append(
+            "Once the conflict is solved, its files added by their names, and before any git add -A: "
+            f"{' && '.join(last)}"
+        )
+    return lines
+
+
 def _by_hand(task: Task, merge: str, commit: str) -> list[str]:
     """What to run in the implement session to have ``commit``, by the git command ``merge``, with every submodule that is
     filled; a second line when that deletes something."""
-    first, last = other_submodules.by_hand(task.work_dir, commit)
+    there = other_submodules.recorded(task.work_dir, commit)
+    first, last = other_submodules.by_hand(task.work_dir, there)
     harness = [harness_submodule.COMMAND] if harness_submodule.recorded(task.work_dir, commit) else []
     commands = " && ".join(["git fetch origin", *first, merge, *harness, *last])
     lines = [
         f"In the implement session: {commands}, then python SPHarness/scripts/verify.py --commit; then commit and push."
     ]
-    if first:
-        lines.append(
-            "That rm deletes the folder of a submodule, with the files that git ignores in it, and the copy of its "
-            "repository, with its branches and stashes: first save what you want to keep."
-        )
+    lines += [_WHAT_RM_LOSES] if first else []
     return lines
 
 
@@ -1492,16 +1533,15 @@ def _other_submodules(task: Task, pr: dict[str, Any], commit: str, who: str, mer
     """``blocked``, with nothing touched, when ``commit``, which ``who`` brings, changes one of the project's own
     submodules: their folders hold files that only this worktree has. ``merge`` is the git command that takes that commit
     by hand."""
-    changed = other_submodules.changed(task.work_dir, commit)
+    there = other_submodules.recorded(task.work_dir, commit)
+    changed = other_submodules.changed(task.work_dir, there)
     if not changed:
         return None
     lines = [
         f"PR #{pr['number']} cannot be merged: {who} changed submodules of the project ({', '.join(changed)}). The "
         "finish touches none of them: nothing was done, and they are brought in by hand."
     ]
-    folders = other_submodules.filled_and_changed(task.work_dir, commit)
-    work = [line for path in folders for line in other_submodules.work_in(task.work_dir / path)]
-    lines += [f"Work to save first: {line}." for line in work]
+    lines += _work_to_save(task, there)
     lines += _by_hand(task, merge, commit)
     lines += _told(_state(task), pr["base"])
     lines.append("The PR was not merged, and nothing was removed. Run finish-task again once this is done.")
