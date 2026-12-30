@@ -1,0 +1,377 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "8294ef8158d2040ad791f8e3ff0793efd4ce9e67",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/lead-epic.md:319",
+      "title": "[AC 12] The bullet on the question of an abandon still orders to show it as the phase gave it, against `next` shown as it is",
+      "note": "Raised to must-fix: AC-12 is not met, since this passage still has a ledger question shown outside `next`, and neither it nor explained-cards.md says where the list of what is lost goes. Choice: the bullet says that the explanation carries the whole list in the `does` of the abandon option, so that it is in the message and on the card, and that it is shown through `next`. Set aside: the list in `why`, which the card does not show.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:320",
+      "reproduces_when": "a phase of an epic asks to abandon its task: the question is recorded `for-user`, `next` shows only what the explanation holds, while this bullet orders to show the phase's own text",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/phases.py:346",
+      "title": "`same_question` counts the second line of a wrapped `Why asked:` as the question's words",
+      "note": "Only the line that opens with `Why asked:` is skipped; its continuation is kept as the question's words, so the repeat becomes a second entry. Not must-fix: the contract asks for one line. The fix must still count the options that stand after that line (AC-10).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/phases.py:346",
+      "reproduces_when": "a phase writes its `Why asked:` reason over two lines, then asks the question again, while it still waits, with the second line reworded",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:742",
+      "title": "[discuss] `_faults` refuses an explanation whose options no longer match the phase's letters",
+      "note": "To decide, since the story disagrees with itself: `null` means that no option holds the phase's choice, yet `phase_option` must always be the letter that the phase recommends, even after a discussion that removed that option. Options: (1) keep the strict rule, and say in explained-cards.md that the phase's options all stay, under their own letters, after a discussion too, an idea of the orchestrator's that does not fit in four going in its view; (2) accept `null` when the recommended option is no longer offered, which changes the contract and AC-2.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:743",
+      "reproduces_when": "the phase recommends A, the discussion on the card rules A out, and the orchestrator records a new explanation without that option, `phase_option` being `null`: exit 1",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: keep the strict rule, and say in explained-cards.md that the options of the phase all stay, under their own letters, after a discussion too; an idea of the orchestrator that does not fit in four goes in its view"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/phases.py:333",
+      "title": "`recommended_letter` returns the first letter alone when a joining word hides the second",
+      "note": "The lookahead sees a second letter only right after the punctuation, against the docstring (`None` when it names several). The card then marks A alone as the phase's choice. Not must-fix: the form of led-phase.md asks for one option. `A, with a test` must still give A.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/phases.py:330",
+      "reproduces_when": "a phase writes `Recommended: A, and B for the old files — …`: the function gives `A`, and `explain` refuses `\"phase_option\": null`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_ledger.py:462",
+      "title": "[discuss] A change in `Why asked:` alone can drop an answer that the user already gave",
+      "note": "Lowered: the user is only asked again, and the old answer stays in the notes. The code keeps the rule from before this task, which an existing test states as the user's choice (test_epic_ledger.py:1293): asked again when the recommended option changes or cannot be read. Choice: keep the code, and add to AC-7 that an unsent answer is then dropped as before. Set aside: keeping the answer when neither text recommends anything.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:460",
+      "reproduces_when": "a question with no `Recommended:` line is settled and not sent yet, and the phase asks it again with another `Why asked:` sentence",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:748",
+      "title": "`_explain` stores an explanation written from the old text when the question changes meanwhile",
+      "note": "Raised: the order of the round, answer then explain, can open this window, and nothing then says that the recorded explanation rests on the old text. Choice: lead-epic.md, step 4, says to compare the new text of a question asked again with its explanation, and to record a new one when its reason changed, even when `to_explain` does not name it. Set aside: `explain` refusing when the text changed since it was read, which adds a refusal to the contract.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:755",
+      "reproduces_when": "in step 5 of the round, the orchestrator answers one question of a phase, then explains the others; the answer makes the phase ask those again with another reason, and the watch records it before `explain` runs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:679",
+      "title": "`_given_object` is a third, weaker copy of the strict read of a JSON object from the standard input",
+      "note": "Duplicates: `_stdin_json` (review_loop/recording.py:23) already parses JSON strictly, refusing a key given twice and a text that UTF-8 cannot hold; plan_review.py:858 repeats the parse and the UTF-8 check. `_given_object` does the same without the check on keys given twice. Fix: one shared strict parse, in utils.py for instance, each caller giving its own error.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_loop/recording.py:25",
+      "reproduces_when": "an explanation whose JSON holds the key `why` twice: the first text is lost without a word",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/phases.py:330",
+      "title": "The letters that a card can hold are typed twice, in `phases.py` and in `epic_ledger.py`",
+      "note": "Duplicates: `LETTERS = \"ABCD\"` (epic_ledger.py:211) and `[A-D]` in the pattern of `recommended_letter` (phases.py:330) are the same four letters. Fix: one constant in phases.py, used by the pattern and imported by epic_ledger.py, which already imports from there.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:211",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_docs.py:655",
+      "title": "[discuss] Altitude: the escaped accents are fixed for `epic_ledger.py` alone, not at the default of `output_json`",
+      "note": "Deeper fix: the escaping comes from the default of `output_json` (utils.py:143), and `epic_state.py`, whose `title` the orchestrator shows to the user, still has it. To decide: (1) print unescaped for every script that uses `output_json`, and drop the parameter from it and from `answers`, the parsed JSON being the same; (2) keep the change to `epic_ledger.py` alone, as the contract says, with or without a follow-up issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/utils.py:143",
+      "reproduces_when": "`epic_state.py` run on an epic with a task whose title has an accent: the title is printed as `\\u00e9`",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: print unescaped for every script that uses output_json, and drop the parameter from it and from answers"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_epic_ledger.py:913",
+      "title": "[AC 2] The test of the refused explanations never tries five options",
+      "note": "`EXPLANATION[\"options\"] * 3` is six options, while AC-2 names five. The code does refuse five (epic_ledger.py:726); only the test misses that limit. Fix: exactly five options in that case.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_epic_ledger.py:900",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
