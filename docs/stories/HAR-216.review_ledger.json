@@ -34,6 +34,44 @@
         "F-014": "new",
         "F-015": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "1083d7842b0c279fbc4d8c3fb4cc39ea30a7fb33",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved"
+      }
     }
   ],
   "findings": [
@@ -53,7 +91,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -68,6 +106,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1812"
         }
       ]
     },
@@ -87,7 +131,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -102,6 +146,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_chain.py:127"
         }
       ]
     },
@@ -121,7 +171,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -136,6 +186,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1653"
         }
       ]
     },
@@ -155,7 +211,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -170,6 +226,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1125"
         }
       ]
     },
@@ -189,7 +251,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -204,6 +266,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1081"
         }
       ]
     },
@@ -223,7 +291,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -238,6 +306,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1545"
         }
       ]
     },
@@ -257,7 +331,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -272,6 +346,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: do not run the gate on the base when the main checkout holds local files: a Warning with the command, as when it is on another branch"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1703"
         }
       ]
     },
@@ -291,7 +371,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -306,6 +386,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1434"
         }
       ]
     },
@@ -325,7 +411,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -340,6 +426,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1531"
         }
       ]
     },
@@ -359,7 +451,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -374,6 +466,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/gate_record.py:33"
         }
       ]
     },
@@ -393,7 +491,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -408,6 +506,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/gate_record.py:67"
         }
       ]
     },
@@ -427,7 +531,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -442,6 +546,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_finish_task.py:293"
         }
       ]
     },
@@ -461,7 +571,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -476,6 +586,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/harness_submodule.py:267"
         }
       ]
     },
@@ -495,7 +611,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -510,6 +626,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1641"
         }
       ]
     },
@@ -541,6 +663,210 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/finish_task.py:1439",
+      "title": "`_move` leaves every filled submodule other than `SPHarness/` at its old commit after the merge of the base",
+      "note": "Traced: only SPHarness/ is updated after the move, so the gate tests the old submodule and its record can never match the merge. Every finish then ends in error after a whole gate. Choice: each move of the worktree, forward and back, brings every filled submodule to its recorded commit, as worktree-setup.sh already does, and a failed update is an error (the contract names SPHarness/ alone: add the others). Set aside: stopping before the gate with a message that names the submodule and the command to run. A stale submodule in the main checkout only gives the Warning that the story already plans.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1447",
+      "reproduces_when": "the project has a second submodule filled in the task's worktree, a commit on the base moves its recorded commit after the task forked, then the task is finished",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/finish_task.py:1083",
+      "title": "[discuss] Contract Changed: `finish_task.py`, `error`: the error of a second finish does not say whether a merge of the base was pushed",
+      "note": "The contract's last sentence covers every error of the list, this one included, so the code is brought in line with it. Choice: the message also says whether a merge of the base was pushed, read from the state. It needs its own words: _pushed_before says \"The PR is not merged\", which may be false while the first finish is cleaning up. Set aside: rewording the contract to exempt this case. Only the message is wrong, nothing is lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1083",
+      "reproduces_when": "a first finish has pushed its merge of the base and waits for CI, and a second finish is started in the same worktree",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1639",
+      "title": "A submodule with uncommitted files that `.gitmodules` ignores makes every finish end `error` with no cause named",
+      "note": "Traced: pr_ready's git status honours the setting and blocks nothing, while of_tree ignores it and raises, so no record is written. Leaving no record is what the contract says. What is missing is the cause: name the submodule that holds the files in the message, as is done for CI.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/gate_record.py:55",
+      "reproduces_when": "a submodule is declared `ignore = dirty` in .gitmodules, a build leaves an untracked file in it, and the content has no record yet",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1742",
+      "title": "A merge that GitHub refuses because the base just moved ends `blocked` instead of `waiting`",
+      "note": "The code never compares the base after a refusal. Not provable by reading: whether GitHub still shows the PR as ready at that moment (while it recomputes, the finish already answers waiting). If it does, the contract, which promises waiting when the base moved, is not met. Mild in practice: the message carries GitHub's own words, nothing is lost, and running the finish again works. Options: fetch the base after a refusal and start over when it moved (recommended, small), or leave it as it is.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/finish_task.py:1742",
+      "reproduces_when": "another PR is merged on the base between the last reading and gh pr merge, GitHub refuses the merge, and the PR still reads MERGEABLE/CLEAN on the same head right after",
+      "needs_user": false,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: read the base again after a refusal, and start over if it moved — the user's decision D11, the finish starts over as often as the base moves, and the contract, waiting when the base moved"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/finish_task.py:1562",
+      "title": "A merge of the base that reached GitHub can be missing from the state, and so from the report",
+      "note": "Raised: the contract says that the report of done names every commit brought from the base, and a stopped run is a case that the story handles. Traced: the branch's tip is then the pushed merge itself, read as \"received commits meanwhile\". The undo drops the only trace of it, and the next run merges the PR with no \"Brought from\" line. Fix both ways: in _push, and in _undo_merge, a branch on GitHub that is at the merge means that it was pushed, and it is recorded so.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1568",
+      "reproduces_when": "the base moved, the gate is green, and either git push exits non-zero although GitHub took the commit, or the run is stopped between the end of the push and the write of the state",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/finish_task.py:1534",
+      "title": "`_red` does not mention an earlier merge of the base that this finish already pushed",
+      "note": "Traced: blocked() adds the lines of _told, _red does not. Harmless: nothing is merged or lost, the commands given still work, and the final report names the earlier merge. No contract asks for it in a red gate's message.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1543",
+      "reproduces_when": "the base moves and its merge is pushed, the base moves again during CI, and the gate is red on the new content",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
