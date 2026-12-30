@@ -201,11 +201,11 @@ directory, its environment and the settings of this machine. Then look at four t
   `docs/project/context.md` and `docs/project/rules.md`. Name them, and ask which to keep. For each
   one that is kept: `git checkout HEAD -- <page>`.
 
-**5. Open the pull request**: commit what is staged, a plain `git commit`, run the project's own checks, push, `gh pr create`. It is
-merged by hand, on GitHub: the finish belongs to the harness. Its body holds the commands of step 6,
-for this page is then gone.
+**5. Commit what is staged**, a plain `git commit`. Copy step 6 first: this page goes with it.
 
-**6. On each machine**, once it is merged and the base is pulled, what git ignored is still there:
+**6. Clean the machine** of what git ignored, which is still there. On this one, now: a check of the
+project that the adoption kept out of `SPHarness/` would go into it again. On each other one, once the
+pull request is merged and the base is pulled:
 
 ```bash
 rm -rf SPHarness .git/modules/SPHarness .sph
@@ -218,6 +218,10 @@ find . -maxdepth 1 -name '.lane_check_cache*' -delete
 `.claude/settings.local.json`, take out the keys `agent`, `effortLevel`, `autoCompactWindow` and
 `idleCompaction`, when they are there, and the rules of `permissions.deny` that name the command of
 the API key. A session that was open keeps the hooks until it ends.
+
+**7. Open the pull request**: run the project's own checks, push, `gh pr create`. Its body holds the
+commands of step 6, for the other machines. It is merged by hand, on GitHub: the finish belongs to the
+harness.
 
 ## Install
 
@@ -637,4 +641,4 @@ at each call and never kept, so that no edit between two calls reaches it.
 The rights then come
 from the harness's maintainer, not from the agent, and the user reads
 their change in the pull request before the merge. A question there would
-stop a move started from the phone, which only a terminal answers.
+hold a move started from the phone until someone sees it and answers.

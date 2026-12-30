@@ -61,7 +61,9 @@ questions correct, and say how many steps there are.
 
 **Every step is gone through, and only what is open is asked.** A step that the
 page and the project already settle is shown in one line, in the text of the
-next question, with what settles it. The user may reopen it.
+next question, with what settles it. The user may reopen it. An adoption shows steps 2 to
+6 as one draft first, which the user takes or goes through ([adoption.md](adoption.md),
+"The interview").
 
 1. **What the project is for, and for whom.** The one or two sentences that open
    the page.

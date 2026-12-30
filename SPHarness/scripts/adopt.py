@@ -1060,9 +1060,10 @@ def _session_name(root: Path) -> str:
 
 def _session(root: Path, start: bool) -> None:
     """The session that leads the rest: started, or, without ``start``, said. The command to type opens it in this
-    terminal, where Claude Code can ask whether the folder is trusted: it starts nothing in the background there."""
+    terminal, where Claude Code can ask whether the folder is trusted: it starts nothing in the background there. It
+    gives the name twice: Claude Code lists a session by the first one, and a later run looks for it there."""
     name = _session_name(root)
-    manual = phase_launch.manual_command(str(root), ["claude", "--remote-control", name, ORDER])
+    manual = phase_launch.manual_command(str(root), ["claude", "-n", name, "--remote-control", name, ORDER])
     said = phase_launch.start_session(root, name, ORDER, manual=manual, here=True, only_look=not start)
     print(f"\n{said['message']}")
     print(f"The adoption goes on with {ORDER}, in a session here")

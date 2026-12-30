@@ -57,7 +57,11 @@ part. Take the first that holds:
 - **Through the question tool**, one decision in each question, 2 to 4 options, the
   draft's answer first and marked "(recommended)", each option with its effect in one
   line. A question is read alone, on a phone, by someone who does not know the harness's
-  words: say what is at stake for their project, not the name of a file. It ends on the
+  words: say what is at stake for their project, not the name of a file.
+- **Short**: what is decided in the first sentence, then one example when it helps, some
+  sixty words in all. What led you to it, what an earlier page said and what you do next
+  stay out: a free answer can ask. A word of the harness that has to be there, `product` or
+  `factory`, comes with what it changes for them. Each question ends on the
   line `Not clear? Answer "explain".`, and a free answer that is a doubt is explained as
   [explaining.md](explaining.md) says.
 - **With a draft.** Read the project before you ask, and propose. Never ask what the
@@ -80,8 +84,22 @@ GitHub included.
 
 ## The interview
 
-Follow [principles-interview.md](principles-interview.md) whole, its eight steps. What is
-particular here:
+Follow [principles-interview.md](principles-interview.md), its eight steps, but for this:
+**the whole draft comes on one card**, in place of steps 2 to 6.
+
+1. **What the project is for** (step 1), its own card. It also says what a principle does:
+   an agent that sees a task go against one stops, and asks them.
+2. **The draft**: a message shows every principle that you propose, in its order, one line
+   each, with its exception if any, the strong rules that stay rules of the code, and the
+   spirit. The card names them again, short, and asks: `Take this draft (recommended)` ·
+   `Go through it one by one`. A free answer that corrects one is taken into the draft,
+   which is asked again. Once it is taken, the mark of the page says step 7. *One by one*
+   is steps 2 to 6, as the interview says them.
+3. **What goes against it today** (step 7): the kinds of breach alone, in one card.
+4. **The read-back** (step 8).
+
+Only what is open is asked: a step that the project settles is one line of the next card.
+What else is particular here:
 
 - **Before the first question**, read what `instructions` and `claude` of the inventory
   name, whole, with the README, the code, the recent commits and the open issues.
@@ -109,7 +127,8 @@ the branch that the adoption was cut from: the line started only because GitHub 
 commits. See what the base on GitHub lacks of what is under the adoption, `git fetch
 origin`, then `git log --oneline origin/<base>..<cut_from>`, `cut_from` as the inventory
 gives it. Nothing for the branch of the draft, as a rule: the pull request then holds the
-adoption alone.
+adoption alone. Ask only when another branch could be the base, or when some are lacking;
+else say which one it is.
 
 When it lacks some, as another base may, the question names them, and says that the
 adoption's own commits, and only them, move onto that base. The move is made after

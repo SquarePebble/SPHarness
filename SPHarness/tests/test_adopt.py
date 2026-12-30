@@ -1243,7 +1243,7 @@ def _started(fake_claude: FakeClaude) -> list[list[str]]:
 
 @pytest.mark.usefixtures("machine")
 def test_the_session_of_the_adoption(adoption: Adoption, fake_claude: FakeClaude) -> None:
-    by_hand = f"  cd {shlex.quote(str(adoption.root))} && claude --remote-control '{SESSION}' /sph-adopt"
+    by_hand = f"  cd {shlex.quote(str(adoption.root))} && claude -n '{SESSION}' --remote-control '{SESSION}' /sph-adopt"
     listed = {"id": "ab12", "sessionId": "ab12-full", "name": SESSION, "cwd": str(adoption.root), "pid": 4242}
 
     # Claude Code refuses to start it: nothing else is lost.
