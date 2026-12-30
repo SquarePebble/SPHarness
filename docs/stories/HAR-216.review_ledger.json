@@ -2335,7 +2335,7 @@
     }
   ],
   "lane": "feature-product",
-  "max_review_rounds": 8,
+  "max_review_rounds": 9,
   "extensions": [
     {
       "round": 4,
@@ -2352,6 +2352,10 @@
     {
       "round": 7,
       "note": "orchestrator's answer: fix it and run one more round — the user's decision D13: the finish stops and gives the commands as soon as the base changes one of the project's own submodules, in any way; a conflict at the same time is no exception"
+    },
+    {
+      "round": 8,
+      "note": "facts instead of commands in a conflict: for each submodule that the base changed, the message says what the base did and warns to bring its folder in line before committing; no delete command there, the session that solves it chooses the commands; then one more review round"
     }
   ]
 }
