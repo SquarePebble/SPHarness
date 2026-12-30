@@ -1822,11 +1822,15 @@
     }
   ],
   "lane": "feature-product",
-  "max_review_rounds": 5,
+  "max_review_rounds": 6,
   "extensions": [
     {
       "round": 4,
       "note": "fix them and run one more round; if that fifth round still finds must-fix problems on the project's own submodules, replace the setting aside by the simple way: stop before touching anything, and name the folder and the command to run by hand"
+    },
+    {
+      "round": 5,
+      "note": "orchestrator's answer: make the replacement and run one more round — the user's decision D13: the mechanism for the project's own submodules is replaced by the simple way if the fifth round still finds must-fix problems there, and it did"
     }
   ]
 }
