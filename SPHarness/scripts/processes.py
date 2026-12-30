@@ -29,9 +29,10 @@ _limit_s: float | None = None
 
 # The signals that ask a run to stop.
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
-# How long a group that was asked to stop has before it is killed, in seconds: more than ``docker rm --force`` takes,
-# less than the 5 seconds that the callers of ``verify.py`` give it.
-GRACE = 4.0
+# How long a group that was asked to stop has before it is killed, in seconds: more than ``docker rm --force`` takes.
+# What a part gives its own processes is made from it, shorter (``tests_place.py``); so is what a caller of ``verify.py``
+# gives it, longer.
+GRACE = 8.0
 # What a group that is gone answers; macOS refuses one whose last processes are zombies. Named here, for the formatter
 # writes a list of exceptions as an older Python cannot read it.
 _GONE = (ProcessLookupError, PermissionError)

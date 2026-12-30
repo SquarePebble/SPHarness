@@ -195,15 +195,35 @@ def test_half_the_cores_on_macos(place: Any, monkeypatch: pytest.MonkeyPatch) ->
     assert workers not in place.environment()
 
 
+# A stand-in for pytest that a signal cannot miss: it blocks it, so that the system keeps it until it is waited for. It
+# ends by itself when nobody stops it.
+_STAND_IN = """#!{python}
+import pathlib, signal, sys, time
+signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGINT])
+signal.alarm(60)
+pathlib.Path({there!r}).touch()
+signal.sigwait([signal.SIGINT])
+time.sleep(0.5)
+pathlib.Path({over!r}).touch()
+sys.exit(2)
+"""
+# ``tests_place.py`` of the current directory, whose limit is never reached: the test races against no delay.
+_WITH_NO_LIMIT = """
+import sys
+sys.path.insert(0, "SPHarness/scripts")
+import tests_place
+tests_place.PYTEST_GRACE = 3600
+sys.exit(tests_place.main())
+"""
+
+
 def test_a_run_that_is_stopped_lets_pytest_end(small_harness: Path) -> None:
     """The signal reaches both, as from the terminal or ``verify.py``: pytest, here a stand-in, ends its own way. Its
     temporary directory goes."""
     there, over = small_harness / "there", small_harness / "over"
-    write_harness_python(
-        small_harness, f"#!/bin/sh\ntrap 'sleep 0.5; touch \"{over}\"; exit 2' INT\ntouch '{there}'\nsleep 60\n"
-    )
+    write_harness_python(small_harness, _STAND_IN.format(python=sys.executable, there=str(there), over=str(over)))
     run = subprocess.Popen(
-        [sys.executable, "SPHarness/scripts/tests_place.py", "--", "x"],
+        [sys.executable, "-c", _WITH_NO_LIMIT, "--", "x"],
         cwd=small_harness,
         stderr=subprocess.PIPE,
         text=True,

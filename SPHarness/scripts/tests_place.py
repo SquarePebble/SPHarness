@@ -69,8 +69,8 @@ MACHINE, DOCKER = project_settings.TESTS_PLACES
 # The place that `verify.py` decided, for the processes it starts.
 VARIABLE = "SPH_TESTS_IN"
 WORKERS = "PYTEST_XDIST_AUTO_NUM_WORKERS"
-# How long pytest has to end by itself once it was asked to, in seconds: less than its caller gives (processes.GRACE).
-PYTEST_GRACE = 3.0
+# How long pytest has to end by itself once it was asked to, in seconds: less than its caller gives.
+PYTEST_GRACE = processes.GRACE - 2
 NO_TESTS = 5  # the exit code of pytest when it is given no test, or deselects them all
 
 _SCRIPTS = Path(__file__).resolve().parent
