@@ -17,6 +17,8 @@ submodule. It answers even when the directory is empty.
   :func:`describe`, the words for them;
 - :func:`update`: bring the files to the recorded commit, in the main
   checkout, also over what a plain directory left there;
+- :func:`others` and :func:`others_follow`: the project's other submodules, which
+  a move of the worktree leaves behind too;
 - :func:`off_record`: what to do when another commit is checked out;
 - :func:`fetches_alone`: what to do when a fetch of the project also fetches
   the submodule, and fails with it;
@@ -274,6 +276,52 @@ def _held(tree: Path, known: Collection[str], *, unfilled: bool) -> str | None:
         *(["push the commits to a branch of its origin"] if commits else []),
     ]
     return f"{' and '.join(parts)}: {' and '.join(save)} first" if parts else None
+
+
+def others(tree: Path) -> dict[str, str]:
+    """The project's other submodules that are filled in ``tree``: the commit that its index records, by the path of
+    each. An empty one is left so, and a repository that ``.gitmodules`` does not name is none. Raises
+    :class:`GitError`."""
+    # With `-z`, the name and the value on two lines: either may hold a space.
+    declared = git_in(tree, "config", "-z", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout
+    known = {entry.partition("\n")[2] for entry in declared.split("\0")}
+    listed = (entry.partition("\t") for entry in answer(tree, "ls-files", "-s", "-z").split("\0"))
+    return {
+        path: words.split()[1]
+        for words, _, path in listed
+        if words.startswith(f"{_MODE} ") and path != NAME and path in known and (tree / path / ".git").exists()
+    }
+
+
+def others_command(paths: Collection[str]) -> str:
+    """What brings the submodules ``paths`` to the commits that the project records."""
+    return f"git submodule update --init --recursive -- {shlex.join(paths)}"
+
+
+def others_follow(tree: Path) -> str | None:
+    """Bring the filled submodules of ``tree``, but ``SPHarness/``, to the commits that its index records, as
+    ``worktree-setup.sh`` does; ``None``, or why it could not. For a tree with no work in them: git's status said so.
+    Raises :class:`GitError`."""
+    behind = [
+        (path, commit)
+        for path, commit in others(tree).items()
+        if answer(tree / path, "rev-parse", "HEAD").strip() != commit
+    ]
+    if not behind:
+        return None
+    for path, commit in behind:
+        # The update below replaces, without a word, an ignored file that the new version tracks: the checkout refuses.
+        inside, wanted = tree / path, f"{commit}^{{commit}}"
+        for fetch in (("fetch", "--quiet"), ("fetch", "--quiet", "origin", commit)):
+            if git_in(inside, "cat-file", "-e", wanted).returncode != 0:
+                git_in(inside, *fetch)
+        if git_in(inside, "cat-file", "-e", wanted).returncode == 0:
+            taken = git_in(inside, "checkout", "--quiet", "--detach", "--no-overwrite-ignore", commit)
+            if taken.returncode != 0:
+                return f"{inside} could not be brought to {commit[:10]}: {last_line(taken)}"
+    paths = [path for path, _commit in behind]
+    done = git_in(tree, "submodule", "--quiet", "update", "--init", "--recursive", "--", *paths)
+    return None if done.returncode == 0 else f"{', '.join(paths)}: {last_line(done)}; run: {others_command(paths)}"
 
 
 def off_record(tree: Path) -> str | None:

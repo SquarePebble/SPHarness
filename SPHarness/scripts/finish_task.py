@@ -1069,6 +1069,18 @@ def _state_file(task: Task) -> Path | None:
     return _own_file(task, "sph-finish-wait.json")
 
 
+def _other_pushed(task: Task) -> str:
+    """What the finish that runs in this worktree has done so far, for the one that it stops: whether the PR is merged
+    is its own to say."""
+    pushed = _state(task).get("pushed") or []
+    did = (
+        f"It pushed a merge of the base to the branch, {pushed[-1]['commit'][:10]}."
+        if pushed
+        else "No merge of the base was pushed so far."
+    )
+    return f"this one touched nothing. {did}"
+
+
 @contextlib.contextmanager
 def _alone(task: Task) -> Iterator[None]:
     """While the block runs, no other finish runs in this worktree: it would undo the merge that this one is checking.
@@ -1080,7 +1092,7 @@ def _alone(task: Task) -> Iterator[None]:
                 handle = held.enter_context(open(path, "a", encoding="utf-8"))
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise Stop("error", "another finish is running in this worktree. This one touched nothing") from None
+            raise Stop("error", f"another finish is running in this worktree: {_other_pushed(task)}") from None
         except OSError:
             pass
         yield
@@ -1093,8 +1105,8 @@ def _state(task: Task) -> dict[str, Any]:
     - ``head_sha``, ``since``, ``seen``, ``asked`` — the wait on a head (:func:`waiting`);
     - ``merge_asked`` — the head whose merge GitHub accepted; ``asked_how``, what the report says of the user's "merge
       anyway", ``""`` without these words;
-    - ``merging`` — the merge of the base under way, not pushed (:func:`_merge_base`): ``from``, ``commit``, and
-      ``commits``, what it brings;
+    - ``merging`` — the merge of the base under way (:func:`_merge_base`): ``from``, ``commit``, and ``commits``, what
+      it brings; ``line``, what the report will say of it, from the moment its push starts;
     - ``pushed`` — the merges of the base that were pushed, ``from`` and ``commit`` of each;
     - ``told`` — the lines of the report on the local gate, before the merge; ``landed``, those of after it.
     """
@@ -1437,15 +1449,18 @@ def _fetched_base(task: Task, base: str) -> str:
 
 
 def _move(task: Task, commit: str, *how: str, left: str | None = None) -> str | None:
-    """Move the worktree to ``commit`` by the git command ``how``, then its submodule ``SPHarness/`` to the commit
-    recorded there, which git leaves behind; ``None``, or why it could not. ``left`` is a commit that the history will
-    not hold any more: what it records of the submodule is no work of the user's."""
+    """Move the worktree to ``commit`` by the git command ``how``, then its submodules to the commits recorded there,
+    which git leaves behind; ``None``, or why it could not. ``left`` is a commit that the history will not hold any more:
+    what it records of ``SPHarness/`` is no work of the user's."""
     known = harness_submodule.recorded(task.work_dir, left) if left is not None else None
     moved = git_in(task.work_dir, *how, commit)
     if moved.returncode != 0:
         return str(_last_line(moved))
     harness = harness_submodule.update(task.work_dir, [known] if known is not None else [])
-    return None if harness is None or harness.done else str(harness.text)
+    if harness is not None and not harness.done:
+        return str(harness.text)
+    others: str | None = harness_submodule.others_follow(task.work_dir)
+    return others
 
 
 def _merge_base(task: Task, base: str, head: str, tip: str) -> list[str] | None:
@@ -1481,18 +1496,30 @@ def _merge_base(task: Task, base: str, head: str, tip: str) -> list[str] | None:
 def _undo_merge(task: Task) -> str | None:
     """Undo the merge of the base that is not pushed, of this run or of one that was killed; nothing when there is none.
     With a commit on top of it, which is the user's, it is left as it is, and reads as local work. ``None``, or why it
-    could not be undone: the next run tries again."""
+    could not be undone: the next run tries again. One whose push was cut may have reached GitHub: then it stays, and
+    counts as pushed."""
     merging = _state(task).get("merging")
     if merging is None:
         return None
     made, back = merging["commit"], merging["from"]
-    # Back already when only the update of the submodule had failed.
+    if "line" in merging:
+        reached = _reached(task, made)
+        if isinstance(reached, str):
+            return (
+                f"Whether the merge of the base {made[:10]} reached GitHub could not be read ({reached}): it is left in "
+                "the worktree. Run finish-task again."
+            )
+        if reached:
+            _was_pushed(task)
+            return None
+    # Back already when only the update of a submodule had failed.
     if _head(task) in (made, back):
         try:
             # First: git refuses the whole move for one file, and names it on no line of its own.
-            edited = set(harness_submodule.answer(task.work_dir, "diff", "--name-only", "HEAD").splitlines())
-            moved = harness_submodule.answer(task.work_dir, "diff", "--name-only", back, "HEAD").splitlines()
-            held = [path for path in moved if path in edited and path != harness_submodule.NAME]
+            names = ("diff", "--name-only", "--ignore-submodules=all")
+            edited = set(harness_submodule.answer(task.work_dir, *names, "HEAD").splitlines())
+            moved = harness_submodule.answer(task.work_dir, *names, back, "HEAD").splitlines()
+            held = [path for path in moved if path in edited]
             why = _move(task, back, "reset", "--keep", left=made)
         except harness_submodule.GitError as exc:
             held, why = [], str(exc)
@@ -1545,8 +1572,10 @@ def _red(task: Task, pr: dict[str, Any], gate: _Gate, *, merged: bool, stuck: st
     if stuck is not None:
         lines.append(stuck)
     elif merged:
-        then = harness_submodule.COMMAND if harness_submodule.is_submodule(task.work_dir) else None
-        commands = ["git fetch origin", f"git merge {shlex.quote(f'origin/{base}')}", *([then] if then else [])]
+        commands = ["git fetch origin", f"git merge {shlex.quote(f'origin/{base}')}"]
+        commands += [harness_submodule.COMMAND] if harness_submodule.is_submodule(task.work_dir) else []
+        others = harness_submodule.others(task.work_dir)
+        commands += [harness_submodule.others_command(others)] if others else []
         lines.append(
             "The merge of the base was undone: the worktree is as it was. To see the failure and fix it, in the "
             f"implement session: {' && '.join(commands)}, then python SPHarness/scripts/verify.py --commit; then "
@@ -1559,10 +1588,39 @@ def _red(task: Task, pr: dict[str, Any], gate: _Gate, *, merged: bool, stuck: st
     return _result("blocked", "\n".join(lines), pr=pr)
 
 
-def _push(task: Task, head: str, commit: str) -> bool:
-    """Push ``commit``, made on ``head``, to the task's branch; false when the branch has moved from ``head`` there."""
+def _reached(task: Task, commit: str) -> bool | str:
+    """Whether the task's branch on GitHub holds ``commit``, or why that could not be read."""
+    there = task_base.remote_heads(task.work_dir, [task.branch])
+    if isinstance(there, str):
+        return there
+    tip = there.get(task.branch)
+    if tip is None or tip == commit:
+        return tip is not None
+    if git_in(task.work_dir, "cat-file", "-e", f"{tip}^{{commit}}").returncode != 0:
+        fetch = git_in(task.work_dir, "fetch", "--no-recurse-submodules", "origin", tip)
+        if fetch.returncode != 0:
+            return str(_last_line(fetch))
+    return bool(git_in(task.work_dir, "merge-base", "--is-ancestor", commit, tip).returncode == 0)
+
+
+def _was_pushed(task: Task) -> None:
+    """The merge of the base under way is on GitHub: it is no more to undo, and the report will name it."""
+    state = _state(task)
+    merging = state["merging"]
+    pushed = [*(state.get("pushed") or []), {"from": merging["from"], "commit": merging["commit"]}]
+    _keep(task, merging=None, pushed=pushed, told=[*(state.get("told") or []), merging["line"]])
+
+
+def _push(task: Task, merging: dict[str, Any], line: str) -> bool:
+    """Push the merge of the base under way to the task's branch, ``line`` being what the report says of it; false when
+    the branch has moved there without it. The state says first that the push starts: whatever cuts it, what GitHub
+    holds tells afterwards whether it was made (:func:`_undo_merge`)."""
+    head, commit = merging["from"], merging["commit"]
+    if not _keep(task, merging={**merging, "line": line}):
+        raise Stop("error", f"the state of this finish could not be written. {_pushed_before(task)}")
     pushed = git_in(task.work_dir, "push", "origin", f"{commit}:refs/heads/{task.branch}")
-    if pushed.returncode == 0:
+    if pushed.returncode == 0 or _reached(task, commit) is True:
+        _was_pushed(task)
         return True
     there = task_base.remote_heads(task.work_dir, [task.branch])
     if isinstance(there, dict) and there.get(task.branch) not in (None, head):
@@ -1637,9 +1695,7 @@ def _gate_and_push(
             return gate
         if gate.outcome != _GREEN or not _passed(task, commit, onto):
             what = "could not run" if gate.outcome != _GREEN else "passed and left no record of this content"
-            cause = ""
-            if gate.outcome == _GREEN and change_set.is_ci():
-                cause = " CI or GITHUB_ACTIONS is set in this shell, and a run of CI leaves none: unset it."
+            cause = _why_no_record(task) if gate.outcome == _GREEN else ""
             raise Stop(
                 "error",
                 f"the local gate {what}: {gate.verdict} (whole output: {gate.whole}).{cause} {_pushed_before(task)}",
@@ -1648,12 +1704,21 @@ def _gate_and_push(
     if merging is None:
         _keep(task, told=[*told, f"On the head {head[:10]}, {said}."])
         return _Checked(head, worked=True)
-    if not _push(task, head, commit):
-        return _start_over(task, args, pr, f"{task.branch} received commits meanwhile")
     line = f"Brought from {onto} by the merge {commit[:10]}: {_every(merging['commits'])}. On the result, {said}."
-    pushed = [*(state.get("pushed") or []), {"from": head, "commit": commit}]
-    _keep(task, merging=None, pushed=pushed, told=[*told, line])
+    if not _push(task, merging, line):
+        return _start_over(task, args, pr, f"{task.branch} received commits meanwhile")
     return _Checked(commit, worked=True)
+
+
+def _why_no_record(task: Task) -> str:
+    """What the user can do about a green gate that left no record, where it is known; else ``""``."""
+    if change_set.is_ci():
+        return " CI or GITHUB_ACTIONS is set in this shell, and a run of CI leaves none: unset it."
+    try:
+        gate_record.of_tree(task.work_dir)
+    except harness_submodule.GitError as exc:
+        return f" No commit would hold what it checked: {exc}."
+    return ""
 
 
 def _told(state: dict[str, Any], base: str) -> list[str]:
@@ -1720,6 +1785,15 @@ def _slipped(task: Task, pr: dict[str, Any], head: str, updated: bool) -> list[s
     ]
 
 
+def _moved_on(task: Task, head: str, base: str) -> bool:
+    """Whether something not neutral reached ``base`` that ``head`` does not hold; false when it cannot be read: GitHub's
+    own refusal is then what the user is told."""
+    try:
+        return bool(gate_record.arrived(task.work_dir, head, _fetched_base(task, base)))
+    except Stop, harness_submodule.GitError, project_settings.SettingsError:
+        return False
+
+
 def merge(
     task: Task, args: argparse.Namespace, pr: dict[str, Any], verdict: dict[str, Any], deadline: float
 ) -> dict[str, Any]:
@@ -1742,6 +1816,8 @@ def merge(
     moved = after["status"] == "pending" or (after["status"] == "ready" and after["head_sha"] != head)
     if moved and not admin:
         return waiting(task, args, pr, after)
+    if not args.merge_anyway and _moved_on(task, head, pr["base"]):
+        return _start_over(task, args, pr, f"{pr['base']} moved meanwhile, and GitHub refused the merge")
     message = f"GitHub refused to merge PR #{pr['number']}: {_last_line(result)}\nNothing was merged or removed."
     return _result("blocked", message, pr=pr)
 

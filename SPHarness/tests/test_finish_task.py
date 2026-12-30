@@ -38,8 +38,10 @@ from SPHarness.tests._sample import (
     SAMPLE_SETTINGS,
     SAMPLE_TESTS,
     HarnessOrigin,
+    Recorded,
     Sample,
     built_state,
+    commit_on,
     copy_state,
     make_sample,
     make_submodule,
@@ -303,6 +305,8 @@ class Runner:
         self.real_run = real_run
         self.github = github
         self.fail_git: tuple[str, ...] | None = None  # a git command (its words after -C <dir>) that fails
+        # A git command that is done, and what its caller gets in place of its answer.
+        self.cut_git: tuple[tuple[str, ...], Callable[[], subprocess.CompletedProcess[str]]] | None = None
         self.real_scripts = False
 
     def _inside(self, path: str | os.PathLike[str]) -> bool:
@@ -317,7 +321,11 @@ class Runner:
                 words = words[2:]
             if self.fail_git is not None and words[: len(self.fail_git)] == self.fail_git:
                 return subprocess.CompletedProcess(cmd, 1, "", "fatal: the remote hung up")
-            return self.real_run(cmd, **kwargs)
+            done = self.real_run(cmd, **kwargs)
+            if self.cut_git is not None and words[: len(self.cut_git[0])] == self.cut_git[0]:
+                (_words, answer), self.cut_git = self.cut_git, None
+                return answer()
+            return done
         if cmd[0] == str(self.world.main / ".sph" / "venv" / "bin" / "python"):
             assert self._inside(cmd[1]), f"a script outside the throwaway repository: {cmd}"
             return self.real_run(cmd, **kwargs) if self.real_scripts else _play(cmd)
@@ -981,7 +989,20 @@ def test_a_second_finish_in_the_same_worktree_touches_nothing(env: Env, capsys) 
     out = finish(env, capsys)
     [(other, untouched)] = seen
     assert other["status"] == "error" and "another finish" in other["message"] and untouched
+    assert "No merge of the base was pushed" in other["message"]
     assert out["status"] == "done" and len(_brought(out)) == 1
+
+
+def test_a_second_finish_says_that_the_first_one_pushed(env: Env, capsys) -> None:
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    env.pr["checks"] = PENDING
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
+    pushed = env.world.branch_head()
+    env.world.push_from_elsewhere(SAMPLE_BASE, "again.txt")
+    seen: list[dict[str, Any]] = []
+    env.gates.during = lambda: seen.append(finish(env, capsys))
+    finish(env, capsys, wait=0)
+    assert seen[0]["status"] == "error" and pushed[:10] in seen[0]["message"]
 
 
 def test_a_red_gate_is_said_though_its_merge_cannot_be_undone(env: Env, capsys) -> None:
@@ -1024,6 +1045,78 @@ def test_a_gate_with_no_record_in_a_shell_that_says_ci_names_the_cause(env: Env,
     monkeypatch.setenv("CI", "1")
     out = finish(env, capsys)
     assert out["status"] == "error" and "CI or GITHUB_ACTIONS" in out["message"] and "unset" in out["message"]
+
+
+def test_the_other_submodules_follow_the_merge_and_its_undoing(env: Env, capsys) -> None:
+    """The base moves a submodule of the project's own, which the worktree has filled: the gate checks the version that
+    will land, and the record is of it."""
+    world = env.world
+    library = HarnessOrigin(origin=world.root / "library.git", clone=world.root / "library")
+    library.git("init", "-q", "--bare", str(library.origin), cwd=world.root)
+    library.git("clone", "-q", str(library.origin), str(library.clone), cwd=world.root)
+    library.git("commit", "-q", "--allow-empty", "-m", "first")
+    library.git("push", "-q", "origin", f"HEAD:{SAMPLE_BASE}")
+    world.git("submodule", "--quiet", "add", f"file://{library.origin}", "my lib")
+    world.git("commit", "-q", "-m", "a library")
+    world.git("push", "-q", "origin", SAMPLE_BASE)
+    world.git("reset", "-q", "--hard", f"origin/{SAMPLE_BASE}", cwd=world.work)
+    world.git("submodule", "--quiet", "update", "--init", cwd=world.work)
+    world.commit("feature.txt")
+    world.git("push", "-q", "-f", "origin", BRANCH, cwd=world.work)
+    new = library.version({"new.py": "new\n"})
+    commit_on(world.origin, SAMPLE_BASE, {"my lib": Recorded(new)})
+
+    def inside() -> str:
+        return world.git("rev-parse", "HEAD", cwd=world.work / "my lib")
+
+    before, old, seen = _state_of(env), inside(), []
+    env.gates.during, env.gates.codes = lambda: seen.append(inside()), [1]
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and "git submodule update --init --recursive -- 'my lib'" in out["message"]
+    assert seen == [new] and inside() == old and _state_of(env) == before
+    assert finish(env, capsys)["status"] == "done"
+
+
+def test_a_gate_with_no_record_names_the_submodule_that_holds_files(sub_env: Env, capsys) -> None:
+    """Git is told to ignore them, and nothing else says why no record is left."""
+    sub_env.world.git("config", "submodule.SPHarness.ignore", "dirty")
+    sub_env.world.push_from_elsewhere(BRANCH, "fix.txt")
+    write_files(sub_env.world.work, {"SPHarness/built.txt": "built\n"})
+    sub_env.gates.records = False
+    out = finish(sub_env, capsys)
+    assert out["status"] == "error" and "SPHarness" in out["message"].partition("whole output")[2].partition(")")[2]
+
+
+@pytest.mark.parametrize("cut", ["an error", "a stop"])
+def test_a_merge_that_reached_github_is_told_though_its_push_was_cut(env: Env, capsys, cut: str) -> None:
+    """GitHub took the commit, and the finish did not hear it: the report names what was brought all the same."""
+    import processes  # type: ignore[import-not-found]
+
+    def answer() -> subprocess.CompletedProcess[str]:
+        if cut == "a stop":
+            raise processes.Stopped(15)
+        return subprocess.CompletedProcess(["git", "push"], 1, "", "fatal: the remote hung up")
+
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    env.runner.cut_git = (("push", "origin"), answer)
+    out = finish(env, capsys)
+    if cut == "a stop":
+        assert out["status"] == "error" and "Nothing was merged or pushed" not in out["message"]
+        assert env.world.branch_head()[:10] in out["message"]
+        out = finish(env, capsys)
+    assert out["status"] == "done", out
+    [line] = _brought(out)
+    assert "theirs.txt" in line and "[verify] PASS" in line and len(env.gates.runs) == 1
+
+
+def test_a_merge_refused_because_the_base_moved_starts_over(env: Env, capsys) -> None:
+    env.gh.refuse = {"pr merge"}
+    _slips_in(env, "theirs.txt")
+    out = finish(env, capsys)
+    assert out["status"] == "waiting" and "starts over" in out["message"]
+    env.gh.refuse = set()
+    out = finish(env, capsys)
+    assert out["status"] == "done" and len(_brought(out)) == 1
 
 
 def _elsewhere(env: Env) -> Sample:

@@ -53,10 +53,10 @@ def of_tree(tree: Path) -> str:
     Raises :class:`GitError` too when a submodule holds files that are not committed: no commit of ``tree`` would hold
     them."""
     for line in answer(tree, "status", "--porcelain=v2", "--ignore-submodules=none").splitlines():
-        fields = line.split(" ", 3)
-        # `<kind> <XY> S<commit><modified><untracked> …`, a dot for each that is not.
-        if fields[0] in ("1", "2", "u") and fields[2][0] == "S" and fields[2][2:] != "..":
-            raise GitError(f"a submodule of {tree} holds files that are not committed: {line.split(' ')[-1]}")
+        # `<kind> <XY> S<commit><modified><untracked> …`, a dot for each that is not; the path is the last field.
+        fields = line.split(" ", {"1": 8, "2": 9, "u": 10}.get(line[:1], 0))
+        if len(fields) > 1 and fields[2][0] == "S" and fields[2][2:] != "..":
+            raise GitError(f"the submodule {fields[-1]} holds files that are not committed")
     index = tree / answer(tree, "rev-parse", "--git-path", "index").strip()
     with tempfile.TemporaryDirectory(prefix="sph-index-") as directory:
         copy = Path(directory) / "index"

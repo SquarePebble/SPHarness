@@ -360,7 +360,8 @@ blocks and whose checks have not failed:
    One that a killed run left is undone by the next run, before anything else; a
    commit made on top of it is never dropped, and blocks as local work. When the
    gate changed a file that the merge brought, git cannot undo it without losing
-   that change: the message names the file, to commit or drop.
+   that change: the message names the file, to commit or drop. A merge whose push
+   was cut counts as pushed when GitHub has it.
 4. Once CI is green, it reads the base and the branch again. When one moved, it
    starts over, as often as that happens: each time is a new content. The report
    says how many times. The user may stop, or say "merge anyway".
@@ -422,7 +423,8 @@ commit that was read.
   finish or release.
 - A merge of the base moves the recorded commit, not the files. The finish
   brings the worktree's `SPHarness/` to that commit after its own merge, and back
-  when it undoes it; the
+  when it undoes it, and so it does the project's other submodules that are filled
+  there; the
   advice on a conflict, and on a worktree left so, names that command.
 
 ---
