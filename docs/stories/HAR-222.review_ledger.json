@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "a17b6ff4043f4a6d81a44a74646289eeb0f4670b",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/install/commands/sph-harness-issue.md:43",
+      "title": "In a led session, the user's own yes is refused when it does not arrive as `The user's answer:`",
+      "note": "The page says that only `The user's answer:` is a yes, but led-phase.md:162-163 says that an answer given on an ordered card is the user's, and lead-epic.md:288-289 offers that path. The effect is a yes not acted on, or asked again; nothing is lost or filed wrongly, and led-phase.md may correct the agent, hence should-fix. The fix follows the story (the yes must be the user's own): also accept their answer on an ordered card and `The user corrects:`, never `Settled:` nor the orchestrator's own word.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/install/commands/sph-harness-issue.md:43",
+      "reproduces_when": "in a led phase, the user prefers to answer in the phase's session: the orchestrator sends `[orchestrator: ask the user]` and the user picks `File it` on that card, so no `The user's answer:` line ever arrives",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/install/commands/sph-harness-issue.md:55",
+      "title": "A server error (HTTP 5xx) on the POST does not trigger the look for an issue already created",
+      "note": "The look is only for `no answer, a lost connection or a time limit`; a 5xx printed by `gh` reads as an answer, so the session would say that nothing was filed and give the text to paste. That GitHub created the issue despite the 5xx cannot be proved by reading. The fix, adding a server error (HTTP 5xx) to the cases that trigger the look, serves D7's own reason: a lost answer must not lead to two issues.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/install/commands/sph-harness-issue.md:56",
+      "reproduces_when": "GitHub's gateway answers the POST with HTTP 502 or 504 after the issue was created",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/install/commands/sph-harness-issue.md:55",
+      "title": "[discuss] \"Ask nothing, and do not try again\" on a refused call contradicts the harness's rule for a phase run as a process",
+      "note": "To decide: when Claude Code itself refuses the call that files the issue, in a phase run as a process, what happens? D7 and the story's Risks say: ask nothing, give the text to paste. The harness's rule says: the phase asks (led-phase.md:133-137), and the orchestrator asks about every refused action anyway, then resumes the phase with that action allowed (leading-a-phase.md:77-81, 98). Today the user gets both, and following both files two issues. Options: A. in a process, a call refused by Claude Code follows the harness's rule: one question to allow it, then the phase files the issue, with no text to paste unless the user says no; every other failure stays as D7 says. B. keep D7 everywhere: the text to paste, never a second try, and the orchestrator's page says not to ask about this refusal.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:133",
+      "reproduces_when": "a phase runs as a process (`epic_phases: \"processes\"`, or API mode), the user says yes to the issue, and the auto-mode check refuses the `gh api` call",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: in a phase run as a process, a call that Claude Code refused follows the rule of led-phase.md, one question to allow it, then the phase files the issue; the text to paste only on a no. Every other failure stays as D7 says."
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/install/commands/sph-harness-issue.md:16",
+      "title": "Two sessions on one machine can choose the same temporary file for the body",
+      "note": "Hypothetical: it needs two sessions that each have a harness issue waiting for its yes at the same time, and that both chose the same file name. The page fixes no name, and uses the same `temporary file` wording as the harness's other pages.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
