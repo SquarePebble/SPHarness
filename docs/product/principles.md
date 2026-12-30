@@ -28,9 +28,9 @@ decision, never an agent's. When two of them conflict, the first one wins.
      and answered on a phone.
 8. **It names no project that uses it in what the projects receive**: its code, its
    pages, its prompts and its tests. Elsewhere, a project is named only to say where a
-   defect or an example comes from, and only in an issue, in the pull request that
-   fixes it, its commit messages included, in the story of that task and its review
-   records, and in the documents of an epic.
+   defect, an idea, a feature or an example comes from, and only in an issue, in the
+   pull request of its task, its commit messages included, in the story of that task and
+   its review records, and in the documents of an epic.
    - Forbids: in what the projects receive, a name, a path, a detail or an example
      taken from one of them; the name of one in any other place than those above; and,
      everywhere, the path on a machine of a project that uses it, or a private detail.

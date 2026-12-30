@@ -28,5 +28,12 @@ on before is in its `docs/project/context.md`; when that page does not say it, r
 the project's workflows and its history, and ask what is not clear. A check of the
 harness that is red there is told to the user, and holds nothing.
 
+**A defect of the harness, or an idea for it.** The user reports one from any session
+with `/sph-harness-issue`: asked in plain words, follow
+`SPHarness/install/commands/sph-harness-issue.md`. When you meet a defect of the harness
+yourself, say what went wrong, and add in one sentence, once for each defect, that this
+command can report it: ask nothing, and file nothing. Where the harness is itself the
+product, such a defect is a discovery of the task instead.
+
 **The quality gate.** Its three runs are in
 [SPHarness/docs/rules.md](rules.md), "The quality gate".
