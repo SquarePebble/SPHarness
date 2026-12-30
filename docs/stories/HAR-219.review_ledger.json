@@ -61,6 +61,28 @@
         "F-009": "resolved",
         "F-010": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "49a9aab218a969e32b1e7e56644cae187b8c54a9",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-016": "new",
+        "F-017": "new",
+        "F-011": "resolved",
+        "F-013": "resolved",
+        "F-015": "resolved"
+      }
     }
   ],
   "findings": [
@@ -474,7 +496,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -489,6 +511,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:1044"
         }
       ]
     },
@@ -542,7 +570,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -557,6 +585,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/task_names.py:261"
         }
       ]
     },
@@ -610,7 +644,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -625,6 +659,80 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/phases.py:218"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/phases.py:218",
+      "title": "`_OPTION` / `same_question` — unhandled: a letter, a space, then a colon (`A : Oui`)",
+      "note": "Raised, as F-015 was graded for the same effect: an answer could reach the phase for options that the user never saw, against AC-10. Not must-fix: it needs options written in another form than led-phase.md's. The forms that F-015 named are handled now; only the space before the colon is left. Fix: accept spaces before the colon, as before the dash, with a case in the test.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/phases.py:218",
+      "reproduces_when": "a phase that writes in French puts `Why asked:` right above options written `A : Oui` / `B : Non`, then asks again with one option's text changed and the same recommendation: the two texts count as the same question, and an answer not sent yet is kept",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_ledger.py:1044",
+      "title": "`_question_card` — unhandled: a `does` that opens directly with a list",
+      "note": "True, but harmless: a stray dash before the first item. Every lost item is still shown, under its own option, and none reads as a further option, which was the defect of F-011.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:1044",
+      "reproduces_when": "the orchestrator records, for the option that abandons, a `does` that is only a list, `- the branch\\n- the pull request`: the message gives `- **A. Abandon it** — - the branch`, then `  - the pull request`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
