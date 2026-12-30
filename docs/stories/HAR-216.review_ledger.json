@@ -72,6 +72,34 @@
         "F-013": "resolved",
         "F-014": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "1ee59ef121e8e982e5f2a599b02829378cae324f",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-022": "new",
+        "F-023": "new",
+        "F-024": "new",
+        "F-025": "new",
+        "F-026": "new",
+        "F-027": "new",
+        "F-016": "resolved",
+        "F-017": "resolved",
+        "F-018": "resolved",
+        "F-019": "resolved",
+        "F-020": "resolved"
+      }
     }
   ],
   "findings": [
@@ -685,7 +713,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -700,6 +728,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1462"
         }
       ]
     },
@@ -719,7 +753,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -734,6 +768,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1095"
         }
       ]
     },
@@ -753,7 +793,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -768,6 +808,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1720"
         }
       ]
     },
@@ -787,7 +833,7 @@
       "grave_if_true": true,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -802,6 +848,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: read the base again after a refusal, and start over if it moved — the user's decision D11, the finish starts over as often as the base moves, and the contract, waiting when the base moved"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1819"
         }
       ]
     },
@@ -821,7 +873,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -836,6 +888,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1622"
         }
       ]
     },
@@ -870,6 +928,210 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/harness_submodule.py:301",
+      "title": "`others_follow` — unhandled: a filled submodule that holds the user's own commit",
+      "note": "Raised: work is lost without a word, after a killed run, which the story handles (AC-12: a commit made on top of it is never dropped). _finish calls _undo_merge before pr_ready reads the status, so the docstring's \"git's status said so\" is false there; the finish then goes on and removes the worktree with the submodule's repository. Choice: before the worktree moves, refuse when a submodule that would be moved holds commits on no branch of its origin, the recorded commits (left and reached) aside, as update() does for SPHarness/; the message names the submodule and the commit. Set aside: undoing the merge and leaving that submodule where it is, to be blocked later as local work, which `ignore = all` in .gitmodules would hide.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_submodule.py:319",
+      "reproduces_when": "a finish is killed during its gate with the merge of the base in the worktree, the user commits inside the project's submodule `my lib`, then runs the finish again: the undo runs before any status is read and detaches `my lib` from that commit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/harness_submodule.py:281",
+      "title": "`others` / `others_follow`, called from `_move` — unhandled: the base removes a filled submodule, or moves it to another path, and the finish then ends in `error` each time",
+      "note": "Raised, as F-016, whose failure it repeats for a submodule that is removed: git leaves the directory, `git add -A` records it again, and the record never matches the merge. Every finish ends in error after a whole green gate, with no cause named. Choice: after the forward move, remove the directory of a submodule that the new commit no longer records when it holds no work, and fill it again when the merge is undone; when it holds work, stop before the gate and name the directory. Set aside: always stopping before the gate, since once the merge is undone the user has nothing to remove and the next run stops again.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/gate_record.py:66",
+      "reproduces_when": "the project has a second submodule filled in the task's worktree, a commit on the base deletes it or renames its path after the task forked, then the task is finished",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/finish_task.py:1622",
+      "title": "`_push` / `_undo_merge` — unhandled: the push fails and GitHub cannot be read just after, so the report contradicts itself or is false about whether the merge arrived",
+      "note": "Raised: the contract says that the message of an error tells whether a merge of the base was pushed, and here it says \"Nothing was merged or pushed\" when that is false or not known. Only the message is wrong: F-020's fix holds, the next run recovers the state. Fix: build that sentence after _undo_merge, and say that it is not known when GitHub could not be read, in _push, _checked and _finish (line 1837).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1630",
+      "reproduces_when": "the network drops during git push after GitHub took the commit, and is still down when _push reads the branch",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_submodule.py:323",
+      "title": "`others_follow` ends with `git submodule --quiet update --init --recursive -- <paths>`: with `--init`, git also initialises and clones the nested submodules that the project left empty",
+      "note": "Traced: worktree-setup.sh (lines 265-266), which the docstring cites, runs `submodule init` on the listed paths alone, then `submodule update --recursive` without --init. Do the same here. As it is, a nested submodule that cannot be cloned makes every finish end in error, and one that can be stays in the worktree after the undo. The story says that only the filled ones follow.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_submodule.py:323",
+      "reproduces_when": "the worktree has the submodule `lib` filled, `lib` has a nested submodule left empty (private or heavy), a commit on the base moves `lib`, then the task is finished",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1724",
+      "title": "After the merge, the main checkout's other submodules do not follow, though the worktree's now do, so the gate on the base is skipped for a wrong reason",
+      "note": "The Warning itself is what the story plans, and nothing is lost; its reason and its advice are wrong: \"files that are not committed\", \"without them\", for a submodule that is only behind. Choice: the Warning names the submodules that are not at their recorded commit and gives the git submodule update command before the gate's. Set aside: having the finish update the project's own submodules in the main checkout, a new behaviour in the user's checkout that the story does not ask for.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1770",
+      "reproduces_when": "the main checkout has `lib` filled, the project's after-merge step updates no submodule, a commit slips in between the last reading and the merge, and that commit or the PR moves `lib`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_submodule.py:324",
+      "title": "`others_follow` — unhandled: the base changed the submodule's address in `.gitmodules` along with its commit",
+      "note": "Raised: the error is what the contract says, but the command that it gives cannot work, so every finish stops there until the user finds the way out alone. worktree-setup.sh already handles this case (_sph_say_new_address, line 280). Fix: when the address in .gitmodules differs from the one of the filled copy, the message also gives git -C <path> remote set-url origin <new address>.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_submodule.py:324",
+      "reproduces_when": "a submodule is filled in the worktree, and the base moves it to a commit that exists only at its new address in .gitmodules, then the task is finished",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
