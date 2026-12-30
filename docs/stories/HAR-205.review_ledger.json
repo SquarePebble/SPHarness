@@ -75,6 +75,30 @@
         "F-016": "resolved",
         "F-017": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "617989ae63dc96ac67b227d520bce28e9e26660a",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-024": "new",
+        "F-018": "resolved",
+        "F-019": "resolved",
+        "F-020": "resolved",
+        "F-021": "resolved",
+        "F-022": "resolved",
+        "F-023": "resolved"
+      }
     }
   ],
   "findings": [
@@ -762,7 +786,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -777,6 +801,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: say it: one more line tells that the branch was deleted in both places, and that the merged pull request holds all of it"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adoption.py:431"
         }
       ]
     },
@@ -796,7 +826,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -811,6 +841,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adoption.py:391"
         }
       ]
     },
@@ -830,7 +866,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -845,6 +881,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adoption.md:94"
         }
       ]
     },
@@ -864,7 +906,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -879,6 +921,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adoption.md:44"
         }
       ]
     },
@@ -898,7 +946,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -913,6 +961,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adoption.py:334"
         }
       ]
     },
@@ -932,7 +986,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -947,6 +1001,46 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:952"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/adoption.md:94",
+      "title": "[discuss] The new rule for the first push ends in \"On a no, the adoption waits\", which blocks the case that decision 1, \"another base\", exists to solve",
+      "note": "Raised to must-fix: D12 handles another base, which leaves the user's own commits out, but a no at the first push stops the adoption before that choice is offered. The only way on is then to publish those commits. Decision: what happens on that no? Options: (1) the question also offers to start from another base, and the adoption's commits move onto it before the push; this brings the choice of the base, and its move, earlier than D5 and D12 say; (2) the page is shown another way until the base is settled, for example on a temporary branch that holds only the page, cut from what GitHub already has; the order of the decisions stays, but the link is no longer to the adoption's branch, as D3 says; (3) keep the wait, and say that the adoption goes on only once these commits may be published.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adoption.md:97",
+      "reproduces_when": "the line is typed on a local branch that holds commits never pushed, the user wants the tasks to start from `main`, and they answer no to publishing those commits before the read-back: the session waits there and never reaches decision 1",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: none of the three options, the user's own words: \"alors on va être plus simple : pas d'adoption si tout n'est pas clean avant de commencer\". The line refuses to start when the branch holds commits that GitHub lacks; the session never asks about publishing them"
         }
       ]
     }
