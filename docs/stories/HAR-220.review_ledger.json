@@ -119,6 +119,28 @@
         "F-029": "new",
         "F-025": "resolved"
       }
+    },
+    {
+      "n": 5,
+      "head": "39f87f71268dcccc672931c0ff0db7286615cddc",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-030": "new",
+        "F-031": "new",
+        "F-032": "new",
+        "F-033": "new",
+        "F-007": "resolved"
+      }
     }
   ],
   "findings": [
@@ -378,7 +400,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 4,
       "history": [
@@ -405,6 +427,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: the user's answer to the follow-ups: fix it now, in this pull request, no issue filed; git's own check before the update"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:331"
         }
       ],
       "question": {
@@ -1235,6 +1263,142 @@
         },
         {
           "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-030",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/other_submodules.py:331",
+      "title": "`_checkouts`: with `submodule.recurse=true`, the guarded checkout replaces an ignored file of a nested submodule without a word",
+      "note": "Comes with the fix of F-007, which works without this setting. AC-3 promises the stop \"at every depth\", and here a file is lost just after the message said that git would name it. `by_hand` uses the same function, so it is exposed too. Fix: add `--no-recurse-submodules` to the checkout, as `worktree-setup.sh:367` already does; the reviewer tried it and the file is kept.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:331",
+      "reproduces_when": "the user's git config has `submodule.recurse = true`, the base moves `my lib` to a version whose `dep` moves to a commit that tracks `mine.log`, `my lib/dep/mine.log` is an ignored file of the user's, and they run the commands of the message",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-031",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/other_submodules.py:251",
+      "title": "`behind(gone=True)` / `_gone_from`: inside a submodule at another version than the recorded one, a folder that the recorded version still has is listed as gone and deleted",
+      "note": "Comes with the fix of F-027. AC-2 is not met: `dep` keeps its name, path and address, nobody asks whether its version can be had (`_way` sees only the submodules of the version checked out), and the `rm` is given all the same. The message also says, falsely, that the project no longer has it. Fix: leave out of the `gone` list a folder that the holder's recorded version still has, and have `_way` ask for its version as for the others, so that a missing one is named.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:251",
+      "reproduces_when": "the recorded version of `my lib` holds `dep`, but `my lib` is at a version without it, with the `dep` folder that git left there: the base went back to the former version and was merged by hand without the update, or a merge that was filled in was undone with `git reset --hard`; then the finish runs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/other_submodules.py:348",
+      "title": "`_served_again`: `git submodule update --init` stops, after the `rm -rf`, when the repository that served the deleted folder is at another version than the recorded one",
+      "note": "Raised to must-fix: D9 says that this case is fixed here, and AC-9 promises a command that brings the submodule to its recorded version. Here the commands delete `vendor/lib`, then stop on local changes that the user never made, and with a nested `dep` the next finish cannot read the submodules at all. Fix: give the repository its folder back and set its `HEAD` and index to the recorded commit without touching the files, before any checkout, also where a setting such as `update = none` holds git's update back. Not `--force`, which would replace the user's real changes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:348",
+      "reproduces_when": "the base moves `my lib` to `vendor/lib` and to a version that changes a tracked file; the user merges it, runs `git submodule update --init --recursive`, undoes the merge with `git reset --hard <before>`, runs the finish, then the commands that it prints",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-033",
+      "round": 5,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/other_submodules.py:355",
+      "title": "`_delete` deletes the repository that a user's own worktree of a submodule depends on, and the message does not name it",
+      "note": "The commits on the detached `HEAD` of that worktree are lost and never named: the work to save counts only the `HEAD`, the branches and the stashes of the submodule's own folder (`harness_submodule.py:137`). Should-fix, not must-fix: the layout is unusual, and the general warning on the `rm` is given. Choice: before the `rm`, name each worktree linked to a repository that it deletes, with its commits that are on no branch of the origin, as work to save first. Set aside: keep that repository, which would go on asking its former address and block a submodule that must be made afresh.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:355",
+      "reproduces_when": "the user ran `git -C 'my lib' worktree add --detach ../lib-fix` and committed there; the base removes `my lib`, or moves it to `vendor/lib` which is not filled yet; they merge it by hand, run the finish, then the `rm -rf` that it gives",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
