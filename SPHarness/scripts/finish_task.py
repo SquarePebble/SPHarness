@@ -1624,6 +1624,7 @@ def _run_gate(tree: Path, base: str, *options: str) -> _Gate:
                 env={**os.environ, "GITHUB_BASE_REF": base},
                 stdout=file.fileno(),
                 stderr=file.fileno(),
+                grace=processes.CALLER_GRACE,
             ).returncode
         lines = [line for line in said.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
     except (harness_env.Missing, OSError) as exc:

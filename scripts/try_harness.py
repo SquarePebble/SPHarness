@@ -131,8 +131,8 @@ QUIET_GIT = (
     "-c",
     "user.email=try_harness@example.invalid",
 )
-# How long a stopped step has to end before its group is killed, in seconds: more than what it runs gives its own parts.
-GRACE = processes.GRACE + 2
+# How long a stopped step has to end before its group is killed, in seconds.
+GRACE = processes.CALLER_GRACE
 
 
 # What a step that passed says: a word for its line, or that word and its notes.
