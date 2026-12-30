@@ -29,9 +29,11 @@ _limit_s: float | None = None
 
 # The signals that ask a run to stop.
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
-# How long a group that was asked to stop has before it is killed, in seconds: more than ``docker rm --force`` takes,
-# less than the 5 seconds that the callers of ``verify.py`` give it.
-GRACE = 4.0
+# How long a group that was asked to stop has before it is killed, in seconds: more than ``docker rm --force`` takes.
+# What a part gives its own processes is made from it, shorter (``tests_place.py``).
+GRACE = 8.0
+# The same for a run of ``verify.py``, which gives its own part :data:`GRACE`: longer, for it must not be killed first.
+CALLER_GRACE = GRACE + 2
 # What a group that is gone answers; macOS refuses one whose last processes are zombies. Named here, for the formatter
 # writes a list of exceptions as an older Python cannot read it.
 _GONE = (ProcessLookupError, PermissionError)
@@ -100,15 +102,17 @@ def run_group(
     env: Mapping[str, str] | None = None,
     stdout: int | None = None,
     stderr: int | None = None,
+    grace: float | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     """Run ``cmd`` as the leader of a group of its own, and return once it has ended, whatever its exit code.
 
     A signal of :data:`SIGNALS` that this process receives meanwhile is passed on to the whole group: a shell alone
-    would leave what it started running. The group has :data:`GRACE` seconds to end, then it is killed, and
-    :class:`Stopped` is raised. A ``SIGKILL`` of this process cannot be passed on: the group then goes on to its end.
-    To be called from the main thread, as every handler of signals is set. Raises ``OSError`` when ``cmd`` cannot be
-    started.
+    would leave what it started running. The group has ``grace`` seconds to end, by default :data:`GRACE`, then it is
+    killed, and :class:`Stopped` is raised. A ``SIGKILL`` of this process cannot be passed on: the group then goes on
+    to its end. To be called from the main thread, as every handler of signals is set. Raises ``OSError`` when ``cmd``
+    cannot be started.
     """
+    limit = GRACE if grace is None else grace
     received: list[int] = []
     process: subprocess.Popen[bytes] | None = None
     timer: threading.Timer | None = None
@@ -120,7 +124,7 @@ def run_group(
             return
         signal_group(process.pid, signum)
         if timer is None:
-            timer = threading.Timer(GRACE, signal_group, (process.pid, signal.SIGKILL))
+            timer = threading.Timer(limit, signal_group, (process.pid, signal.SIGKILL))
             timer.daemon = True
             timer.start()
 
@@ -132,7 +136,7 @@ def run_group(
         code = process.wait()
         if received:
             # The leader may end before what it started.
-            if not _group_ended(process.pid, GRACE):
+            if not _group_ended(process.pid, limit):
                 signal_group(process.pid, signal.SIGKILL)
             if timer is not None:
                 timer.cancel()

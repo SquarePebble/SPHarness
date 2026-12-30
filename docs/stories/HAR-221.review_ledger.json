@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "88291d21eb9b06388af1996cbd59a1f08dbdd28b",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "41e0b454e8aa45a163df22e84e463a291b6242a0",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-003": "new",
+        "F-004": "new",
+        "F-001": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/processes.py:33",
+      "title": "[discuss] Pre-existing: Altitude: the finish gives `verify.py` exactly `GRACE`, not a longer delay, so it can kill `verify.py` before `verify.py` kills its part, and the new comment says otherwise",
+      "note": "Deeper fix: processes.py:97, `run_group` always uses `GRACE`. The finish starts verify.py through it (finish_task.py:1621) and verify.py starts its part through it too (verify.py:367), so both wait 8 s and the finish's timer starts first. It can kill verify.py before verify.py kills its part. That part is in its own session, so it stays running in the worktree while the finish undoes its merge, and the line `[verify] stopped by <signal>` is lost. The equal delays were there before this PR (4 s and 4 s), but the comment it rewrites says that a caller gives longer. To decide: A, fix it here: a `grace` parameter on `run_group` (default `GRACE`), used by its timer and its last wait, and the finish passes `processes.GRACE + 2`, so a finish that is stopped waits 10 s at most for the gate; B, leave the behaviour for a follow-up issue, and only correct the comment here so that it does not claim an order that the finish does not follow.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1621",
+      "reproduces_when": "finish_task.py gets SIGINT, SIGTERM or SIGHUP during its local gate, while the part that runs (a project's verify.sh or its test runner) ignores the signal or takes more than 8 seconds to end",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix it here (the user, by the orchestrator: \"Le corriger ici\"): the finish waits longer for the gate than the gate gives its own parts, 10 seconds against 8, made from the same number, with one test."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1627"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_tests_place.py:220",
+      "title": "Hypothetical: in `test_a_run_that_is_stopped_lets_pytest_end`, `there` could appear before the parent's `Popen` returns",
+      "note": "Hypothetical: the stand-in's Python would have to start and make its file before the parent comes back from `Popen`; the story's 4,800 runs under load with no limit reached never showed it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-221.story.md:159",
+      "title": "The recorded red of D7's test leaves out the runner's summary line, and does not say that the run was made before the fix",
+      "note": "Only the form of the record: bug-product.md asks for the `FAILED …` line as printed, and the note gives only the `E` line. That line already shows the diagnosed reason, the gate killed before its last line, so nothing is lost.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_finish_task.py:917",
+      "title": "`test_a_finish_that_is_stopped_lets_the_gate_kill_its_part` — unhandled: a machine so loaded that the stand-in takes more than 10 seconds to end",
+      "note": "Hypothetical: the stand-in would need more than 8.5 seconds beyond its own 1.5-second sleep. The slowest of the story's 3,600 runs with no limit reached, ten at once on an overloaded machine, took 7.8 seconds with a 0.5-second sleep, about 7.3 seconds of delay.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
