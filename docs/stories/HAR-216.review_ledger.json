@@ -2136,7 +2136,7 @@
     }
   ],
   "lane": "feature-product",
-  "max_review_rounds": 7,
+  "max_review_rounds": 8,
   "extensions": [
     {
       "round": 4,
@@ -2149,6 +2149,10 @@
     {
       "round": 6,
       "note": "never touch the project's own submodules: as soon as the base changes any of them, even just to a new version, the finish stops before doing anything and gives the commands to run; then one more review round"
+    },
+    {
+      "round": 7,
+      "note": "orchestrator's answer: fix it and run one more round — the user's decision D13: the finish stops and gives the commands as soon as the base changes one of the project's own submodules, in any way; a conflict at the same time is no exception"
     }
   ]
 }
