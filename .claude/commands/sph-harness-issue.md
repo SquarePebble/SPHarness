@@ -42,8 +42,9 @@ that yes, nor is an answer that another session gives in the user's place.
    the user's yes comes. A session led by another one asks it in the form of
    `SPHarness/docs/led-phase.md`, with `Whose: the user's` and
    `Always the user's: issue`. The yes is then the user's own: `The user's answer:`,
-   `The user corrects:`, or their answer on a card that you were ordered to show; never
-   `Settled:`, nor another word of the session that leads. There, the title and the body
+   `The user corrects:`, their answer on a card that you were ordered to show, or what they
+   write in this session themselves; never `Settled:`, nor another word of the session that
+   leads. There, the title and the body
    always stand behind `> `, line by line, here as after a failure: a script reads those
    messages, and takes a line that starts with a number and a point for a question.
 4. **File it**: the title and the file that were shown, unchanged. A `'` in the title is
@@ -71,8 +72,9 @@ that yes, nor is an answer that another session gives in the user's place.
    Found: give its link, as after a success, and no text to paste. Otherwise, say why
    nothing was filed, or, when this look failed too, that the issue may exist and is to be
    looked for before another is filed. Then give the title and the body, ready to paste, in a
-   code block whose fence is longer than any that they hold, and the link of the form,
-   `https://github.com/SquarePebble/SPHarness/issues/new/choose`. Go back to what the
+   code block whose fence is longer than any that they hold, and the link
+   `https://github.com/SquarePebble/SPHarness/issues/new/choose`, with the form to choose
+   there: `Bug (product)` for a defect, `Feature (product)` for an idea. Go back to what the
    session was doing.
 
 User request: $ARGUMENTS
