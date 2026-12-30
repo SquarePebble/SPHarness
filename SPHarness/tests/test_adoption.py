@@ -325,6 +325,11 @@ def _base_ahead(adopting: Adopting) -> None:
     adopting.git("branch", "-f", SAMPLE_BASE, adopting.git("commit-tree", tree, "-p", SAMPLE_BASE, "-m", "mine alone"))
 
 
+def _base_diverged(adopting: Adopting) -> None:
+    _base_ahead(adopting)
+    adopting.adoption.sample.push_from_elsewhere({"theirs.txt": "theirs\n"}, SAMPLE_BASE)
+
+
 def _squash_alone(adopting: Adopting) -> None:
     adopting.github.merge_methods = ["squash"]
 
@@ -357,6 +362,7 @@ def _closed(adopting: Adopting) -> None:
         (_refused, "blocked", "GitHub refused it"),
         (_queued, "waiting", "merge queue"),
         (_base_ahead, "blocked", "mine alone"),
+        (_base_diverged, "blocked", "someone else's"),
         (_squash_alone, "method", "later task"),
         (_another_base, "blocked", "other"),
         (_adopted_meanwhile, "blocked", "already holds the harness"),
@@ -369,6 +375,9 @@ def test_the_finish_merges_nothing(filled: Adopting, change: Callable[[Adopting]
     before = filled.untouched()
     answer = filled.finish(status)
     assert why in answer["message"] and answer["merged"] is False
+    if change is _base_diverged:
+        # GitHub would refuse a push.
+        assert "mine alone" in answer["message"] and "push" not in answer["message"].lower()
     assert filled.untouched() == before
     expected = {
         _another_head: {"head": refs_of(filled.origin)[BRANCH]},

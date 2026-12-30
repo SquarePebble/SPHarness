@@ -266,11 +266,16 @@ def _fetched(root: Path, base: str) -> str:
     return ref
 
 
+def _between(root: Path, start: str, end: str) -> list[str]:
+    """The commits of ``end`` that ``start`` lacks, each by its short hash and its subject."""
+    return _git(root, "log", "--no-show-signature", "--format=%h %s", f"{start}..{end}").splitlines()
+
+
 def _ahead(root: Path, base: str, ref: str) -> list[str]:
     """The commits of the local ``base`` that ``ref`` lacks, each by its short hash and its subject."""
     if utils.git_in(root, "show-ref", "--verify", "--quiet", f"refs/heads/{base}").returncode != 0:
         return []
-    return _git(root, "log", "--no-show-signature", "--format=%h %s", f"{ref}..refs/heads/{base}").splitlines()
+    return _between(root, ref, f"refs/heads/{base}")
 
 
 def _shown(lines: Sequence[str]) -> str:
@@ -324,10 +329,19 @@ def _merge(root: Path, pr: dict[str, Any], head: str, method: str) -> dict[str, 
         raise Stop("blocked", f"Nothing is merged: {base} already holds the harness, so the project is adopted.")
     ahead = _ahead(root, base, ref)
     if ahead:
+        behind = _between(root, f"refs/heads/{base}", ref)
+        way = "Push them, or move them to another branch."
+        if behind:
+            # GitHub would refuse a push, and how the two sides are brought together is the project's choice.
+            way = (
+                f"{base} on GitHub has {len(behind)} commit(s) that the local one lacks ({_shown(behind)}). Bring the two "
+                f"sides together the way the project does, until GitHub has the commits of the local {base}, or move those "
+                "to another branch."
+            )
         raise Stop(
             "blocked",
             f"Nothing is merged: {len(ahead)} commit(s) of the local {base} are not on GitHub ({_shown(ahead)}), and the "
-            f"main checkout could not go back to it. Push them, or move them to another branch.",
+            f"main checkout could not go back to it. {way}",
         )
     _check_method(root, method)
     outcome, verdict, refused = pr_ready.merge_once_green(
