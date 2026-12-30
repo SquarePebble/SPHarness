@@ -20,7 +20,6 @@ import json
 import os
 import runpy
 import shlex
-import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Mapping
@@ -402,6 +401,9 @@ def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
     monkeypatch.setattr(finish_task.processes, "run_group", gates)
     env = Env(world=world, gh=github, pr=pr, runner=fake, clock=clock, wall=wall, module=finish_task, gates=gates)
     env.issue.labels = ["kind:feature", "target:factory"]
+    # A finish runs on a developer's machine, even when CI runs these tests.
+    for name in ("CI", "GITHUB_ACTIONS"):
+        monkeypatch.delenv(name, raising=False)
     # No test removes a real session, and none runs as the session that runs the tests.
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     # The records and the guard's files stay inside the throwaway repository's directory.
@@ -1136,85 +1138,88 @@ def _the_base_changes_the_library(env: Env, library: HarnessOrigin, how: str) ->
     return expected
 
 
+def _found(env: Env, expected: dict[str, str | None]) -> dict[str, str | None]:
+    """What the worktree holds in the place of ``expected``."""
+    work = env.world.work
+    return {name: (work / name).read_text() if (work / name).is_file() else None for name in expected}
+
+
+def test_a_submodule_follows_the_merge_and_its_undoing(env: Env, capsys) -> None:
+    """The base takes another version of one that the worktree has filled: the gate checks what will land, and a red one
+    leaves the worktree as it was, each ignored file included."""
+    expected = _the_base_changes_the_library(env, _with_a_library(env), "another version")
+    before, files, seen = _state_of(env), _every_file(env), []
+    env.gates.during, env.gates.codes = lambda: seen.append(_found(env, expected)), [1]
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and "git submodule update --init --recursive -- 'my lib'" in out["message"]
+    assert seen == [expected]
+    assert _state_of(env) == before and _every_file(env) == files
+    assert finish(env, capsys)["status"] == "done"
+
+
 @pytest.mark.parametrize(
     "how",
     [
-        *("another version", "a version without its own submodule", "removed", "renamed", "a fork at its place"),
+        *("a version without its own submodule", "removed", "renamed", "a fork at its place"),
         "plain files at its place",
     ],
 )
-def test_the_projects_other_submodules_follow_the_merge_and_its_undoing(env: Env, capsys, how: str) -> None:
-    """Whatever the base does to one that the worktree has filled: the gate checks what will land, a red one leaves the
-    worktree as it was, each ignored file included, and the commands that it gives lead to the same content."""
-    import gate_record  # type: ignore[import-not-found]
-
+def test_a_submodule_that_loses_its_place_stops_the_finish_before_it_touches_anything(
+    env: Env, capsys, how: str
+) -> None:
+    """Its folder holds files that only this worktree has. The message names it, and its commands do the merge by hand:
+    the next run goes through."""
     expected = _the_base_changes_the_library(env, _with_a_library(env), how)
-    work, before, files, seen = env.world.work, _state_of(env), _every_file(env), []
+    expected.pop("vendor/lib/mine.log", None)  # by hand, its folder is a new one
+    work, before, files = env.world.work, _state_of(env), _every_file(env)
+    for _ in range(2):
+        out = finish(env, capsys)
+        assert (out["status"], out["failed"], env.gates.runs) == ("blocked", [], [])
+        named = f"{LIBRARY}/dep" if how.startswith("a version") else LIBRARY
+        assert f"({named})" in out["message"] and "Work to save" not in out["message"]
+        assert _state_of(env) == before and _every_file(env) == files
+    assert_untouched(env)
 
-    def look() -> None:
-        found = {name: (work / name).read_text() if (work / name).is_file() else None for name in expected}
-        seen.append((found, gate_record.of_tree(work)))
-
-    env.gates.during, env.gates.codes = look, [1]
+    commands = out["message"].partition("In the implement session: ")[2].partition(", then python")[0]
+    subprocess.run(["bash", "-ec", commands], cwd=work, check=True, capture_output=True)
+    assert _found(env, expected) == expected
+    assert env.world.git("status", "--porcelain", cwd=work) == ""
+    passed(work)
+    env.world.git("push", "-q", "origin", BRANCH, cwd=work)
     out = finish(env, capsys)
-    assert out["status"] == "blocked" and "local gate is red" in out["message"], out
-    assert seen[0][0] == expected
-    assert _state_of(env) == before
-    assert _every_file(env) == files
+    assert out["status"] == "done" and env.gates.runs == [], out
 
-    root = env.world.root / "by hand"
-    commands = out["message"].partition("in the implement session: ")[2].partition(", then python")[0]
-    env.world.git("clone", "-q", str(env.world.origin), str(root))
-    env.world.git("checkout", "-q", BRANCH, cwd=root)
-    env.world.git("submodule", "--quiet", "update", "--init", "--recursive", cwd=root)
-    subprocess.run(["bash", "-ec", commands], cwd=root, check=True, capture_output=True)
-    assert gate_record.of_tree(root) == seen[0][1]
 
+@pytest.mark.parametrize("work", ["a file", "a commit", "a commit beneath"])
+def test_the_work_of_a_submodule_that_loses_its_place_is_named(env: Env, capsys, work: str) -> None:
+    """Before the command that deletes its folder, though a setting hides it from git's status."""
+    library = _with_a_library(env)
+    env.world.git("config", f"submodule.{LIBRARY}.ignore", "all")
+    _the_base_changes_the_library(env, library, "removed")
+    inside = env.world.work / LIBRARY / ("dep" if work == "a commit beneath" else "")
+    write_files(inside, {"mine.txt": "mine\n"})
+    if work != "a file":
+        library.git("add", "mine.txt", cwd=inside)
+        library.git("commit", "-q", "-m", "mine", cwd=inside)
+    if work == "a commit beneath":
+        library.git("commit", "-q", "-a", "-m", "take it", cwd=inside.parent)
+        library.git("push", "-q", "origin", "HEAD:refs/heads/mine", cwd=inside.parent)
     out = finish(env, capsys)
-    assert out["status"] == "done", out
-    assert len(env.gates.runs) == 2
+    assert out["status"] == "blocked" and env.gates.runs == []
+    [line] = [line for line in out["message"].splitlines() if line.startswith("Work to save first")]
+    assert str(inside).rstrip("/") in line and ("1 file(s)" if work == "a file" else "1 commit(s)") in line
+    assert out["message"].index(line) < out["message"].index("rm -rf")
+    assert (inside / "mine.txt").is_file()
 
 
-@pytest.mark.parametrize("how", ["a version without its own submodule", "renamed"])
-def test_a_folder_whose_move_was_cut_comes_back(tmp_path: Path, capsys, how: str) -> None:
-    """A run killed just before or just after each move of a submodule's folder: the next one leaves every file, the
-    ignored ones included, and the link to git as they were."""
-
-    class Killed(BaseException):
-        pass
-
-    move, cuts = shutil.move, 0
-    while True:
-        root = tmp_path / str(cuts)
-        root.mkdir()
-        with pytest.MonkeyPatch.context() as patch:
-            env = make_env(make_world(root, patch), patch)
-            _the_base_changes_the_library(env, _with_a_library(env), how)
-            before, files, left = _state_of(env), _every_file(env), [cuts]
-
-            def step(left: list[int] = left) -> None:
-                left[0] -= 1
-                if left[0] < 0:
-                    raise Killed
-
-            def cut(source: Path, to: Path, step: Callable[[], None] = step) -> None:
-                step()
-                move(source, to)
-                step()
-
-            env.gates.codes = [1, 1]
-            with patch.context() as killing:
-                killing.setattr(shutil, "move", cut)
-                try:
-                    env.module.main(["--work-dir", str(env.world.work)])
-                except Killed:
-                    capsys.readouterr()
-                else:
-                    break
-            assert finish(env, capsys)["status"] == "blocked"
-            assert _every_file(env) == files and _state_of(env) == before, cuts
-        cuts += 1
-    assert cuts >= 4  # there and back
+def test_a_worktree_behind_a_pr_that_moves_a_submodule_away_is_not_touched(env: Env, capsys) -> None:
+    """The PR's own commit, pushed from another computer."""
+    _with_a_library(env)
+    commit_on(env.world.origin, BRANCH, {LIBRARY: None, ".gitmodules": None, "theirs.txt": "theirs\n"})
+    before, files = env.world.git("rev-parse", "HEAD", cwd=env.world.work), _every_file(env)
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and f"git merge --ff-only origin/{BRANCH}" in out["message"]
+    assert env.world.git("rev-parse", "HEAD", cwd=env.world.work) == before and _every_file(env) == files
 
 
 def test_a_file_that_the_gate_leaves_in_a_submodule_does_not_hold_the_undoing(env: Env, capsys) -> None:
@@ -1229,19 +1234,6 @@ def test_a_file_that_the_gate_leaves_in_a_submodule_does_not_hold_the_undoing(en
     assert out["status"] == "blocked" and "could not be undone" not in out["message"]
     assert env.world.git("rev-parse", "HEAD", cwd=env.world.work) == head and _library_at(env) == old
     assert (env.world.work / LIBRARY / "report.txt").is_file()
-
-
-def test_a_submodule_with_work_that_the_base_takes_away_stops_the_finish(env: Env, capsys) -> None:
-    """Hidden from git's status by a setting, and named before any gate runs."""
-    _with_a_library(env)
-    env.world.git("config", f"submodule.{LIBRARY}.ignore", "all")
-    write_files(env.world.work, {f"{LIBRARY}/mine.txt": "mine\n"})
-    commit_on(env.world.origin, SAMPLE_BASE, {LIBRARY: None, ".gitmodules": None})
-    head = env.world.branch_head()
-    out = finish(env, capsys)
-    assert out["status"] == "error" and LIBRARY in out["message"] and env.gates.runs == []
-    assert (env.world.work / LIBRARY / "mine.txt").is_file()
-    assert env.world.git("rev-parse", "HEAD", cwd=env.world.work) == head == env.world.branch_head()
 
 
 def test_a_commit_made_in_a_submodule_after_a_killed_run_is_not_lost(env: Env, capsys) -> None:

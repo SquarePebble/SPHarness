@@ -424,11 +424,12 @@ commit that was read.
 - A merge of the base moves the recorded commit, not the files. The finish
   brings the worktree's `SPHarness/` to that commit after its own merge, and back
   when it undoes it. The project's other submodules that are filled there follow
-  too, and those that they hold (`SPHarness/scripts/other_submodules.py`): the folder
-  of one that the base removed, renamed or replaced is set aside whole, the files that
-  git ignores included, and comes back when the merge is undone; else it goes with the
-  worktree. When one of them holds work, files not committed or commits on no branch
-  of its origin, nothing moves, and the message names it. For `SPHarness/`, the
+  too, with those that they hold (`SPHarness/scripts/other_submodules.py`), when they
+  only change version; when one of them holds work, files not committed or commits on
+  no branch of its origin, nothing moves, and the message names it. When the base
+  removed, renamed or replaced one, its folder holds files that only this worktree
+  has: the finish is `blocked` before it touches anything, and gives the commands that
+  merge the base by hand; the next finish goes through. For `SPHarness/`, the
   advice on a conflict, and on a worktree left so, names that command.
 
 ---

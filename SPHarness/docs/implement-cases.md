@@ -135,7 +135,11 @@ acts on `blocked` as its own prompt says):
   its verdict, the file of its whole output and, when the base had been merged for it,
   the commands that merge it here: the finish undid its own merge. Run them, see the
   failure with `verify.py --commit`, fix it, commit and push, then run `next-round`
-  and do its action too, for the fix is new code. Then
+  and do its action too, for the fix is new code. **A submodule of the project that the
+  base removed, renamed or replaced** is merged by hand too, with the commands of the
+  message, one of which deletes its folder: save the work that the message names, and
+  show the user what else is lost, the files that git ignores there, before you run it.
+  Then
   ask "Finish the task?" again. A changed base has its own steps, below, and so does a finish with
   nothing to merge.
 - **`question`** — ask the user its `message`, with the `answers` as the
