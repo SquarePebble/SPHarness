@@ -1272,16 +1272,21 @@ def _others_off_record(task: Task) -> list[str]:
         f"- {path} is in conflict: decide which version to keep, as for any conflict, then bring its folder in line with it"
         for path in other_submodules.in_conflict(tree)
     ]
-    left = other_submodules.behind(tree)
+    left = other_submodules.behind(tree, gone=True)
     if not left:
         return lines
     for path, folder, itself, _ in left:
-        if folder != path:
+        if path is None:
+            what = (
+                "is the folder of a submodule that the project no longer has there, and is no local file to commit: a "
+                "merge leaves it where it was"
+            )
+        elif folder != path:
             what = f"was moved to {path}, and its folder is no local file to commit: a merge leaves it where it was"
         elif itself:
             what = (
                 "is not at the version that the project records, and is no local file to commit: a merge leaves its "
-                f"folder as it was. Only when this task moves it: git add -- {shlex.quote(path)}, which records the "
+                f"folder as it was. Only when this task moves it: git add -f -- {shlex.quote(path)}, which records the "
                 "version that is there in its place"
             )
         else:
@@ -1553,13 +1558,16 @@ def _submodules_changed(task: Task, base: str, head: str, *, lead: str = "") -> 
     which a ``git add -A`` would record again."""
     try:
         done = other_submodules.done_by(task.work_dir, head, _fetched_base(task, base))
-        work = _work_of(task, done)
     except (Stop, harness_submodule.GitError) as exc:
         return [
             f"{lead}Whether {base} also changed a submodule of the project could not be read ({exc}): look before a commit."
         ]
     if not done:
         return []
+    try:
+        work = _work_of(task, done)
+    except harness_submodule.GitError as exc:
+        work = [f"The work that their folders hold could not be read ({exc}): look before you delete one."]
     return [
         f"{lead}{base} also changed submodules of the project, which the finish never touches:",
         *(f"  - {each}" for each in done.values()),
