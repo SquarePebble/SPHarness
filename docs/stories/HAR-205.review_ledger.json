@@ -1,0 +1,1341 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "e37770d4b36ab9dd5a68cb708fac8e128965d4da",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "0bae84923929242bb1d980bd63a1d5903b94c4ed",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-017": "duplicate"
+      }
+    },
+    {
+      "n": 3,
+      "head": "617989ae63dc96ac67b227d520bce28e9e26660a",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-024": "new",
+        "F-018": "resolved",
+        "F-019": "resolved",
+        "F-020": "resolved",
+        "F-021": "resolved",
+        "F-022": "resolved",
+        "F-023": "resolved"
+      }
+    },
+    {
+      "n": 4,
+      "head": "fc7ebada42a509d6f56f7736e7c0d5dc3f0feda8",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-025": "new",
+        "F-026": "new",
+        "F-024": "resolved"
+      }
+    },
+    {
+      "n": 5,
+      "head": "957bb5e93047d733ed967569d96c290e4a55e883",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-027": "new",
+        "F-028": "new",
+        "F-025": "resolved"
+      }
+    },
+    {
+      "n": 6,
+      "head": "c712c356ba960c542d448afa47688b8e3d030327",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-029": "new",
+        "F-027": "resolved"
+      }
+    },
+    {
+      "n": 7,
+      "head": "d1552d6ea8b9ff930b1347404991bff22399ce0c",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {}
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adoption.py:379",
+      "title": "`_to_base` creates a missing local base with no upstream, so the next `git pull` and every `/sph-release` fail",
+      "note": "The fetch into refs/heads/<base> creates the branch with no upstream, so the switch that follows sets no tracking. Another base is a case that D12 handles, and `release.prepare` runs a plain `git pull`. Set the upstream to origin/<base> when the branch has none.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adoption.py:379",
+      "reproduces_when": "decision 1 picks another base, such as `develop`, that is on GitHub and was never checked out in this clone; `finish` answers `done`, then `git pull` or `/sph-release` (release.py:257) runs on it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adoption.py:383"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/install.md:189",
+      "title": "\"Remove the harness\", step 4: the ranged revert stops at the first conflict, and the commits before it are never reverted",
+      "note": "Raised to must-fix: the contract asks for the revert of all the commits of a rebase, and foresees files changed since. The page says nothing of the commits that remain after a stop, so the pull request would still hold most of the adoption. Say how to go on until the last commit, and check that SPHarness is gone from the index.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/install.md:192",
+      "reproduces_when": "the adoption was merged by rebase with one commit per decision, a later task changed a file that one of its last commits wrote (docs/project/context.md, AGENTS.md), and the reader resolves that file, then commits as step 5 says",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/install.md:185"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/install.md:213",
+      "title": "\"Remove the harness\", step 6: in zsh, a glob that matches nothing aborts the whole `rm`, so the rendered agents stay",
+      "note": "Raised to must-fix: this is the default shell of macOS, and the main checkout often has no such cache. The rendered agents, which the contract says to remove, then stay, and git no longer ignores them. The test runs the block with `sh`, so it cannot see this.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/install.md:213",
+      "reproduces_when": "step 6 is run in zsh, the default shell of macOS, on a main checkout that has rendered agents and no `.lane_check_cache*` file",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/install.md:213"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adoption.py:211",
+      "title": "`inventory` answers `adopted` on a detached HEAD, as in a rebase that stopped",
+      "note": "An empty branch name counts as another branch. It needs both a conflict and a session started again in the middle of the rebase, and `finish` merges nothing there. The contract's `elsewhere` fits a detached HEAD: name the rebase to finish or to abort, and add a line on conflicts to decision 1.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adoption.py:211",
+      "reproduces_when": "the `git rebase --onto` of decision 1 stops on a conflict after the commit \"Add the harness\", and `/sph-adopt` is run again there",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adoption.py:211"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/install.md:161",
+      "title": "\"Remove the harness\", step 2: no path for a project whose harness did not come from a pull request of `sph-adoption`",
+      "note": "Choice: step 2 says what to use when no pull request of sph-adoption is found: `<last>` is `<first>` when one commit or merge brought the harness, and what other commits brought is taken out by hand. Set aside: only saying that the section covers the adoptions made by the line, which leaves those projects with no path.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/install.md:161",
+      "reproduces_when": "a project that installed the harness by hand, or before adopt.py existed, follows the section: the second line of step 2 names no commit, step 3 then takes nothing back, and step 4 has no commit to revert",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/install.md:165"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/adoption.md:41",
+      "title": "\"The place in the work\": the merged pull request of an earlier, removed adoption sends the session to the finish and skips \"The decisions\"",
+      "note": "The script counts that merged pull request as none (adoption.py:453), and the page does not. It stays should-fix because the story does not promise a second adoption after a removal. The page should go on to \"The decisions\" when `finish` finds no pull request that counts.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adoption.md:42",
+      "reproduces_when": "a project that removed the harness adopts it again, and a new session runs /sph-adopt after the principles are written and before the new pull request exists",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adoption.md:46"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/adoption.md:170",
+      "title": "Decision 6 shows no rights when `.claude/settings.json` is new: `git diff` prints nothing for an untracked file",
+      "note": "Raised to must-fix: a project with no such file is an ordinary case, and the step that shows the agents' rights before their commit then shows nothing. install.md already says \"or the whole file when it is new\": say it here too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adoption.md:170",
+      "reproduces_when": "a project with no `.claude/settings.json` is adopted: adopt.py leaves the new file untracked (adopt.py:976), and decision 6 is followed as written",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adoption.md:177"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/install.md:195",
+      "title": "[discuss] \"Remove the harness\", step 5 says only \"commit\", and `git add --all` there would commit `SPHarness`, the virtual environment and the local settings",
+      "note": "Choice: the page says to stage only the files that were resolved, by their path, and never `git add --all` once the harness's part of .gitignore is gone. Set aside: cleaning this machine before the commit, because the contract puts those commands in the body of the pull request, for after the merge.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/install.md:204",
+      "reproduces_when": "the revert stops on a file changed since the adoption, and the agent resolves it, then stages with `git add --all`, the only staging command that the section shows, before the commit of step 5",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/install.md:191"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/adoption.md:63",
+      "title": "The list of commands that ask for a permission leaves out `gh run list`",
+      "note": "Lowered: the installed rights cover `gh run view` and not `gh run list`, so the list is incomplete. The effect is one more permission prompt, answered like the others, and nothing is lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/install/claude-settings.json:86",
+      "reproduces_when": "the session runs `gh run list --branch <base>` in decision 4, or on a red check at the finish, and the user has no broader rule of their own",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/adoption.md:33",
+      "title": "[discuss] Principle: on a machine with no `python` command, the page sends the user to the computer",
+      "note": "Principle \"Everything can be followed and decided from a phone\", which forbids \"a step that needs the computer's screen\". The page says of a missing `python`: \"ask them to add one\", which is done at the computer. The principle accepted in D1 covers only the command that opens the session. Options: (1) the fix: the session proposes to add the `python` itself, on a yes answered on the phone; (2) keep the breach: the user adds it at the computer.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adoption.md:33",
+      "reproduces_when": "the machine has `python3` and no `python` in the terminal's path, and the user follows the adoption from their phone",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: the fix: the session says what it would add on the machine, asks, and does it itself on a yes given from the phone"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adoption.md:32"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adoption.py:325",
+      "title": "The core of `_merge` is a second copy of the merge sequence of `epic_docs.merge_documents`",
+      "note": "Duplicates: SPHarness/scripts/epic_docs.py:599-624. Both evaluate at the commit of the yes, merge, evaluate again for a merge queue, then map the verdict to error, merged, changed, waiting or blocked. Only `local_check`, `base`, `method` and the words differ. One function of pr_ready.py can return the outcome, and each caller keeps its own words and its own `again` for a queue.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_docs.py:599",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/pr_ready.py:520"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adoption.py:388",
+      "title": "`_render` is a third copy of the render of the main checkout's agents",
+      "note": "Duplicates: SPHarness/scripts/finish_task.py:694 (`_render_main`) and SPHarness/scripts/release.py:228 (`render_agents_after_pull`). They have the same script path, interpreter, `--work-dir`, directory and reading of the exit code; only what is done with a failure differs. One shared function that returns the reason of a failure, or None, serves the three.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:694",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/utils.py:63"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_adoption.py:477",
+      "title": "`test_the_way_back` runs six whole cycles where four give the same proof",
+      "note": "Cheaper: keep the case after a task and a version for the three kinds of merge, and the case at once for one kind only: four runs in place of six.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/install.md:189",
+      "title": "[discuss] Contract C-Changed `install.md`, \"Remove the harness\": the steps are not in the contract's order",
+      "note": "The contract reverts the adoption first, then removes what later versions brought. The page does the reverse. Two entries of the story disagree here: with the contract's order, the revert meets a harness that has moved since, and the command that removes what a later version brought is already gone, while AC-15 wants the commands to work as printed after such a version. Options: (1) keep the page and correct the order in the contract (recommended: the test proves this order); (2) reorder the page and its test, with the later version's files removed by hand.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/install.md:168",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: keep the page and correct the order in the contract — only this order meets AC-15: with the other, the commands no longer work as printed once a later version of the harness is there, and the tests prove it for the three kinds of merge"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-205.story.md:103"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_adoption.py:368",
+      "title": "AC 5: the return's step that brings `SPHarness/` to the recorded commit is never exercised",
+      "note": "AC-5 says \"a return that failed at any step\", and the update of the submodule is the one step that the test never cuts. By reading, the code handles its failure (adoption.py:438-440), so only the proof is missing.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_adoption.py:368",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_adoption.py:384"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adoption.py:480",
+      "title": "[discuss] AC 2: the `error` status of `inventory` names no next command",
+      "note": "Raised to must-fix: AC-2 asks each other status for a message that names the next command, and `error` gives only the cause. Choice: the message of `inventory` also says to correct the cause, then to run /sph-adopt again, and the test asserts it. Set aside: excepting `error` in the story, which would reword the criterion to fit the code.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adoption.py:485",
+      "reproduces_when": "`.sph/settings.json` is not valid JSON, and `adoption.py inventory` is run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adoption.py:521"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/adoption.md:61",
+      "title": "[discuss] AC 12: the real run, and AC 16 after it, are still owed before the merge, and two pages disagree until then",
+      "note": "Lowered: this is no defect of the diff. The real run and AC-16 are manual checks still to do before the merge, and the story already says that install.md is corrected by what the run shows. Choice: nothing changes now, and the two pages are made to agree after the run. Set aside: correcting one of them now, before anyone has seen a permission prompt answered on the phone.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/install.md:637",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-acceptance-auditor (C-7)"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adoption.py:436",
+      "title": "[discuss] Principle: `finish` deletes the branch `sph-adoption` on GitHub and then here, and its answer never says so",
+      "note": "Principle \"Nothing that matters is merged or lost without the user knowing\", which forbids \"a deletion [...] that the user was not told of\". The finish of an adoption deletes the branch `sph-adoption` on GitHub and on the machine once it is merged, and says only when a branch is kept. Nothing is lost, since the merged pull request holds every commit, and the finish of a task does report its deletions. Options: (1) the fix: the final message says that the branch was deleted in both places, because the merged pull request holds all of it (recommended); (2) keep the breach: the deletion stays unsaid.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adoption.py:436",
+      "reproduces_when": "any `finish` that ends on `done`: the branch is deleted on GitHub and here, and neither the question nor the message says it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: say it: one more line tells that the branch was deleted in both places, and that the merged pull request holds all of it"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adoption.py:431"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adoption.py:383-387",
+      "title": "`_to_base` — unhandled: a single-branch clone whose base is not the cloned branch",
+      "note": "The fix of F-001 works in an ordinary clone; this is a new case of it, in a partial clone. Choice: write `branch.<base>.remote` and `branch.<base>.merge` with `git config`, which works in any clone and keeps the later `git pull` working. Set aside: only reporting the failure in the message, which would leave the base following nothing.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adoption.py:385",
+      "reproduces_when": "a clone made with `--single-branch` or `--depth` on `main`, `dev` chosen as the base, and `origin/dev` fetched by hand without widening the clone's refspec: `finish` merges, switches to `dev`, then stops at the same line on every run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adoption.py:391"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/adoption.md:91-95",
+      "title": "\"The read-back is on GitHub\" — the interview's first push publishes the user's unpushed commits before any question names them",
+      "note": "Raised to must-fix: D12 handles unpushed commits explicitly and wants a yes that names them, but the read-back publishes them first, and that cannot be reliably undone. Before the first push, list the commits under the adoption that GitHub lacks, name them, and push only on a yes. On a no, the adoption waits, as D12 says.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adoption.md:91",
+      "reproduces_when": "the line is typed on a local `main` that is ahead of `origin/main`, then the interview reaches its read-back and runs `git push -u origin sph-adoption`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adoption.md:94"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/adoption.md:43-50",
+      "title": "[discuss] \"The place in the work\" — unhandled: `docs/product/principles.md` existed before the adoption, so it carries no skeleton mark",
+      "note": "Choice: a principles page that was there before the adoption, and that its branch has not changed, starts the interview from that page. D5 puts the interview before every other decision, and the interview's own page already shows in one line each step that the existing text settles. Set aside: showing the page and asking for a single yes, which would skip the interview.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adoption.md:49",
+      "reproduces_when": "a project that already has a `docs/product/principles.md`, its own or kept after a removal of the harness, is adopted: `adopt.py` writes no skeleton there, and the session goes straight to \"The decisions\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adoption.md:44"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adoption.py:334",
+      "title": "The outcome `unchecked` of `merge_once_green` is handled as `error`, so an accepted merge is reported as a failed read with `merged` false",
+      "note": "Running the same command again recovers and nothing is lost, but until then the user is not told that GitHub accepted the merge. Give `unchecked` its own message, as `epic_docs.py` does.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adoption.py:334",
+      "reproduces_when": "`gh pr merge` succeeds, then GitHub cannot be read for the 30 seconds that follow",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adoption.py:334"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:936-939",
+      "title": "`_entry_files` — the new `same_text` return skips the check of capitals (`_other_name`) for two entry files with the same text",
+      "note": "install.md still promises that a name with other capitals is named with what to do. Keep writing in neither file, as the contract asks, and print the rename advice as well. Skipping the shortcut instead would add a line to the other file, and break the check that ties the two.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:938",
+      "reproduces_when": "on macOS, git tracks `claude.md` and `AGENTS.md` (or `agents.md` and `CLAUDE.md`) with the same text after their first line, and `adopt.py` runs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:952"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/adoption.md:94",
+      "title": "[discuss] The new rule for the first push ends in \"On a no, the adoption waits\", which blocks the case that decision 1, \"another base\", exists to solve",
+      "note": "Raised to must-fix: D12 handles another base, which leaves the user's own commits out, but a no at the first push stops the adoption before that choice is offered. The only way on is then to publish those commits. Decision: what happens on that no? Options: (1) the question also offers to start from another base, and the adoption's commits move onto it before the push; this brings the choice of the base, and its move, earlier than D5 and D12 say; (2) the page is shown another way until the base is settled, for example on a temporary branch that holds only the page, cut from what GitHub already has; the order of the decisions stays, but the link is no longer to the adoption's branch, as D3 says; (3) keep the wait, and say that the adoption goes on only once these commits may be published.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adoption.md:97",
+      "reproduces_when": "the line is typed on a local branch that holds commits never pushed, the user wants the tasks to start from `main`, and they answer no to publishing those commits before the read-back: the session waits there and never reaches decision 1",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: none of the three options, the user's own words: \"alors on va être plus simple : pas d'adoption si tout n'est pas clean avant de commencer\". The line refuses to start when the branch holds commits that GitHub lacks; the session never asks about publishing them"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:763"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adopt.py:495",
+      "title": "`_unpushed` judges \"GitHub has them all\" from stale remote-tracking refs: a branch that GitHub has deleted still counts",
+      "note": "Raised to must-fix: the contract compares with the branches of `origin`, fetched, and this path returns before any fetch, so the user's commits are published at the read-back without a word. The refusal of F-024 is there; this is a case that it misses. Choice: always fetch every branch with `--prune` before the only comparison, which also clears the stale refs that make the fetch fail and the base that GitHub no longer has. Set aside: reading the heads with `git ls-remote`, which removes no stale ref of the user's but leaves both of those problems.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:499",
+      "reproduces_when": "the user is on `feature`, whose pull request was squash-merged and whose branch GitHub deleted, in a clone that still has `refs/remotes/origin/feature` (git's default), and types the line: the first `git log` is empty, so the adoption starts with no fetch",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:500"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:509",
+      "title": "`_unpushed` and `_check`: unhandled: the branch has diverged from GitHub, so the printed push cannot work",
+      "note": "The refusal is right and nothing is lost, but the printed push is refused by GitHub, and a `git pull` fails while the line has the harness staged. The commands that undo the line are printed only as a way to give up. When `origin/<branch>` holds commits that the branch lacks, print the order that works: undo the line, `git pull`, `git push`, then type the line again. Once C-1 is fixed, a branch force-pushed from elsewhere ends here too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:510",
+      "reproduces_when": "the local `main` has one commit that is not pushed, a teammate has pushed to `main` since, and the user types the line, then the `git push` that it prints",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adopt.py:500",
+      "title": "[discuss] Principle: the check that runs before the question now deletes references in the user's repository (`--prune` in `_unpushed`) and says nothing about it",
+      "note": "Principle \"Nothing that matters is merged or lost without the user knowing\", which forbids \"a deletion [...] that the user was not told of\". Before its question, the line now deletes this computer's `origin/...` references to branches that GitHub no longer has, and says nothing. Such a reference can be the last thing here that holds a branch's commits. This also happens on a refusal or a no, which both promise that nothing was changed (AC-17). The deletion came with the fix of F-025, whose choice of `--prune` was the verifier's, not the user's. Options: (1) the fix: compare with the branches that GitHub lists now (`git ls-remote --heads origin`), and fetch what is missing without writing or deleting any reference; a branch deleted on GitHub still stops counting, and C-2 is solved too (recommended; the exact commands were not tried yet); (2) keep the breach: the references are deleted without a word.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:500",
+      "reproduces_when": "a branch was deleted on GitHub and this clone still has it only as `origin/<branch>`, or the project fetches pull requests into `refs/remotes/origin/pr/*`; the user types the line, and those references are deleted without a word, even when the run is refused or answered no",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: only read: the check asks GitHub for the list of its branches and compares with that; nothing is deleted or changed on the machine"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:509"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:500",
+      "title": "`_unpushed`: the fetch of every branch is now a precondition of every adoption, so two GitHub branches whose names differ only by capitals block a fully pushed project on each run",
+      "note": "The code refuses on any failure of this fetch, and the early return that let a fully pushed branch pass is gone. That git fails here comes from the reviewer's own run (git 2.51.0 on macOS), not from reading. The case is rare and nothing is lost, but the only advice printed is to run the same command again, which fails the same way. The fix proposed for C-1, which writes no reference, solves this too. If the user keeps `--prune`, a failure to write another branch's reference must still not block a branch whose commits GitHub has.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:501",
+      "reproduces_when": "on macOS, a `--single-branch` clone of a clean and fully pushed `main`, while GitHub has both `Fix-login` and `fix-login`: the fetch fails on each run, and the adoption is refused",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 6,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adoption.py:239",
+      "title": "`git log --format=%H` is read as a bare hash without `--no-show-signature`, so signed commits break the adoption when `log.showSignature=true`",
+      "note": "With this git setting, the session of the adoption stops on an error at each run, and nothing is lost. It stays should-fix because it needs two personal git settings that the story does not mention. That git prints the signature there is its documented behaviour, not a run made here; the harness already guards against it in review_loop/changes.py:107. Fix: add `--no-show-signature` to the `git log` calls of adoption.py:239 and 271 and of adopt.py:498. The same flaw at adopt.py:911 and 917 was reported as older than this PR: there it only garbles a message, and the same option corrects it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adoption.py:239",
+      "reproduces_when": "the user's git config has `commit.gpgsign=true` and `log.showSignature=true`, so the commit \"Add the harness\" is signed: `adoption.py inventory` on `sph-adoption` reads the signature lines with the hash, `git rev-parse` fails, and every run answers `error`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "max_review_rounds": 6,
+  "extensions": [
+    {
+      "round": 4,
+      "note": "orchestrator's answer: fix and run one more round — the user's decision D18, no adoption unless everything is clean before it starts: only this makes it hold"
+    },
+    {
+      "round": 5,
+      "note": "the user chose it with the fix of F-027: one more review round reads that fix, without asking them again"
+    }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-026",
+        "F-029"
+      ],
+      "outcome": "filed",
+      "issue": 223,
+      "title": "The adoption: a push that cannot work, and signed commits that stop it"
+    },
+    {
+      "keys": [
+        "F-028"
+      ],
+      "outcome": "dropped",
+      "reason": "solved by the fix of F-027: the check lists the branches of GitHub with git ls-remote and writes no reference, so two names that differ only by capitals no longer make it fail"
+    }
+  ]
+}

@@ -219,6 +219,7 @@ from utils import (  # type: ignore[import-not-found]
     output_json,
     prs_of,
     read_issue,
+    render_agents,
     run,
     run_gh,
 )
@@ -749,18 +750,16 @@ def _main_python(task: Task, step: str, done: list[str]) -> str | None:
 
 def _render_main(task: Task, done: list[str]) -> None:
     """Render main's agents with main's own renderer: the merge may have brought newer templates."""
-    script = _main_script(task, "render_agents.py")
-    if script is None:
+    if _main_script(task, "render_agents.py") is None:
         return
-    python = _main_python(task, "the render of main's agents", done)
-    if python is None:
+    if _main_python(task, "the render of main's agents", done) is None:
         return
-    result = run([python, str(script), "--work-dir", str(task.main_dir)], check=False, cwd=str(task.main_dir))
-    if result.returncode == 0:
+    why = render_agents(task.main_dir)
+    if why is None:
         done.append("Agents rendered on main.")
     else:
         done.append(
-            f"Warning: the agents could not be rendered on main ({_last_line(result)}); "
+            f"Warning: the agents could not be rendered on main ({why}); "
             "run python SPHarness/scripts/render_agents.py there."
         )
 

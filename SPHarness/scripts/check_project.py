@@ -254,6 +254,17 @@ def holds_line(text: str, wanted: str) -> bool:
     return wanted in [line.rstrip() for line in issue_links.without_fences(text).splitlines()]
 
 
+def same_text(root: Path) -> bool:
+    """Whether the two entry files are files of their own with the same text, not empty, after their first line: the
+    project keeps them identical, often by a check."""
+    texts = []
+    for name, _ in ENTRY_FILES:
+        if (root / name).is_symlink() or not (root / name).is_file():
+            return False
+        texts.append("\n".join(_text(root / name).splitlines()[1:]).strip())
+    return texts[0] == texts[1] != ""
+
+
 def _entry_files(root: Path) -> Iterator[Line]:
     """Each holds its line; ``CLAUDE.md`` may hold more, which is said."""
     for name, wanted in ENTRY_FILES:
