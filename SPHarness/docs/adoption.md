@@ -258,7 +258,12 @@ The body is for someone who was not there. In this order:
 
 ## The finish
 
-Give the link of the pull request, say in a few lines what it holds, then ask:
+**What lands must have passed the checks here**, as for any task ([rules.md](rules.md),
+"The quality gate"). `git fetch origin`, then `git log --oneline
+sph-adoption..origin/<base>`: when the base has moved since, merge it into the branch, run
+`git submodule update --init SPHarness`, then the pre-commit run again, and push.
+
+Then give the link of the pull request, say in a few lines what it holds, and ask:
 **"Finish the adoption? It merges the pull request as soon as CI is green."** The options:
 `Finish it` · `Not now`. The yes holds for the commit that you showed, the `headRefOid` of
 `gh pr view sph-adoption --json headRefOid`. On the yes, with a time limit of 300000 ms:
