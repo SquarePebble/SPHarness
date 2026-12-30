@@ -138,8 +138,9 @@ acts on `blocked` as its own prompt says):
   and do its action too, for the fix is new code. **A submodule of the project that the
   base changed** is brought in by hand, with the commands of the message, in their order.
   When one of them deletes its folder, first save all the work that the message names,
-  and show the user what else would be lost, the files that git ignores there. An update
-  in place replaces, without a word, those that the new version tracks: show them too.
+  and show the user what else would be lost, the files that git ignores there. A
+  checkout that stops names those that the new version tracks: show them, put them aside
+  as the user decides, then run the commands again.
   When a version cannot be fetched, the message gives no command that merges or deletes,
   but the address that was asked and how to correct a former one: run the finish again
   once the version can be had. After a conflict, the message says what the base did

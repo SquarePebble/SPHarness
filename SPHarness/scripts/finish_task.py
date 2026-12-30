@@ -1525,7 +1525,11 @@ def _move(task: Task, commit: str, *how: str, left: str | None = None) -> str | 
     return None if harness is None or harness.done else str(harness.text)
 
 
-# What git's update of a submodule in place does without a word.
+# What the checkout that comes before git's update of a submodule does, and what that update alone does.
+_IGNORED_NAMED = (
+    "A checkout that stops names files that git ignores in a submodule and that the new version tracks: put them aside, "
+    "then run the commands again."
+)
 _IGNORED_REPLACED = (
     "An update of a submodule replaces, without a word, a file that git ignores in it and that the new version tracks: "
     "save it first."
@@ -1604,7 +1608,8 @@ def _notes(tree: Path, left: list[other_submodules.Behind], bring: other_submodu
     return [
         *_work_to_save(tree, dict.fromkeys(each.folder for each in left), versions=False),
         *([_RM_DELETES] if bring.deletes else []),
-        *([_IGNORED_REPLACED] if bring.in_place else []),
+        *([_IGNORED_NAMED] if bring.guarded else []),
+        *([_IGNORED_REPLACED] if bring.unguarded else []),
         *_lacking(tree, bring.lacking),
     ]
 
@@ -1620,7 +1625,7 @@ def _by_hand(task: Task, merge: str, commit: str) -> list[str]:
     lines = [
         f"In the implement session: {commands}, then python SPHarness/scripts/verify.py --commit; then commit and push."
     ]
-    return [*lines, *([_RM_DELETES] if found.first else []), *([_IGNORED_REPLACED] if found.in_place else [])]
+    return [*lines, *([_RM_DELETES] if found.first else []), *([_IGNORED_NAMED] if found.guarded else [])]
 
 
 def _other_submodules(task: Task, pr: dict[str, Any], commit: str, who: str, merge: str) -> dict[str, Any] | None:

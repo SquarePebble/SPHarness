@@ -1715,6 +1715,97 @@ def test_a_submodule_left_behind_by_a_merge_by_hand_is_not_to_commit(env: Env, c
     assert finish(env, capsys)["status"] == "done"
 
 
+def _run_there(tree: Path, out: dict[str, Any]) -> None:
+    """Run the commands that the message gives for the worktree ``tree``."""
+    lines = out["message"].splitlines()
+    [commands] = [line.partition("run in the worktree: ")[2] for line in lines if "To bring it" in line]
+    done = subprocess.run(["bash", "-ec", commands], cwd=tree, check=False, capture_output=True, text=True)
+    assert done.returncode == 0, f"{commands}\n{done.stderr}"
+
+
+@pytest.mark.parametrize("where", ["the submodule", "its own submodule"])
+@pytest.mark.parametrize("merged", [False, True], ids=["to merge", "merged by hand"])
+def test_an_ignored_file_that_the_new_version_tracks_stops_the_commands(
+    env: Env, capsys, where: str, merged: bool
+) -> None:
+    """Git names it, and nothing is replaced; once it is put aside, the same commands go to their end."""
+    library, work = _with_a_library(env), env.world.work
+    mine = work / LIBRARY / ("mine.log" if where == "the submodule" else "dep/mine.log")
+    if where == "the submodule":
+        new = library.version({"mine.log": "theirs\n"})
+    else:
+        nested = library.origin.with_name("nested.git")
+        dep = Recorded(commit_on(nested, SAMPLE_BASE, {"mine.log": "theirs\n"}))
+        new = commit_on(library.origin, SAMPLE_BASE, {"dep": dep})
+    commit_on(env.world.origin, SAMPLE_BASE, {LIBRARY: Recorded(new)})
+    before = mine.read_text()
+    if merged:
+        _merged_by_hand(env)
+    message = finish(env, capsys)["message"]
+    mark = "run in the worktree: " if merged else "In the implement session: "
+    commands = message.partition(mark)[2].splitlines()[0].partition(", then python")[0]
+    for stops in (True, False):
+        done = subprocess.run(["bash", "-ec", commands], cwd=work, check=False, capture_output=True, text=True)
+        assert (done.returncode != 0) is stops, f"{commands}\n{done.stderr}"
+        if stops:
+            assert "mine.log" in done.stderr and mine.read_text() == before
+            mine.unlink()
+    assert mine.read_text() == "theirs\n"
+
+
+def test_a_worktree_of_a_submodule_is_no_folder_left_behind(env: Env, capsys) -> None:
+    """The user made it, inside the task's worktree: it is an untracked folder like another."""
+    library, work = _with_a_library(env), env.world.work
+    library.git("worktree", "add", "-q", "--detach", "../lib-fix", cwd=work / LIBRARY)
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and "lib-fix" in out["message"]
+    assert "rm -rf" not in out["message"] and "no longer has" not in out["message"]
+
+
+def test_the_folder_left_inside_a_submodule_at_its_version_is_named(env: Env, capsys) -> None:
+    """The library was updated by hand, and git left there the one that it holds no more."""
+    library, git, work = _with_a_library(env), env.world.git, env.world.work
+    _the_base_changes_the_library(env, library, "a version without its own submodule")
+    _merged_by_hand(env)
+    git("submodule", "--quiet", "update", "--init", "--recursive", cwd=work)
+    out = finish(env, capsys)
+    assert f"- {LIBRARY}/dep is the folder of a submodule" in out["message"]
+    _run_there(work, out)
+    assert not (work / LIBRARY / "dep").exists()
+    assert finish(env, capsys)["status"] == "done"
+
+
+def test_a_repository_that_served_a_deleted_folder_serves_the_recorded_one_again(env: Env, capsys) -> None:
+    """The base moved the library; the user merged it, filled the new place, then undid the merge."""
+    library, git, work = _with_a_library(env), env.world.git, env.world.work
+    moved = git("show", "HEAD:.gitmodules").replace(f"path = {LIBRARY}", "path = vendor/lib") + "\n"
+    same = Recorded(str(_library_at(env)))
+    before = git("rev-parse", "HEAD", cwd=work)
+    commit_on(env.world.origin, SAMPLE_BASE, {LIBRARY: None, ".gitmodules": moved, "vendor/lib": same})
+    git("fetch", "-q", "origin", cwd=work)
+    git("merge", "-q", "--no-edit", f"origin/{SAMPLE_BASE}", cwd=work)
+    git("submodule", "--quiet", "update", "--init", "--recursive", cwd=work)
+    git("reset", "-q", "--hard", before, cwd=work)
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and "rm -rf vendor/lib" in out["message"], out["message"]
+    _run_there(work, out)
+    assert git("status", "--porcelain", "--ignore-submodules=none", cwd=work) == ""
+    assert library.git("rev-parse", "--show-toplevel", cwd=work / LIBRARY) == str((work / LIBRARY).resolve())
+
+
+@pytest.mark.on_machine
+def test_a_folder_under_another_letter_case_is_the_same_one(env: Env) -> None:
+    """As after a rename by the case alone, on a volume that ignores it: its unpushed commit is named."""
+    import other_submodules  # type: ignore[import-not-found]
+
+    library, other = _with_a_library(env), env.world.work / LIBRARY.upper()
+    if not other.exists():
+        pytest.skip("this volume tells the letter case")
+    library.git("commit", "-q", "--allow-empty", "-m", "mine", cwd=env.world.work / LIBRARY)
+    [line] = other_submodules.work_in(other)
+    assert "holds 1 commit(s)" in line
+
+
 def test_another_submodule_in_a_former_folder_is_not_taken_for_the_one_that_moved(env: Env, capsys) -> None:
     """It is at its version, and the one that moved is empty at its new place, which is the project's to fill."""
     _with_a_library(env)
