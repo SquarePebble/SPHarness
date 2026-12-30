@@ -124,7 +124,7 @@ its own, removed when it is green; a red run keeps it and names it.
 
 **A run that is stopped** (``SIGINT``, ``SIGTERM``, ``SIGHUP``) passes the
 signal on to the part that runs, with all that it started, and waits for its
-end, 4 seconds at most before it kills it: a container never stays behind. Its
+end, 8 seconds at most before it kills it: a container never stays behind. Its
 temporary files, the copy of the harness included, are deleted, which may go on
 for a few seconds after it.
 Its last line is then ``[verify] stopped by <the signal>``, and its exit code 128 and the
