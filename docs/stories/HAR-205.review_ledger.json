@@ -36,6 +36,45 @@
         "F-016": "new",
         "F-017": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "0bae84923929242bb1d980bd63a1d5903b94c4ed",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-017": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -55,7 +94,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -70,6 +109,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adoption.py:383"
         }
       ]
     },
@@ -89,7 +134,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -104,6 +149,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/install.md:185"
         }
       ]
     },
@@ -123,7 +174,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -138,6 +189,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/install.md:213"
         }
       ]
     },
@@ -157,7 +214,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -172,6 +229,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adoption.py:211"
         }
       ]
     },
@@ -191,7 +254,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -206,6 +269,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/install.md:165"
         }
       ]
     },
@@ -225,7 +294,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -240,6 +309,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adoption.md:46"
         }
       ]
     },
@@ -259,7 +334,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -274,6 +349,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adoption.md:177"
         }
       ]
     },
@@ -293,7 +374,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -308,6 +389,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/install.md:191"
         }
       ]
     },
@@ -361,7 +448,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -376,6 +463,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: the fix: the session says what it would add on the machine, asks, and does it itself on a yes given from the phone"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adoption.md:32"
         }
       ]
     },
@@ -395,7 +488,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -410,6 +503,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/pr_ready.py:520"
         }
       ]
     },
@@ -429,7 +528,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -444,6 +543,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/utils.py:63"
         }
       ]
     },
@@ -497,7 +602,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -512,6 +617,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: keep the page and correct the order in the contract — only this order meets AC-15: with the other, the commands no longer work as printed once a later version of the harness is there, and the tests prove it for the three kinds of merge"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-205.story.md:103"
         }
       ]
     },
@@ -531,7 +642,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -546,6 +657,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_adoption.py:384"
         }
       ]
     },
@@ -565,7 +682,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -580,6 +697,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adoption.py:521"
         }
       ]
     },
@@ -614,6 +737,216 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-acceptance-auditor (C-7)"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adoption.py:436",
+      "title": "[discuss] Principle: `finish` deletes the branch `sph-adoption` on GitHub and then here, and its answer never says so",
+      "note": "Principle \"Nothing that matters is merged or lost without the user knowing\", which forbids \"a deletion [...] that the user was not told of\". The finish of an adoption deletes the branch `sph-adoption` on GitHub and on the machine once it is merged, and says only when a branch is kept. Nothing is lost, since the merged pull request holds every commit, and the finish of a task does report its deletions. Options: (1) the fix: the final message says that the branch was deleted in both places, because the merged pull request holds all of it (recommended); (2) keep the breach: the deletion stays unsaid.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adoption.py:436",
+      "reproduces_when": "any `finish` that ends on `done`: the branch is deleted on GitHub and here, and neither the question nor the message says it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: say it: one more line tells that the branch was deleted in both places, and that the merged pull request holds all of it"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adoption.py:383-387",
+      "title": "`_to_base` — unhandled: a single-branch clone whose base is not the cloned branch",
+      "note": "The fix of F-001 works in an ordinary clone; this is a new case of it, in a partial clone. Choice: write `branch.<base>.remote` and `branch.<base>.merge` with `git config`, which works in any clone and keeps the later `git pull` working. Set aside: only reporting the failure in the message, which would leave the base following nothing.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adoption.py:385",
+      "reproduces_when": "a clone made with `--single-branch` or `--depth` on `main`, `dev` chosen as the base, and `origin/dev` fetched by hand without widening the clone's refspec: `finish` merges, switches to `dev`, then stops at the same line on every run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/adoption.md:91-95",
+      "title": "\"The read-back is on GitHub\" — the interview's first push publishes the user's unpushed commits before any question names them",
+      "note": "Raised to must-fix: D12 handles unpushed commits explicitly and wants a yes that names them, but the read-back publishes them first, and that cannot be reliably undone. Before the first push, list the commits under the adoption that GitHub lacks, name them, and push only on a yes. On a no, the adoption waits, as D12 says.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adoption.md:91",
+      "reproduces_when": "the line is typed on a local `main` that is ahead of `origin/main`, then the interview reaches its read-back and runs `git push -u origin sph-adoption`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/adoption.md:43-50",
+      "title": "[discuss] \"The place in the work\" — unhandled: `docs/product/principles.md` existed before the adoption, so it carries no skeleton mark",
+      "note": "Choice: a principles page that was there before the adoption, and that its branch has not changed, starts the interview from that page. D5 puts the interview before every other decision, and the interview's own page already shows in one line each step that the existing text settles. Set aside: showing the page and asking for a single yes, which would skip the interview.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adoption.md:49",
+      "reproduces_when": "a project that already has a `docs/product/principles.md`, its own or kept after a removal of the harness, is adopted: `adopt.py` writes no skeleton there, and the session goes straight to \"The decisions\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adoption.py:334",
+      "title": "The outcome `unchecked` of `merge_once_green` is handled as `error`, so an accepted merge is reported as a failed read with `merged` false",
+      "note": "Running the same command again recovers and nothing is lost, but until then the user is not told that GitHub accepted the merge. Give `unchecked` its own message, as `epic_docs.py` does.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adoption.py:334",
+      "reproduces_when": "`gh pr merge` succeeds, then GitHub cannot be read for the 30 seconds that follow",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:936-939",
+      "title": "`_entry_files` — the new `same_text` return skips the check of capitals (`_other_name`) for two entry files with the same text",
+      "note": "install.md still promises that a name with other capitals is named with what to do. Keep writing in neither file, as the contract asks, and print the rename advice as well. Skipping the shortcut instead would add a line to the other file, and break the check that ties the two.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:938",
+      "reproduces_when": "on macOS, git tracks `claude.md` and `AGENTS.md` (or `agents.md` and `CLAUDE.md`) with the same text after their first line, and `adopt.py` runs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
