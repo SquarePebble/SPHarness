@@ -159,6 +159,29 @@
         "F-031": "resolved",
         "F-032": "resolved"
       }
+    },
+    {
+      "n": 6,
+      "head": "f52d3f7ae6b05db893993c5fac582129b6b30e89",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-045": "new",
+        "F-046": "new",
+        "F-047": "new",
+        "F-048": "new",
+        "F-037": "resolved",
+        "F-041": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1564,7 +1587,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 5,
       "history": [
@@ -1579,6 +1602,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1711"
         }
       ]
     },
@@ -1700,7 +1729,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 5,
       "history": [
@@ -1715,6 +1744,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:67"
         }
       ]
     },
@@ -1817,6 +1852,142 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-045",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/other_submodules.py:61",
+      "title": "A submodule whose address the base changes under the same name is not seen as replaced, and the printed commands fail for it",
+      "note": "Same defect as F-027, F-035 and F-039, left for a follow-up; new because the code was rewritten, and graver because the contract now promises `blocked` with commands that work. Choice: a new address counts as replaced, so the finish is `blocked`, and its commands first give the new address to the copy that is there (git -C <folder> remote set-url origin <new address>, before any rm), as worktree-setup.sh advises. Set aside: the finish changing the address itself, which the user may have set, or keeping `error` with a hint. To try for a renamed one: `git submodule sync` alone may not be enough, since the folder is gone and the kept repository still asks the old address.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:67",
+      "reproduces_when": "the worktree has `lib` filled; the base changes `submodule.lib.url` in .gitmodules, keeps the name, and records a commit that only the new address has, at the same path (error on every run, no way out) or at a new path (blocked, and the printed commands fail once the folder is deleted)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-046",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/other_submodules.py:84",
+      "title": "`work_in` names only the first work it finds, just before the printed `rm -rf` of the whole folder",
+      "note": "The contract says that the message names the work that the folder holds, and implement-cases.md tells the session to save what is named, then run the rm. What is not named is lost with the worktree, without the user knowing. Fix: name the work found at every depth, one line each.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:89",
+      "reproduces_when": "the worktree has a stash or a local unpushed branch in `lib` and another in `lib/dep` (the project's status shows neither), and the base removes or renames `lib`: only the work of `lib` is named",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-047",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/other_submodules.py:49",
+      "title": "The exclusion of `SPHarness` applies at every depth, so a harness nested in a project submodule is neither moved nor checked for work",
+      "note": "Traced: `lib/SPHarness` stays at its old commit, gate_record.of_tree refuses `lib`, and each finish ends in error after a whole gate. Kept at should-fix: it takes a layout that the story does not name, and a merge by hand gets past it. Fix, small: leave `SPHarness` out at the top level only, in the moves and in the search for work.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:49",
+      "reproduces_when": "a submodule `lib` of the project is itself a project that holds the harness as a submodule, `lib/SPHarness` is filled in the worktree, and the base takes a version of `lib` that records another harness commit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-048",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/other_submodules.py:103",
+      "title": "The undo of the merge refuses a submodule that the merge brought and the gate filled, so the unpushed merge stays in the worktree",
+      "note": "Raised, as F-041 was: AC-4 (a red gate leaves the worktree as it was) is not met, and every later finish is an error until the user moves the folder. Choice: in an undo, a submodule that the former commit does not record can only have been filled since the merge: when it holds no work, its folder is emptied and the undo goes on; when it holds work, the undo stops and names it, as today. Set aside: leaving the folder in place, which the next finish would read as local files, or only adding a command to the message.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:102",
+      "reproduces_when": "the base adds a submodule, or takes a version of `lib` that adds one; the project's check or test script runs `git submodule update --init --recursive`, which fills it; then the gate is red",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
