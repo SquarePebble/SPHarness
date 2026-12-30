@@ -247,6 +247,7 @@ def test_the_finish(filled: Adopting, method: str) -> None:
     assert merge[3:] == [str(PR), f"--{method}", "--match-head-commit", head]
     filled.is_back()
     assert filled.git("rev-parse", "HEAD^{tree}") == tree
+    assert f"The branch {BRANCH} was deleted on GitHub and here" in answer["message"]
 
 
 def test_a_branch_with_a_commit_of_its_own_is_kept(filled: Adopting) -> None:
@@ -369,11 +370,23 @@ def test_what_can_be_no_adoption_is_refused(filled: Adopting) -> None:
     assert "nothing to finish" in filled.finish("blocked", head="0" * 40)["message"]
 
 
-def test_a_base_that_was_never_checked_out_here(filled: Adopting) -> None:
-    """It follows the one of GitHub, for the ``git pull`` that comes later."""
+@pytest.mark.parametrize("one_branch", [False, True])
+def test_a_base_that_was_never_checked_out_here(filled: Adopting, one_branch: bool) -> None:
+    """It follows the one of GitHub, for the ``git pull`` that comes later, in a clone of another branch alone too."""
     filled.git("branch", "-q", "-D", SAMPLE_BASE)
+    if one_branch:
+        filled.git("push", "-q", "origin", "HEAD:refs/heads/other")
+        filled.git("config", "remote.origin.fetch", "+refs/heads/other:refs/remotes/origin/other")
     filled.finish("done")
-    assert filled.git("rev-parse", "--abbrev-ref", f"{SAMPLE_BASE}@{{upstream}}") == f"origin/{SAMPLE_BASE}"
+    filled.git("pull", "-q")
+    filled.is_back()
+
+
+def test_a_merge_that_cannot_be_read_since(filled: Adopting) -> None:
+    filled.github.during("pr merge", lambda: filled.github.refuse.add("pr view"), after=True)
+    assert "GitHub accepted the merge" in filled.finish("error")["message"]
+    filled.github.refuse.clear()
+    filled.finish("done")
     filled.is_back()
 
 

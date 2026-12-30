@@ -41,7 +41,10 @@ terminal reads, `~/.zprofile` for zsh.
 part. Take the first that holds:
 
 1. `docs/product/principles.md` holds the line `SPHarness skeleton: Interview: next step
-   <n>`: the interview goes on at that step. The skeleton as it was given: it starts;
+   <n>`: the interview goes on at that step. The skeleton as it was given: it starts. A page
+   that the project had before, which `git log --oneline <cut_from>..sph-adoption --
+   docs/product/principles.md` shows untouched: it starts too, from that page, whose steps
+   already settled are shown in one line each;
 2. `gh pr view sph-adoption --json number,url,state,headRefOid` gives a pull request.
    `OPEN`: "The finish", its question. `MERGED`: "The finish", its command; when it answers
    that the branch has no open pull request, that one is of an adoption removed since: it
@@ -88,6 +91,10 @@ particular here:
   After each step, change that line and commit the page.
 - **These commits have no pre-commit run**, nor any other until
   `scripts/project/verify.sh` is written: there is nothing to run yet.
+- **Before the first push, name the user's own commits** that it would publish: those under
+  the adoption that GitHub lacks, `git fetch origin`, then
+  `git log --oneline <cut_from> --not --remotes=origin`. When there are some, name them in a
+  question, and push only on the yes. On a no, the adoption waits.
 - **The read-back is on GitHub.** Commit the page, `git push -u origin sph-adoption`, then
   give the link to the page at that commit: `<url>/blob/<commit>/docs/product/principles.md`,
   the `url` of `gh repo view --json url`. Say before the push that the branch is then

@@ -331,7 +331,12 @@ def _merge(root: Path, pr: dict[str, Any], head: str, method: str) -> dict[str, 
     outcome, verdict, refused = pr_ready.merge_once_green(
         pr["number"], head, str(root), WAIT_S, method=method, base=base
     )
-    if outcome in ("error", "unchecked"):
+    if outcome == "unchecked":
+        why = (
+            f"GitHub accepted the merge, and could not be read since: {verdict['detail']}. Run the same command again."
+        )
+        raise Stop("error", why)
+    if outcome == "error":
         raise Stop("error", f"the pull request could not be read: {verdict['detail']}. Run the same command again.")
     if outcome == "queued":
         why = "GitHub took the merge and has not made it yet, as a merge queue does. Run the same command again."
@@ -382,7 +387,9 @@ def _to_base(root: Path, base: str, ref: str) -> None:
             moved = utils.git_in(root, "switch", "--quiet", base)
     if moved.returncode == 0 and utils.git_in(root, "config", f"branch.{base}.merge").returncode != 0:
         # A base that was never checked out here: the fetch made it, and it follows nothing.
-        moved = utils.git_in(root, "branch", "--quiet", f"--set-upstream-to=origin/{base}", base)
+        # Written as such: a clone of one branch keeps no other, and git refuses to follow it by its own command.
+        for key, value in (("remote", "origin"), ("merge", f"refs/heads/{base}")):
+            _git(root, "config", f"branch.{base}.{key}", value)
     if moved.returncode != 0:
         raise _not_back(utils.last_line(moved))
 
@@ -396,8 +403,8 @@ def _held(root: Path, commit: str, head: str) -> bool:
 
 
 def _drop_branch(root: Path, head: str) -> list[str]:
-    """Delete the branch of the adoption, on GitHub, then here; what is said of one that is kept."""
-    kept = []
+    """Delete the branch of the adoption, on GitHub, then here; what is said of it, deleted or kept."""
+    kept, gone = [], []
     heads = task_base.remote_heads(root, [adopt.BRANCH])
     if isinstance(heads, str):
         raise _not_back(heads)
@@ -409,13 +416,19 @@ def _drop_branch(root: Path, head: str) -> list[str]:
         deleted = task_base.delete_remote_branch(root, adopt.BRANCH, there, hooks=False)
         if isinstance(deleted, str):
             raise _not_back(f"the branch {adopt.BRANCH} could not be deleted on GitHub: {deleted}")
+        gone += ["on GitHub"] if deleted else []
     tip = _tip(root)
     if tip is not None and not _held(root, tip, head):
         kept.append(f"The local branch {adopt.BRANCH} is kept: it holds commits that the pull request lacks.")
     elif tip is not None:
         deleted = utils.git_in(root, "branch", "--quiet", "-D", adopt.BRANCH)
         if deleted.returncode != 0:
-            raise _not_back(f"the branch {adopt.BRANCH} could not be deleted: {utils.last_line(deleted)}")
+            first = "was deleted on GitHub, and " if gone else ""
+            raise _not_back(f"the branch {adopt.BRANCH} {first}could not be deleted here: {utils.last_line(deleted)}")
+        gone.append("here")
+    if gone:
+        where = " and ".join(gone)
+        kept.insert(0, f"The branch {adopt.BRANCH} was deleted {where}: the merged pull request holds all of it.")
     return kept
 
 
@@ -432,9 +445,9 @@ def _back(root: Path, base: str, head: str) -> dict[str, Any]:
     unrendered = utils.render_agents(root)
     if unrendered is not None:
         raise _not_back(f"the agents could not be rendered ({unrendered})")
-    kept = _drop_branch(root, head)
+    said = _drop_branch(root, head)
     message = f"The adoption is merged into {base}, and the main checkout is back on it, ready for a first task."
-    return {"status": "done", "message": "\n".join([message, *kept])}
+    return {"status": "done", "message": "\n".join([message, *said])}
 
 
 def _finish(root: Path, head: str, method: str, known: dict[str, Any]) -> dict[str, Any]:

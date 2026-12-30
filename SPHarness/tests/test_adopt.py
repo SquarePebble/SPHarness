@@ -1342,6 +1342,21 @@ def test_an_entry_file_whose_name_has_other_capitals(tmp_path: Path, capsys: pyt
 
 
 @pytest.mark.on_machine
+def test_two_identical_entry_files_and_other_capitals(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import adopt  # type: ignore[import-not-found]
+
+    texts = {"AGENTS.md": f"# One\n\n{OURS}", "claude.md": f"# Two\n\n{OURS}"}
+    write_files(tmp_path, texts)
+    if not (tmp_path / "CLAUDE.md").exists():
+        pytest.skip("this disk tells capitals apart: the two are two files")
+    adopt._entry_files(tmp_path)
+    agents, claude = _of("left", capsys.readouterr().out.splitlines())
+    assert agents.startswith("AGENTS.md — ") and "mv " not in agents
+    assert claude.startswith("CLAUDE.md — ") and claude.endswith("mv claude.md CLAUDE.md")
+    assert {name: (tmp_path / name).read_text(encoding="utf-8") for name in texts} == texts
+
+
+@pytest.mark.on_machine
 def test_an_entry_file_that_git_has_under_other_capitals(bare: Adoption) -> None:
     """The line would be written in it, and never committed: it is left, with the commands after which the next run gives
     the line."""

@@ -931,20 +931,28 @@ def _entry_file(root: Path, name: str, wanted: str) -> None:
         print(f"left: {name} — it ends inside a block of code that is not closed: close it, and add the line {wanted}")
 
 
+def _renamed_alone(name: str, other: OtherName) -> str:
+    """The command that gives an entry file its name: by git when it has the file under the other one."""
+    if other.in_git:
+        return f"git mv {other.name} {name} && git commit -m 'Rename {other.name}'"
+    return f"mv {other.name} {name}"
+
+
 def _entry_files(root: Path) -> None:
     """A link is left, and named: the page that it leads to is another tool's, or would import itself. So are two files
     with one text: the project keeps them identical, and a line added to each would break the check that ties them."""
     agents, claude = (name for name, _ in check_project.ENTRY_FILES)
-    if check_project.same_text(root):
-        for name, other in ((agents, claude), (claude, agents)):
-            print(f"left: {name} — it has the same text as {other}: {ORDER} makes them one text, in {agents}")
-        return
     linked = {name: os.readlink(root / name) for name in (agents, claude) if (root / name).is_symlink()}
     in_git = _in_git(root)
+    tied = check_project.same_text(root)
     for name, wanted in check_project.ENTRY_FILES:
         other = _other_name(root, name, in_git)
-        if other is not None and other.in_git:
-            rename = f"git mv {other.name} {name} && git commit -m 'Rename {other.name}'"
+        if tied:
+            twin = claude if name == agents else agents
+            rename = "" if other is None else f". Its name must be {name}, first: {_renamed_alone(name, other)}"
+            print(f"left: {name} — it has the same text as {twin}: {ORDER} makes them one text, in {agents}{rename}")
+        elif other is not None and other.in_git:
+            rename = _renamed_alone(name, other)
             print(
                 f"left: {name} — git has it under the name {other.name}. After this run, type: {rename}, then run "
                 f"{COMMAND} again, which adds the line {wanted}, then commit it"
