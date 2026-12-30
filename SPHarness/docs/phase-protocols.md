@@ -426,10 +426,15 @@ commit that was read.
   when it undoes it. It never touches the project's other submodules, whose folders
   hold files that only this worktree has: as soon as the base changes one of them, even
   just to a new version, the finish is `blocked` before it does anything, names the work
-  that the folders hold, and gives the commands that merge the base by hand. When
-  the base conflicts with the branch too, the message says what the base did to each of
-  them, and gives no command: who solves the conflict decides what the merge holds
-  (`SPHarness/scripts/other_submodules.py`). The next finish goes through. For
+  that the folders hold, and gives the commands that merge the base by hand; the next
+  finish goes through. While a version cannot be fetched, it says so in their place, and
+  gives nothing to delete: the finish is run again once it can. When the base conflicts
+  with the branch too, or is not the task's, the message says what the base did to each
+  of them, and gives no command: who solves the conflict decides what the merge holds
+  (`SPHarness/scripts/other_submodules.py`). One that is at another version than the
+  recorded one is said so, with the command that updates it: in the worktree, before a
+  commit records it, and in the main checkout, where the gate on the base does not run
+  until then. For
   `SPHarness/`, the
   advice on a conflict, and on a worktree left so, names that command.
 
