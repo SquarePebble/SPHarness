@@ -99,6 +99,26 @@
         "F-021": "resolved",
         "F-022": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "faa9a83daad12ebb5bb76bc88d575294c0cd48cc",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-028": "new",
+        "F-029": "new",
+        "F-025": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1042,7 +1062,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -1057,6 +1077,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:181"
         }
       ]
     },
@@ -1122,6 +1148,74 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/other_submodules.py:242",
+      "title": "`behind(gone=True)` / `to_recorded` — unhandled: the untracked left-over folder is the one that the repository serves now, while the recorded folder is the former one",
+      "note": "`A` is at its recorded version, so the message gives the `rm` alone. The git copy that `A` still uses then points to a deleted folder, git's status fails, and the next finish is stuck with no way out given. Should-fix, not must-fix: it takes a merge that was filled in, then undone, and no file of the user is lost. Fix: when the deleted folder is the one that the copy of a recorded, filled submodule serves, add `git submodule update --init -- <recorded path>` after the `rm`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:273",
+      "reproduces_when": "the base moves submodule `A` to `vendor/lib` at the same version; the user merges it by hand, runs `git submodule update --init`, undoes the merge (`git merge --abort`), runs the finish, then runs the `rm -rf vendor/lib` that it gives",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/other_submodules.py:181",
+      "title": "`work_in` — unhandled: the same folder under another letter case, so the new guard gives a false statement and hides unpushed commits",
+      "note": "Comes with the fix of F-025: the two paths are compared by spelling. The message then says that the repository serves another folder, which is false, and no longer names the unpushed commit, while the commands delete the copy that holds it; only the general warning on the `rm` is left. Should-fix: a rename by letter case alone is rare. Fix: compare the folders themselves, with `project_settings.same_file`, which the repo already has.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:181",
+      "reproduces_when": "on a Mac, the base renames a filled submodule from `Lib` to `lib` and this is merged in the worktree, whose folder stays `Lib`; the submodule holds an unpushed commit, the base then changes its address, and the finish runs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
