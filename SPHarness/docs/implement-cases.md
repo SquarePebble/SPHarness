@@ -147,8 +147,9 @@ acts on `blocked` as its own prompt says):
   way before the merge. Once the conflict is solved, bring each folder in line with what
   you kept, before any `git add -A`, which would record its former version again;
   deleting or replacing one loses the files that git ignores there too. **A submodule
-  left at its former version** by a merge by hand is no file to commit: update it with
-  the command of the message, or `git add` it only when the task moves it. Then
+  left at its former version**, or in its former folder, by a merge by hand is no file to
+  commit: bring it in line with the commands of the message, once the work that they
+  would lose is saved, or `git add` it only when the task moves it. Then
   ask "Finish the task?" again. A changed base has its own steps, below, and so does a finish with
   nothing to merge.
 - **`question`** — ask the user its `message`, with the `answers` as the
