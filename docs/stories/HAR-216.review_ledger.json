@@ -1993,7 +1993,7 @@
     }
   ],
   "lane": "feature-product",
-  "max_review_rounds": 6,
+  "max_review_rounds": 7,
   "extensions": [
     {
       "round": 4,
@@ -2002,6 +2002,10 @@
     {
       "round": 5,
       "note": "orchestrator's answer: make the replacement and run one more round — the user's decision D13: the mechanism for the project's own submodules is replaced by the simple way if the fifth round still finds must-fix problems there, and it did"
+    },
+    {
+      "round": 6,
+      "note": "never touch the project's own submodules: as soon as the base changes any of them, even just to a new version, the finish stops before doing anything and gives the commands to run; then one more review round"
     }
   ]
 }
