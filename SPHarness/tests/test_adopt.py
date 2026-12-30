@@ -425,6 +425,37 @@ def test_commits_that_github_lacks_are_refused(adoption: Adoption, elsewhere: bo
     assert adoption.git("branch", "--show-current") == BRANCH
 
 
+@pytest.mark.parametrize("change", [None, _untracked], ids=["clean", "not-clean"])
+def test_a_branch_that_has_diverged_is_refused(adoption: Adoption, change: Callable[[Adoption], None] | None) -> None:
+    """What each side has is said, and no command that GitHub, or the way the project works, could refuse. Followed from
+    top to bottom, the two sides brought together by hand, it leads to an adoption that starts."""
+    adoption.unpushed = True
+    adoption.git("commit", "-q", "--allow-empty", "-m", "mine alone", "--only")
+    adoption.sample.push_from_elsewhere({"theirs.txt": "theirs\n"}, SAMPLE_BASE)
+    if change is not None:
+        change(adoption)
+    said = adoption.refused()
+    errors = _of("error", said)
+    assert len(errors) == (1 if change is None else 2)
+    assert "mine alone" in errors[-1] and "someone else's" in errors[-1]
+    assert not [line for line in said if re.search(r"git (push|pull|merge|rebase)\b", line)]
+    assert not [line for line in said if line.startswith("Then run:")]
+    [undo] = [line for line in said if "git submodule deinit" in line]
+    [again] = [line for line in said if "git submodule add" in line]
+    assert said.index(undo) < said.index(again)
+
+    adoption.shell(undo)
+    assert adoption.status() == ([] if change is None else ["?? notes.txt"])
+    if change is not None:
+        adoption.commit()
+    adoption.git("fetch", "-q", "origin")
+    adoption.git("merge", "-q", "--no-edit", f"origin/{SAMPLE_BASE}")
+    adoption.git("push", "-q", "origin", "HEAD")
+    adoption.shell(again.strip().removesuffix(f" && {COMMAND}"))
+    adoption.run()
+    assert adoption.git("branch", "--show-current") == BRANCH
+
+
 def test_every_cause_is_said_at_once(adoption: Adoption) -> None:
     _untracked(adoption)
     _gh_answers(4, "log in")(adoption)
