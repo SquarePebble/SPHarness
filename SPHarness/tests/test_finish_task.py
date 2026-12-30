@@ -1100,89 +1100,92 @@ def _every_file(env: Env) -> dict[str, bytes]:
     return {name: path.read_bytes() for name, path in found.items() if not name.startswith(".sph/verify/")}
 
 
+WAYS = [
+    *("another version", "another version of its own submodule", "a version without its own submodule"),
+    *("another address", "removed", "renamed", "renamed, at another address", "a fork at its place"),
+    *("plain files at its place", "one more"),
+]
+
+
 def _the_base_changes_the_library(env: Env, library: HarnessOrigin, how: str) -> dict[str, str | None]:
-    """The base changes the library, as ``how`` says, and something else; what the gate must then find: the text of a
-    file by its path, ``None`` for one that is not there."""
+    """The base changes the library, as ``how`` says, and something else; what the worktree must hold once this is merged:
+    the text of a file by its path, ``None`` for one that is not there."""
     old, declared = _library_at(env), env.world.git("show", f"{SAMPLE_BASE}:.gitmodules")
     assert old is not None
     files: dict[str, str | Recorded | None] = {}
-    expected: dict[str, str | None] = {}
+    expected: dict[str, str | None] = {f"{LIBRARY}/lib.py": "2\n", f"{LIBRARY}/dep/dep.py": "1\n"}
+
+    def moved_to_another_address() -> str:
+        """Its repository was moved, and has a version that the former address lacks."""
+        other = library.origin.with_name("elsewhere.git")
+        library.git("clone", "-q", "--bare", str(library.origin), str(other), cwd=env.world.root)
+        files[LIBRARY] = Recorded(commit_on(other, SAMPLE_BASE, {"lib.py": "2\n"}))
+        return declared.replace(str(library.origin), str(other))
+
     if how == "another version":
         files = {LIBRARY: Recorded(library.version({"lib.py": "2\n"}))}
-        expected = {f"{LIBRARY}/lib.py": "2\n", f"{LIBRARY}/dep/dep.py": "1\n", f"{LIBRARY}/mine.log": "mine\n"}
+        expected[f"{LIBRARY}/mine.log"] = "mine\n"
+    elif how == "another version of its own submodule":
+        nested = library.origin.with_name("nested.git")
+        dep = Recorded(commit_on(nested, SAMPLE_BASE, {"dep.py": "2\n"}))
+        files = {LIBRARY: Recorded(commit_on(library.origin, SAMPLE_BASE, {"lib.py": "2\n", "dep": dep}))}
+        expected.update({f"{LIBRARY}/dep/dep.py": "2\n", f"{LIBRARY}/dep/mine.log": "mine too\n"})
     elif how == "a version without its own submodule":
-        files = {
-            LIBRARY: Recorded(
-                commit_on(library.origin, SAMPLE_BASE, {"lib.py": "2\n", "dep": None, ".gitmodules": None})
-            )
-        }
-        expected = {f"{LIBRARY}/lib.py": "2\n", f"{LIBRARY}/dep/dep.py": None}
+        dropped: dict[str, str | Recorded | None] = {"lib.py": "2\n", "dep": None, ".gitmodules": None}
+        files = {LIBRARY: Recorded(commit_on(library.origin, SAMPLE_BASE, dropped))}
+        expected[f"{LIBRARY}/dep/dep.py"] = None
+    elif how == "another address":
+        files[".gitmodules"] = moved_to_another_address()
     elif how == "removed":
         files = {LIBRARY: None, ".gitmodules": None}
         expected = {f"{LIBRARY}/lib.py": None}
-    elif how == "renamed":
-        new = library.version({"lib.py": "2\n"})
-        files = {LIBRARY: None, ".gitmodules": declared.replace(f"path = {LIBRARY}", "path = vendor/lib")}
-        files["vendor/lib"] = Recorded(new)
+    elif how.startswith("renamed"):
+        text = moved_to_another_address() if how.endswith("address") else declared
+        new = files.get(LIBRARY) or Recorded(library.version({"lib.py": "2\n"}))
+        files = {
+            LIBRARY: None,
+            ".gitmodules": text.replace(f"path = {LIBRARY}", "path = vendor/lib"),
+            "vendor/lib": new,
+        }
         expected = {f"{LIBRARY}/lib.py": None, "vendor/lib/lib.py": "2\n", "vendor/lib/dep/dep.py": "1\n"}
-        expected["vendor/lib/mine.log"] = "mine\n"
     elif how == "a fork at its place":
         fork = _repository(env, "fork", {"lib.py": "the fork's\n"})
         text = declared.replace(f'"{LIBRARY}"', '"fork"').replace(str(library.origin), str(fork.origin))
         files = {".gitmodules": text, LIBRARY: Recorded(fork.git("rev-parse", "HEAD"))}
-        expected = {f"{LIBRARY}/lib.py": "the fork's\n", f"{LIBRARY}/mine.log": None}
-    else:
+        expected = {f"{LIBRARY}/lib.py": "the fork's\n"}
+    elif how == "plain files at its place":
         files = {LIBRARY: None, ".gitmodules": None, f"{LIBRARY}/lib.py": "plain\n"}
-        expected = {f"{LIBRARY}/lib.py": "plain\n", f"{LIBRARY}/mine.log": None}
+        expected = {f"{LIBRARY}/lib.py": "plain\n"}
+    else:
+        more = f'[submodule "more"]\n\tpath = more\n\turl = file://{library.origin}\n'
+        files = {".gitmodules": f"{declared}\n{more}", "more": Recorded(old)}
+        # An empty one stays so: filling it is the project's step.
+        expected = {"more/lib.py": None, f"{LIBRARY}/lib.py": "1\n", f"{LIBRARY}/mine.log": "mine\n"}
     commit_on(env.world.origin, SAMPLE_BASE, {**files, "theirs.txt": "theirs\n"})
     return expected
 
 
-def _found(env: Env, expected: dict[str, str | None]) -> dict[str, str | None]:
-    """What the worktree holds in the place of ``expected``."""
-    work = env.world.work
-    return {name: (work / name).read_text() if (work / name).is_file() else None for name in expected}
-
-
-def test_a_submodule_follows_the_merge_and_its_undoing(env: Env, capsys) -> None:
-    """The base takes another version of one that the worktree has filled: the gate checks what will land, and a red one
-    leaves the worktree as it was, each ignored file included."""
-    expected = _the_base_changes_the_library(env, _with_a_library(env), "another version")
-    before, files, seen = _state_of(env), _every_file(env), []
-    env.gates.during, env.gates.codes = lambda: seen.append(_found(env, expected)), [1]
-    out = finish(env, capsys)
-    assert out["status"] == "blocked" and "git submodule update --init --recursive -- 'my lib'" in out["message"]
-    assert seen == [expected]
-    assert _state_of(env) == before and _every_file(env) == files
-    assert finish(env, capsys)["status"] == "done"
-
-
-@pytest.mark.parametrize(
-    "how",
-    [
-        *("a version without its own submodule", "removed", "renamed", "a fork at its place"),
-        "plain files at its place",
-    ],
-)
-def test_a_submodule_that_loses_its_place_stops_the_finish_before_it_touches_anything(
-    env: Env, capsys, how: str
-) -> None:
-    """Its folder holds files that only this worktree has. The message names it, and its commands do the merge by hand:
-    the next run goes through."""
+@pytest.mark.parametrize("how", WAYS)
+def test_a_base_that_changes_a_submodule_of_the_project_stops_the_finish(env: Env, capsys, how: str) -> None:
+    """Before it touches anything. The commands that the message gives do the merge by hand: the next run goes through."""
     expected = _the_base_changes_the_library(env, _with_a_library(env), how)
-    expected.pop("vendor/lib/mine.log", None)  # by hand, its folder is a new one
     work, before, files = env.world.work, _state_of(env), _every_file(env)
     for _ in range(2):
         out = finish(env, capsys)
         assert (out["status"], out["failed"], env.gates.runs) == ("blocked", [], [])
-        named = f"{LIBRARY}/dep" if how.startswith("a version") else LIBRARY
-        assert f"({named})" in out["message"] and "Work to save" not in out["message"]
+        assert "Work to save" not in out["message"]
+        assert ("more" if how == "one more" else LIBRARY) in out["message"].splitlines()[0]
         assert _state_of(env) == before and _every_file(env) == files
     assert_untouched(env)
 
     commands = out["message"].partition("In the implement session: ")[2].partition(", then python")[0]
-    subprocess.run(["bash", "-ec", commands], cwd=work, check=True, capture_output=True)
-    assert _found(env, expected) == expected
+    assert ("rm -rf" in commands) is (
+        how not in ("another version", "another version of its own submodule", "one more")
+    )
+    done = subprocess.run(["bash", "-ec", commands], cwd=work, check=False, capture_output=True, text=True)
+    assert done.returncode == 0, f"{commands}\n{done.stderr}"
+    held = {name: (work / name).read_text() if (work / name).is_file() else None for name in expected}
+    assert held == expected
     assert env.world.git("status", "--porcelain", cwd=work) == ""
     passed(work)
     env.world.git("push", "-q", "origin", BRANCH, cwd=work)
@@ -1190,29 +1193,26 @@ def test_a_submodule_that_loses_its_place_stops_the_finish_before_it_touches_any
     assert out["status"] == "done" and env.gates.runs == [], out
 
 
-@pytest.mark.parametrize("work", ["a file", "a commit", "a commit beneath"])
-def test_the_work_of_a_submodule_that_loses_its_place_is_named(env: Env, capsys, work: str) -> None:
-    """Before the command that deletes its folder, though a setting hides it from git's status."""
+def test_all_the_work_of_the_submodules_to_bring_in_is_named(env: Env, capsys) -> None:
+    """At every depth, a line for each, before the command that deletes the folder; a setting hides it from git's
+    status."""
     library = _with_a_library(env)
     env.world.git("config", f"submodule.{LIBRARY}.ignore", "all")
     _the_base_changes_the_library(env, library, "removed")
-    inside = env.world.work / LIBRARY / ("dep" if work == "a commit beneath" else "")
+    inside = env.world.work / LIBRARY
     write_files(inside, {"mine.txt": "mine\n"})
-    if work != "a file":
-        library.git("add", "mine.txt", cwd=inside)
-        library.git("commit", "-q", "-m", "mine", cwd=inside)
-    if work == "a commit beneath":
-        library.git("commit", "-q", "-a", "-m", "take it", cwd=inside.parent)
-        library.git("push", "-q", "origin", "HEAD:refs/heads/mine", cwd=inside.parent)
+    library.git("switch", "-q", "-c", "mine", cwd=inside / "dep")
+    library.git("commit", "-q", "--allow-empty", "-m", "mine", cwd=inside / "dep")
+    library.git("switch", "-q", "--detach", "HEAD^", cwd=inside / "dep")
     out = finish(env, capsys)
     assert out["status"] == "blocked" and env.gates.runs == []
-    [line] = [line for line in out["message"].splitlines() if line.startswith("Work to save first")]
-    assert str(inside).rstrip("/") in line and ("1 file(s)" if work == "a file" else "1 commit(s)") in line
-    assert out["message"].index(line) < out["message"].index("rm -rf")
+    outer, nested = [line for line in out["message"].splitlines() if line.startswith("Work to save first")]
+    assert f"{inside} holds 1 file(s)" in outer and f"{inside / 'dep'} holds 1 commit(s)" in nested
+    assert out["message"].index(nested) < out["message"].index("rm -rf")
     assert (inside / "mine.txt").is_file()
 
 
-def test_a_worktree_behind_a_pr_that_moves_a_submodule_away_is_not_touched(env: Env, capsys) -> None:
+def test_a_worktree_behind_a_pr_that_changes_a_submodule_is_not_touched(env: Env, capsys) -> None:
     """The PR's own commit, pushed from another computer."""
     _with_a_library(env)
     commit_on(env.world.origin, BRANCH, {LIBRARY: None, ".gitmodules": None, "theirs.txt": "theirs\n"})
@@ -1222,39 +1222,18 @@ def test_a_worktree_behind_a_pr_that_moves_a_submodule_away_is_not_touched(env: 
     assert env.world.git("rev-parse", "HEAD", cwd=env.world.work) == before and _every_file(env) == files
 
 
-def test_a_file_that_the_gate_leaves_in_a_submodule_does_not_hold_the_undoing(env: Env, capsys) -> None:
-    """Nobody but the gate made it: it stays where it is, and the merge goes."""
-    library = _with_a_library(env)
-    old = _library_at(env)
-    _the_base_changes_the_library(env, library, "another version")
-    head = env.world.branch_head()
-    env.gates.during = lambda: write_files(env.world.work, {f"{LIBRARY}/report.txt": "a report\n"})
-    env.gates.codes = [1]
+def test_a_submodule_that_the_base_leaves_alone_stays_as_it_is(env: Env, capsys) -> None:
+    """The merge of the base and its undoing do not reach it, nor what the gate writes there."""
+    _with_a_library(env)
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    before, files = _state_of(env), _every_file(env)
+    report = env.world.work / LIBRARY / "report.log"
+    env.gates.during, env.gates.codes = lambda: report.write_text("a report\n"), [1]
     out = finish(env, capsys)
-    assert out["status"] == "blocked" and "could not be undone" not in out["message"]
-    assert env.world.git("rev-parse", "HEAD", cwd=env.world.work) == head and _library_at(env) == old
-    assert (env.world.work / LIBRARY / "report.txt").is_file()
-
-
-def test_a_commit_made_in_a_submodule_after_a_killed_run_is_not_lost(env: Env, capsys) -> None:
-    """The next run undoes the merge before it reads any state of the worktree: it says where the commit is, and goes on
-    once it is pushed."""
-    library = _with_a_library(env)
-    commit_on(env.world.origin, SAMPLE_BASE, {LIBRARY: Recorded(library.version({"new.py": "new\n"}))})
-    before, old = _state_of(env), _library_at(env)
-    _killed_in_its_gate(env)
-    inside = env.world.work / LIBRARY
-    write_files(inside, {"mine.py": "mine\n"})
-    library.git("add", "mine.py", cwd=inside)
-    library.git("commit", "-q", "-m", "mine", cwd=inside)
-    mine = _library_at(env)
-    out = finish(env, capsys)
-    assert out["status"] == "error" and LIBRARY in out["message"] and "1 commit(s)" in out["message"]
-    assert _library_at(env) == mine
-    library.git("push", "-q", "origin", "HEAD:refs/heads/mine", cwd=inside)
-    env.gates.codes = [1]
-    assert finish(env, capsys)["status"] == "blocked"
-    assert _library_at(env) == old and _state_of(env) == before
+    assert out["status"] == "blocked" and "rm -rf" not in out["message"]
+    assert _state_of(env) == before
+    assert _every_file(env) == {**files, f"{LIBRARY}/report.log": b"a report\n"}
+    assert finish(env, capsys)["status"] == "done"
 
 
 def test_a_gate_with_no_record_names_the_submodule_that_holds_files(sub_env: Env, capsys) -> None:

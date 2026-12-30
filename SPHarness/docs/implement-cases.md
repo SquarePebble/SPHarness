@@ -136,9 +136,9 @@ acts on `blocked` as its own prompt says):
   the commands that merge it here: the finish undid its own merge. Run them, see the
   failure with `verify.py --commit`, fix it, commit and push, then run `next-round`
   and do its action too, for the fix is new code. **A submodule of the project that the
-  base removed, renamed or replaced** is merged by hand too, with the commands of the
-  message, one of which deletes its folder: save the work that the message names, and
-  show the user what else is lost, the files that git ignores there, before you run it.
+  base changed** is brought in by hand, with the commands of the message, in their order.
+  When one of them deletes its folder, first save all the work that the message names, and
+  show the user what else would be lost, the files that git ignores there.
   Then
   ask "Finish the task?" again. A changed base has its own steps, below, and so does a finish with
   nothing to merge.

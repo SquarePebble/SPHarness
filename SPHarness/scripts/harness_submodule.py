@@ -23,7 +23,7 @@ submodule. It answers even when the directory is empty.
 - :func:`answer`: git, asked in a directory, whose failure is an error.
 
 The project's other submodules are ``other_submodules.py``'s, which takes
-:func:`ever_recorded` and :func:`held` from here.
+:func:`held` from here.
 
 As a command, for ``worktree-setup.sh``, which reads its first line::
 
@@ -121,9 +121,9 @@ def checked_out(tree: Path) -> str | None:
     return None if is_empty(tree) else answer(tree / NAME, "rev-parse", "HEAD").strip()
 
 
-def ever_recorded(tree: Path, path: str = NAME) -> set[str]:
-    """Every commit that the history of the project ``tree`` records for the submodule at ``path``."""
-    changes = answer(tree, "log", "--full-history", "--raw", "--no-abbrev", "--format=", "--", f":(literal){path}")
+def _ever_recorded(tree: Path) -> set[str]:
+    """Every commit that the history of the project ``tree`` records for the submodule."""
+    changes = answer(tree, "log", "--full-history", "--raw", "--no-abbrev", "--format=", "--", NAME)
     # `:<old mode> <new mode> <old commit> <new commit> <status>`, then the path.
     entries = [line.partition("\t")[0].split() for line in changes.splitlines() if line.startswith(":")]
     return {entry[3] for entry in entries if entry[1] == MODE}
@@ -208,7 +208,7 @@ def update(tree: Path, known: Collection[str] = ()) -> Update | None:
         if wanted == there and not unfilled:
             return None
         # Of one with no file yet, git would call them all deleted.
-        work = held(where, {*ever_recorded(tree), *known}, files=not unfilled) if there is not None else None
+        work = held(where, {*_ever_recorded(tree), *known}, files=not unfilled) if there is not None else None
     except (GitError, OSError) as exc:
         return Update(False, f"{where} could not be read ({exc}); run: {COMMAND}")
     if work is not None:
