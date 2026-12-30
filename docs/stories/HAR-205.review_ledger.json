@@ -99,6 +99,26 @@
         "F-022": "resolved",
         "F-023": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "fc7ebada42a509d6f56f7736e7c0d5dc3f0feda8",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-025": "new",
+        "F-026": "new",
+        "F-024": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1026,7 +1046,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -1041,6 +1061,80 @@
           "from": "open",
           "to": "accepted",
           "note": "user: none of the three options, the user's own words: \"alors on va être plus simple : pas d'adoption si tout n'est pas clean avant de commencer\". The line refuses to start when the branch holds commits that GitHub lacks; the session never asks about publishing them"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:763"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adopt.py:495",
+      "title": "`_unpushed` judges \"GitHub has them all\" from stale remote-tracking refs: a branch that GitHub has deleted still counts",
+      "note": "Raised to must-fix: the contract compares with the branches of `origin`, fetched, and this path returns before any fetch, so the user's commits are published at the read-back without a word. The refusal of F-024 is there; this is a case that it misses. Choice: always fetch every branch with `--prune` before the only comparison, which also clears the stale refs that make the fetch fail and the base that GitHub no longer has. Set aside: reading the heads with `git ls-remote`, which removes no stale ref of the user's but leaves both of those problems.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:499",
+      "reproduces_when": "the user is on `feature`, whose pull request was squash-merged and whose branch GitHub deleted, in a clone that still has `refs/remotes/origin/feature` (git's default), and types the line: the first `git log` is empty, so the adoption starts with no fetch",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:509",
+      "title": "`_unpushed` and `_check`: unhandled: the branch has diverged from GitHub, so the printed push cannot work",
+      "note": "The refusal is right and nothing is lost, but the printed push is refused by GitHub, and a `git pull` fails while the line has the harness staged. The commands that undo the line are printed only as a way to give up. When `origin/<branch>` holds commits that the branch lacks, print the order that works: undo the line, `git pull`, `git push`, then type the line again. Once C-1 is fixed, a branch force-pushed from elsewhere ends here too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:510",
+      "reproduces_when": "the local `main` has one commit that is not pushed, a teammate has pushed to `main` since, and the user types the line, then the `git push` that it prints",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
