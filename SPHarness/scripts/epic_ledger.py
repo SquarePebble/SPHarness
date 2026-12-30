@@ -154,6 +154,7 @@ import copy
 import json
 import re
 import sys
+import textwrap
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -1039,7 +1040,8 @@ def _question_card(question: Entry, words: dict[str, str]) -> tuple[str, dict[st
         told["task"],
         told["why"],
         told["question"],
-        "\n".join(f"- **{option['label']}** — {option['description']}" for option in options),
+        # The other lines of a text go under its option: a list there is no more options.
+        "\n".join(f"- **{it['label']}** — {textwrap.indent(it['description'], '  ').lstrip()}" for it in options),
     ]
     message += [f"{words[key]} {told[key]}" for key in ("example", "settled") if told[key] is not None]
     if told["links"]:

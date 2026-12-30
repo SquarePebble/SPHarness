@@ -469,3 +469,10 @@ def test_an_empty_path_is_the_current_directory(zz_repo: Path, monkeypatch: pyte
     monkeypatch.chdir(zz_repo)
     assert _tn().names("").prefix == "ZZ"
     assert _tn().names(main="").prefix == "ZZ"
+
+
+def test_a_stop_is_printed_as_any_answer(capsys: pytest.CaptureFixture[str]) -> None:
+    import task_names  # type: ignore[import-not-found]
+
+    assert task_names.stop_with("bad project settings", "le préfixe — absent").code == 2
+    assert '"detail": "le préfixe — absent"' in capsys.readouterr().out

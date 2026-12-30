@@ -213,8 +213,9 @@ _RECOMMENDS = ("Recommended:", _STORYS_CHOICE)
 _AFTER_OPTIONS = (WHY_ASKED, *_RECOMMENDS, "Whose:", "Blocks:", "Always the user's:")
 # The letters of the options that a card can hold.
 LETTERS = "ABCD"
-# What starts an option: its letter, or the mark of a list.
-_OPTION = re.compile(r"(?:[A-Z][.)]|[-*•])\s")
+# What starts an option: its letter, in bold or in brackets, with a point, a colon or a dash; or the mark of a list. A
+# letter alone is a word.
+_OPTION = re.compile(r"(?:[*_(\[]*[A-Z](?:[*_]*[.:)\]]+[*_]*|[*_]+|\s*[—–-])|[-*•])\s")
 _NUMBERED = re.compile(r"^(\d+)\.(?!\d)[ \t]*", re.MULTILINE)
 
 

@@ -1084,6 +1084,17 @@ def test_a_question_from_before_the_explanations_is_explained(ledger: Ledger) ->
     assert ledger("next")["card"] and ledger("summary")["for_orchestrator"]["to_explain"] == []
 
 
+def test_a_list_in_an_option_stays_under_it(ledger: Ledger) -> None:
+    """What an abandon loses is a list, which must not read as more options."""
+    ledger("words", "--english")
+    does = "This is lost:\n- the branch\n\n- the pull request"
+    ledger.explain(ledger.ask(), options=[{"label": "Abandon it", "does": does}, EXPLANATION["options"][1]])
+    shown = ledger("next")
+    listed = "** — This is lost:\n  - the branch\n\n  - the pull request\n- **B. Drop it** — "
+    assert listed in shown["message"]
+    assert shown["card"]["options"][0]["description"] == does
+
+
 def test_the_guide_is_the_page_and_its_example_is_accepted(ledger: Ledger) -> None:
     import epic_ledger  # type: ignore[import-not-found]
 
