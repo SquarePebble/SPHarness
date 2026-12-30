@@ -358,7 +358,9 @@ blocks and whose checks have not failed:
 3. It pushes the merge, and CI runs on it. A merge that is not pushed is undone:
    the gate is red (`blocked`), it could not run (`error`), or the run was stopped.
    One that a killed run left is undone by the next run, before anything else; a
-   commit made on top of it is never dropped, and blocks as local work.
+   commit made on top of it is never dropped, and blocks as local work. When the
+   gate changed a file that the merge brought, git cannot undo it without losing
+   that change: the message names the file, to commit or drop.
 4. Once CI is green, it reads the base and the branch again. When one moved, it
    starts over, as often as that happens: each time is a new content. The report
    says how many times. The user may stop, or say "merge anyway".
@@ -368,7 +370,10 @@ finish compares what landed with what the gate passed; when they differ, the
 report opens on the commits that slipped in, and the gate runs on the base, in the
 main checkout, once updated. A red run there, or one that could not be made, is a
 `Warning:` line with its command: the session stays open, and the clean-up goes on.
+It is not made when the main checkout is on another branch, nor when it holds files
+that are not committed, which the gate would check too.
 There is no lock between a finish and a release: each sees that the base moved.
+Two finishes never run in one worktree: the second one stops at once.
 A PR merged by hand on GitHub is cleaned up with no such check.
 
 "Merge anyway" goes past the local gate too, before the merge and after it, and

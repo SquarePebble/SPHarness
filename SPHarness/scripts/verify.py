@@ -608,7 +608,7 @@ def _content() -> str | None:
         return None
     try:
         return str(gate_record.of_tree(REPO_ROOT))
-    except gate_record.Unreadable, project_settings.SettingsError, OSError:
+    except harness_submodule.GitError, project_settings.SettingsError, OSError:
         return None
 
 

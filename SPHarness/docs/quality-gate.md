@@ -133,7 +133,8 @@ merges a content with a record, and runs `--commit` itself on another one
 
 It is not written, and the former record stays: in CI; when no base resolves; when
 the content changed during the run; when a submodule holds files that are not
-committed. `--full` writes none: it checks neither the lane nor doc drift. No record
+committed. A shell where `CI` or `GITHUB_ACTIONS` is set counts as CI: unset it there, or each
+finish runs the gate and stops for want of a record. `--full` writes none: it checks neither the lane nor doc drift. No record
 means one more run, never a merge that nobody checked.
 
 **On the base, after a merge**, the finish runs

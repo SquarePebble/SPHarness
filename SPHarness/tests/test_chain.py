@@ -121,10 +121,10 @@ class Chain:
             "SAMPLE_LOG": str(self.log),
         }
         # The real directory, under the sample's git directory; and the caches of Python, beside the scripts.
-        # And the gate's short output, as on a developer's machine.
+        # And the gate's short output, and its base, as on a developer's machine.
         for name in (
             *("SPH_SESSIONS_DIR", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX"),
-            *("CI", "GITHUB_ACTIONS"),
+            *("CI", "GITHUB_ACTIONS", "GITHUB_BASE_REF"),
         ):
             self.env.pop(name, None)
 

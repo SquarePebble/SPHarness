@@ -15,7 +15,7 @@ compared the tree with: the gate chooses its tests by that change set.
 - :func:`arrived`: the paths, not neutral, that changed on a base since a commit
   left it; :func:`commits`: the commits that brought them.
 
-They raise :class:`Unreadable` when git cannot answer, and
+They raise ``harness_submodule.GitError`` when git cannot answer, and
 ``project_settings.SettingsError`` when the setting ``paths`` of the tree cannot
 be used. Standard library only, with its siblings: ``verify.py`` imports it, on
 a bare interpreter.
@@ -27,73 +27,50 @@ import hashlib
 import json
 import shutil
 import tempfile
-from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import targets  # type: ignore[import-not-found]
+from harness_submodule import GitError, answer  # type: ignore[import-not-found]
 
-import utils  # type: ignore[import-not-found]
+from utils import atomic_write  # type: ignore[import-not-found]
 
 RECORD = ".sph/verify/passed.json"
 
 
-class Unreadable(Exception):
-    """Git could not answer, or what the tree holds cannot be known by a commit."""
-
-
-def _git(tree: Path, *args: str, env: dict[str, str] | None = None) -> str:
-    result = utils.run_git(["-C", str(tree), *args], check=False, env=env)
-    if result.returncode != 0:
-        raise Unreadable(f"git {args[0]} failed in {tree}: {utils.last_line(result)}")
-    return str(result.stdout)
-
-
-def _hash(tree: Path, entries: Iterable[tuple[str, str, str]]) -> str:
-    """The hash of the ``entries`` of ``tree``, each a mode, an object and a path, the neutral paths left out."""
-    classes = targets.Classes(tree)
-    kept = sorted((path, mode, thing) for mode, thing, path in entries if classes.classify(path) != "neutral")
-    return hashlib.sha256(json.dumps(kept).encode()).hexdigest()
-
-
-def _listed(text: str) -> Iterator[tuple[list[str], str]]:
-    """The entries that git lists with ``-z``: the words before the tabulation, and the path."""
-    for entry in filter(None, text.split("\0")):
-        words, _, path = entry.partition("\t")
-        yield words.split(), path
-
-
 def of_commit(tree: Path, commit: str) -> str:
-    """The hash of the content of ``commit``, by the setting ``paths`` of the tree ``tree``."""
-    listed = _listed(_git(tree, "ls-tree", "-r", "-z", "--full-tree", commit))
-    return _hash(tree, ((mode, thing, path) for (mode, _kind, thing), path in listed))
+    """The hash of the content of ``commit``, or of a git tree, by the setting ``paths`` of the tree ``tree``."""
+    classes = targets.Classes(tree)
+    # `<mode> <kind> <object>`, a tabulation, the path.
+    listed = (entry.partition("\t") for entry in answer(tree, "ls-tree", "-r", "-z", "--full-tree", commit).split("\0"))
+    kept = sorted((path, words) for words, _, path in listed if path and classes.classify(path) != "neutral")
+    return hashlib.sha256(json.dumps(kept).encode()).hexdigest()
 
 
 def of_tree(tree: Path) -> str:
     """The hash of the files of the working tree ``tree`` as they are, the untracked ones included and the ignored ones
     not: the one of the commit that would take them all. Its index is not touched.
 
-    Raises :class:`Unreadable` too when a submodule holds files that are not committed: no commit of ``tree`` would hold
+    Raises :class:`GitError` too when a submodule holds files that are not committed: no commit of ``tree`` would hold
     them."""
-    for line in _git(tree, "status", "--porcelain=v2", "--ignore-submodules=none").splitlines():
+    for line in answer(tree, "status", "--porcelain=v2", "--ignore-submodules=none").splitlines():
         fields = line.split(" ", 3)
         # `<kind> <XY> S<commit><modified><untracked> …`, a dot for each that is not.
         if fields[0] in ("1", "2", "u") and fields[2][0] == "S" and fields[2][2:] != "..":
-            raise Unreadable(f"a submodule of {tree} holds files that are not committed: {line.split(' ')[-1]}")
-    index = tree / _git(tree, "rev-parse", "--git-path", "index").strip()
+            raise GitError(f"a submodule of {tree} holds files that are not committed: {line.split(' ')[-1]}")
+    index = tree / answer(tree, "rev-parse", "--git-path", "index").strip()
     with tempfile.TemporaryDirectory(prefix="sph-index-") as directory:
         copy = Path(directory) / "index"
         if index.is_file():
             shutil.copy2(index, copy)
         env = {"GIT_INDEX_FILE": str(copy)}
-        _git(tree, "add", "-A", env=env)
-        listed = _listed(_git(tree, "ls-files", "-s", "-z", env=env))
-        return _hash(tree, ((mode, thing, path) for (mode, thing, _stage), path in listed))
+        answer(tree, "add", "-A", env=env)
+        return of_commit(tree, answer(tree, "write-tree", env=env).strip())
 
 
 def write(tree: Path, content: str, base: str) -> None:
     """The local gate passed ``content`` in ``tree``, compared with ``base``: it replaces the record. Raises
     ``OSError``."""
-    utils.atomic_write(tree / RECORD, json.dumps({"content": content, "base": base}) + "\n")
+    atomic_write(tree / RECORD, json.dumps({"content": content, "base": base}) + "\n")
 
 
 def passed(tree: Path, content: str, base: str) -> bool:
@@ -107,23 +84,24 @@ def passed(tree: Path, content: str, base: str) -> bool:
 
 def arrived(tree: Path, commit: str, base: str) -> list[str]:
     """The paths, not neutral, that ``base``, a commit or a ref, changed since ``commit`` left it, sorted."""
-    fork = _git(tree, "merge-base", commit, base).strip()
+    fork = answer(tree, "merge-base", commit, base).strip()
     classes = targets.Classes(tree)
-    paths = _git(tree, "diff", "--name-only", "-z", "--no-renames", fork, base).split("\0")
+    paths = answer(tree, "diff", "--name-only", "-z", "--no-renames", fork, base).split("\0")
     return sorted(path for path in paths if path and classes.classify(path) != "neutral")
 
 
-def commits(tree: Path, commit: str, base: str) -> dict[str, str]:
-    """The commits of the own line of ``base`` that ``commit`` does not hold, the newest first, without those that
-    changed neutral files alone: the subject of each by its hash. A pull request merged there is one, its merge."""
+def commits(tree: Path, commit: str, base: str, *, neutral: bool) -> dict[str, str]:
+    """The commits of the own line of ``base`` that ``commit`` does not hold, the newest first: the subject of each by
+    its hash. A pull request merged there is one, its merge. Those that changed neutral files alone count with
+    ``neutral`` only."""
     classes = targets.Classes(tree)
     options = ("--first-parent", "--diff-merges=first-parent", "--no-renames", "--name-only", "--no-show-signature")
-    listed = _git(tree, "-c", "core.quotePath=false", "log", *options, "--format=%x01%H %s", base, "--not", commit)
+    listed = answer(tree, "-c", "core.quotePath=false", "log", *options, "--format=%x01%H %s", base, "--not", commit)
     found: dict[str, str] = {}
     for entry in listed.split("\x01")[1:]:
         lines = entry.splitlines()
         paths = [line for line in lines[1:] if line]
-        if any(classes.classify(path) != "neutral" for path in paths):
+        if neutral or any(classes.classify(path) != "neutral" for path in paths):
             name, _, subject = lines[0].partition(" ")
             found[name] = subject
     return found

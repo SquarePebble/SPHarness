@@ -67,7 +67,7 @@ def test_a_submodule_counts_by_its_commit_and_not_with_files_that_are_not_commit
     assert tree == commit != before
     for name in ("a.py", "new.py"):
         write_files(sample.main, {f"SPHarness/{name}": "not committed\n"})
-        with pytest.raises(gate_record.Unreadable):
+        with pytest.raises(gate_record.GitError):
             gate_record.of_tree(sample.main)
         harness.git("stash", "-q", "-u", cwd=sample.main / "SPHarness")
 
@@ -90,10 +90,10 @@ def test_what_arrived_on_the_base_leaves_the_neutral_files_out(sample: Sample) -
 
     head = sample.git("rev-parse", "HEAD").stdout.strip()
 
-    def arrived() -> tuple[list[str], list[str]]:
+    def arrived(neutral: bool = False) -> tuple[list[str], list[str]]:
         sample.git("fetch", "-q", "origin")
         tip = f"origin/{SAMPLE_BASE}"
-        commits = gate_record.commits(sample.main, head, tip)
+        commits = gate_record.commits(sample.main, head, tip, neutral=neutral)
         return gate_record.arrived(sample.main, head, tip), list(commits.values())
 
     assert arrived() == ([], [])
@@ -102,3 +102,4 @@ def test_what_arrived_on_the_base_leaves_the_neutral_files_out(sample: Sample) -
     sample.push_from_elsewhere({SOURCE: None, STORY: "# Another\n"}, message="one away")
     sample.push_from_elsewhere({"b.py": "b\n"}, message="b")
     assert arrived() == (["b.py", SOURCE], ["b", "one away"])
+    assert arrived(neutral=True) == (["b.py", SOURCE], ["b", "one away", "a story"])

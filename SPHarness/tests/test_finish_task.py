@@ -290,10 +290,6 @@ class Gates:
             passed(tree, env["GITHUB_BASE_REF"])
         return subprocess.CompletedProcess(cmd, code)
 
-    def bases(self) -> list[tuple[Path, str]]:
-        """The tree and the base of each run."""
-        return [(tree, base) for tree, _options, base, _commit in self.runs]
-
 
 class Runner:
     """Stands in for ``utils.run``: ``gh`` is the fake GitHub, ``git`` runs for real, and the main checkout's stub scripts
@@ -317,6 +313,8 @@ class Runner:
             where = cmd[2] if cmd[1] == "-C" else (kwargs.get("cwd") or os.getcwd())
             assert self._inside(where), f"git outside the throwaway repository: {cmd}"
             words = tuple(cmd[3:] if cmd[1] == "-C" else cmd[1:])
+            while words[:1] == ("-c",):  # a setting given for this command
+                words = words[2:]
             if self.fail_git is not None and words[: len(self.fail_git)] == self.fail_git:
                 return subprocess.CompletedProcess(cmd, 1, "", "fatal: the remote hung up")
             return self.real_run(cmd, **kwargs)
@@ -803,8 +801,7 @@ def test_a_content_not_passed_yet_runs_the_gate(env: Env, capsys) -> None:
 def test_a_base_moved_by_neutral_paths_changes_nothing(env: Env, capsys) -> None:
     head = env.world.branch_head()
     env.world.push_from_elsewhere(SAMPLE_BASE, "README.md")
-    sample = Sample(root=env.world.root, origin=env.world.origin, main=env.world.main, env=dict(os.environ))
-    sample.push_from_elsewhere({STORY: "# A story\n"})
+    _elsewhere(env).push_from_elsewhere({STORY: "# A story\n"})
     out = finish(env, capsys)
     assert out["status"] == "done" and env.gates.runs == []
     assert env.gh.asked("pr", "merge")[0][6] == head
@@ -961,6 +958,78 @@ def test_a_pushed_merge_that_github_does_not_show_yet_is_waited_for(env: Env, ca
     assert out["status"] == "done" and len(env.gates.runs) == 1 and len(_brought(out)) == 1
 
 
+def test_the_report_names_every_commit_that_was_brought(env: Env, capsys) -> None:
+    """However many, the neutral ones too: the merge brings them."""
+    names = [*(f"theirs-{number}.txt" for number in range(12)), "README.md"]
+    for name in names:
+        env.world.push_from_elsewhere(SAMPLE_BASE, name)
+    out = finish(env, capsys)
+    [line] = _brought(out)
+    assert [name for name in names if f" {name}" not in line] == []
+
+
+def test_a_second_finish_in_the_same_worktree_touches_nothing(env: Env, capsys) -> None:
+    """Started while the first one is in its gate, whose merge it would undo."""
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    seen: list[Any] = []
+
+    def second() -> None:
+        before = _state_of(env)
+        seen.append((finish(env, capsys), _state_of(env) == before))
+
+    env.gates.during = second
+    out = finish(env, capsys)
+    [(other, untouched)] = seen
+    assert other["status"] == "error" and "another finish" in other["message"] and untouched
+    assert out["status"] == "done" and len(_brought(out)) == 1
+
+
+def test_a_red_gate_is_said_though_its_merge_cannot_be_undone(env: Env, capsys) -> None:
+    """The gate rewrote a file that the base had changed too: nothing of it is dropped, and the user is told which."""
+    source = f"{SAMPLE_PRODUCT}/__init__.py"
+    _elsewhere(env).push_from_elsewhere({source: "theirs\n"})
+    before, path = _state_of(env), env.world.work / source
+    env.gates.during = lambda: path.write_text("formatted\n")
+    env.gates.codes = [1, 1]
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and "[verify] FAIL (check; no test was run)" in out["message"]
+    assert "could not be undone" in out["message"] and source in out["message"]
+    assert "was undone" not in out["message"] and path.read_text() == "formatted\n"
+    out = finish(env, capsys)
+    assert out["status"] == "error" and source in out["message"]
+    # Once the user dropped it, the next run undoes the merge.
+    env.world.git("checkout", "-q", "--", source, cwd=env.world.work)
+    assert finish(env, capsys)["status"] == "blocked"
+    assert _state_of(env) == before
+
+
+def test_a_merge_is_undone_though_the_base_records_a_commit_of_no_branch(sub_env: Env, capsys) -> None:
+    """The harness's branch was squashed and deleted after the base took a commit of it: that is no work of the
+    worktree's."""
+    harness = _harness(sub_env)
+    pinned = harness.version({"a.py": "a\n"}, branch="side")
+    harness.recorded_elsewhere(pinned)
+    harness.drop("side")
+    before, old = _state_of(sub_env), _inside(sub_env, sub_env.world.work)
+    sub_env.gates.codes = [1]
+    out = finish(sub_env, capsys)
+    assert out["status"] == "blocked", out
+    assert _state_of(sub_env) == before and _inside(sub_env, sub_env.world.work) == old
+
+
+def test_a_gate_with_no_record_in_a_shell_that_says_ci_names_the_cause(env: Env, capsys, monkeypatch) -> None:
+    env.world.push_from_elsewhere(BRANCH, "fix.txt")
+    env.gates.records = False
+    assert "GITHUB_ACTIONS" not in finish(env, capsys)["message"]
+    monkeypatch.setenv("CI", "1")
+    out = finish(env, capsys)
+    assert out["status"] == "error" and "CI or GITHUB_ACTIONS" in out["message"] and "unset" in out["message"]
+
+
+def _elsewhere(env: Env) -> Sample:
+    return Sample(root=env.world.root, origin=env.world.origin, main=env.world.main, env=dict(os.environ))
+
+
 def _slips_in(env: Env, name: str = "slipped.txt") -> None:
     """Someone pushes ``name`` to the base right before GitHub makes the merge."""
     env.gh.during("pr merge", lambda: env.world.push_from_elsewhere(SAMPLE_BASE, name))
@@ -1001,14 +1070,60 @@ def test_a_neutral_commit_that_slipped_in_is_not_told(env: Env, capsys) -> None:
     assert "README.md" not in out["message"]
 
 
-def test_a_commit_that_slipped_in_under_another_checkout_is_a_warning(env: Env, capsys) -> None:
-    """The main checkout is on another branch: the gate cannot run there, and the report gives the command."""
-    env.world.git("checkout", "-q", "-b", "elsewhere")
+@pytest.mark.parametrize("why", ["another branch", "local files"])
+def test_a_commit_that_slipped_in_is_a_warning_where_the_gate_cannot_run(env: Env, capsys, why: str) -> None:
+    """The main checkout is on another branch, or holds files that are not the base's: the report gives the command."""
+    if why == "another branch":
+        env.world.git("checkout", "-q", "-b", "elsewhere")
+    else:
+        write_files(env.world.main, {"mine.txt": "half written\n"})
     _slips_in(env)
     out = finish(env, capsys)
     assert out["status"] == "done" and env.gates.runs == []
     line = out["message"].splitlines()[1]
     assert line.startswith("Warning:") and "slipped.txt" in line and "verify.py --commit --branch" in line
+    assert ("mine.txt" in line) is (why == "local files")
+
+
+def test_a_queue_that_merges_during_the_run_that_follows_it_is_checked(env: Env, capsys, monkeypatch) -> None:
+    """That run listed the pull request as open, with no merge commit."""
+    import pr_ready  # type: ignore[import-not-found]
+
+    env.gh.merge_queue = True
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
+    env.world.push_from_elsewhere(SAMPLE_BASE, "slipped.txt")
+
+    def sleep(seconds: float) -> None:
+        env.clock.sleep(seconds)
+        if env.pr["state"] == "OPEN":
+            env.gh.merge(PR)
+
+    monkeypatch.setattr(pr_ready, "_sleep", sleep)
+    out = finish(env, capsys)
+    assert out["status"] == "done" and [tree for tree, *_ in env.gates.runs] == [env.world.main]
+    assert "slipped.txt" in out["message"].splitlines()[1] and "Warning" not in out["message"]
+
+
+def test_a_second_pr_of_the_same_worktree_takes_nothing_from_the_first(env: Env, capsys) -> None:
+    """The user kept the worktree after the first merge, and goes on there."""
+    env.world.push_from_elsewhere(SAMPLE_BASE, "first.txt")
+    env.gh.merge_queue = True
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
+    env.world.push_from_elsewhere(SAMPLE_BASE, "slipped-first.txt")
+    env.gh.merge(PR)
+    write_files(env.world.work, {"notes.txt": "more\n"})
+    out = finish(env, capsys, "--keep-worktree")
+    assert out["status"] == "done" and "slipped-first.txt" in out["message"]
+
+    env.gh.merge_queue = False
+    env.world.commit("notes.txt")
+    env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
+    second = env.gh.add_pr(BRANCH, PR + 1, checks=GREEN, files=[])
+    _slips_in(env, "slipped-second.txt")
+    out = finish(env, capsys)
+    assert (out["status"], out["pr"], second["state"]) == ("done", PR + 1, "MERGED"), out
+    told = "\n".join(out["message"].splitlines()[1:4])
+    assert "slipped-second.txt" in told and " first.txt" not in out["message"]
 
 
 def test_the_gate_on_the_base_is_not_run_again_by_a_rerun(env: Env, capsys) -> None:
@@ -1030,8 +1145,7 @@ def test_a_pr_merged_by_hand_is_cleaned_up_with_no_check(env: Env, capsys) -> No
 
 def test_a_conflict_with_the_base_is_undone(env: Env, capsys) -> None:
     """GitHub has not computed it yet."""
-    sample = Sample(root=env.world.root, origin=env.world.origin, main=env.world.main, env=dict(os.environ))
-    sample.push_from_elsewhere({"feature.txt": "theirs\n"})
+    _elsewhere(env).push_from_elsewhere({"feature.txt": "theirs\n"})
     before = _state_of(env)
     out = finish(env, capsys)
     assert out["status"] == "blocked" and env.gates.runs == []
