@@ -119,6 +119,26 @@
         "F-026": "new",
         "F-024": "resolved"
       }
+    },
+    {
+      "n": 5,
+      "head": "957bb5e93047d733ed967569d96c290e4a55e883",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-027": "new",
+        "F-028": "new",
+        "F-025": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1086,7 +1106,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 4,
       "history": [
@@ -1101,6 +1121,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:500"
         }
       ]
     },
@@ -1132,6 +1158,74 @@
         },
         {
           "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/adopt.py:500",
+      "title": "[discuss] Principle: the check that runs before the question now deletes references in the user's repository (`--prune` in `_unpushed`) and says nothing about it",
+      "note": "Principle \"Nothing that matters is merged or lost without the user knowing\", which forbids \"a deletion [...] that the user was not told of\". Before its question, the line now deletes this computer's `origin/...` references to branches that GitHub no longer has, and says nothing. Such a reference can be the last thing here that holds a branch's commits. This also happens on a refusal or a no, which both promise that nothing was changed (AC-17). The deletion came with the fix of F-025, whose choice of `--prune` was the verifier's, not the user's. Options: (1) the fix: compare with the branches that GitHub lists now (`git ls-remote --heads origin`), and fetch what is missing without writing or deleting any reference; a branch deleted on GitHub still stops counting, and C-2 is solved too (recommended; the exact commands were not tried yet); (2) keep the breach: the references are deleted without a word.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:500",
+      "reproduces_when": "a branch was deleted on GitHub and this clone still has it only as `origin/<branch>`, or the project fetches pull requests into `refs/remotes/origin/pr/*`; the user types the line, and those references are deleted without a word, even when the run is refused or answered no",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: only read: the check asks GitHub for the list of its branches and compares with that; nothing is deleted or changed on the machine"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adopt.py:500",
+      "title": "`_unpushed`: the fetch of every branch is now a precondition of every adoption, so two GitHub branches whose names differ only by capitals block a fully pushed project on each run",
+      "note": "The code refuses on any failure of this fetch, and the early return that let a fully pushed branch pass is gone. That git fails here comes from the reviewer's own run (git 2.51.0 on macOS), not from reading. The case is rare and nothing is lost, but the only advice printed is to run the same command again, which fails the same way. The fix proposed for C-1, which writes no reference, solves this too. If the user keeps `--prune`, a failure to write another branch's reference must still not block a branch whose commits GitHub has.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:501",
+      "reproduces_when": "on macOS, a `--single-branch` clone of a clean and fully pushed `main`, while GitHub has both `Fix-login` and `fix-login`: the fetch fails on each run, and the adoption is refused",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
