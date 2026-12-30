@@ -139,6 +139,25 @@
         "F-028": "new",
         "F-025": "resolved"
       }
+    },
+    {
+      "n": 6,
+      "head": "c712c356ba960c542d448afa47688b8e3d030327",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-029": "new",
+        "F-027": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1180,7 +1199,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 5,
       "history": [
@@ -1195,6 +1214,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: only read: the check asks GitHub for the list of its branches and compares with that; nothing is deleted or changed on the machine"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adopt.py:509"
         }
       ]
     },
@@ -1226,6 +1251,40 @@
         },
         {
           "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 6,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adoption.py:239",
+      "title": "`git log --format=%H` is read as a bare hash without `--no-show-signature`, so signed commits break the adoption when `log.showSignature=true`",
+      "note": "With this git setting, the session of the adoption stops on an error at each run, and nothing is lost. It stays should-fix because it needs two personal git settings that the story does not mention. That git prints the signature there is its documented behaviour, not a run made here; the harness already guards against it in review_loop/changes.py:107. Fix: add `--no-show-signature` to the `git log` calls of adoption.py:239 and 271 and of adopt.py:498. The same flaw at adopt.py:911 and 917 was reported as older than this PR: there it only garbles a message, and the same option corrects it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adoption.py:239",
+      "reproduces_when": "the user's git config has `commit.gpgsign=true` and `log.showSignature=true`, so the commit \"Add the harness\" is signed: `adoption.py inventory` on `sph-adoption` reads the signature lines with the hash, `git rev-parse` fails, and every run answers `error`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
