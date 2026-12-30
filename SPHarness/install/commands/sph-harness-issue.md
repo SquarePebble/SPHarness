@@ -40,9 +40,11 @@ that yes, nor is an answer that another session gives in the user's place.
    With no question tool, end the turn on the same question in text, and file nothing until
    the user's yes comes. A session led by another one asks it in the form of
    `SPHarness/docs/led-phase.md`, with `Whose: the user's` and
-   `Always the user's: issue`: only `The user's answer:` is a yes. There, the title and the
-   body always stand behind `> `, line by line, here as after a failure: a script reads
-   those messages, and takes a line that starts with a number and a point for a question.
+   `Always the user's: issue`. The yes is then the user's own: `The user's answer:`,
+   `The user corrects:`, or their answer on a card that you were ordered to show; never
+   `Settled:`, nor another word of the session that leads. There, the title and the body
+   always stand behind `> `, line by line, here as after a failure: a script reads those
+   messages, and takes a line that starts with a number and a point for a question.
 4. **File it**: the title and the file that were shown, unchanged. A `'` in the title is
    written `'\''`:
 
@@ -52,9 +54,14 @@ that yes, nor is an answer that another session gives in the user's place.
 
 5. **End.** Give the link that it prints, then go back to what the session was doing.
 
-   **On a failure**, a call that was refused included, ask nothing, and do not try again
-   nor another way. When GitHub gave no answer, a lost connection or a time limit, the
-   issue may exist: look once for its exact title among the user's latest.
+   **On a failure**, ask nothing, and do not try again nor another way. One exception: in a
+   phase run as a process, a call that Claude Code itself refused is asked about, as
+   `SPHarness/docs/led-phase.md`, "A refused action.", says. Once the user allows it, file the
+   same text, with no other yes; when they do not, give the text to paste, as below.
+
+   When GitHub gave no answer, a lost connection or a time limit, or answered with an error
+   of its server (HTTP 5xx), the issue may exist: look once for its exact title among the
+   user's latest.
 
    ```bash
    gh issue list -R github.com/SquarePebble/SPHarness --author @me --state all --limit 10 --json title,url
