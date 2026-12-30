@@ -205,6 +205,29 @@
         "F-046": "resolved",
         "F-048": "resolved"
       }
+    },
+    {
+      "n": 8,
+      "head": "a12d1384da35829fab80d5e7f825996f3e0338af",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-052": "new",
+        "F-053": "new",
+        "F-054": "new",
+        "F-055": "new",
+        "F-056": "new",
+        "F-050": "resolved"
+      }
     }
   ],
   "findings": [
@@ -2082,7 +2105,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 7,
       "history": [
@@ -2097,6 +2120,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 8,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1281"
         }
       ]
     },
@@ -2131,6 +2160,176 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-052",
+      "round": 8,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/finish_task.py:1493",
+      "title": "When GitHub reports the conflict, submodule changes that only the worktree made are blamed on the base, and the advice can `rm -rf` a submodule the base never touched",
+      "note": "Traced: what should be there is computed from the PR's head on GitHub, then compared with the worktree's index, so an unpushed submodule counts as removed by the base. The message then gives an rm -rf of it with nothing to fill it again, and by the reviewer's reproduction the merge commit drops the submodule. The finish reports a conflict and unpushed work together, so the case is reached. A worktree behind a PR head pushed from elsewhere, which the story handles, gets the same false attribution. Fix: apply the base's changes, since its fork from the worktree's HEAD, to what the worktree itself records; add a test with unpushed work and GitHub's CONFLICTING.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1493",
+      "reproduces_when": "the task ran `git submodule add <url> newlib` and committed it without pushing, the base changed no submodule, and GitHub shows the PR as CONFLICTING because of an ordinary file; then finish-task runs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 8,
+      "history": [
+        {
+          "round": 8,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 8,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-053",
+      "round": 8,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/other_submodules.py:61",
+      "title": "`with_the_changes_of` takes the base's whole entry, so a submodule the task moved and the base only bumped gets a needless `rm -rf` and a command that fails",
+      "note": "Raised, as F-045 was: the contract promises the commands to run by hand, a conflict included, and here they delete vendor/lib for nothing, then fail on the old path `lib`, so the folder stays empty. Traced: one changed field replaces the whole entry, the path that the task changed included. Fix: merge field by field, taking the base's path, commit or address only where the base changed it since the fork.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:64",
+      "reproduces_when": "the pushed PR did `git mv lib vendor/lib` with `lib` filled, the base records a new version of `lib` at the old path, and another file conflicts between the two; then the commands of the finish's message are run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 8,
+      "history": [
+        {
+          "round": 8,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 8,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-054",
+      "round": 8,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1276",
+      "title": "The `base-changed` branch of `blocked` gives no submodule advice when the PR's new base also changes one of the project's submodules",
+      "note": "Traced: `conflict` is taken out of the advice there, and the merge that _checked_with prints names SPHarness/ alone. The merge itself records the right version; only the folder stays behind, and the next finish says \"commit and push the local files, or drop them\", where committing would revert the base's update. Kept at should-fix: it takes a retargeted PR, which the story does not claim to handle, and a wrong choice after it. Fix: give the submodule lines for the PR's base in the way out \"<new> is right\".",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1277",
+      "reproduces_when": "the PR is retargeted to a base that records another version of a filled `lib`, the user says that the new base is right, and the printed git merge is run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 8,
+      "history": [
+        {
+          "round": 8,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 8,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-055",
+      "round": 8,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1510",
+      "title": "When the submodule itself is in conflict, following the message drops the base's version",
+      "note": "The message does say to add the files in conflict by their names, then to update: for the submodule itself, that records the task's version, and the update does nothing. Not provable by reading: git may print its own advice for a submodule in conflict, which would lead the session right. Not grave: the conflict is visible, and what was solved by hand is read by a review round. Fix: for a submodule in conflict, say to check out in its folder the commit to keep, one that holds both versions, before adding it, and name the commit that the base records.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/finish_task.py:1512",
+      "reproduces_when": "the task and the base each record a different version of the same submodule, neither descending from the other, and the session solves the conflict with `git add <lib>` before it runs the printed update",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 8,
+      "history": [
+        {
+          "round": 8,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 8,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-056",
+      "round": 8,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/finish_task.py:1504",
+      "title": "The `git add -A` warning is false for a submodule that the base only adds and the worktree never filled",
+      "note": "Harmless: one sentence of the message is false for that submodule, and nothing is lost. It is enough to give the warning only when there are commands to run.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1505",
+      "reproduces_when": "the base adds a submodule `more` that the worktree never had, and also conflicts with the branch on an ordinary file",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 8,
+      "history": [
+        {
+          "round": 8,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 8,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
