@@ -158,6 +158,22 @@
         "F-029": "new",
         "F-027": "resolved"
       }
+    },
+    {
+      "n": 7,
+      "head": "d1552d6ea8b9ff930b1347404991bff22399ce0c",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {}
     }
   ],
   "findings": [
