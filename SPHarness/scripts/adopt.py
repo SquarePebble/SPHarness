@@ -7,8 +7,10 @@ The line that a person types, once, in a terminal, at the root of the project::
 
 It leaves the branch ``sph-adoption``, with one commit that holds the harness, what ``sync_project.py`` gives and a
 skeleton of each file that the project must write (``skeletons.py``). Nothing of the project is replaced, nothing is
-pushed, and ``.claude/settings.json``, which holds the agents' rights, is left out of the commit, to be read first. The
-last thing said is what ``check_project.py`` still finds missing.
+pushed, and ``.claude/settings.json``, which holds the agents' rights, is left out of the commit, to be read first. It
+says last what ``check_project.py`` still finds missing, then what becomes of the session that leads the rest,
+``/sph-adopt``, started in the background with Remote Control: a run starts it when it asked its question or made the
+commit. Any other run, and one whose session Claude Code refuses to start, gives the command to type.
 
 **Before any change**, everything is checked, then the rights are shown and a yes is asked, in the terminal. No option
 answers in the person's place. A refusal says what to correct and how to go on. It also gives the commands that undo the
@@ -17,11 +19,11 @@ cut (:func:`_give_up`).
 
 **Then**, in this order: the environment, first, for it needs the network; the branch; the setting of ``.gitmodules``
 that keeps the project's fetches to the project; the sync, which also makes the label of the epics; the labels of the
-lanes; the skeletons and the lines of the entry files; the commit; the project check. Each step does only what is not
+lanes; the skeletons and the lines of the entry files; the commit; the project check; the session. Each step does only what is not
 done yet, so that a run that stopped is finished by the next one. Once the last commit holds the harness, the script
 commits nothing more: what a person is writing is never committed.
 
-Exit 0: done, also when things are still missing. Exit 2: refused, or the answer was no: nothing was changed; one
+Exit 0: done, also when things are still missing, or when the session did not start. Exit 2: refused, or the answer was no: nothing was changed; one
 ``error:`` line on stderr for each cause. Exit 1: a step failed; what was done stays, and the script, run again, goes on
 from there.
 
@@ -53,6 +55,7 @@ if harness_env.too_old() is None:
     import skeletons  # type: ignore[import-not-found]
     import sync_project  # type: ignore[import-not-found]
     import targets  # type: ignore[import-not-found]
+    from launchers import phase_launch  # type: ignore[import-not-found]
 
     import utils  # type: ignore[import-not-found]
 
@@ -62,6 +65,7 @@ BRANCH = "sph-adoption"
 MESSAGE = "Add the harness"
 URL = "https://github.com/SquarePebble/SPHarness.git"
 COMMAND = "python3 SPHarness/scripts/adopt.py"
+ORDER = "/sph-adopt"
 MODULES = ".gitmodules"
 ORIGINAL = "SPHarness/install/claude-settings.json"
 PAGE = "SPHarness/docs/install.md"
@@ -488,6 +492,42 @@ def _unfinished_merge(path: str) -> list[str]:
     return [f"  {path} is a submodule in a merge that is not finished: finish the merge, or give it up, first"]
 
 
+def _not_in(root: Path, heads: list[str]) -> list[str]:
+    """The commits of the current branch that none of the commits ``heads`` holds, each by its short hash and its subject;
+    one of ``heads`` that is not known here is passed over."""
+    result = _git(root, "log", "--ignore-missing", "--format=%h (%s)", "HEAD", "--not", *heads)
+    if result.returncode != 0:
+        raise StepFailed(f"git log failed: {_said(result)}")
+    return result.stdout.splitlines()
+
+
+def _unpushed(root: Path) -> tuple[str, list[str]]:
+    """Why the adoption does not start on commits that GitHub lacks, and how to push them, in lines; empty when it has
+    them all. The branch of the adoption, once pushed, would publish them, and its pull request carry them."""
+    # Its branches as it has them now, never as the references here remember them: it may have deleted one since. Nothing
+    # here changes, for this runs before the question.
+    listed = _git(root, "ls-remote", "--heads", "origin")
+    if listed.returncode != 0:
+        return f"whether GitHub has all the commits of the current branch is not known: {_said(listed)}", []
+    heads = sorted({line.split("\t")[0] for line in listed.stdout.splitlines()})
+    unknown = [head for head in heads if _git(root, "cat-file", "-e", f"{head}^{{commit}}").returncode != 0]
+    if unknown and _not_in(root, heads):
+        # Another computer may have pushed them: their commits are fetched, and no reference is written.
+        quiet = ("--quiet", "--no-write-fetch-head", "--no-tags", "--no-recurse-submodules")
+        fetched = _git(root, "fetch", *quiet, "origin", *unknown)
+        if fetched.returncode != 0:
+            return f"whether GitHub has all the commits of the current branch is not known: {_said(fetched)}", []
+    commits = _not_in(root, heads)
+    if not commits:
+        return "", []
+    branch = _branch(root)
+    push = shlex.join(["git", "push", "-u", "origin", branch or "HEAD:refs/heads/<a name>"])
+    return (
+        f"GitHub lacks {len(commits)} commit(s) of the current branch: {_some(commits)}",
+        ["Push the commits that GitHub lacks, for an adoption starts from what it has:", f"  {push}"],
+    )
+
+
 def _settle_inside(root: Path, holder: str, *, moving: bool) -> list[str]:
     """What to do with the changes inside the submodule ``holder``, in lines: its own files, then the submodules that it
     has, which nothing done in ``holder`` alone reaches. Each goes back to what ``holder`` records. Nothing when it is
@@ -711,8 +751,8 @@ def _check(root: Path) -> Ready:
     if corrected and not committed:
         shown = shlex.join(corrected)
         go_on = [
-            "Commit the correction alone, for a plain commit would take the harness too. Name the new path too, when you",
-            "move a file:",
+            "Commit the correction alone, for a plain commit would take the harness too, then push it. Name the new path",
+            "too, when you move a file:",
             f"  git add --all -- {shown} && git commit -m 'Make room for the harness' -- {shown}",
             *go_on,
         ]
@@ -733,6 +773,10 @@ def _check(root: Path) -> Ready:
     foreign = [path for path in foreign if not (path.endswith("/") and path[:-1] in submodules)]
     if foreign:
         causes.append(f"the tree is not clean: {_some(foreign)}")
+    # What is committed on the branch of the adoption, once it is cut, is part of it.
+    unpushed, push = ("", []) if adopting else _unpushed(root)
+    if unpushed:
+        causes.append(unpushed)
     if foreign or capitals:
         renames = [_rename(wanted, other) for wanted, other in capitals.items()]
         # Git keeps no change of what is inside another submodule: it is put aside there.
@@ -757,12 +801,12 @@ def _check(root: Path) -> Ready:
             go_on = [
                 undo,
                 *(f"Then rename {rename}" for rename in renames),
-                "Then commit or stash your changes, and type the line again:",
+                "Then commit and push your changes, or stash them, and type the line again:",
                 *within,
                 f"  {_line(root)}",
             ]
     if causes:
-        raise Refused(causes, go_on)
+        raise Refused(causes, [*push, *go_on])
     return Ready(repository, rights)
 
 
@@ -799,7 +843,12 @@ def question(root: Path, repository: str) -> str:
     starts = [f"  - the branch {BRANCH}" if _branch(root) != BRANCH else f"  - the rest of the branch {BRANCH}"]
     if not _committed(root):
         starts.append("  - one local commit on it, and nothing pushed")
-    starts.append(f"  - the labels of the tasks, visible to all, in {repository} on GitHub")
+    starts += [
+        f"  - the labels of the tasks, visible to all, in {repository} on GitHub",
+        f'  - a session of Claude Code, "{_session_name(root)}", which leads you through the rest, from your phone too',
+        "Stay until the last line: when Claude Code refuses to start that session, as in a folder that it was never told",
+        "to trust, one command remains to paste here.",
+    ]
     return "\n".join(
         [
             "",
@@ -922,15 +971,28 @@ def _entry_file(root: Path, name: str, wanted: str) -> None:
         print(f"left: {name} — it ends inside a block of code that is not closed: close it, and add the line {wanted}")
 
 
+def _renamed_alone(name: str, other: OtherName) -> str:
+    """The command that gives an entry file its name: by git when it has the file under the other one."""
+    if other.in_git:
+        return f"git mv {other.name} {name} && git commit -m 'Rename {other.name}'"
+    return f"mv {other.name} {name}"
+
+
 def _entry_files(root: Path) -> None:
-    """A link is left, and named: the page that it leads to is another tool's, or would import itself."""
+    """A link is left, and named: the page that it leads to is another tool's, or would import itself. So are two files
+    with one text: the project keeps them identical, and a line added to each would break the check that ties them."""
     agents, claude = (name for name, _ in check_project.ENTRY_FILES)
     linked = {name: os.readlink(root / name) for name in (agents, claude) if (root / name).is_symlink()}
     in_git = _in_git(root)
+    tied = check_project.same_text(root)
     for name, wanted in check_project.ENTRY_FILES:
         other = _other_name(root, name, in_git)
-        if other is not None and other.in_git:
-            rename = f"git mv {other.name} {name} && git commit -m 'Rename {other.name}'"
+        if tied:
+            twin = claude if name == agents else agents
+            rename = "" if other is None else f". Its name must be {name}, first: {_renamed_alone(name, other)}"
+            print(f"left: {name} — it has the same text as {twin}: {ORDER} makes them one text, in {agents}{rename}")
+        elif other is not None and other.in_git:
+            rename = _renamed_alone(name, other)
             print(
                 f"left: {name} — git has it under the name {other.name}. After this run, type: {rename}, then run "
                 f"{COMMAND} again, which adds the line {wanted}, then commit it"
@@ -954,11 +1016,11 @@ def _ignored(root: Path) -> dict[str, str]:
         raise StepFailed(f"what git ignores is not known: {exc}") from None
 
 
-def _commit(root: Path) -> None:
+def _commit(root: Path) -> bool:
     """The one commit: every path of the script that git shows changed, but the rights. Made while the last commit has
-    no harness, and never again."""
+    no harness, and never again; whether this run made it."""
     if _committed(root):
-        return
+        return False
     paths = [path for path in _changed(root, *_own_paths()) if path != sync_project.SETTINGS]
     add = ["add", "--", *paths]
     commit = ["commit", "-m", MESSAGE, "--", *paths]
@@ -971,6 +1033,7 @@ def _commit(root: Path) -> None:
                 f"Correct the cause, then commit by hand, with the message that the project wants:\n{by_hand}"
             )
     print(f"committed: {_short(root, 'HEAD')}, not pushed")
+    return True
 
 
 def _say_uncommitted(root: Path) -> None:
@@ -991,7 +1054,22 @@ def _project_check(root: Path) -> None:
         raise StepFailed(f"check_project.py stopped (exit {code})")
 
 
-def _adopt(root: Path) -> None:
+def _session_name(root: Path) -> str:
+    return f"{root.name} adoption"
+
+
+def _session(root: Path, start: bool) -> None:
+    """The session that leads the rest: started, or, without ``start``, said. The command to type opens it in this
+    terminal, where Claude Code can ask whether the folder is trusted: it starts nothing in the background there. It
+    gives the name twice: Claude Code lists a session by the first one, and a later run looks for it there."""
+    name = _session_name(root)
+    manual = phase_launch.manual_command(str(root), ["claude", "-n", name, "--remote-control", name, ORDER])
+    said = phase_launch.start_session(root, name, ORDER, manual=manual, here=True, only_look=not start)
+    print(f"\n{said['message']}")
+    print(f"The adoption goes on with {ORDER}, in a session here")
+
+
+def _adopt(root: Path, asked: bool) -> None:
     _build(root)
     said = _cut(root)
     _keep_fetches(root)
@@ -999,10 +1077,11 @@ def _adopt(root: Path) -> None:
     _labels(root)
     _skeletons(root)
     _entry_files(root)
-    _commit(root)
+    committed = _commit(root)
     print(said)
     _say_uncommitted(root)
     _project_check(root)
+    _session(root, start=asked or committed)
 
 
 # --------------------------------------------------------------------------- #
@@ -1038,7 +1117,7 @@ def main(argv: list[str] | None = None) -> int:
         _tell([f"error: {failed}", f"Then run: {COMMAND}", *_give_up(root)])
         return 2
     try:
-        _adopt(root)
+        _adopt(root, ready.rights)
     except (StepFailed, KeyboardInterrupt) as failed:
         why = str(failed) or "it was interrupted"
         _tell([f"error: {why}", f"What was done stays. To go on from there: {COMMAND}", *_give_up(root)])

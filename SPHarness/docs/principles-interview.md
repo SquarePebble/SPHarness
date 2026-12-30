@@ -61,7 +61,9 @@ questions correct, and say how many steps there are.
 
 **Every step is gone through, and only what is open is asked.** A step that the
 page and the project already settle is shown in one line, in the text of the
-next question, with what settles it. The user may reopen it.
+next question, with what settles it. The user may reopen it. An adoption shows steps 2 to
+6 as one draft first, which the user takes or goes through ([adoption.md](adoption.md),
+"The interview").
 
 1. **What the project is for, and for whom.** The one or two sentences that open
    the page.
@@ -144,7 +146,8 @@ without the user's yes.
   that commit: `<url>/blob/<commit>/<story path>`, the `url` of
   `gh repo view --json url`. The question holds the link, the titles in their order
   and what changed. In the short form, the question holds the final text itself. An
-  adoption shows the page as its own prompt says, where a phone can read it.
+  adoption shows the page itself, on its branch ([adoption.md](adoption.md), "The
+  interview"), where a phone can read it.
 - **In a led phase** ([led-phase.md](led-phase.md)), the text of a question names
   the principles by their titles and numbers none: a line that starts with a number
   would be read as a question. Each question of the interview has
@@ -155,7 +158,7 @@ without the user's yes.
 | | A plan | An adoption |
 |---|---|---|
 | The agreed text | the story: an entry of `Contracts`, word for word, in one fenced `markdown` block. The whole page when the principles are the subject; else the principle and its place in the order | the page itself, on the adoption's branch |
-| Where the interview stands | the story, written after each step, from the first one on: the line `Interview: next step <n>` under `Open questions`, removed at the user's last yes | its own session |
+| Where the interview stands | the story, written after each step, from the first one on: the line `Interview: next step <n>` under `Open questions`, removed at the user's last yes | the first line of the page, `SPHarness skeleton: Interview: next step <n>`, committed after each step and removed at the user's last yes |
 | A principle removed, weakened or moved by the user | the line `Principle accepted: <its old title>` in a row of `Decisions`, one for each principle | nothing: no earlier page is breached |
 | The impact list | the story's section `Impact list`. Each kind that is `fixed here` has one acceptance criterion and one task. The criterion: its search finds no place left, but for those that the user excepted. For open issues, a named manual check | the issues below |
 | What is not done now | `Follow-ups`, offered and filed as the planner's prompt says | an issue of the project, offered to the user, then filed (below) |

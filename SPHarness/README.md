@@ -19,7 +19,9 @@ git submodule add -b release https://github.com/SquarePebble/SPHarness.git SPHar
 ```
 
 It asks before it changes anything, then leaves a branch, `sph-adoption`, that holds the
-harness and a skeleton of each file that the project must write.
+harness and a skeleton of each file that the project must write, and starts a session of
+Claude Code that leads you through the rest, from your phone too, to the merged pull
+request. `/sph-adopt` goes on with it in any session of the project.
 [docs/install.md](docs/install.md) says what it asks, what it leaves and how to undo it.
 
 ## Its pages

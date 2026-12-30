@@ -98,7 +98,9 @@
       "Bash(claude agents --json:*)",
       "Bash(python SPHarness/scripts/abandon_task.py:*)",
       "Bash(python **/SPHarness/scripts/abandon_task.py:*)",
-      "Bash(python scripts/tests_time.py:*)"
+      "Bash(python scripts/tests_time.py:*)",
+      "Bash(python SPHarness/scripts/adoption.py:*)",
+      "Bash(python **/SPHarness/scripts/adoption.py:*)"
     ]
   },
   "autoMemoryEnabled": false,
