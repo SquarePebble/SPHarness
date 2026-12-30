@@ -370,7 +370,7 @@
       "severity": "should-fix",
       "where": "SPHarness/scripts/finish_task.py:1515",
       "title": "[discuss] Altitude: `_IGNORED_REPLACED` warns of replaced ignored files on every update in place, where git could do the check itself",
-      "note": "Deeper fix: in the commands of `other_submodules.by_hand` and `to_recorded`, put `git -C <path> checkout --detach --no-overwrite-ignore <commit>` before the update, as `worktree-setup.sh:249-261` already does: git then refuses and names the files. D3 (planner's call) chose one general warning because a search would redo git's own rules; this option was not weighed there. To decide: (a) add that checkout, which protects the top-level submodule, the warning staying for the nested ones, with longer commands; (b) keep D3, the general warning alone.",
+      "note": "the user's answer to the follow-ups: fix it now, in this pull request, no issue filed; git's own check before the update",
       "verdict": "CONFIRMED",
       "evidence": "SPHarness/scripts/worktree-setup.sh:258",
       "reproduces_when": "the new version of `my lib` tracks a file that git ignored there, and the user runs the given update without having compared the ignored files",
@@ -378,9 +378,9 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "rejected",
-      "rejected_by": "user",
-      "decided_round": 1,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 4,
       "history": [
         {
           "round": 1,
@@ -393,8 +393,27 @@
           "from": "open",
           "to": "rejected",
           "note": "user: left for a follow-up"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "open",
+          "note": "reopened by the user; previous note: Deeper fix: in the commands of `other_submodules.by_hand` and `to_recorded`, put `git -C <path> checkout --detach --no-overwrite-ignore <commit>` before the update, as `worktree-setup.sh:249-261` already does: git then refuses and names the files. D3 (planner's call) chose one general warning because a search would redo git's own rules; this option was not weighed there. To decide: (a) add that checkout, which protects the top-level submodule, the warning staying for the nested ones, with longer commands; (b) keep D3, the general warning alone."
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: the user's answer to the follow-ups: fix it now, in this pull request, no issue filed; git's own check before the update"
         }
-      ]
+      ],
+      "question": {
+        "needs_user": true,
+        "grave_if_true": false,
+        "note": "Deeper fix: in the commands of `other_submodules.by_hand` and `to_recorded`, put `git -C <path> checkout --detach --no-overwrite-ignore <commit>` before the update, as `worktree-setup.sh:249-261` already does: git then refuses and names the files. D3 (planner's call) chose one general warning because a search would redo git's own rules; this option was not weighed there. To decide: (a) add that checkout, which protects the top-level submodule, the warning staying for the nested ones, with longer commands; (b) keep D3, the general warning alone.",
+        "verdict": "CONFIRMED"
+      },
+      "fixed_round": 4
     },
     {
       "id": "F-008",
@@ -1223,5 +1242,17 @@
       ]
     }
   ],
-  "lane": "bug-product"
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-026",
+        "F-027",
+        "F-028",
+        "F-029"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this pull request on the user's word, in the commit 33b7e9f: no issue filed"
+    }
+  ]
 }
