@@ -1234,11 +1234,15 @@
     }
   ],
   "lane": "feature-product",
-  "max_review_rounds": 5,
+  "max_review_rounds": 6,
   "extensions": [
     {
       "round": 4,
       "note": "orchestrator's answer: fix and run one more round — the user's decision D18, no adoption unless everything is clean before it starts: only this makes it hold"
+    },
+    {
+      "round": 5,
+      "note": "the user chose it with the fix of F-027: one more review round reads that fix, without asking them again"
     }
   ]
 }
