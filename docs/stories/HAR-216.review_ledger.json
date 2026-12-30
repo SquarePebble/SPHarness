@@ -1489,5 +1489,12 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "max_review_rounds": 5,
+  "extensions": [
+    {
+      "round": 4,
+      "note": "fix them and run one more round; if that fifth round still finds must-fix problems on the project's own submodules, replace the setting aside by the simple way: stop before touching anything, and name the folder and the command to run by hand"
+    }
+  ]
 }
