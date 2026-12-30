@@ -89,12 +89,14 @@ BROAD = (
 
 
 class Refused(Exception):
-    """The adoption does not start: each cause, then how to go on, in lines."""
+    """The adoption does not start: each cause, then how to go on, in lines. ``undoes``: these lines hold the undo of the
+    line already."""
 
-    def __init__(self, causes: list[str], go_on: list[str]) -> None:
+    def __init__(self, causes: list[str], go_on: list[str], *, undoes: bool = False) -> None:
         super().__init__("; ".join(causes))
         self.causes = causes
         self.go_on = go_on
+        self.undoes = undoes
 
 
 class StepFailed(Exception):
@@ -492,40 +494,54 @@ def _unfinished_merge(path: str) -> list[str]:
     return [f"  {path} is a submodule in a merge that is not finished: finish the merge, or give it up, first"]
 
 
-def _not_in(root: Path, heads: list[str]) -> list[str]:
-    """The commits of the current branch that none of the commits ``heads`` holds, each by its short hash and its subject;
-    one of ``heads`` that is not known here is passed over."""
-    result = _git(root, "log", "--ignore-missing", "--format=%h (%s)", "HEAD", "--not", *heads)
+def _not_in(root: Path, heads: list[str], start: str = "HEAD") -> list[str]:
+    """The commits of ``start``, by default the current branch, that none of the commits ``heads`` holds, each by its short
+    hash and its subject; one of ``heads`` that is not known here is passed over."""
+    shown = ("--no-show-signature", "--ignore-missing", "--format=%h (%s)")
+    result = _git(root, "log", *shown, start, "--not", *heads)
     if result.returncode != 0:
         raise StepFailed(f"git log failed: {_said(result)}")
     return result.stdout.splitlines()
 
 
-def _unpushed(root: Path) -> tuple[str, list[str]]:
-    """Why the adoption does not start on commits that GitHub lacks, and how to push them, in lines; empty when it has
-    them all. The branch of the adoption, once pushed, would publish them, and its pull request carry them."""
+class Unpushed(NamedTuple):
+    """Why the adoption does not start on commits that GitHub lacks, nothing when it has them all; how to push them, in
+    lines; and whether no push can, for GitHub's branch has commits that this one lacks."""
+
+    why: str = ""
+    push: tuple[str, ...] = ()
+    diverged: bool = False
+
+
+def _unpushed(root: Path) -> Unpushed:
+    """The commits that GitHub lacks. The branch of the adoption, once pushed, would publish them, and its pull request
+    carry them."""
     # Its branches as it has them now, never as the references here remember them: it may have deleted one since. Nothing
     # here changes, for this runs before the question.
     listed = _git(root, "ls-remote", "--heads", "origin")
     if listed.returncode != 0:
-        return f"whether GitHub has all the commits of the current branch is not known: {_said(listed)}", []
-    heads = sorted({line.split("\t")[0] for line in listed.stdout.splitlines()})
+        return Unpushed(f"whether GitHub has all the commits of the current branch is not known: {_said(listed)}")
+    branches = {ref: head for head, _, ref in (line.partition("\t") for line in listed.stdout.splitlines())}
+    heads = sorted(set(branches.values()))
     unknown = [head for head in heads if _git(root, "cat-file", "-e", f"{head}^{{commit}}").returncode != 0]
     if unknown and _not_in(root, heads):
         # Another computer may have pushed them: their commits are fetched, and no reference is written.
         quiet = ("--quiet", "--no-write-fetch-head", "--no-tags", "--no-recurse-submodules")
         fetched = _git(root, "fetch", *quiet, "origin", *unknown)
         if fetched.returncode != 0:
-            return f"whether GitHub has all the commits of the current branch is not known: {_said(fetched)}", []
+            return Unpushed(f"whether GitHub has all the commits of the current branch is not known: {_said(fetched)}")
     commits = _not_in(root, heads)
     if not commits:
-        return "", []
+        return Unpushed()
+    why = f"GitHub lacks {len(commits)} commit(s) of the current branch: {_some(commits)}"
     branch = _branch(root)
+    there = branches.get(f"refs/heads/{branch}")
+    theirs = _not_in(root, ["HEAD"], there) if there else []
+    if theirs:
+        lacked = f"the current branch lacks {len(theirs)} commit(s) of {branch} on GitHub: {_some(theirs)}"
+        return Unpushed(f"{why}; and {lacked}", diverged=True)
     push = shlex.join(["git", "push", "-u", "origin", branch or "HEAD:refs/heads/<a name>"])
-    return (
-        f"GitHub lacks {len(commits)} commit(s) of the current branch: {_some(commits)}",
-        ["Push the commits that GitHub lacks, for an adoption starts from what it has:", f"  {push}"],
-    )
+    return Unpushed(why, ("Push the commits that GitHub lacks, for an adoption starts from what it has:", f"  {push}"))
 
 
 def _settle_inside(root: Path, holder: str, *, moving: bool) -> list[str]:
@@ -734,6 +750,27 @@ def _settle(root: Path, path: str, module: Module, *, alone: bool) -> list[str]:
     return lines
 
 
+def _once_together(root: Path, correction: str, renames: list[str], foreign: list[str], within: list[str]) -> list[str]:
+    """How to go on from a branch that has diverged, in lines, in the order in which they are followed. No command brings
+    the two sides together: a merge or a rebase is the project's choice, and each is refused, or loses something, in some
+    projects."""
+    changes = ["Then commit your changes, or stash them" + (":" if within else "."), *within]
+    return [
+        "Undo first what the line added, for it is in the way of the rest. It is also how to give up:",
+        _shown_command(*_undo(root, NAME, root)),
+        *(
+            ["Then commit the correction. Name the new path too, when you move a file:", correction]
+            if correction
+            else []
+        ),
+        *(f"Then rename {rename}" for rename in renames),
+        *(changes if foreign else []),
+        f"Then bring the two sides together the way the project does, until GitHub has the commits of {_branch(root)}.",
+        "Then type the line again:",
+        f"  {_line(root)}",
+    ]
+
+
 def _check(root: Path) -> Ready:
     """Everything that can stop the adoption, before any change; raises :class:`Refused`."""
     _check_place(root)
@@ -748,12 +785,14 @@ def _check(root: Path) -> Ready:
     unreached = _out_of_reach(root)
     causes += [f"{path}: {why}" for path, why in unreached.items()]
     corrected = sorted({*(problem.path for problem in found.problems), *unreached})
+    correction = ""
     if corrected and not committed:
         shown = shlex.join(corrected)
+        correction = f"  git add --all -- {shown} && git commit -m 'Make room for the harness' -- {shown}"
         go_on = [
             "Commit the correction alone, for a plain commit would take the harness too, then push it. Name the new path",
             "too, when you move a file:",
-            f"  git add --all -- {shown} && git commit -m 'Make room for the harness' -- {shown}",
+            correction,
             *go_on,
         ]
     rights = any(change.path == sync_project.SETTINGS for change in found.changes)
@@ -774,16 +813,18 @@ def _check(root: Path) -> Ready:
     if foreign:
         causes.append(f"the tree is not clean: {_some(foreign)}")
     # What is committed on the branch of the adoption, once it is cut, is part of it.
-    unpushed, push = ("", []) if adopting else _unpushed(root)
-    if unpushed:
-        causes.append(unpushed)
+    unpushed = Unpushed() if adopting else _unpushed(root)
+    if unpushed.why:
+        causes.append(unpushed.why)
+    renames = [_rename(wanted, other) for wanted, other in capitals.items()]
+    # Git keeps no change of what is inside another submodule: it is put aside there.
+    within = _repositories(foreign)
+    for path in foreign:
+        if path in submodules:
+            within += _settle(root, path, submodules[path], alone=adopting and not committed)
+    if unpushed.diverged:
+        raise Refused(causes, _once_together(root, correction, renames, foreign, within), undoes=True)
     if foreign or capitals:
-        renames = [_rename(wanted, other) for wanted, other in capitals.items()]
-        # Git keeps no change of what is inside another submodule: it is put aside there.
-        within = _repositories(foreign)
-        for path in foreign:
-            if path in submodules:
-                within += _settle(root, path, submodules[path], alone=adopting and not committed)
         if adopting and (committed or not capitals):
             ours = [path for path in foreign if path not in submodules and not path.endswith("/")]
             alone = "" if committed else ", and nothing else, for the harness is not committed yet"
@@ -806,7 +847,7 @@ def _check(root: Path) -> Ready:
                 f"  {_line(root)}",
             ]
     if causes:
-        raise Refused(causes, [*push, *go_on])
+        raise Refused(causes, [*unpushed.push, *go_on])
     return Ready(repository, rights)
 
 
@@ -908,13 +949,13 @@ def _cut(root: Path) -> str:
     if not _committed(root):
         return f"branch: {BRANCH}, cut at {_short(root, 'HEAD')}"
     # The commit that added the harness, the last one when it was added twice.
-    added = _git(root, "log", "-1", "--format=%H", "--diff-filter=A", "--", NAME).stdout.strip()
+    added = _git(root, "log", "--no-show-signature", "-1", "--format=%H", "--diff-filter=A", "--", NAME).stdout.strip()
     return f"branch: {BRANCH}, cut at {_short(root, f'{added}^')}"
 
 
 def _short(root: Path, commit: str) -> str:
     """A commit as a person reads it: its short hash and its subject."""
-    return _git(root, "log", "-1", "--format=%h (%s)", commit).stdout.strip()
+    return _git(root, "log", "--no-show-signature", "-1", "--format=%h (%s)", commit).stdout.strip()
 
 
 def _keep_fetches(root: Path) -> None:
@@ -1111,7 +1152,13 @@ def main(argv: list[str] | None = None) -> int:
         if ready.rights and not _agreed(root, ready.repository):
             raise Refused(["the rights were not given: nothing was changed"], [f"To start after all: {COMMAND}"])
     except Refused as refused:
-        _tell([*(f"error: {cause}" for cause in refused.causes), *refused.go_on, *_give_up(root)])
+        _tell(
+            [
+                *(f"error: {cause}" for cause in refused.causes),
+                *refused.go_on,
+                *([] if refused.undoes else _give_up(root)),
+            ]
+        )
         return 2
     except StepFailed as failed:
         _tell([f"error: {failed}", f"Then run: {COMMAND}", *_give_up(root)])

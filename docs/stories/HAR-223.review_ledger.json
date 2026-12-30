@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "7d9f7ac46a1aeef32b4908c473fb094539f6d05d",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "153f5b8c623e95cc5292920a2bfc2dad8fafd687",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-005": "new",
+        "F-002": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/adopt.py:770",
+      "title": "Hypothetical: `_once_together` ends on a `git submodule add` that git refuses when the missing commits already hold the harness",
+      "note": "Hypothetical: it needs a colleague to have adopted the harness and pushed it to the same branch while this person starts their own adoption on a diverged one; git then refuses the line and nothing is lost.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/adoption.py:329",
+      "title": "[discuss] Pre-existing: `_merge` has the same defect as case A, at the other end of the adoption",
+      "note": "The defect was there before this PR. At the end of the adoption, when the local base and GitHub's have each moved on, the refusal still says \"Push them\", which GitHub rejects; its other advice, moving the commits to another branch, works, and nothing is lost. To decide: (1) fix it here, so that the refusal also names the commits that the local base lacks and no longer advises a push in that case, as D1 does for the start of the adoption; or (2) leave it as it is in this PR and file a follow-up issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adoption.py:330",
+      "reproduces_when": "during an adoption, the local base holds a commit that was never pushed, someone else's pull request has been merged into that base on GitHub since, and `adoption.py finish --head <SHA>` runs: it answers `blocked` with \"Push them, or move them to another branch.\", and the push is rejected as non-fast-forward",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix it here (the user's choice, an option added by the orchestrator): the refusal of the last step says what each side has, and advises no push that cannot work, as D1 does for the first step"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/adoption.py:332"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_adopt.py:428",
+      "title": "`test_a_branch_that_has_diverged_is_refused` runs both of its cases end to end, where one would prove the same",
+      "note": "Cheaper: keep the end-to-end replay (from `adoption.shell(undo)` on) for the `not-clean` case alone, and let `clean` stop after its assertions on the lines of the refusal; both cases of AC-1 stay. A heavy test reported as nice-to-have keeps that grade, without a verdict.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/adopt.py:762",
+      "title": "`_once_together`: unhandled when the place to correct is a submodule of the project and the branch has also diverged",
+      "note": "Real but harmless: the correction command names only the corrected paths, so the moved submodule's `.gitmodules` stays staged. It takes a submodule in the harness's place and a diverged branch together; git then refuses the merge, names the file, and nothing is lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:791",
+      "reproduces_when": "`docs` is a committed submodule of the project, the branch has a commit that GitHub lacks and GitHub's branch has one that it lacks: after the undo and `git mv docs vendor`, the printed `git commit … -- docs vendor` leaves `.gitmodules` staged, and the merge that follows is refused",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-223.story.md:100",
+      "title": "The story's `Blast radius` was not updated when D6 widened the fix to the last step of the adoption",
+      "note": "One outdated sentence of the story: it speaks of one refusal, and the fix changes two. The Fix plan, D6 and AC-5 already say so, and no behaviour depends on it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
