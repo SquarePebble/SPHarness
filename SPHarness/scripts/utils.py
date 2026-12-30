@@ -137,9 +137,10 @@ def is_worktree(work_dir: str | Path) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def output_json(data: dict) -> None:
-    """Print ``data`` as pretty JSON to stdout."""
-    print(json.dumps(data, indent=2))
+def output_json(data: dict, *, ensure_ascii: bool = True) -> None:
+    """Print ``data`` as pretty JSON to stdout. Without ``ensure_ascii``, the accents and the dashes stay as they are,
+    for texts that an agent shows as it reads them."""
+    print(json.dumps(data, indent=2, ensure_ascii=ensure_ascii))
 
 
 def read_object(path: Path, empty: dict[str, Any], valid: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:

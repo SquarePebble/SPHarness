@@ -151,9 +151,16 @@ resumes it, a process too, never `Go on.`.
   answer — settles the question: name it;
 - only one answer is sensible: say why the others do not hold.
 
-Everything else, and any doubt, is the user's, whatever `Whose:` says. Reword
-the question for them, with your own view signed as yours, `My view:`
-([lead-epic.md](lead-epic.md), "Answer or ask"). Pass their answer on with
+Everything else, and any doubt, is the user's, whatever `Whose:` says. Explain
+the question to them, with your own view: read
+[explained-cards.md](explained-cards.md) right before you write, each time. In an
+epic, the ledger then gives the message and the card
+([lead-epic.md](lead-epic.md), "Unstacking"). Outside an epic there is no ledger:
+write both by hand, the message first, with the same parts. The card's question
+ends on a line `My view: <the answer> — <why>`, then on `Not clear? Answer
+"explain".`, and its options say who chose them, `(my view)` and `(the phase's
+choice)`, or `(plan's choice)` in an alignment check, all in the user's language.
+Pass their answer on with
 `The user's answer:`, or have the phase ask, with
 `[orchestrator: ask the user]`.
 

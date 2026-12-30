@@ -32,6 +32,8 @@ SIDE_FILES = (
 LEAD_EPIC = f"{DOCS}/lead-epic.md"
 # Its other page, for a session that leads a phase.
 LEADING = f"{DOCS}/leading-a-phase.md"
+# How a question is explained to the user, for both of them.
+EXPLAINED = f"{DOCS}/explained-cards.md"
 # The pages for whoever changes the harness, or a session that goes wrong: the table alone sends to them.
 BY_THE_TABLE = (
     f"{DOCS}/adversarial-review.md",
@@ -56,7 +58,7 @@ def test_the_command_of_an_epic_points_to_its_page_and_to_where_it_starts(harnes
         assert f'"{section}"' in command and f"\n## {section}\n" in page, section
 
 
-@pytest.mark.parametrize("doc", (*SIDE_FILES, LEAD_EPIC, LEADING, *BY_THE_TABLE))
+@pytest.mark.parametrize("doc", (*SIDE_FILES, LEAD_EPIC, LEADING, EXPLAINED, *BY_THE_TABLE))
 def test_the_side_file_has_its_row_in_the_table_of_the_rules(harness_alone: Path, doc: str) -> None:
     name = Path(doc).name
     assert f"\n| [{name}]({name}) | " in (harness_alone / DOCS / "rules.md").read_text(encoding="utf-8")

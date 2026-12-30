@@ -142,6 +142,7 @@ READERS: dict[str, tuple[str, ...]] = {
         "test_no_copied_wording",
     ),
     "SPHarness/docs/create-epic.md": _modules("agents/test_reviewers_run_by_script"),
+    "SPHarness/docs/explained-cards.md": _modules("test_epic_ledger"),
     "SPHarness/docs/implement-cases.md": _modules("agents/test_prompts_match_code"),
     "SPHarness/docs/install.md": _modules("test_adopt", "test_chain"),
     "SPHarness/docs/lanes/": _modules("test_models", "test_render_agents"),

@@ -6,7 +6,8 @@ Usage::
     python SPHarness/scripts/epic_ledger.py <command> --issue <E> [options]
 
 Run it from any checkout. It is the one writer of ``docs/epics/<prefix>-<E>/ledger.json``,
-``{"version": 1, "epic": <E>, "entries": [...]}``, and prints one JSON object. The page
+``{"version": 1, "epic": <E>, "entries": [...]}``, with ``words`` once they are recorded, and prints one JSON object,
+its accents and dashes as they are. The page
 ``SPHarness/docs/lead-epic.md``, "The ledger", says when each command is run. What the phases asked and
 reported is recorded by the watch, ``epic_watch.py``, through :func:`record`: no command types it again.
 
@@ -24,6 +25,7 @@ nothing.
 
 **Texts.** Any of them, given as ``-``, is read from the standard input, whole but for the line break that ends it: one
 for each command. The words of a phase or of the user go in by that way, in a quoted heredoc, as they are.
+``explain`` and ``words`` read a JSON object there.
 
 **Commands.** One that changes an entry answers ``{"id", "state"}``, never the
 entry, which ``show --id`` gives; an instruction, which holds no ``state``, is
@@ -32,7 +34,7 @@ missing where it is required, or empty, is a refusal (exit 1).
 
 - ``init`` → ``{"status": "created" | "exists"}``: an empty ledger, when there is none.
 - ``ask --task <T> --phase create-plan|diagnose-task|implement-task|implement-setup-task|epic [--number <k>]
-  --whose user|orchestrator --original <text> [--rewording <text>] [--view <text>]
+  --whose user|orchestrator --original <text>
   [--blocks merge|pull-request] [--always-user issue|publication|principle|surface|merge] [--same-as Q-<n>]`` →
   ``{"id", "state", "status": "added" | "known"}``. ``--original`` is the one question as the phase sent it,
   its options included. ``--number`` is its number in the phase's message: required, but for phase ``epic``
@@ -41,23 +43,35 @@ missing where it is required, or empty, is a refusal (exit 1).
   ``--always-user`` is ``for-user`` whatever it says. ``--blocks`` says what waits for the answer, never who gives it.
   ``known``: a question of the same
   task and phase, with the same words and the same options, that a phase still waits on is there already, whatever its
-  spaces and what follows its options, ``Recommended:`` first — open, or settled with its answer not sent yet, whose
+  spaces, its line ``Why asked:`` and what follows its options, ``Recommended:`` for instance — open, or settled with its answer not sent yet, whose
   answer is then to be sent, not asked again. The entry takes the ``--number`` given, the phase's latest, and the marks
-  given that it lacks (a mark is never taken away); a text that says something else after its options takes the place
-  of the old one, kept in ``repeats``; the rewording and the view then go, but when only what ends the message, after
-  its last question, differs; an answer not sent, whoever gave it, is dropped (kept in ``notes``), and the question
+  given that it lacks (a mark is never taken away); a text that says something else beside its words and its options
+  takes the place of the old one, kept in ``repeats``; the explanation then goes, but when only what ends the message,
+  after its last question, differs; an answer not sent, whoever gave it, is dropped (kept in ``notes``), and the question
   asked again, when the option recommended is another one, or cannot be read in both texts, the reason after its dash
-  aside; the ``--rewording`` and the ``--view`` given are kept; ``--whose user`` makes it the user's, and nothing makes it the orchestrator's again. An answer of the orchestrator's, not sent, on a question that becomes the
+  aside; ``--whose user`` makes it the user's, and nothing makes it the orchestrator's again. An answer of the orchestrator's, not sent, on a question that becomes the
   user's, is dropped (kept in ``notes``), and the question goes back to the user. ``--same-as`` names
   such a question of the same task and phase that this one repeats in other words: its text is added to that entry's
   ``repeats``, as are the number and the marks, and the answer is ``known``.
-- ``state --id Q-<n> [--to for-user|for-orchestrator|in-discussion] [--note <text>] [--rewording <text>]
-  [--view <text>] [--blocks merge|pull-request] [--always-user issue|publication|principle|surface|merge]`` →
+- ``state --id Q-<n> [--to for-user|for-orchestrator|in-discussion] [--note <text>]
+  [--blocks merge|pull-request] [--always-user issue|publication|principle|surface|merge]`` →
   ``{"id", "state"}``.
   ``--to`` is refused on a settled or withdrawn question, and ``--to for-orchestrator`` on one marked
-  ``--always-user``, or that blocks a merge and whose ``whose`` is ``user``; a note is kept on any. ``--rewording`` and ``--view`` take the place of
-  the old ones; a mark is added, with what it does in ``ask``. These four are refused on a question that no phase
-  waits on any more: withdrawn, or settled and sent.
+  ``--always-user``, or that blocks a merge and whose ``whose`` is ``user``; a note is kept on any. A mark
+  is added, with what it does in ``ask``, but on a question that no phase waits on any more: withdrawn, or settled and
+  sent.
+- ``explain --id Q-<n>``, a JSON object on the standard input → ``{"id", "state"}``: the explanation of a question, whole,
+  in place of the one that it had; refused on a withdrawn one. Every key is required, no other is accepted, and no text
+  is empty; ``detail`` names each key at fault. The keys: ``task``, the task named in full, which holds ``#<N>``, the
+  question's, but for phase ``epic``; ``question``; ``why``; ``options``, 2 to 4 ``{"label", "does"}``, lettered A to D by
+  their order; ``example`` and ``settled``, a text or ``null``; ``links``, a list of texts, which may be empty; ``view``,
+  ``{"answer", "why"}``; ``my_option`` and ``phase_option``, the letter of an option or ``null``. When the phase's text
+  recommends a letter, ``phase_option`` is that one.
+- ``explain --guide`` → ``{"to_explain", "guide"}``: the ids that ``summary`` gives under that name, and the page
+  ``SPHarness/docs/explained-cards.md``, whole: what each key must say. It writes nothing.
+- ``words``, a JSON object on the standard input, or ``--english`` → ``{"status": "recorded"}``: the fixed words of the
+  cards, in the user's language, in place of the old ones. The keys are those of :data:`WORDS`, which holds the English
+  ones: all of them, no other, none empty.
 - ``settle --id Q-<n> --by user|orchestrator --answer <text> [--rests-on <id>] [--only-answer] [--why <text>]``
   → ``{"id", "state"}``. ``--by orchestrator`` needs ``--why`` and one basis: ``--rests-on`` an order in force or a
   question that the user settled, or ``--only-answer``. A question whose ``whose`` is ``user`` takes only
@@ -83,21 +97,29 @@ missing where it is required, or empty, is a refusal (exit 1).
   ``amend --id T-<n> --note <text>`` → ``{"id", "state"}``: a new note in place of the one of a done to-do, whose time
   stays; the old one goes to ``history``.
 - ``summary [--task <T>]`` → ``{"for_user": {"questions", "in_discussion", "todos"}, "for_orchestrator": {"questions",
-  "reports", "todos", "unsent"}, "orders", "notice": {"count", "by_task": [{"task", "phase", "count"}]}}``: lists of
-  entries; ``reports``, those not handled; ``unsent``, the settled questions and the instructions not sent; ``notice``, the questions for
+  "reports", "todos", "unsent", "to_explain"}, "orders", "notice": {"count", "by_task": [{"task", "phase", "count"}]}}``: lists of
+  entries, without their ``explanation``; ``reports``, those not handled; ``unsent``, the settled questions and the
+  instructions not sent; ``to_explain``, the ids of the questions for the user or in discussion that have no explanation
+  yet; ``notice``, the questions for
   the user and the user's open to-dos, by task and phase, in the order :func:`queue` gives them (a to-do
   under its first task, phase ``null``). ``--task`` gives the same shape with only the entries whose ``tasks`` name
   it, other tasks beside it or not, and the orders in force that name no task; ``notice`` counts those.
-- ``next [--after <id>]...`` → ``{"entry": <entry> | null}``: the first of :func:`queue` that no ``--after`` names, one
-  for each card shown already, answered or not. A question that arrived meanwhile comes first when its rank is higher.
+- ``next [--after <id>]...`` → ``{"entry", "missing", "message", "card"}``, or ``{"entry": null}`` when nothing waits: the
+  first of :func:`queue` that no ``--after`` names, one for each card shown already, answered or not. A question that
+  arrived meanwhile comes first when its rank is higher. ``entry`` is without its ``explanation``. ``missing`` lists what
+  is not recorded yet, ``explanation`` (never of a to-do) and ``words``: ``message`` and ``card`` are then ``null``.
+  ``message``, in Markdown, is shown before the card; ``card`` is one question as the question tool takes it,
+  ``{"question", "header", "multiSelect", "options": [{"label", "description"}]}``.
+- ``card --id Q-<n>|T-<n>`` → what ``next`` answers, for that entry: an open to-do of the user, or a question for the
+  user, in discussion or settled. Refused for any other.
 - ``show [--id <id>] [--kind question|instruction|order|todo|report] [--state <state>] [--task <T>]
   [--rests-on <id>]`` → ``{"entries": [...]}``, those that pass every filter given. ``--task``: whose ``tasks`` name
   it. ``--rests-on``: the questions whose present answer, and the instructions, rest on that entry.
 
 **An entry**: ``id``, ``kind``, ``received`` (UTC, ISO 8601), ``tasks`` (the issues it names), and by kind:
 
-- a question: ``phase``, ``number``, ``original``, ``repeats`` (``[{"text", "at"}]``, its other texts), ``rewording``,
-  ``view``, ``whose``, ``blocks``, ``always_user``, ``state`` (``for-user``, ``for-orchestrator``,
+- a question: ``phase``, ``number``, ``original``, ``repeats`` (``[{"text", "at"}]``, its other texts), ``explanation``
+  (``null``, or what ``explain`` read), ``whose``, ``blocks``, ``always_user``, ``state`` (``for-user``, ``for-orchestrator``,
   ``in-discussion``, ``settled``, ``withdrawn``), ``notes`` (``[{"text", "at"}]``), ``answer`` (``null``, or
   ``{"by", "text", "rests_on", "only_answer", "why", "at"}``), ``sent`` and ``withdrawn``
   (``null``, or its time; ``{"why", "at"}``), ``history``, the answers that were corrected
@@ -113,10 +135,11 @@ missing where it is required, or empty, is a refusal (exit 1).
   (``null``, or ``{"note", "at"}``), ``history``, the notes that were amended (``[{"done", "at"}]``).
 
 A ``history`` has the oldest first, and its ``at`` is when the answer or the note was replaced. An entry
-written before a field existed may lack it: nothing of it was corrected, or no message is known.
+written before a field existed may lack it: nothing of it was corrected, it has no explanation, or no message is known;
+it may hold ``rewording`` and ``view``, which the explanation replaced.
 
 Exit codes: 0 done; 1 refused, ``{"error", "detail"}``: a guard, a missing or
-empty text, an unknown id, a question already settled or withdrawn, a
+empty text, an explanation or words that are not whole, an entry that has no card, an unknown id, a question already settled or withdrawn, a
 correction of a question that is not settled or of the user's answer by the
 orchestrator, an answer already sent, a basis that is not an order in force nor
 a question the user settled, an order already lifted, a to-do or a report already done, or a to-do
@@ -130,10 +153,12 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import re
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import epic_docs  # type: ignore[import-not-found]
@@ -144,7 +169,9 @@ from epic_docs import Epic, Failure  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     ALWAYS_USER,
     BLOCKS,
+    has_storys_choice,
     read_message,
+    recommended_letter,
     same_question,
     same_recommendation,
     same_text,
@@ -163,7 +190,7 @@ QUESTION_STATES = ("for-user", "for-orchestrator", "in-discussion", "settled", "
 CLOSED = ("settled", "withdrawn")
 STATES = (*QUESTION_STATES, "in-force", "lifted", "open", "done")
 # The free texts, and the commands where each is required.
-TEXTS = ("original", "rewording", "view", "note", "answer", "why", "text", "words", "reason")
+TEXTS = ("original", "note", "answer", "why", "text", "words", "reason")
 REQUIRED = {
     "ask": ("original",),
     "settle": ("answer",),
@@ -176,8 +203,25 @@ REQUIRED = {
     "amend": ("note",),
 }
 
-# What ``state`` changes of a question that a phase still waits on.
-ENTRY_CHANGES = ("rewording", "view", "blocks", "always_user")
+# The marks, which ``state`` adds to a question that a phase still waits on.
+ENTRY_CHANGES = ("blocks", "always_user")
+
+# The page that says how an explanation is written: ``explain --guide`` gives it whole.
+GUIDE = Path(__file__).resolve().parent.parent / "docs" / "explained-cards.md"
+LETTERS = "ABCD"
+# The fixed words of a card, in English; ``words`` records those of the user's language.
+WORDS = {
+    "view": "My view:",
+    "explain": 'Not clear? Answer "explain".',
+    "my_mark": "(my view)",
+    "phase_mark": "(the phase's choice)",
+    "plan_mark": "(plan's choice)",
+    "example": "Example:",
+    "settled": "Settled by the phase itself:",
+    "links": "Links:",
+    "done": "Done",
+    "not_yet": "Not yet",
+}
 
 Ledger = dict[str, Any]
 Entry = dict[str, Any]
@@ -392,15 +436,13 @@ def _mark(question: Entry, blocks: str | None, always_user: str | None, whose: s
 
 
 def _repeat(question: Entry, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
-    """A question received again: it takes the number of the phase's latest message, which the answer names, the
-    rewording and the view given with it, and the marks it carries that the entry lacks. ``known``, and whether the entry
-    changed."""
+    """A question received again: it takes the number of the phase's latest message, which the answer names, and the
+    marks it carries that the entry lacks. ``known``, and whether the entry changed."""
     before = copy.deepcopy(question)
     if args.number is not None:
         question["number"] = args.number
     if args.same_as is None:
         _replace(question, args.original)
-    question |= {name: getattr(args, name) for name in ("rewording", "view") if getattr(args, name) is not None}
     _mark(question, args.blocks, args.always_user, args.whose)
     return {"id": question["id"], "state": question["state"], "status": "known"}, question != before
 
@@ -408,13 +450,13 @@ def _repeat(question: Entry, args: argparse.Namespace) -> tuple[dict[str, Any], 
 def _replace(question: Entry, text: str) -> None:
     """``text``, the same question asked again, takes the place of the old one, kept in ``repeats``, when it differs by
     more than its spaces and the form of its apostrophes: by what the phase recommends, or
-    says of it. The rewording and the view, made on the old one, then go, but for a difference in what ends the message
-    alone. An answer not sent goes with them only when the phase no longer recommends the same option."""
+    says of it. The explanation, which rests on the old one, then goes, but for a difference in what ends the message
+    alone. An answer not sent goes with it only when the phase no longer recommends the same option."""
     if same_text(question["original"], text):
         return
     question["repeats"].append({"text": question["original"], "at": _now()})
     if not same_text(without_ending(question["original"]), without_ending(text)):
-        question |= {"rewording": None, "view": None}
+        question["explanation"] = None
         if question["state"] == "settled" and not same_recommendation(question["original"], text):
             _take_back(question, "the phase asked the question again and no longer recommends the same option")
     question["original"] = text
@@ -422,7 +464,7 @@ def _replace(question: Entry, text: str) -> None:
 
 def _add_question(ledger: Ledger, task: int, **fields: Any) -> Entry:
     question = {
-        "phase": None, "number": None, "original": None, "repeats": [], "rewording": None, "view": None,
+        "phase": None, "number": None, "original": None, "repeats": [], "explanation": None,
         "whose": "user", "blocks": None, "always_user": None, "state": None, "notes": [], "answer": None,
         "sent": None, "withdrawn": None, "history": [], "context": None, "message": None, **fields,
     }  # fmt: skip
@@ -466,8 +508,6 @@ def _ask(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool
         phase=args.phase,
         number=args.number,
         original=args.original,
-        rewording=args.rewording,
-        view=args.view,
         whose=args.whose,
         blocks=args.blocks,
         always_user=args.always_user,
@@ -488,9 +528,6 @@ def _state(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bo
         if not _waits(question):
             raise _refused(f"the question is {question['state']}", f"no phase waits on {args.id} any more")
         _mark(question, args.blocks, args.always_user)
-        for name in ("rewording", "view"):
-            if getattr(args, name) is not None:
-                question[name] = getattr(args, name)
     if args.to is not None:
         question = _open_question(ledger, args.id)
         if args.to == "for-orchestrator" and _users(question):
@@ -634,6 +671,99 @@ def _amend(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bo
     return _told(todo), True
 
 
+# --------------------------------------------------------------------------- #
+# The explanations
+# --------------------------------------------------------------------------- #
+
+
+def _given_object(verb: str) -> dict[str, Any]:
+    """The JSON object of the standard input."""
+    try:
+        given = json.loads(sys.stdin.read())
+        json.dumps(given, ensure_ascii=False).encode()  # half of a character, escaped, could not be written
+    except ValueError as exc:
+        raise _refused("not a JSON object", f"{verb} reads a JSON object on the standard input: {exc}") from None
+    if not isinstance(given, dict):
+        raise _refused("not a JSON object", f"{verb} reads a JSON object on the standard input")
+    return given
+
+
+def _keys(given: Any, keys: Sequence[str], where: str = "") -> list[str]:
+    """What is wrong with the keys of ``given``, an object that holds each of ``keys`` and no other. ``where``, before
+    the name of a key, is the place of the object."""
+    if not isinstance(given, dict):
+        return [f"{where.rstrip('.')} is not an object"]
+    missing = [f"{where}{key} is missing" for key in keys if key not in given]
+    return missing + [f"{where}{key} is not a key of it" for key in given if key not in keys]
+
+
+def _texts(given: Any, keys: Sequence[str], where: str = "", *, null: bool = False) -> list[str]:
+    """What is wrong with the texts of ``given`` under ``keys``; ``null``: each may be ``None``."""
+    if not isinstance(given, dict):
+        return []
+    wrong = [key for key in keys if key in given and not _is_text(given[key]) and not (null and given[key] is None)]
+    return [f"{where}{key} is empty or not a text{', nor null' if null else ''}" for key in wrong]
+
+
+def _is_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _faults(question: Entry, given: dict[str, Any]) -> list[str]:
+    """What is wrong with ``given`` as the explanation of ``question``, each fault with its key."""
+    faults = _keys(
+        given,
+        ("task", "question", "why", "options", "example", "settled", "links", "view", "my_option", "phase_option"),
+    )
+    faults += _texts(given, ("task", "question", "why")) + _texts(given, ("example", "settled"), null=True)
+    number = question["tasks"][0]
+    named = _is_text(given.get("task")) and re.search(rf"#{number}(?!\d)", given["task"])
+    if question["phase"] != PHASES[-1] and _is_text(given.get("task")) and not named:
+        faults.append(f"task does not hold #{number}, the question's task")
+
+    options = given.get("options")
+    letters = ""
+    if isinstance(options, list) and 2 <= len(options) <= len(LETTERS):
+        letters = LETTERS[: len(options)]
+        for letter, option in zip(letters, options, strict=True):
+            where = f"options.{letter}."
+            faults += _keys(option, ("label", "does"), where) + _texts(option, ("label", "does"), where)
+    elif "options" in given:
+        faults.append(f"options is not a list of 2 to {len(LETTERS)}")
+    links = given.get("links", [])
+    if not isinstance(links, list) or not all(map(_is_text, links)):
+        faults.append("links is not a list of texts")
+    if "view" in given:
+        faults += _keys(given["view"], ("answer", "why"), "view.") + _texts(given["view"], ("answer", "why"), "view.")
+
+    for key in ("my_option", "phase_option"):
+        if letters and given.get(key) is not None and given[key] not in list(letters):
+            faults.append(f"{key} is neither null nor the letter of an option, {', '.join(letters)}")
+    recommended = recommended_letter(question["original"])
+    if recommended is not None and "phase_option" in given and given["phase_option"] != recommended:
+        faults.append(f"phase_option is not {recommended}, the letter that the phase recommends")
+    return faults
+
+
+def _explain(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
+    question = _find(ledger, args.id, "question")
+    if question["state"] == "withdrawn":
+        raise _refused("the question is withdrawn", f"{args.id} is withdrawn: it is shown to nobody")
+    faults = _faults(question, args.given)
+    if faults:
+        raise _refused("not an explanation", "; ".join(faults))
+    question["explanation"] = args.given
+    return _told(question), True
+
+
+def _words(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
+    faults = _keys(args.given, tuple(WORDS)) + _texts(args.given, tuple(WORDS))
+    if faults:
+        raise _refused("not the words of the cards", "; ".join(faults))
+    ledger["words"] = args.given
+    return {"status": "recorded"}, True
+
+
 WRITES: dict[str, Callable[[Ledger, argparse.Namespace], tuple[dict[str, Any], bool]]] = {
     "ask": _ask,
     "state": _state,
@@ -647,6 +777,8 @@ WRITES: dict[str, Callable[[Ledger, argparse.Namespace], tuple[dict[str, Any], b
     "todo": _todo,
     "done": _done,
     "amend": _amend,
+    "explain": _explain,
+    "words": _words,
 }
 
 
@@ -790,6 +922,8 @@ def summary(ledger: Ledger, task: int | None = None) -> dict[str, Any]:
     if task is not None:
         kept = [e for e in ledger["entries"] if _names(e, task) or (e["kind"] == "order" and not e["tasks"])]
         ledger = {**ledger, "entries": kept}
+    to_explain = [entry["id"] for entry in ledger["entries"] if _to_explain(entry)]
+    ledger = {**ledger, "entries": [_bare(entry) for entry in ledger["entries"]]}
     entries = ledger["entries"]
 
     def questions(state: str) -> list[Entry]:
@@ -828,6 +962,7 @@ def summary(ledger: Ledger, task: int | None = None) -> dict[str, Any]:
             "reports": [entry for entry in entries if entry["kind"] == "report" and entry["state"] == "open"],
             "todos": todos("orchestrator"),
             "unsent": unsent,
+            "to_explain": to_explain,
         },
         "orders": [entry for entry in entries if entry["kind"] == "order" and entry["state"] == "in-force"],
         "notice": {"count": sum(group["count"] for group in by_task), "by_task": by_task},
@@ -845,10 +980,85 @@ def counts(ledger: Ledger) -> dict[str, Any]:
     }
 
 
+def _to_explain(entry: Entry) -> bool:
+    """Whether the entry is a question for the user that has no explanation yet. One written before the explanations
+    has no such field."""
+    asked = entry["kind"] == "question" and entry["state"] in ("for-user", "in-discussion")
+    return asked and entry.get("explanation") is None
+
+
+def _bare(entry: Entry) -> Entry:
+    """The entry without its explanation, whose text is in the card, or in ``show``."""
+    return {key: value for key, value in entry.items() if key != "explanation"}
+
+
+def _guide(ledger: Ledger) -> dict[str, Any]:
+    try:
+        guide = GUIDE.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise Failure("the guide cannot be read", str(exc)) from None
+    return {"to_explain": summary(ledger)["for_orchestrator"]["to_explain"], "guide": guide}
+
+
 def _next(ledger: Ledger, shown: list[str]) -> dict[str, Any]:
     for entry_id in shown:
         _find(ledger, entry_id, "question", "todo")
-    return {"entry": next((entry for entry in queue(ledger) if entry["id"] not in shown), None)}
+    entry = next((entry for entry in queue(ledger) if entry["id"] not in shown), None)
+    return {"entry": None} if entry is None else _shown(ledger, entry)
+
+
+def _card(ledger: Ledger, entry_id: str) -> dict[str, Any]:
+    entry = _find(ledger, entry_id, "question", "todo")
+    if entry["kind"] == "todo" and (entry["for"], entry["state"]) != ("user", "open"):
+        raise _refused("no card", f"{entry_id} is not an open to-do of the user")
+    if entry["kind"] == "question" and entry["state"] not in ("for-user", "in-discussion", "settled"):
+        raise _refused("no card", f"{entry_id} is {entry['state']}: it is not asked to the user")
+    return _shown(ledger, entry)
+
+
+def _shown(ledger: Ledger, entry: Entry) -> dict[str, Any]:
+    """What ``next`` and ``card`` answer for ``entry``: its message and its card, or what is missing to make them."""
+    words = ledger.get("words")
+    explained = entry["kind"] == "todo" or entry.get("explanation") is not None
+    missing = [name for name, there in (("explanation", explained), ("words", words is not None)) if not there]
+    message, card = None, None
+    if not missing:
+        message, card = _todo_card(entry, words) if entry["kind"] == "todo" else _question_card(entry, words)
+    return {"entry": _bare(entry), "missing": missing, "message": message, "card": card}
+
+
+def _question_card(question: Entry, words: dict[str, str]) -> tuple[str, dict[str, Any]]:
+    """The message, in Markdown, and the card of an explained question, as the question tool takes it."""
+    told = question["explanation"]
+    phase_mark = words["plan_mark" if has_storys_choice(question["original"]) else "phase_mark"]
+    options = []
+    for letter, option in zip(LETTERS, told["options"], strict=False):
+        marks = [words["my_mark"]] if letter == told["my_option"] else []
+        marks += [phase_mark] if letter == told["phase_option"] else []
+        options.append({"label": " ".join([f"{letter}. {option['label']}", *marks]), "description": option["does"]})
+    view = f"{words['view']} {told['view']['answer']} — {told['view']['why']}"
+    message = [
+        told["task"],
+        told["why"],
+        told["question"],
+        "\n".join(f"- **{option['label']}** — {option['description']}" for option in options),
+    ]
+    message += [f"{words[key]} {told[key]}" for key in ("example", "settled") if told[key] is not None]
+    if told["links"]:
+        message.append("\n".join([words["links"], "", *(f"- {link}" for link in told["links"])]))
+    asked = "\n\n".join([told["task"], told["question"], view, words["explain"]])
+    return "\n\n".join([*message, view]), _as_card(question, asked, options)
+
+
+def _todo_card(todo: Entry, words: dict[str, str]) -> tuple[str, dict[str, Any]]:
+    options = [{"label": words[key], "description": ""} for key in ("done", "not_yet")]
+    return todo["text"], _as_card(todo, f"{todo['text']}\n\n{words['explain']}", options)
+
+
+def _as_card(entry: Entry, question: str, options: list[dict[str, str]]) -> dict[str, Any]:
+    of_the_epic = not entry["tasks"] or entry.get("phase") == PHASES[-1]
+    header = "epic" if of_the_epic else f"#{entry['tasks'][0]}"
+    return {"question": question, "header": header, "multiSelect": False, "options": options}
 
 
 def _show(ledger: Ledger, args: argparse.Namespace) -> dict[str, Any]:
@@ -905,13 +1115,13 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     made.add_argument("--phase", choices=PHASES, required=True)
     made.add_argument("--number", type=issue_links.positive, help="Its number in the phase's message")
     made.add_argument("--whose", choices=("user", "orchestrator"), required=True, help="The phase's Whose: line")
-    text(made, "--original", "--rewording", "--view")
+    text(made, "--original")
     marks(made)
     made.add_argument("--same-as", help="The open question that this one repeats in other words")
-    made = verb("state", "Move a question, or add to it a note, a rewording, a view or a mark.")
+    made = verb("state", "Move a question, or add to it a note or a mark.")
     made.add_argument("--id", required=True)
     made.add_argument("--to", choices=("for-user", "for-orchestrator", "in-discussion"))
-    text(made, "--note", "--rewording", "--view")
+    text(made, "--note")
     marks(made)
     for name, what in (
         ("settle", "Record the answer to a question."),
@@ -951,12 +1161,20 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     made = verb("amend", "Replace the note of a done to-do.")
     made.add_argument("--id", required=True)
     text(made, "--note")
+    made = verb("explain", "Record the explanation of a question, a JSON object on the standard input.")
+    which = made.add_mutually_exclusive_group(required=True)
+    which.add_argument("--id")
+    which.add_argument("--guide", action="store_true", help="Give how to write one, and the questions that lack it")
+    made = verb("words", "Record the fixed words of the cards, a JSON object on the standard input.")
+    made.add_argument("--english", action="store_true", help="The English ones: nothing is read")
     made = verb("summary", "What waits for the user, what the orchestrator must do, the orders in force.")
     made.add_argument(
         "--task", type=issue_links.positive, help="Only what names this task, and the orders that name none"
     )
     made = verb("next", "What to ask the user next.")
     made.add_argument("--after", action="append", default=[], help="An entry whose card was shown already; repeatable")
+    made = verb("card", "The message and the card of one entry, that next does not give.")
+    made.add_argument("--id", required=True)
     made = verb("show", "The entries.")
     made.add_argument("--id")
     made.add_argument("--kind", choices=tuple(PREFIXES))
@@ -969,6 +1187,10 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 def _run(epic: Epic, args: argparse.Namespace) -> dict[str, Any]:
     _read_text(args)
     _checked(args)
+    if args.verb == "explain" and args.guide:
+        return _guide(read(epic, check=True))
+    if args.verb in ("explain", "words"):
+        args.given = dict(WORDS) if args.verb == "words" and args.english else _given_object(args.verb)
     if args.verb in WRITES:
         return _write(epic, lambda ledger: WRITES[args.verb](ledger, args))
     if args.verb == "init":
@@ -983,10 +1205,12 @@ def _run(epic: Epic, args: argparse.Namespace) -> dict[str, Any]:
         return summary(ledger, args.task)
     if args.verb == "next":
         return _next(ledger, args.after)
+    if args.verb == "card":
+        return _card(ledger, args.id)
     return _show(ledger, args)
 
 
-@epic_docs.answers()
+@epic_docs.answers(ensure_ascii=False)
 def main(argv: Sequence[str] | None = None) -> dict[str, Any]:
     args = _arguments(argv)
     names = task_names.require_names()

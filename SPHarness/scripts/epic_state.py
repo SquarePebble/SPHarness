@@ -45,7 +45,7 @@ JSON:
 - ``ledger``: what is under way between the user and the orchestrator, the
   counts of ``epic_ledger.py summary``: ``{"for_user": {"questions",
   "in_discussion", "todos"}, "for_orchestrator": {"questions", "reports",
-  "todos", "unsent"}, "orders", "notice"}``, each the length of its list but ``notice``,
+  "todos", "unsent", "to_explain"}, "orders", "notice"}``, each the length of its list but ``notice``,
   ``summary``'s own; ``null`` with a warning when the ledger cannot be read;
 - ``context``: the conversation of the session that runs this, ``{"tokens",
   "limit"}``: its size at its last request, and the setting

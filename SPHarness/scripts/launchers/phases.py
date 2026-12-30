@@ -205,9 +205,12 @@ def deciding_line(text: str) -> str | None:
 BLOCKS = ("merge", "pull-request")
 ALWAYS_USER = ("issue", "publication", "principle", "surface", "merge")
 _WHOSE = {"the user's": "user", "the orchestrator's": "orchestrator"}
-# The lines of a question that are not its words nor its options: what the phase recommends, then whose it is.
-_RECOMMENDS = ("Recommended:", "Story's choice:")
-_AFTER_OPTIONS = (*_RECOMMENDS, "Whose:", "Blocks:", "Always the user's:")
+# The lines of a question that are not its words nor its options: why it is asked, what the phase recommends, then whose
+# it is.
+WHY_ASKED = "Why asked:"
+_STORYS_CHOICE = "Story's choice:"
+_RECOMMENDS = ("Recommended:", _STORYS_CHOICE)
+_AFTER_OPTIONS = (WHY_ASKED, *_RECOMMENDS, "Whose:", "Blocks:", "Always the user's:")
 _NUMBERED = re.compile(r"^(\d+)\.(?!\d)[ \t]*", re.MULTILINE)
 
 
@@ -307,25 +310,41 @@ def without_ending(text: str) -> str:
     return "\n".join(lines[: next((index for index in range(form[-1], len(lines)) if not lines[index]), len(lines))])
 
 
+def _recommended(text: str) -> str | None:
+    """The option that the text of a question recommends, without the reason that follows its dash; ``None`` when it is
+    missing, given twice or empty."""
+    said = [line.partition(":")[2] for line in _lines(text) if line.startswith(_RECOMMENDS)]
+    return re.split(r"\s[—–-]\s", said[0].strip())[0].strip(" .") or None if len(said) == 1 else None
+
+
 def same_recommendation(one: str, other: str) -> bool:
-    """Whether two texts of a question recommend the same option, whatever the reason that follows its dash. One whose
-    recommendation is missing, given twice or empty recommends nothing that can be compared."""
+    """Whether two texts of a question recommend the same option, whatever its reason. One whose recommendation cannot
+    be read recommends nothing that can be compared."""
+    recommended = _recommended(one)
+    return recommended is not None and recommended == _recommended(other)
 
-    def option(text: str) -> str | None:
-        said = [line.partition(":")[2] for line in _lines(text) if line.startswith(_RECOMMENDS)]
-        return re.split(r"\s[—–-]\s", said[0].strip())[0].strip(" .") or None if len(said) == 1 else None
 
-    recommended = option(one)
-    return recommended is not None and recommended == option(other)
+def recommended_letter(text: str) -> str | None:
+    """The letter, among the four that a card can hold, of the one option that the text of a question recommends;
+    ``None`` when it names none by its letter, or several."""
+    found = re.match(r"([A-D])(?:$|\s*[.,;:()](?!\s*[A-Z](?:$|[\s,])))", _recommended(text) or "")
+    return found[1] if found else None
+
+
+def has_storys_choice(text: str) -> bool:
+    """Whether the text of a question gives the story's option: one of an alignment check."""
+    return any(line.startswith(_STORYS_CHOICE) for line in _lines(text))
 
 
 def same_question(one: str, other: str) -> bool:
-    """Whether two texts are the same question: the same words and the same options, spaces and the form of the
-    apostrophes aside."""
+    """Whether two texts are the same question: the same words and the same options, spaces, the form of the
+    apostrophes and the line that says why it is asked aside."""
 
     def asked(text: str) -> str:
         kept = []
         for line in _lines(text):
+            if line.startswith(WHY_ASKED):
+                continue
             if line.startswith(_AFTER_OPTIONS):
                 break
             kept.append(line)
