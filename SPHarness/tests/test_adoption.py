@@ -206,6 +206,30 @@ def test_the_inventory(adopting: Adopting) -> None:
     assert found["uncovered"] == [{"path": ".cursor/", "files": 1}]
 
 
+def test_the_inventory_of_a_project_that_shows_signatures(adopting: Adopting, tmp_path: Path) -> None:
+    """With ``log.showSignature``, git says the signature of a commit before what it is asked for."""
+    gpg = tmp_path / "gpg"
+    gpg.write_text(
+        """#!/bin/sh
+case " $* " in
+*" --verify "*)
+    echo "gpg: Good signature" >&2
+    echo "[GNUPG:] GOODSIG 0 ours" ;;
+*)
+    cat > /dev/null
+    echo "[GNUPG:] SIG_CREATED D" >&2
+    printf -- '-----BEGIN PGP SIGNATURE-----\\n\\nours\\n-----END PGP SIGNATURE-----\\n' ;;
+esac
+"""
+    )
+    gpg.chmod(0o755)
+    adopting.git("config", "--global", "gpg.program", str(gpg))
+    adopting.git("config", "--global", "log.showSignature", "true")
+    adopting.git("commit", "-q", "--amend", "--no-edit", "-S")
+    assert len(adopting.git("log", "-1", "--format=%H").splitlines()) > 1
+    assert adopting.inventory("adopting", 0)["cut_from"] == adopting.git("rev-parse", SAMPLE_BASE)
+
+
 def test_where_the_adoption_stands(start: Start) -> None:
     adopting = start("adopted")
     adopting.adoption.put(".sph/settings.json", "{")
@@ -301,6 +325,11 @@ def _base_ahead(adopting: Adopting) -> None:
     adopting.git("branch", "-f", SAMPLE_BASE, adopting.git("commit-tree", tree, "-p", SAMPLE_BASE, "-m", "mine alone"))
 
 
+def _base_diverged(adopting: Adopting) -> None:
+    _base_ahead(adopting)
+    adopting.adoption.sample.push_from_elsewhere({"theirs.txt": "theirs\n"}, SAMPLE_BASE)
+
+
 def _squash_alone(adopting: Adopting) -> None:
     adopting.github.merge_methods = ["squash"]
 
@@ -333,6 +362,7 @@ def _closed(adopting: Adopting) -> None:
         (_refused, "blocked", "GitHub refused it"),
         (_queued, "waiting", "merge queue"),
         (_base_ahead, "blocked", "mine alone"),
+        (_base_diverged, "blocked", "someone else's"),
         (_squash_alone, "method", "later task"),
         (_another_base, "blocked", "other"),
         (_adopted_meanwhile, "blocked", "already holds the harness"),
@@ -345,6 +375,9 @@ def test_the_finish_merges_nothing(filled: Adopting, change: Callable[[Adopting]
     before = filled.untouched()
     answer = filled.finish(status)
     assert why in answer["message"] and answer["merged"] is False
+    if change is _base_diverged:
+        # GitHub would refuse a push.
+        assert "mine alone" in answer["message"] and "push" not in answer["message"].lower()
     assert filled.untouched() == before
     expected = {
         _another_head: {"head": refs_of(filled.origin)[BRANCH]},
