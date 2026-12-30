@@ -16,8 +16,8 @@ missing-environment message, from here (:func:`python`,
 
 ``--setup`` builds the main checkout's ``.sph/venv`` with the running
 interpreter when it has no interpreter yet (``<python> -m venv``, with
-``--clear`` over a ``.sph/venv`` whose interpreter is gone, or that has no
-``pip``: its build was cut), then
+``--clear`` over a ``.sph/venv`` whose interpreter is gone or cannot be
+started, or that has no ``pip``: its build was cut), then
 installs the requirements file of the tree it runs in
 (``SPHarness/scripts/requirements.txt``) into it; run in a worktree, it then links
 the worktree's ``.sph/venv`` to it. Rerun, it updates. ``--lint`` also
@@ -260,11 +260,16 @@ def _step(name: str, cmd: list[str]) -> None:
 
 
 def _whole(python: Path) -> bool:
-    """Whether the environment of ``python`` was built to its end: it has its interpreter first, then its ``pip``."""
+    """Whether the environment of ``python`` was built to its end: it has its interpreter first, then its ``pip``. One
+    that cannot be started, made for another machine say, is to be built again too."""
     if not os.access(str(python), os.X_OK):
         return False
     command = [str(python), "-m", "pip", "--version"]
-    return subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+    try:
+        shown = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    except OSError:
+        return False
+    return shown.returncode == 0
 
 
 def build(tree: Path, *, lint: bool = False) -> str | None:
