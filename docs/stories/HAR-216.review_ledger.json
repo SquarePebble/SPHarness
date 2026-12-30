@@ -2528,5 +2528,64 @@
       "round": 8,
       "note": "facts instead of commands in a conflict: for each submodule that the base changed, the message says what the base did and warns to bring its folder in line before committing; no delete command there, the session that solves it chooses the commands; then one more review round"
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-026",
+        "F-049",
+        "F-051",
+        "F-054",
+        "F-057",
+        "F-058",
+        "F-059"
+      ],
+      "outcome": "filed",
+      "issue": 220,
+      "title": "The finish's messages on a project's own submodules: seven rarer cases where the advice is incomplete or misleads"
+    },
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "filed",
+      "issue": 221,
+      "title": "A test of the stopped run fails at random"
+    },
+    {
+      "keys": [
+        "F-025",
+        "F-033",
+        "F-034",
+        "F-038",
+        "F-040",
+        "F-042"
+      ],
+      "outcome": "dropped",
+      "reason": "about the code that moved the project's own submodules, which is gone since round 6 (D13); for F-042, the finish was run with submodule.recurse=true, and behaves"
+    },
+    {
+      "keys": [
+        "F-027",
+        "F-035",
+        "F-039"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in round 6: a changed address has its commands, with a test"
+    },
+    {
+      "keys": [
+        "F-047"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed since: a harness inside a project's submodule is looked at, and its work is named"
+    },
+    {
+      "keys": [
+        "F-055"
+      ],
+      "outcome": "dropped",
+      "reason": "the advice that misled is gone since round 8, and the message names both versions"
+    }
   ]
 }
