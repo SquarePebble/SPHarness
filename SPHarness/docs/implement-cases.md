@@ -131,8 +131,18 @@ acts on `blocked` as its own prompt says):
   session, as a review fix is fixed: a failing test first when code
   changes, the gate, a commit, a push. After a conflict with the base, run
   `next-round` and do its action, down to `finish`, before anything else:
-  what was solved by hand is code that no round read. Then ask "Finish the
-  task?" again. A changed base has its own steps, below, and so does a finish with
+  what was solved by hand is code that no round read. **A red local gate** comes with
+  its verdict, the file of its whole output and, when the base had been merged for it,
+  the commands that merge it here: the finish undid its own merge. Run them, see the
+  failure with `verify.py --commit`, fix it, commit and push, then run `next-round`
+  and do its action too, for the fix is new code. **A submodule of the project that the
+  base changed** is brought in by hand, with the commands of the message, in their order.
+  When one of them deletes its folder, first save all the work that the message names, and
+  show the user what else would be lost, the files that git ignores there. After a
+  conflict, the message says what the base did instead, and gives no command: once it is
+  solved, bring each folder in line with what you kept, before any `git add -A`, which
+  would record its former version again. Then
+  ask "Finish the task?" again. A changed base has its own steps, below, and so does a finish with
   nothing to merge.
 - **`question`** — ask the user its `message`, with the `answers` as the
   options. Then spawn the sub-agent again with the `run` command of the

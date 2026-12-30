@@ -121,10 +121,10 @@ class Chain:
             "SAMPLE_LOG": str(self.log),
         }
         # The real directory, under the sample's git directory; and the caches of Python, beside the scripts.
-        # And the gate's short output, as on a developer's machine.
+        # And the gate's short output, and its base, as on a developer's machine.
         for name in (
             *("SPH_SESSIONS_DIR", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX"),
-            *("CI", "GITHUB_ACTIONS"),
+            *("CI", "GITHUB_ACTIONS", "GITHUB_BASE_REF"),
         ):
             self.env.pop(name, None)
 
@@ -410,6 +410,8 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(
             changed.write("\n")
     assert chain.stage(work, "sph-implement-task") == {*product, f"{SAMPLE_TESTS}/test_build.py"}
     assert chain.stage(work, "sph-implement-setup-task") == {*product, *factory}
+    # All of it but that file, which would call for the harness's tests: they fail here.
+    chain.sample.git("restore", "--staged", "--worktree", "SPHarness/pytest.ini", cwd=work)
     chain.sample.git("add", "README.md", cwd=work)
     chain.sample.git("commit", "-q", "-m", "hello", cwd=work)
     assert chain.sample.git("status", "--porcelain", cwd=work).stdout == ""
@@ -456,14 +458,20 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(
     assert ledger("finish")["comment"] == "posted"
     assert chain.github.pr(PR)["comments"][0]["body"].startswith("Review loop: 1 round(s), 1 finding(s)")
 
-    # The finish: the merge, main's own render and after-merge step, the clean-up.
+    # The finish: the base, which moved, brought into the branch, and the gate on the result; the merge, main's own render
+    # and after-merge step, the clean-up.
+    chain.sample.push_from_elsewhere({f"{SAMPLE_PRODUCT}/theirs.py": "THEIRS = 1\n"}, message="theirs")
     done = chain.json(main, "finish_task.py", "--work-dir", str(work))
     assert done["status"] == "done", done
     assert not [line for line in done["message"].splitlines() if line.startswith("Warning")], done
     assert chain.github.pr(PR)["state"] == "MERGED"
     assert (main / "README.md").read_text(encoding="utf-8").endswith("hello\n")
     assert (main / ".claude" / "agents" / "sph-finish-task.md").is_file()
-    assert chain.ran() == [f"after_merge.sh {work}"]
+    gate = ["verify.sh check", "verify.sh test-impacted", "a project check"]
+    assert chain.ran() == [*gate, f"after_merge.sh {work}"]
+    [brought] = [line for line in done["message"].splitlines() if line.startswith("Brought from")]
+    assert "theirs" in brought and "[verify] PASS" in brought
+    assert (main / SAMPLE_PRODUCT / "theirs.py").is_file()
     assert "The sample is refreshed." in done["message"].splitlines()
     assert "/sph-release" in done["message"]  # a shipped path of the sample was merged
     assert not work.exists()
@@ -563,6 +571,7 @@ def test_a_task_that_moves_the_harness_goes_from_setup_to_finish(installed: Chai
     assert "the new version" not in _agent(main)
     done = chain.json(main, "finish_task.py", "--work-dir", str(work))
     assert done["status"] == "done", done
+    assert chain.ran() == [f"after_merge.sh {work}"]  # the gate passed this content before the commit
     assert not [line for line in done["message"].splitlines() if line.startswith("Warning")], done
     assert _checked_out(chain, main) == new
     assert "the new version" in _agent(main)

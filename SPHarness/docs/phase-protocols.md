@@ -267,7 +267,9 @@ goes against one ([rules.md](rules.md), "Sources of truth").
    merge ([adversarial-review.md](adversarial-review.md), "The finding
    verifier grades"). The loop ends with the follow-up offer and
    `review_ledger.py finish`.
-6. Ask "Finish the task? It merges the PR as soon as CI is green." On
+6. Ask "Finish the task? It brings the branch up to its base if that
+   moved, runs the local gate if this content has not passed it (up to an hour),
+   and merges the PR as soon as CI is green." On
    yes, spawn the `sph-finish-task` sub-agent, and act on what it returns
    ("`finish-task`", below).
 
@@ -288,7 +290,8 @@ no PR until a new one.
 It asks when the PR was merged into another branch than the repository's default
 one, where GitHub leaves the issue open.
 **Does**: a script owns the sequence. With no PR, or a PR closed unmerged, it
-answers `blocked`, changes nothing and names `/sph-abandon-task`. With an open PR it waits for CI,
+answers `blocked`, changes nothing and names `/sph-abandon-task`. With an open PR it makes sure that
+the local gate passed what will land ("Before it waits for CI", below), waits for CI,
 checks that the PR is ready (every CI run of its head ended well, every check
 green or skipped, not a draft,
 no conflict, nothing in the worktree that is not in the PR), merges the
@@ -307,7 +310,8 @@ sessions' end". On a base with a merge queue,
 GitHub only queues the PR: the finish answers `waiting`, as for CI, and cleans
 nothing before the merge; a PR that leaves the queue unmerged is `blocked`, and
 the next run asks for the merge again.
-**Output**: what was merged and removed; the issues that the merge
+**Output**: what the finish brought from the base, what slipped in, and what
+the local gate gave each time; what was merged and removed; the issues that the merge
 unblocked with the command to start one, and a reminder to release when
 production code changed.
 **Next phase**: none. `release` is a separate decision, from the main
@@ -315,10 +319,10 @@ checkout.
 
 The user's yes to "Finish the task?", their later request to finish it,
 or starting `finish-task` by hand, is the authorization to merge: the
-agent does not ask again when CI is green. It stops and asks when CI is red, the PR
+agent does not ask again when CI is green. It stops and asks when CI or the local gate is red, the PR
 cannot merge, the worktree holds local work, the branch on GitHub holds
 commits that would be lost (below), or GitHub cannot be read;
-it merges past a check only on the user's explicit words. Run as its own
+it merges past a check, or past the local gate, only on the user's explicit words. Run as its own
 session, it asks through the question tool, the script's `answers` as
 the options, and runs the one chosen; `blocked` and `error` end on
 `Try again` / `Stop here`. As a sub-agent it never asks: it returns the
@@ -335,6 +339,46 @@ reading of the wait, and so is one whose issue has two `base:` labels or an unus
 one. "Merge anyway" was said of checks: it does not get past either. The message
 names both bases and the ways out ([implement-cases.md](implement-cases.md),
 "A finish that is blocked or asks"). A PR already merged or closed is not compared.
+
+**Before it waits for CI**, the finish makes sure that the local gate, the
+pre-commit run, passed what will land. It does so for an open PR that nothing
+blocks and whose checks have not failed:
+
+1. It fetches the base. When something arrived there since the branch last held
+   it, it merges the base into the branch, by a real merge commit: a rebase would
+   rewrite what the review read. Neutral paths alone — the stories, the epics'
+   documents, the list `neutral` of the setting `paths`
+   ([settings.md](settings.md)) — call for nothing. A conflict is `blocked`, and
+   the worktree is left as it was. The merge asks nothing of the review: nothing in
+   it was solved by hand.
+2. It runs the gate in the worktree, unless this content has passed it already: a
+   green pre-commit run leaves a record ([quality-gate.md](quality-gate.md),
+   "The record of what passed"). So a finish right after the implementation, on a
+   base that did not move, runs nothing.
+3. It pushes the merge, and CI runs on it. A merge that is not pushed is undone:
+   the gate is red (`blocked`), it could not run (`error`), or the run was stopped.
+   One that a killed run left is undone by the next run, before anything else; a
+   commit made on top of it is never dropped, and blocks as local work. When the
+   gate changed a file that the merge brought, git cannot undo it without losing
+   that change: the message names the file, to commit or drop. A merge whose push
+   was cut counts as pushed when GitHub has it.
+4. Once CI is green, it reads the base and the branch again. When one moved, it
+   starts over, as often as that happens: each time is a new content. The report
+   says how many times. The user may stop, or say "merge anyway".
+
+A commit may still reach the base between that last reading and the merge. The
+finish compares what landed with what the gate passed; when they differ, the
+report opens on the commits that slipped in, and the gate runs on the base, in the
+main checkout, once updated. A red run there, or one that could not be made, is a
+`Warning:` line with its command: the session stays open, and the clean-up goes on.
+It is not made when the main checkout is on another branch, nor when it holds files
+that are not committed, which the gate would check too.
+There is no lock between a finish and a release: each sees that the base moved.
+Two finishes never run in one worktree: the second one stops at once.
+A PR merged by hand on GitHub is cleaned up with no such check.
+
+"Merge anyway" goes past the local gate too, before the merge and after it, and
+past the merge of the base: the PR is merged as it is, and the report says so.
 
 **Before the branch on GitHub is deleted**, the finish looks for commits
 that would go with it, such as a push from another computer. A commit that
@@ -377,7 +421,16 @@ commit that was read.
   project's after-merge step did not run, with the command of the render. A
   download that stopped before any file was written is finished by the next
   finish or release.
-- A merge of the base moves the recorded commit, not the files: the
+- A merge of the base moves the recorded commit, not the files. The finish
+  brings the worktree's `SPHarness/` to that commit after its own merge, and back
+  when it undoes it. It never touches the project's other submodules, whose folders
+  hold files that only this worktree has: as soon as the base changes one of them, even
+  just to a new version, the finish is `blocked` before it does anything, names the work
+  that the folders hold, and gives the commands that merge the base by hand. When
+  the base conflicts with the branch too, the message says what the base did to each of
+  them, and gives no command: who solves the conflict decides what the merge holds
+  (`SPHarness/scripts/other_submodules.py`). The next finish goes through. For
+  `SPHarness/`, the
   advice on a conflict, and on a worktree left so, names that command.
 
 ---

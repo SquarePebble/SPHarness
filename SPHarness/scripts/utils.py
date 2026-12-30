@@ -54,9 +54,10 @@ def run_git(args: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
     return run(["git", *args], **kwargs)
 
 
-def git_in(where: str | Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """``git -C <where> <args>``, whatever it answers: the caller reads the exit code."""
-    return run_git(["-C", str(where), *args], check=False)
+def git_in(where: str | Path, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    """``git -C <where> <args>``, with ``env`` over the environment, whatever it answers: the caller reads the exit
+    code."""
+    return run_git(["-C", str(where), *args], check=False, env=env)
 
 
 # ---------------------------------------------------------------------------

@@ -406,7 +406,9 @@ and a pull request. It writes no code of the project. It asks:
   the move, or stop;
 - **"Finish the task?"**, under the summary of the pull request, the change of the
   agents' rights first: read it, for no review loop reads the move. The checks, CI
-  and your reading stand for it.
+  and your reading stand for it. The finish is that of any task: when the project's
+  base moved meanwhile, it merges it into the move and runs the local gate on the
+  result, up to an hour, before it merges. A red gate is a failed check, above.
 
 An issue filed so goes through the normal pipeline. A stop keeps the task as it
 is. In its worktree, `claude --agent sph-update-harness` picks the move up; tell
