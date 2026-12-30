@@ -373,6 +373,22 @@ def test_the_command_of_the_principles_declares_a_lane_and_cites_a_step_that_exi
     assert f"\n## {step}\n" in (agents_dir() / "sph-setup-task.md").read_text(encoding="utf-8")
 
 
+def test_the_command_of_a_harness_issue_files_there_with_a_lane() -> None:
+    """In the repository that the projects take the harness from, with the labels that its setup reads as the lane."""
+    import adopt  # type: ignore[import-not-found]
+
+    text = commands()["commands/sph-harness-issue.md"]
+    repository = adopt.URL.removeprefix("https://github.com/").removesuffix(".git")
+    named = re.findall(r"(?:github\.com|repos)/([\w-]+/[\w-]+)", text)
+    assert f"repos/{repository}/issues" in text
+    assert set(named) == {repository}
+    labels = re.findall(r"-f 'labels\[\]=([^']+)'", text)
+    for kind in ("bug", "feature"):
+        assert f"`kind:{kind}`" in text
+        declared = [label.replace("<kind>", kind) for label in labels]
+        assert targets.parse_axes(declared)["lane"] == f"{kind}-product"
+
+
 def test_no_command_hands_off_the_finish() -> None:
     """The finish runs as a sub-agent."""
     assert finish_handoffs(commands()) == []
