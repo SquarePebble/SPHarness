@@ -652,13 +652,10 @@ class Parser(argparse.ArgumentParser):
         raise Failure("bad arguments", message)
 
 
-def answers(
-    codes: Mapping[str, int] | None = None, *, ensure_ascii: bool = True
-) -> Callable[[Callable[..., dict[str, Any]]], Callable[..., int]]:
+def answers(codes: Mapping[str, int] | None = None) -> Callable[[Callable[..., dict[str, Any]]], Callable[..., int]]:
     """Make of a ``main`` that returns its JSON one that prints it, or its error, ``{"error", "detail"}``, and returns
     the exit code: the one of the JSON's ``status`` in ``codes``, else 0; that of a :class:`Failure`; 2 when git or ``gh`` could
-    not be run, or the project's settings cannot be used. For the scripts whose errors are failures. ``ensure_ascii`` is
-    that of :func:`output_json`."""
+    not be run, or the project's settings cannot be used. For the scripts whose errors are failures."""
 
     def wrap(main: Callable[..., dict[str, Any]]) -> Callable[..., int]:
         @functools.wraps(main)
@@ -666,16 +663,14 @@ def answers(
             try:
                 result = main(argv)
             except Failure as failure:
-                output_json({"error": failure.error, "detail": failure.detail}, ensure_ascii=ensure_ascii)
+                output_json({"error": failure.error, "detail": failure.detail})
                 return failure.code
             except project_settings.SettingsError as exc:
                 raise task_names.stop(exc) from None
             except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
-                output_json(
-                    {"error": "git or gh could not be run", "detail": str(exc) or repr(exc)}, ensure_ascii=ensure_ascii
-                )
+                output_json({"error": "git or gh could not be run", "detail": str(exc) or repr(exc)})
                 return 2
-            output_json(result, ensure_ascii=ensure_ascii)
+            output_json(result)
             return (codes or {}).get(result.get("status", ""), 0)
 
         return answered

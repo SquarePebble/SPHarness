@@ -6,8 +6,7 @@ Usage::
     python SPHarness/scripts/epic_ledger.py <command> --issue <E> [options]
 
 Run it from any checkout. It is the one writer of ``docs/epics/<prefix>-<E>/ledger.json``,
-``{"version": 1, "epic": <E>, "entries": [...]}``, with ``words`` once they are recorded, and prints one JSON object,
-its accents and dashes as they are. The page
+``{"version": 1, "epic": <E>, "entries": [...]}``, with ``words`` once they are recorded, and prints one JSON object. The page
 ``SPHarness/docs/lead-epic.md``, "The ledger", says when each command is run. What the phases asked and
 reported is recorded by the watch, ``epic_watch.py``, through :func:`record`: no command types it again.
 
@@ -169,6 +168,7 @@ from epic_docs import Epic, Failure  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     ALWAYS_USER,
     BLOCKS,
+    LETTERS,
     has_storys_choice,
     read_message,
     recommended_letter,
@@ -178,7 +178,7 @@ from launchers.phases import (  # type: ignore[import-not-found]
     without_ending,
 )
 
-from utils import atomic_write, get_main_worktree, last_line, run_git  # type: ignore[import-not-found]
+from utils import atomic_write, get_main_worktree, last_line, run_git, strict_json  # type: ignore[import-not-found]
 
 LEDGER = epic_docs.LEDGER
 VERSION = 1
@@ -208,7 +208,6 @@ ENTRY_CHANGES = ("blocks", "always_user")
 
 # The page that says how an explanation is written: ``explain --guide`` gives it whole.
 GUIDE = Path(__file__).resolve().parent.parent / "docs" / "explained-cards.md"
-LETTERS = "ABCD"
 # The fixed words of a card, in English; ``words`` records those of the user's language.
 WORDS = {
     "view": "My view:",
@@ -679,8 +678,7 @@ def _amend(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bo
 def _given_object(verb: str) -> dict[str, Any]:
     """The JSON object of the standard input."""
     try:
-        given = json.loads(sys.stdin.read())
-        json.dumps(given, ensure_ascii=False).encode()  # half of a character, escaped, could not be written
+        given = strict_json(sys.stdin.read())
     except ValueError as exc:
         raise _refused("not a JSON object", f"{verb} reads a JSON object on the standard input: {exc}") from None
     if not isinstance(given, dict):
@@ -1210,7 +1208,7 @@ def _run(epic: Epic, args: argparse.Namespace) -> dict[str, Any]:
     return _show(ledger, args)
 
 
-@epic_docs.answers(ensure_ascii=False)
+@epic_docs.answers()
 def main(argv: Sequence[str] | None = None) -> dict[str, Any]:
     args = _arguments(argv)
     names = task_names.require_names()

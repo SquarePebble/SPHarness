@@ -20,8 +20,9 @@ language, in their words, and stands alone.
 | `links` | what the user may open: the story, the pull request | a path on the computer |
 | `view` | `answer`: yours, with the precisions for the agent, said as such; `why`: what decides it, and where you depart from the phase | "I agree with the phase" |
 
-**The options** keep the phase's order, so its letters; one of your own comes
-last. `my_option` is the letter of your view, `phase_option` that of what the
+**The options** of the phase all stay, in its order, so under its letters, even
+one that a discussion ruled out. One of your own comes last; when four are there
+already, it goes in your view. `my_option` is the letter of your view, `phase_option` that of what the
 phase recommends, or of the story's choice; `null` when no option holds it. The
 answer sent to a phase holds the option's words, never its letter alone.
 

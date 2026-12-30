@@ -214,7 +214,10 @@ that ends then waits for the answer.
      entry holds the new text, the old one in its `repeats`, and lost its
      explanation: one that waits for the user is in `to_explain` again. When the
      option that it recommends is another one, or cannot be read, it also lost an
-     answer not sent yet, which its `notes` keep: the question is asked again. What only ends the message, after its last question, takes neither
+     answer not sent yet, which its `notes` keep: the question is asked again.
+     An explanation that you recorded after the new text came may still rest on
+     the old one, and `to_explain` does not name it: compare them, and record a new
+     one when the reason changed. What only ends the message, after its last question, takes neither
      away;
    - *a new entry with the words of a question whose answer was sent already* is
      a new question, asked as any other: "Finish the task?" after a finish that
@@ -317,8 +320,9 @@ merge is always theirs.
   another task changes). Tell the user whether it is useful, and why. A
   finish is checked as "Before a merge" says.
 - **The question of an abandon**, of `/sph-abandon-task` or of a diagnosis with no
-  fix, is always the user's: show it as the phase gave it, for it lists what is
-  lost. Abandon a task of the epic yourself only on their word, with
+  fix, is always the user's. It lists what is lost: its explanation keeps the
+  whole list, in the `does` of the option that abandons, so that the message and
+  the card both show it. Abandon a task of the epic yourself only on their word, with
   `/sph-abandon-task <T>` here, whose card asks them.
 - **A free answer on a card opens a discussion**: answer it in text, a doubt
   as [explaining.md](explaining.md) says, move the question

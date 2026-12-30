@@ -211,6 +211,10 @@ WHY_ASKED = "Why asked:"
 _STORYS_CHOICE = "Story's choice:"
 _RECOMMENDS = ("Recommended:", _STORYS_CHOICE)
 _AFTER_OPTIONS = (WHY_ASKED, *_RECOMMENDS, "Whose:", "Blocks:", "Always the user's:")
+# The letters of the options that a card can hold.
+LETTERS = "ABCD"
+# What starts an option: its letter, or the mark of a list.
+_OPTION = re.compile(r"(?:[A-Z][.)]|[-*•])\s")
 _NUMBERED = re.compile(r"^(\d+)\.(?!\d)[ \t]*", re.MULTILINE)
 
 
@@ -327,8 +331,10 @@ def same_recommendation(one: str, other: str) -> bool:
 def recommended_letter(text: str) -> str | None:
     """The letter, among the four that a card can hold, of the one option that the text of a question recommends;
     ``None`` when it names none by its letter, or several."""
-    found = re.match(r"([A-D])(?:$|\s*[.,;:()](?!\s*[A-Z](?:$|[\s,])))", _recommended(text) or "")
-    return found[1] if found else None
+    recommended = _recommended(text) or ""
+    named = re.findall(r"(?<!\w)[A-Z](?!\w)", recommended)
+    opens = re.match(rf"[{LETTERS}](?:$|\s*[.,;:()])", recommended)
+    return recommended[0] if opens and len(named) == 1 else None
 
 
 def has_storys_choice(text: str) -> bool:
@@ -342,12 +348,13 @@ def same_question(one: str, other: str) -> bool:
 
     def asked(text: str) -> str:
         kept = []
+        why = False  # in the reason, which may go on over several lines: up to an option or a blank line
         for line in _lines(text):
-            if line.startswith(WHY_ASKED):
-                continue
-            if line.startswith(_AFTER_OPTIONS):
+            why = line.startswith(WHY_ASKED) or (why and bool(line) and not _OPTION.match(line))
+            if line.startswith(_AFTER_OPTIONS) and not line.startswith(WHY_ASKED):
                 break
-            kept.append(line)
+            if not why:
+                kept.append(line)
         return "\n".join(kept)
 
     return same_text(asked(one), asked(other))

@@ -855,9 +855,8 @@ def _findings(text: str) -> list[dict[str, str]]:
     """The findings given to ``record``, each one checked."""
     shape = f"a JSON list of objects, each with the texts {', '.join(FINDING_KEYS)}; [] when nothing was found"
     try:
-        given = json.loads(text)
-        json.dumps(given, ensure_ascii=False).encode()  # a text that no file can hold
-    except (ValueError, RecursionError) as exc:
+        given = utils.strict_json(text)
+    except ValueError as exc:
         raise _Refused("the findings are not JSON", shape, detail=str(exc)) from None
     if not isinstance(given, list):
         raise _Refused("the findings are not a list", shape)

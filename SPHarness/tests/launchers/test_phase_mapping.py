@@ -214,6 +214,8 @@ def test_a_question_is_the_same_whatever_its_spaces_its_apostrophes_and_its_reco
         asked = one.replace(before, f"{why}{before}")
         assert same_question(one, asked) and same_question(asked, asked.replace("slow", "slow, and often stale"))
         assert not same_question(asked, asked.replace("A. Yes", "A. No"))
+        wrapped = asked.replace("slow", "slow,\n   and often stale")
+        assert same_question(one, wrapped) and not same_question(wrapped, wrapped.replace("A. Yes", "A. No"))
 
 
 @pytest.mark.parametrize(
@@ -225,6 +227,7 @@ def test_a_question_is_the_same_whatever_its_spaces_its_apostrophes_and_its_reco
         ("Recommended: A, with a test — measured", "A"),
         ("Recommended: A local file — seen by one", None),
         ("Recommended: A, B and D — together", None),
+        ("Recommended: A, and B for the old files — both are needed", None),
         ("Recommended: E — the fifth one", None),  # a card has four options at most
         ("Recommended: neither", None),
         ("Whose: the user's — a taste", None),

@@ -897,7 +897,7 @@ def test_a_question_is_not_shown_without_its_explanation(ledger: Ledger) -> None
         ({"task": "The build"}, "task"),
         ({"task": "#101, The build"}, "task"),
         ({"options": EXPLANATION["options"][:1]}, "options"),
-        ({"options": EXPLANATION["options"] * 3}, "options"),
+        ({"options": (EXPLANATION["options"] * 3)[:5]}, "options"),
         ({"options": ["Keep it", "Drop it"]}, "options.A"),
         ({"options": [{"label": "Keep it"}, EXPLANATION["options"][1]]}, "options.A.does"),
         ({"links": "https://example.org"}, "links"),
@@ -920,7 +920,7 @@ def test_an_explanation_is_whole_or_refused(ledger: Ledger, change: dict[str, An
     assert ledger.file() == before
 
 
-@pytest.mark.parametrize("text", ["", "keep it", "[]", '{"task": "\\ud83d"}'])
+@pytest.mark.parametrize("text", ["", "keep it", "[]", '{"task": "\\ud83d"}', '{"why": "a", "why": "b"}'])
 def test_what_is_no_object_is_refused(ledger: Ledger, text: str) -> None:
     question = ledger.ask()
     before = ledger.file()
