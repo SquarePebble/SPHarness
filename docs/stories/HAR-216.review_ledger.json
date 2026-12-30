@@ -1,0 +1,552 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "506e2e0cf6c102a7a5910f3fbfb6454a88e26f18",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/finish_task.py:1721",
+      "title": "When the merge queue makes the merge while this run is following it, the check for commits that slipped in never runs",
+      "note": "Traced: pr[\"merge\"] is None for a PR listed as OPEN, only pr[\"base\"] is refreshed (line 1734), so _slipped stops at line 1610. AC-7 is not met for a merge that a later command sees made, and the report opens on a false warning. Fix: read the merge commit again (_read_merge) before after_merge.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1721",
+      "reproduces_when": "the base has a merge queue: run 1 asks for the merge and answers waiting; run 2 lists the PR as OPEN, and the queue merges it while _follow_queue polls",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_chain.py:574",
+      "title": "The new assertion `chain.ran() == [f\"after_merge.sh {work}\"]` fails wherever `GITHUB_BASE_REF` is in the environment, as in this PR's own CI job",
+      "note": "Traced by reading, not run: Chain.env drops CI and GITHUB_ACTIONS and keeps GITHUB_BASE_REF, which change_set.py:213 takes first. The record is then for main or missing, never for trunk, so the finish runs the gate again. The PR's CI would be red. Fix: drop GITHUB_BASE_REF in Chain.env too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_chain.py:127",
+      "reproduces_when": "test_a_task_that_moves_the_harness_goes_from_setup_to_finish runs with GITHUB_BASE_REF=main set, as in the CI job of every pull request to main",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/finish_task.py:539",
+      "title": "[discuss] The report of `done` does not name all the commits that the finish brought from the base, nor all those that slipped in",
+      "note": "The contract says that the report names the commits brought from the base and those that slipped in: the code is brought in line with it. Choice: these two lists name every commit, uncut, and the list of those brought from the base includes the neutral ones, which the merge brings too. Set aside: amending the contract to allow a list cut at ten with a total, and the neutral commits left out.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:541",
+      "reproduces_when": "eleven or more pull requests are merged into the base while the task's PR is open, then the finish merges the base into the branch",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1598",
+      "title": "`_landed`, `_told`, `_keep`: a second PR finished from the same worktree reuses the first PR's state",
+      "note": "Traced: nothing clears landed, told or pushed, and the state file lives as long as the worktree. The second PR gets the first one's lines, and its check for commits that slipped in is silently skipped. The story does not claim this second PR, hence should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1598",
+      "reproduces_when": "after a merge the user answers \"no, keep the worktree\", commits the kept work on the same branch, opens a new PR and runs the finish again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1672",
+      "title": "`finish` / `_undo_merge`: a second finish started in the worktree while the first is still in its gate undoes the first one's merge",
+      "note": "Concurrent runs, hence should-fix. Choice: a finish holds a lock on its worktree for its whole run, and a second one ends at once in error, saying that another finish is running there, with nothing touched. Set aside: keeping the process id in the state and checking it before the undo, or making the second run wait. D9 rejects a lock between a finish and a release only.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1447",
+      "reproduces_when": "the base moved, a finish is in its gate, and /sph-finish-task is run for the same task from another session",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1448",
+      "title": "`_undo_merge`: the undo fails, and hides the red verdict, when the gate changed a tracked file that the base had also changed",
+      "note": "Traced: git reset --keep refuses such a file, and the Stop raised in the finally replaces the blocked result of _red. Choice: the red verdict, its output's path and the blocked status are kept, and the message adds that the merge could not be undone and names the files that hold it. Set aside: dropping the changes of those files to force the undo, which could lose the user's edits.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1581",
+      "reproduces_when": "the project's check or tests rewrite a tracked file (a formatter that fixes, a lock file) that the base's new commits also changed, and the gate is red",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1630",
+      "title": "[discuss] `_slipped`: the gate on the base also runs on the user's uncommitted or untracked files of the main checkout",
+      "note": "After a commit slipped in, the gate runs in the main checkout with any local files that are there, and the report gives the result as the base's. To decide, when the main checkout holds local files: (1) do not run the gate, and give a Warning with the command, as when the checkout is on another branch: never a wrong result, but a warning each time such files are there; (2) run it, and say in the report that local files were included: a result at once, which may not be the base's.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1626",
+      "reproduces_when": "a commit slips in before the merge while the main checkout holds a local edit or an untracked source file that the fast-forward does not touch",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: do not run the gate on the base when the main checkout holds local files: a Warning with the command, as when it is on another branch"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1389",
+      "title": "`_fetched_base` writes again the fetch of a base that `epic_docs.fetched` already does",
+      "note": "Duplicates: epic_docs.py:205, fetched(where, branch), makes the same fetch with the same refspec, then the same rev-parse; before_merge.py:104 already uses it on a task's worktree. Call it in _fetched_base, and turn epic_docs.Failure into the Stop with _pushed_before.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_docs.py:205",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:229",
+      "title": "`GATE_WHOLE = \".sph/verify/commit.log\"` types again a path that `verify.py` owns and prints",
+      "note": "Duplicates: verify.py owns the path (LOGS, line 260, and _output, line 420) and prints it on the line \"[verify] whole output: <path>\", which _run_gate matches at finish_task.py:1480 and then ignores. Take the path from that line and remove the constant.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:400",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/gate_record.py:44",
+      "title": "`_git` duplicates the existing helper `harness_submodule.answer`",
+      "note": "Duplicates: harness_submodule.py:74, answer(directory, *args), returns git's output or raises GitError with the same text, and tests_place.py:301 already uses it. It lacks only env, for the calls of of_tree on the copied index: extend it with an optional parameter, and keep what callers catch (Unreadable) working.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_submodule.py:74",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/gate_record.py:74",
+      "title": "`of_tree` and `of_commit` list the content in two ways, where one listing would make the hashes equal by construction",
+      "note": "Simpler: after git add -A on the copied index, git write-tree with the same GIT_INDEX_FILE gives a tree that of_commit can hash, since git ls-tree takes a tree. One listing and one parser remain, and the two hashes are equal by construction. The Design section of the story names git ls-files -s: update that sentence.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/gate_record.py:89",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_finish_task.py:293",
+      "title": "`Gates.bases()` is a new test helper that no test calls",
+      "note": "Leftover: a search of SPHarness/ finds the definition of bases() and no caller; the tests read env.gates.runs. Remove it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_finish_task.py:293",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1405",
+      "title": "`_move`: undoing the merge is refused when the base records a harness commit that is on no branch of the harness's origin any more",
+      "note": "Raised: after the reset, _ever_recorded reads a history that does not hold the base's record, so update takes that commit for unpushed work and refuses. Every later run stops there too, \"merge anyway\" included, until the submodule is updated by hand. harness_submodule.unpublished already names this case as one that happens.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_submodule.py:265",
+      "reproduces_when": "SPHarness/ is a submodule, the base's new commits record a harness commit whose branch was squashed then deleted, and the gate is red on the merge",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1471",
+      "title": "[discuss] `_run_gate`: with `CI` set to a true value in the user's local shell, the gate never leaves a record",
+      "note": "Raised: each finish runs a whole gate, then ends in error with no reason given. The story says that CI leaves no record and that a green gate with no record is an error, so the behaviour stays. Choice: the message names the cause, CI or GITHUB_ACTIONS set in this shell, and says to unset it. Set aside: clearing the two variables for the gate that the finish starts, a new behaviour.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:607",
+      "reproduces_when": "CI=1 is exported in the shell that runs the finish, and the content has no record yet",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_finish_task.py:969",
+      "title": "Two new tests play the whole command once for each case",
+      "note": "Cheaper: for the commit that slipped in, the three gate outcomes in the same run and one \"later run\" case, four finishes in place of six; for the record, the CI and submodule cases on verify._content() called in the process, whole runs being kept for green, red and \"changed meanwhile\".",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
