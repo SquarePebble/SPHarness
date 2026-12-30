@@ -48,6 +48,7 @@ class Adoption:
         self.harness = HarnessOrigin.at(sample.root)
         self.github = FakeGitHub(labels=["bug"])
         self.asked = 0
+        self.unpushed = False
         self._check, self._session = check_project.main, adopt._session
         self._patch = monkeypatch
         self._capfd = capfd
@@ -74,7 +75,7 @@ class Adoption:
     ) -> tuple[list[str], list[str]]:
         """One run, which must exit ``code``: what it says on stdout and on stderr. ``answer`` is the person's, ``None``
         for an input that is no terminal; ``check``, ``session``: with the project check at its end, and the session,
-        which the others leave out."""
+        which the others leave out. The commits of the project are pushed first (:meth:`push`)."""
 
         def ask(prompt: str) -> str:
             self.asked += 1
@@ -87,14 +88,21 @@ class Adoption:
         self._patch.setattr(self.script, "_session", self._session if session else lambda root, start: None)
         self._patch.setattr("builtins.input", ask)
         self._patch.setattr(sys, "stdin", type("Input", (), {"isatty": lambda _: answer is not None})())
+        self.push()
         self._capfd.readouterr()
         found = self.script.main([])
         out, err = self._capfd.readouterr()
         assert found == code, f"{out}\n{err}"
         return out.splitlines(), err.splitlines()
 
+    def push(self) -> None:
+        """GitHub has the commits of the project's branch, without which no adoption starts, unless :attr:`unpushed`."""
+        if not self.unpushed and self.git("branch", "--show-current") != BRANCH:
+            self.sample.git("push", "-q", "--no-recurse-submodules", "--force", "origin", "HEAD", check=False)
+
     def refused(self, answer: str | None = "y") -> list[str]:
         """A run that is refused, and that changes nothing: what it says on stderr."""
+        self.push()
         before = self.state()
         _, said = self.run(answer, code=2)
         assert self.state() == before

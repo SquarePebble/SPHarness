@@ -91,10 +91,6 @@ particular here:
   After each step, change that line and commit the page.
 - **These commits have no pre-commit run**, nor any other until
   `scripts/project/verify.sh` is written: there is nothing to run yet.
-- **Before the first push, name the user's own commits** that it would publish: those under
-  the adoption that GitHub lacks, `git fetch origin`, then
-  `git log --oneline <cut_from> --not --remotes=origin`. When there are some, name them in a
-  question, and push only on the yes. On a no, the adoption waits.
 - **The read-back is on GitHub.** Commit the page, `git push -u origin sph-adoption`, then
   give the link to the page at that commit: `<url>/blob/<commit>/docs/product/principles.md`,
   the `url` of `gh repo view --json url`. Say before the push that the branch is then
@@ -109,25 +105,24 @@ particular here:
 One at a time, in this order. Each is written and committed before the next one.
 
 **1. The base**, the branch from which tasks start and where they are merged. The draft is
-the branch that the adoption was cut from. Show the commits that would go into the pull
-request with it, those under the adoption that GitHub lacks:
-`git fetch origin`, then `git log --oneline origin/<base>..<cut_from>`, `cut_from` as the
-inventory gives it. The question names them, and says what each answer does with them:
+the branch that the adoption was cut from: the line started only because GitHub had all its
+commits. See what the base on GitHub lacks of what is under the adoption, `git fetch
+origin`, then `git log --oneline origin/<base>..<cut_from>`, `cut_from` as the inventory
+gives it. Nothing for the branch of the draft, as a rule: the pull request then holds the
+adoption alone.
 
-- *the same base*: the session pushes these commits to it, `git push origin
-  <cut_from>:refs/heads/<base>`, on a yes that names them; else the adoption waits, for its
-  pull request would carry work that nobody agreed to;
-- *another base*: the adoption's own commits move onto it, and only them. The move is made
-  after decision 6, once the rights are committed:
+When it lacks some, as another base may, the question names them, and says that the
+adoption's own commits, and only them, move onto that base. The move is made after
+decision 6, once the rights are committed:
 
-  ```bash
-  git rebase --onto origin/<base> <cut_from> sph-adoption
-  git push --force-with-lease origin sph-adoption
-  ```
+```bash
+git rebase --onto origin/<base> <cut_from> sph-adoption
+git push --force-with-lease origin sph-adoption
+```
 
-  The second line replaces the branch that was pushed for the read-back. Say it in the
-  question. When the first one stops on a conflict, resolve it, `git add` the file, then
-  `git rebase --continue`, until it says that it is done.
+The second line replaces the branch that was pushed for the read-back. Say it in the
+question. When the first one stops on a conflict, resolve it, `git add` the file, then
+`git rebase --continue`, until it says that it is done.
 
 It goes to `base_branch` of `.sph/settings.json` ([settings.md](settings.md)).
 
@@ -150,7 +145,17 @@ a question of its own, for the pre-commit run must pass:
   back goes on the list;
 - *repair it first*: the adoption waits, and the repair is made outside it.
 
-Never hide a failure in the script. When the project's own CI is already red on its base,
+Never hide a failure in the script.
+
+**Then time the pre-commit run as a task will live it**, with a change that is not
+committed: write a word in a file of the code, run
+`python SPHarness/scripts/verify.py --commit`, then take that word back. A test runner may
+skip what was green before on a clean tree only, so what you ran above says little. Tell
+the user how long it took: each commit of each task waits for it. When it is minutes, ask:
+accept it, run fewer tests before a commit (`test-impacted`, the whole suite staying in
+CI), or put on the list a task that makes it faster.
+
+When the project's own CI is already red on its base,
 `gh run list --branch <base>` says it: say now that the user will merge the pull request
 themselves, on GitHub ("The finish").
 
@@ -168,6 +173,12 @@ No file of it is changed, but in these cases:
   harness, before any task could retire it. Ask for each one whether to change its
   trigger, by the smallest change that keeps it away from them. On a no, warn of what it
   will do, and make its retirement the first task of the list, which waits for nothing.
+- **An automation that starts an agent on the repository**, on a label, a comment or a
+  schedule, and that is kept. From the merge on, that agent reads the entry files, and so
+  the method; and where `SPHarness/` is not filled, the hooks of Claude Code speak instead.
+  Name each one, say what changes for it, and propose the smallest change that tells its
+  agent to work without the method ([method.md](method.md), "Without the method."), as one
+  sentence in what it is asked. Change it on the user's yes only.
 - **An issue form that declares no lane** stops the project check. Ask which lane it opens,
   and add its two labels. There is no other way: until the lane is chosen, the adoption
   waits, and you say so.
@@ -177,6 +188,12 @@ No file of it is changed, but in these cases:
   joined, and the user is asked only where they contradict each other. When `same_text` is
   true, the project keeps the two files identical: search it for what ties them, a check, a
   workflow, a hook, a written rule. That tie goes, and nothing else of what holds it.
+
+  **The same rule holds in every directory** where `instructions` shows an `AGENTS.md` or a
+  `CLAUDE.md`: the first holds the text, the second the line `@AGENTS.md`, which Claude Code
+  follows from the directory of the file. An `AGENTS.md` alone there gets its `CLAUDE.md`,
+  for Claude Code reads no other. Say it with the root's, in one go. A check that ties
+  several pairs goes whole, in the commit that joins them.
 - **A usual command of the project that goes into `SPHarness/`** ("What it writes").
 
 **6. The rights.** `.claude/settings.json` holds what the agents may do without asking, and
@@ -201,8 +218,9 @@ for it. On `note:`, the user may refuse, and the file then stays on this machine
   without the harness reads it there ([method.md](method.md), "Without the method.").
 - **`docs/project/rules.md`**: the project's part of the method's rules, and what the
   harness replaces.
-- **`AGENTS.md` and `CLAUDE.md`**: decision 5. When a check ties them, the two files and
-  that check change in one commit, which a hook then accepts.
+- **`AGENTS.md` and `CLAUDE.md`**, at the root and below: decision 5. When a check ties
+  some of them, all the files that it ties and that check change in one commit, which a
+  hook then accepts.
 - **`scripts/project/verify.sh`**: decision 4.
 - **Issues with no form stay possible when they were.** When the project had no
   `.github/ISSUE_TEMPLATE/config.yml`, put `blank_issues_enabled: true` in the one that the

@@ -492,6 +492,28 @@ def _unfinished_merge(path: str) -> list[str]:
     return [f"  {path} is a submodule in a merge that is not finished: finish the merge, or give it up, first"]
 
 
+def _unpushed(root: Path) -> tuple[str, list[str]]:
+    """Why the adoption does not start on commits that GitHub lacks, and how to push them, in lines; empty when it has
+    them all. The branch of the adoption, once pushed, would publish them, and its pull request carry them."""
+    lacking = ["log", "--format=%h (%s)", "HEAD", "--not", "--remotes=origin"]
+    if not _git(root, *lacking).stdout:
+        return "", []
+    # Every branch: the copy may follow one alone, and another computer may have pushed them.
+    every = "+refs/heads/*:refs/remotes/origin/*"
+    fetched = _git(root, "fetch", "--quiet", "--no-recurse-submodules", "origin", every)
+    if fetched.returncode != 0:
+        return f"whether GitHub has all the commits of the current branch is not known: {_said(fetched)}", []
+    commits = _git(root, *lacking).stdout.splitlines()
+    if not commits:
+        return "", []
+    branch = _branch(root)
+    push = shlex.join(["git", "push", "-u", "origin", branch or "HEAD:refs/heads/<a name>"])
+    return (
+        f"GitHub lacks {len(commits)} commit(s) of the current branch: {_some(commits)}",
+        ["Push the commits that GitHub lacks, for an adoption starts from what it has:", f"  {push}"],
+    )
+
+
 def _settle_inside(root: Path, holder: str, *, moving: bool) -> list[str]:
     """What to do with the changes inside the submodule ``holder``, in lines: its own files, then the submodules that it
     has, which nothing done in ``holder`` alone reaches. Each goes back to what ``holder`` records. Nothing when it is
@@ -715,8 +737,8 @@ def _check(root: Path) -> Ready:
     if corrected and not committed:
         shown = shlex.join(corrected)
         go_on = [
-            "Commit the correction alone, for a plain commit would take the harness too. Name the new path too, when you",
-            "move a file:",
+            "Commit the correction alone, for a plain commit would take the harness too, then push it. Name the new path",
+            "too, when you move a file:",
             f"  git add --all -- {shown} && git commit -m 'Make room for the harness' -- {shown}",
             *go_on,
         ]
@@ -737,6 +759,10 @@ def _check(root: Path) -> Ready:
     foreign = [path for path in foreign if not (path.endswith("/") and path[:-1] in submodules)]
     if foreign:
         causes.append(f"the tree is not clean: {_some(foreign)}")
+    # What is committed on the branch of the adoption, once it is cut, is part of it.
+    unpushed, push = ("", []) if adopting else _unpushed(root)
+    if unpushed:
+        causes.append(unpushed)
     if foreign or capitals:
         renames = [_rename(wanted, other) for wanted, other in capitals.items()]
         # Git keeps no change of what is inside another submodule: it is put aside there.
@@ -761,12 +787,12 @@ def _check(root: Path) -> Ready:
             go_on = [
                 undo,
                 *(f"Then rename {rename}" for rename in renames),
-                "Then commit or stash your changes, and type the line again:",
+                "Then commit and push your changes, or stash them, and type the line again:",
                 *within,
                 f"  {_line(root)}",
             ]
     if causes:
-        raise Refused(causes, go_on)
+        raise Refused(causes, [*push, *go_on])
     return Ready(repository, rights)
 
 

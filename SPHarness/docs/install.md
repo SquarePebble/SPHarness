@@ -50,8 +50,8 @@ the project can write.
 
 **It checks first**, and changes nothing when it refuses. It needs the Python of
 `SPHarness/scripts/.python-version` or a newer one, `gh` logged in with a repository of the
-project on GitHub, a last commit that does not hold the harness, and a clean tree: commit or stash your own
-changes before you type the line. Each cause is one `error:` line, with what to correct and
+project on GitHub, a last commit that does not hold the harness, a clean tree, and no commit of your branch that
+GitHub lacks: commit or stash your own changes, and push, before you type the line. Each cause is one `error:` line, with what to correct and
 the command to go on.
 
 **Then it asks one question**, in the terminal: whether to give Claude Code the rights that the

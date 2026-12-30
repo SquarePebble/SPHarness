@@ -389,6 +389,27 @@ def test_without_a_yes_nothing_changes(adoption: Adoption, answer: str | None) -
     assert len(_of("error", said)) == 1 and UNDO in said
 
 
+def test_commits_that_github_lacks_are_refused(adoption: Adoption) -> None:
+    """Pushed as printed, or from another computer that this one has not heard of, they start it."""
+    adoption.unpushed = True
+    adoption.git("commit", "-q", "--allow-empty", "-m", "mine alone", "--only")
+    said = adoption.refused()
+    [error] = _of("error", said)
+    assert "mine alone" in error and adoption.asked == 0
+    commands = [line.strip() for line in said if line.startswith("  git push ")]
+    assert commands == [f"git push -u origin {SAMPLE_BASE}"]
+
+    origin = adoption.sample.origin
+    away = origin.rename(origin.with_suffix(".away"))
+    assert "is not known" in _of("error", adoption.refused())[0]
+    away.rename(origin)
+    adoption.shell(commands[0])
+    # As before this computer hears of it.
+    adoption.git("update-ref", f"refs/remotes/origin/{SAMPLE_BASE}", "HEAD^")
+    adoption.run()
+    assert adoption.git("branch", "--show-current") == BRANCH
+
+
 def test_every_cause_is_said_at_once(adoption: Adoption) -> None:
     _untracked(adoption)
     _gh_answers(4, "log in")(adoption)
@@ -1103,6 +1124,7 @@ def test_the_undo_works(bare: Adoption, monkeypatch: pytest.MonkeyPatch, failed:
     if other:
         bare.shell(f"git submodule add file://{bare.harness.origin} lib")
         bare.commit()
+        bare.push()
     before = bare.state(), bare.status(), bare.git("config", "--local", "--list")
 
     def fail(tree: Path) -> str:
