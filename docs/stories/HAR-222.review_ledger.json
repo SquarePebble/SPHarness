@@ -46,6 +46,22 @@
         "F-002": "resolved",
         "F-003": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "0ef54f94a1cea0b3a6ae7dadc87af556d0c3875f",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "roster": [],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "resolved",
+        "F-006": "resolved"
+      }
     }
   ],
   "findings": [
@@ -219,7 +235,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -234,6 +250,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/commands/sph-harness-issue.md:44"
         }
       ]
     },
@@ -253,7 +275,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -268,6 +290,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/commands/sph-harness-issue.md:75"
         }
       ]
     }
