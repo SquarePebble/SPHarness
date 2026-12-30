@@ -29,6 +29,38 @@
         "F-009": "new",
         "F-010": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "cc78d017364388b88254b8c36a2ca44a684f0930",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved"
+      }
     }
   ],
   "findings": [
@@ -48,7 +80,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -63,6 +95,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:323"
         }
       ]
     },
@@ -82,7 +120,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -97,6 +135,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/phases.py:353"
         }
       ]
     },
@@ -116,7 +160,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -131,6 +175,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: keep the strict rule, and say in explained-cards.md that the options of the phase all stay, under their own letters, after a discussion too; an idea of the orchestrator that does not fit in four goes in its view"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/explained-cards.md:23"
         }
       ]
     },
@@ -150,7 +200,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -165,6 +215,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/phases.py:335"
         }
       ]
     },
@@ -218,7 +274,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -233,6 +289,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:218"
         }
       ]
     },
@@ -252,7 +314,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -267,6 +329,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:681"
         }
       ]
     },
@@ -286,7 +354,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -301,6 +369,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/phases.py:336"
         }
       ]
     },
@@ -320,7 +394,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -335,6 +409,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: print unescaped for every script that uses output_json, and drop the parameter from it and from answers"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/utils.py:144"
         }
       ]
     },
@@ -354,7 +434,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -366,6 +446,182 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_ledger.py:900"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:1095",
+      "title": "`_question_card`: the continuation lines of a multi-line `does` are not indented, so a list in it reads as further options",
+      "note": "Raised to must-fix: the page of this PR orders that whole list in `does`, and the message must be shown as it is, so on the question that destroys work the lost items read as further options. Fix: indent the continuation lines of `does` in the message; the card's description stays as it is. The code is at line 1042, not 1095.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:1042",
+      "reproduces_when": "a phase of an epic asks to abandon its task; the orchestrator keeps the list of what is lost, which abandon_task.py writes as `- ` lines, in the `does` of the option that abandons, as lead-epic.md:322-325 orders; `next` then gives these lines at the same level as the options",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_ledger.py:458",
+      "title": "`_replace` no longer clears the old `rewording` and `view` when a question is asked again",
+      "note": "Lowered: true, but harmless. The user never sees the two old fields, no card is made before a new explanation is recorded, `explain` requires the letter that the phase now recommends, and D8 keeps these fields readable. Only entries from before this version are concerned.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:458",
+      "reproduces_when": "a question recorded before this version, with `view` `A: faster`, still waits, and its phase asks it again with `Recommended: B — …`: `show` gives the new text beside the old view",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/task_names.py:254",
+      "title": "The stop of `task_names.py` still prints escaped accents, though its docstrings say it prints as `utils.output_json` does",
+      "note": "The change of `output_json` made three docstrings of task_names.py false (lines 230, 247, 254). Choice: the stop prints as `output_json` does, its accents as they are and the same escaped fallback, for instance through an import inside the function, since utils.py imports this module. Set aside: correcting the docstrings alone, which would keep two ways of printing in one script.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/task_names.py:260",
+      "reproduces_when": "`epic_ledger.py next` runs in a project whose settings error names a path or a value with an accent: `detail` is escaped on stdout, unlike the script's other answers",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/explained-cards.md:1",
+      "title": "[discuss] The page `explained-cards.md` is longer than the contract says",
+      "note": "Lowered: the page is 3,193 characters, but \"2,500 characters or so\" is an estimate, not a limit, and no behaviour breaks. All of its content is asked for by the contract, by D13 or by the user's answer on F-003, which added to it. Choice: keep the page as it is. Set aside: cutting it to about 2,500 characters, which would take out something that was asked for.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/explained-cards.md:1",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/phases.py:345",
+      "title": "`same_question`: options not written `A.` or `A)` are taken for the reason when `Why asked:` stands before them",
+      "note": "Raised: an answer could reach the phase for options that the user never saw, and AC-10 covers a line that stands before the options. Not must-fix: it also needs options written in another form than led-phase.md's. It comes from the fix of F-002, whose own defect is resolved. Fix: `_OPTION` also accepts a letter in bold or in brackets, and one followed by a colon or a dash.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/phases.py:217",
+      "reproduces_when": "a phase writes `Why asked:` right above options with a bold letter, `**A.** yes`, then asks again with an option changed and the same recommendation: the two texts count as the same question, and an answer not sent yet is kept",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
