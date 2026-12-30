@@ -186,7 +186,7 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -1473,59 +1473,48 @@ def _move(task: Task, commit: str, *how: str, left: str | None = None) -> str | 
     return None if harness is None or harness.done else str(harness.text)
 
 
-_WHAT_RM_LOSES = (
-    "That rm deletes the folder of a submodule, with the files that git ignores in it, and the copy of its repository, "
-    "with its branches and stashes: first save what you want to keep."
-)
-
-
-def _work_to_save(task: Task, there: dict[str, other_submodules.Submodule]) -> list[str]:
-    """A line for each work that the submodules of the project hold which are not as they are ``there``."""
-    folders = other_submodules.filled_and_changed(task.work_dir, there)
-    work = [line for path in folders for line in other_submodules.work_in(task.work_dir / path)]
-    return [f"Work to save first: {line}." for line in work]
+def _work_to_save(task: Task, names: Iterable[str]) -> list[str]:
+    """A line for each work that the submodules ``names`` of the project hold in the worktree."""
+    folders = other_submodules.filled(task.work_dir)
+    held = [other_submodules.work_in(task.work_dir / folders[name]) for name in names if name in folders]
+    return [f"Work to save first: {line}." for lines in held for line in lines]
 
 
 def _submodules_in_conflict(task: Task, base: str, head: str) -> list[str]:
-    """What the advice on a conflict with ``base`` says of the project's own submodules that it changed too: the merge by
-    hand leaves their folders at the former version, which a ``git add -A`` would record again."""
+    """What the advice on a conflict with ``base`` says of the project's own submodules that it changed too: facts, and no
+    command. A merge by hand leaves their folders at the former version, which a ``git add -A`` would record again."""
     try:
-        there = other_submodules.with_the_changes_of(task.work_dir, head, _fetched_base(task, base))
-        changed = other_submodules.changed(task.work_dir, there)
-        if not changed:
-            return []
-        first, last = other_submodules.by_hand(task.work_dir, there)
-        work = _work_to_save(task, there)
+        done = other_submodules.done_by(task.work_dir, head, _fetched_base(task, base))
+        work = _work_to_save(task, done)
     except (Stop, harness_submodule.GitError) as exc:
         return [
             f"Whether {base} also changed a submodule of the project could not be read ({exc}): look before a commit."
         ]
-    lines = [
-        f"{base} also changed submodules of the project ({', '.join(changed)}). The finish touches none of them, and the "
-        "merge leaves their folders as they are: a git add -A would record the former version again.",
+    if not done:
+        return []
+    return [
+        f"{base} also changed submodules of the project, which the finish never touches:",
+        *(f"  - {each}" for each in done.values()),
+        "A merge does not change what their folders hold. Once the conflict is solved, bring each folder in line with what "
+        "you decided to keep, before any git add -A or commit, which would record its former version again.",
         *work,
     ]
-    if first:
-        lines += [f"Before the merge: {' && '.join(first)}", _WHAT_RM_LOSES]
-    if last:
-        lines.append(
-            "Once the conflict is solved, its files added by their names, and before any git add -A: "
-            f"{' && '.join(last)}"
-        )
-    return lines
 
 
 def _by_hand(task: Task, merge: str, commit: str) -> list[str]:
     """What to run in the implement session to have ``commit``, by the git command ``merge``, with every submodule that is
     filled; a second line when that deletes something."""
-    there = other_submodules.recorded(task.work_dir, commit)
-    first, last = other_submodules.by_hand(task.work_dir, there)
+    first, last = other_submodules.by_hand(task.work_dir, commit)
     harness = [harness_submodule.COMMAND] if harness_submodule.recorded(task.work_dir, commit) else []
     commands = " && ".join(["git fetch origin", *first, merge, *harness, *last])
     lines = [
         f"In the implement session: {commands}, then python SPHarness/scripts/verify.py --commit; then commit and push."
     ]
-    lines += [_WHAT_RM_LOSES] if first else []
+    if first:
+        lines.append(
+            "That rm deletes the folder of a submodule, with the files that git ignores in it, and the copy of its "
+            "repository, with its branches and stashes: first save what you want to keep."
+        )
     return lines
 
 
@@ -1533,15 +1522,15 @@ def _other_submodules(task: Task, pr: dict[str, Any], commit: str, who: str, mer
     """``blocked``, with nothing touched, when ``commit``, which ``who`` brings, changes one of the project's own
     submodules: their folders hold files that only this worktree has. ``merge`` is the git command that takes that commit
     by hand."""
-    there = other_submodules.recorded(task.work_dir, commit)
-    changed = other_submodules.changed(task.work_dir, there)
+    changed = other_submodules.changed(task.work_dir, commit)
     if not changed:
         return None
+    paths = ", ".join(dict.fromkeys(path for each in changed.values() for path in each))
     lines = [
-        f"PR #{pr['number']} cannot be merged: {who} changed submodules of the project ({', '.join(changed)}). The "
+        f"PR #{pr['number']} cannot be merged: {who} changed submodules of the project ({paths}). The "
         "finish touches none of them: nothing was done, and they are brought in by hand."
     ]
-    lines += _work_to_save(task, there)
+    lines += _work_to_save(task, changed)
     lines += _by_hand(task, merge, commit)
     lines += _told(_state(task), pr["base"])
     lines.append("The PR was not merged, and nothing was removed. Run finish-task again once this is done.")

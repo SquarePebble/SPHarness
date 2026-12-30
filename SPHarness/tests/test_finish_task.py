@@ -1212,60 +1212,83 @@ def test_all_the_work_of_the_submodules_to_bring_in_is_named(env: Env, capsys) -
     assert (inside / "mine.txt").is_file()
 
 
-@pytest.mark.parametrize("seen_by", ["the finish", "GitHub"])
-@pytest.mark.parametrize("how", ["another version", "removed", "renamed, at another address"])
-def test_a_conflict_names_the_submodules_that_the_base_changed_too(env: Env, capsys, how: str, seen_by: str) -> None:
-    """The merge leaves them at their former version, which a ``git add -A`` would record again. Followed to the letter,
-    the message leads to what the base records."""
-    expected = _the_base_changes_the_library(env, _with_a_library(env), how)
+def _conflict(env: Env, seen_by: str) -> None:
+    """The base and the task changed the same file; ``seen_by`` GitHub, or by the finish alone."""
     commit_on(env.world.origin, SAMPLE_BASE, {"feature.txt": "theirs\n"})
     if seen_by == "GitHub":
         env.pr.update(mergeable="CONFLICTING", mergeStateStatus="DIRTY")
-    work, before, files = env.world.work, _state_of(env), _every_file(env)
-    write_files(work, {f"{LIBRARY}/mine.txt": "mine\n"})
+
+
+def _said_of_submodules(out: dict[str, Any]) -> list[str]:
+    """What the advice on a conflict says that the base did to the submodules, a line for each."""
+    assert out["status"] == "blocked" and "- conflict:" in out["message"]
+    assert "rm -rf" not in out["message"] and "submodule update" not in out["message"]
+    return [line.strip().removeprefix("- ") for line in out["message"].splitlines() if line.startswith("  - ")]
+
+
+@pytest.mark.parametrize("seen_by", ["the finish", "GitHub"])
+@pytest.mark.parametrize("how", ["another version", "another address", "removed", "renamed", "one more"])
+def test_a_conflict_says_what_the_base_did_to_the_submodules(env: Env, capsys, how: str, seen_by: str) -> None:
+    """The facts, and no command: the merge does not exist yet, and who solves the conflict decides what it holds."""
+    library = _with_a_library(env)
+    _the_base_changes_the_library(env, library, how)
+    _conflict(env, seen_by)
+    new = env.world.git("ls-tree", "-r", SAMPLE_BASE, cwd=env.world.origin).splitlines()
+    commits = [line.split()[2][:10] for line in new if line.startswith("160000")]
+    before, files = _state_of(env), _every_file(env)
+    write_files(env.world.work, {f"{LIBRARY}/mine.txt": "mine\n"})
     env.world.git("config", f"submodule.{LIBRARY}.ignore", "all")
     out = finish(env, capsys)
-    assert out["status"] == "blocked" and "- conflict:" in out["message"]
-    assert [LIBRARY in line for line in out["message"].splitlines() if line.startswith("Work to save first")] == [True]
-    (work / LIBRARY / "mine.txt").unlink()
-    env.world.git("config", "--unset", f"submodule.{LIBRARY}.ignore")
+    [line] = _said_of_submodules(out)
+    said = {
+        "another version": (LIBRARY, "version", *commits[:1]),
+        "another address": (LIBRARY, "version", *commits[:1], "elsewhere.git"),
+        "removed": (LIBRARY, "removed"),
+        "renamed": (LIBRARY, "moved to vendor/lib", *commits[:1]),
+        "one more": ("more", "added", *commits[-1:]),
+    }[how]
+    assert [word for word in said if word not in line] == [], line
+    assert "before any git add -A or commit" in out["message"]
+    work = [line for line in out["message"].splitlines() if line.startswith("Work to save first")]
+    assert [f"{LIBRARY} holds 1 file(s)" in line for line in work] == ([] if how == "one more" else [True])
+    (env.world.work / LIBRARY / "mine.txt").unlink()
     assert _state_of(env) == before and _every_file(env) == files
 
-    lines = finish(env, capsys)["message"].splitlines()
-    first = [line.partition(": ")[2] for line in lines if line.startswith("Before the merge")]
-    last = [line.partition("git add -A: ")[2] for line in lines if line.startswith("Once the conflict is solved")]
-    assert len(first) == (how != "another version") and len(last) == (how != "removed")
-    for command in first:
-        subprocess.run(["bash", "-ec", command], cwd=work, check=True, capture_output=True)
-    env.world.git("fetch", "-q", "origin", cwd=work)
-    merge = subprocess.run(["git", "merge", f"origin/{SAMPLE_BASE}"], cwd=work, check=False, capture_output=True)
-    assert merge.returncode == 1
-    write_files(work, {"feature.txt": "both\n"})
-    env.world.git("add", "feature.txt", cwd=work)
-    for command in last:
-        subprocess.run(["bash", "-ec", command], cwd=work, check=True, capture_output=True)
-    env.world.git("add", "-A", cwd=work)
-    env.world.git("commit", "-q", "-m", "solved", cwd=work)
-    assert {name: (work / name).read_text() if (work / name).is_file() else None for name in expected} == expected
-    assert env.world.git("diff", "--name-only", f"origin/{SAMPLE_BASE}", "HEAD", cwd=work) == "feature.txt"
 
-    passed(work)
-    env.world.git("push", "-q", "origin", BRANCH, cwd=work)
-    env.pr.update(mergeable="MERGEABLE", mergeStateStatus="CLEAN")
-    assert finish(env, capsys)["status"] == "done"
+@pytest.mark.parametrize("seen_by", ["the finish", "GitHub"])
+def test_a_conflict_blames_the_base_for_its_own_changes_alone(env: Env, capsys, seen_by: str) -> None:
+    """The task moved a submodule, and has another one that is not pushed: the base only took a new version of the
+    first."""
+    world = env.world
+    library = _with_a_library(env)
+    old = _library_at(env)
+    (world.work / "vendor").mkdir()
+    world.git("mv", LIBRARY, "vendor/lib", cwd=world.work)
+    world.git("commit", "-q", "-m", "move it", cwd=world.work)
+    world.git("push", "-q", "origin", BRANCH, cwd=world.work)
+    if seen_by == "GitHub":
+        world.git("submodule", "--quiet", "add", f"file://{library.origin}", "newlib", cwd=world.work)
+        world.git("commit", "-q", "-m", "a new one", cwd=world.work)
+    new = library.version({"lib.py": "2\n"})
+    commit_on(world.origin, SAMPLE_BASE, {LIBRARY: Recorded(new)})
+    _conflict(env, seen_by)
+    out = finish(env, capsys)
+    [line] = _said_of_submodules(out)
+    assert old is not None and new[:10] in line and old[:10] in line
+    assert "newlib" not in out["message"] and "moved" not in line and "removed" not in line
 
 
-def test_a_conflict_does_not_name_a_submodule_that_the_task_changes(env: Env, capsys) -> None:
+@pytest.mark.parametrize("seen_by", ["the finish", "GitHub"])
+def test_a_conflict_says_nothing_of_a_submodule_that_the_task_alone_changes(env: Env, capsys, seen_by: str) -> None:
     library = _with_a_library(env)
     inside = env.world.work / LIBRARY
     library.git("fetch", "-q", "origin", library.version({"lib.py": "2\n"}), cwd=inside)
     library.git("checkout", "-q", "FETCH_HEAD", cwd=inside)
     env.world.git("commit", "-q", "-a", "-m", "take it", cwd=env.world.work)
     env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
-    commit_on(env.world.origin, SAMPLE_BASE, {"feature.txt": "theirs\n"})
+    _conflict(env, seen_by)
     out = finish(env, capsys)
-    assert out["status"] == "blocked" and "- conflict:" in out["message"]
-    assert LIBRARY not in out["message"]
+    assert _said_of_submodules(out) == [] and LIBRARY not in out["message"]
 
 
 def test_a_worktree_behind_a_pr_that_changes_a_submodule_is_not_touched(env: Env, capsys) -> None:
