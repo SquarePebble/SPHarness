@@ -21,6 +21,27 @@
         "F-001": "new",
         "F-002": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "41e0b454e8aa45a163df22e84e463a291b6242a0",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-003": "new",
+        "F-004": "new",
+        "F-001": "resolved"
+      }
     }
   ],
   "findings": [
@@ -40,7 +61,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -55,6 +76,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix it here (the user, by the orchestrator: \"Le corriger ici\"): the finish waits longer for the gate than the gate gives its own parts, 10 seconds against 8, made from the same number, with one test."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1627"
         }
       ]
     },
@@ -86,6 +113,74 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-221.story.md:159",
+      "title": "The recorded red of D7's test leaves out the runner's summary line, and does not say that the run was made before the fix",
+      "note": "Only the form of the record: bug-product.md asks for the `FAILED …` line as printed, and the note gives only the `E` line. That line already shows the diagnosed reason, the gate killed before its last line, so nothing is lost.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_finish_task.py:917",
+      "title": "`test_a_finish_that_is_stopped_lets_the_gate_kill_its_part` — unhandled: a machine so loaded that the stand-in takes more than 10 seconds to end",
+      "note": "Hypothetical: the stand-in would need more than 8.5 seconds beyond its own 1.5-second sleep. The slowest of the story's 3,600 runs with no limit reached, ten at once on an overloaded machine, took 7.8 seconds with a 0.5-second sleep, about 7.3 seconds of delay.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
