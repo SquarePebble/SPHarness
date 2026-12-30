@@ -1690,9 +1690,16 @@ def test_a_submodule_left_behind_by_a_merge_by_hand_is_not_to_commit(env: Env, c
         _merged_by_hand(env)
     if how == "renamed, filled at its new place":
         git("submodule", "--quiet", "update", "--init", "--recursive", "--", "vendor/lib", cwd=work)
+        write_files(work, {"vendor/lib/theirs.txt": "not in the former folder\n"})
     out = finish(env, capsys)
     message = out["message"]
-    assert out["status"] == "blocked" and "Work to save" not in message and env.gates.runs == [], message
+    assert out["status"] == "blocked" and env.gates.runs == [], message
+    # The repository of the former folder answers for the new one: what is not committed there is not known.
+    unknown = [
+        line for line in message.splitlines() if line.startswith("Work to save") and "can no longer tell" in line
+    ]
+    assert message.count("Work to save") == len(unknown) == (how == "renamed, filled at its new place")
+    (work / "vendor/lib/theirs.txt").unlink(missing_ok=True)
     [line] = [line for line in message.splitlines() if line.startswith(f"- {LIBRARY} ")]
     gone = how in ("renamed", "renamed, filled at its new place", "removed")
     assert ("That rm deletes" in message) is (gone or how == "a version without its own submodule")

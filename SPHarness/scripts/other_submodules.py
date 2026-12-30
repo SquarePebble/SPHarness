@@ -174,7 +174,15 @@ def work_in(inside: Path, *, versions: bool = True) -> list[str]:
     """The work that the folder ``inside`` of a filled submodule holds, and those of the submodules that it holds, a line
     for each: files not committed, and commits on no branch of its origin, with how to save them. A commit that the
     project records counts too: this may be the one place that has it. Without ``versions``, a submodule below at
-    another version than the recorded one is no file to commit."""
+    another version than the recorded one is no file to commit.
+
+    Git answers for the folder that the repository serves: once a submodule that moved is filled at its new place, nothing
+    tells what its former folder holds, nor what those below hold."""
+    if Path(answer(inside, "rev-parse", "--show-toplevel").strip()).resolve() != inside.resolve():
+        return [
+            f"every file that you added or changed in {inside}, and in the submodules below it: git can no longer tell "
+            "which, for its repository now serves another folder"
+        ]
     apart = () if versions else _left_behind(inside)
     found = harness_submodule.held(inside, (), files=True, apart=apart)
     lines = [] if found is None else [f"{inside} holds {found}"]
