@@ -403,6 +403,11 @@ def test_commits_that_github_lacks_are_refused(adoption: Adoption) -> None:
     away = origin.rename(origin.with_suffix(".away"))
     assert "is not known" in _of("error", adoption.refused())[0]
     away.rename(origin)
+    # A branch that had them, and that GitHub has deleted since.
+    adoption.git("push", "-q", "origin", "HEAD:refs/heads/gone")
+    adoption.git("fetch", "-q", "origin")
+    adoption.sample.git("branch", "-q", "-D", "gone", cwd=origin)
+    assert "mine alone" in _of("error", adoption.run(code=2)[1])[0]
     adoption.shell(commands[0])
     # As before this computer hears of it.
     adoption.git("update-ref", f"refs/remotes/origin/{SAMPLE_BASE}", "HEAD^")

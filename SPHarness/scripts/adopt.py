@@ -495,15 +495,12 @@ def _unfinished_merge(path: str) -> list[str]:
 def _unpushed(root: Path) -> tuple[str, list[str]]:
     """Why the adoption does not start on commits that GitHub lacks, and how to push them, in lines; empty when it has
     them all. The branch of the adoption, once pushed, would publish them, and its pull request carry them."""
-    lacking = ["log", "--format=%h (%s)", "HEAD", "--not", "--remotes=origin"]
-    if not _git(root, *lacking).stdout:
-        return "", []
-    # Every branch: the copy may follow one alone, and another computer may have pushed them.
+    # Every branch as GitHub has it now: the copy may follow one alone, or still know one that was deleted there.
     every = "+refs/heads/*:refs/remotes/origin/*"
-    fetched = _git(root, "fetch", "--quiet", "--no-recurse-submodules", "origin", every)
+    fetched = _git(root, "fetch", "--quiet", "--prune", "--no-recurse-submodules", "origin", every)
     if fetched.returncode != 0:
         return f"whether GitHub has all the commits of the current branch is not known: {_said(fetched)}", []
-    commits = _git(root, *lacking).stdout.splitlines()
+    commits = _git(root, "log", "--format=%h (%s)", "HEAD", "--not", "--remotes=origin").stdout.splitlines()
     if not commits:
         return "", []
     branch = _branch(root)
