@@ -194,7 +194,10 @@ project's: [quality-gate.md](quality-gate.md), "The contract".
 
 Before a merge, CI runs the harness's checks on the pull request, the lane
 check and doc drift with them, and the project's own workflow runs the
-project's checks and tests; the finish waits for all of them. In a project
+project's checks and tests; the finish waits for all of them. It also merges only a
+content that the pre-commit run passed, on a branch that holds what is on its base:
+it merges the base and starts that run itself when it must
+([phase-protocols.md](phase-protocols.md), "`finish-task`"). In a project
 with no such workflow, only the pre-commit run has checked the project's code.
 
 When a run fails, fix the code or the tests; do not run the full gate

@@ -218,9 +218,9 @@ def test_nothing_to_doubt_fetches_nothing(hs: Any, project: Sample, monkeypatch:
     calls: list[str] = []
     real = hs.git_in
 
-    def git_in(where: Path, *args: str) -> Any:
+    def git_in(where: Path, *args: str, **options: Any) -> Any:
         calls.extend(args)
-        return real(where, *args)
+        return real(where, *args, **options)
 
     monkeypatch.setattr(hs, "git_in", git_in)
     assert len(hs.unpublished(project.main, head="HEAD", base="HEAD")) == 0

@@ -71,8 +71,13 @@ which are the factory's ([lane-model.md](lane-model.md)). Required.
 | `shipped` | the product's paths that a release ships: a change to one makes the finish suggest a release |
 | `product` | its other paths, the tests that guarantee it |
 | `factory` | what builds or operates the pipeline |
-| `neutral` | what belongs to the repository, not to a target: silent in every check |
+| `neutral` | what belongs to the repository, not to a target: silent in every check, and no reason for the finish to run the gate again |
 
+- **What `neutral` costs**: a path listed there, or below it, no longer makes the
+  finish merge the base nor run the local gate again when it changes, on the branch
+  or on the base ([phase-protocols.md](phase-protocols.md), "`finish-task`"). So a
+  file that a test reads may change with no test run before the merge: listing one is
+  the project's risk. List what no check reads.
 - **The value**: an object whose keys are among these four lists, each a
   list of paths relative to the repository. A list may be missing or
   empty, and all four may. A path is made of segments of ASCII letters,
@@ -104,14 +109,16 @@ which are the factory's ([lane-model.md](lane-model.md)). Required.
   list it: `check_project.py` notes it when `shipped` does.
 - **What reads it**: the lane check, the doc-drift check (which tracks
   the product's files), the selection of the harness's tests, the Lane
-  note of `create_pr.py`, the release suggestion of the finish, and the
+  note of `create_pr.py`, what the finish takes for a content already checked and
+  its release suggestion, and the
   render of the agents, whose edit scopes and `git add` lines are these
   lists. A `git add` line holds the paths that exist when the agent is
   rendered, since git stages nothing when one is missing.
 - **Where it is read**: in the tracked `.sph/settings.json` of the tree
   whose files are classified — the worktree's for a task, so that a PR
   that adds a directory and its class is checked with its own value. The
-  finish reads the main checkout's, the worktree being about to go, and
+  finish reads the worktree's for what it checks, and the main checkout's for the
+  release, the worktree being about to go; and
   the setup checks the main checkout's. The key is **refused in
   `.sph/settings.local.json`**.
 - **A file that cannot give it** stops ("The two files", above) `targets.py`,
@@ -120,7 +127,8 @@ which are the factory's ([lane-model.md](lane-model.md)). Required.
   main checkout's agents, so it needs it too). The lane check fails, its
   text starting `lane check FAILED: bad project settings`. The render
   called by `next_step.py` and `release.py` fails with its usual warning.
-  The finish, whose merge is done by then, suggests no release and says
+  The finish ends `error` before the merge when the worktree's cannot give it; when
+  the main checkout's cannot, the merge is done by then: it suggests no release and says
   why in a `Warning:` line. A setup whose worktree is cut from a base
   with no usable `paths`, unlike the main checkout, fails at its render
   (exit 1).
