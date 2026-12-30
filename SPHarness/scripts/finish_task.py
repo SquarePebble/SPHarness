@@ -196,6 +196,7 @@ import gate_record  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
 import harness_submodule  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
+import other_submodules  # type: ignore[import-not-found]
 import pr_ready  # type: ignore[import-not-found]
 import processes  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
@@ -1108,7 +1109,7 @@ def _state(task: Task) -> dict[str, Any]:
     - ``merge_asked`` — the head whose merge GitHub accepted; ``asked_how``, what the report says of the user's "merge
       anyway", ``""`` without these words;
     - ``merging`` — the merge of the base under way (:func:`_merge_base`): ``from``, ``commit``, and ``commits``, what
-      it brings; ``filled``, the names of the project's other submodules that were filled; ``line``, what the report will say of it, from the moment its push starts;
+      it brings; ``line``, what the report will say of it, from the moment its push starts;
     - ``pushed`` — the merges of the base that were pushed, ``from`` and ``commit`` of each;
     - ``told`` — the lines of the report on the local gate, before the merge; ``landed``, those of after it.
     """
@@ -1455,25 +1456,28 @@ def _fetched_base(task: Task, base: str) -> str:
         raise Stop("error", f"{base} could not be fetched: {exc.detail}. {_pushed_before(task)}") from None
 
 
-def _move(task: Task, commit: str, *how: str, left: str | None = None, filled: Sequence[str] = ()) -> str | None:
-    """Move the worktree to ``commit`` by the git command ``how``, then its submodules to the commits recorded there,
-    which git leaves behind; ``None``, or why it could not. ``left`` is a commit that the history will not hold any more:
-    what it records of ``SPHarness/`` is no work of the user's. ``filled`` names other submodules to fill again.
+def _move(task: Task, commit: str, *how: str, left: str | None = None) -> str | None:
+    """Move the worktree to ``commit`` by the git command ``how``, and its submodules to what is recorded there, which
+    git leaves behind; ``None``, or why it could not. Nothing moves while another submodule than ``SPHarness/`` holds
+    work that the move would take out of sight (``other_submodules.py``).
 
-    Nothing moves while another submodule holds work that the move would take out of sight."""
-    before = harness_submodule.others_filled(task.work_dir)
-    held: str | None = harness_submodule.others_held(task.work_dir, commit)
-    if held is not None:
-        return held
+    ``left`` is given by an undo: the commit that the history will not hold any more, so that what it records of
+    ``SPHarness/`` is no work of the user's; and the files that the gate left in a submodule do not hold it."""
+    held: str | None = other_submodules.held(task.work_dir, commit, files=left is None)
+    aside = _own_file(task, "sph-finish-aside")
+    if held is not None or aside is None:
+        return held or "the worktree's git directory could not be read"
     known = harness_submodule.recorded(task.work_dir, left) if left is not None else None
-    moved = git_in(task.work_dir, *how, commit)
-    if moved.returncode != 0:
-        return str(_last_line(moved))
+
+    def move() -> str | None:
+        moved = git_in(task.work_dir, *how, commit)
+        return None if moved.returncode == 0 else str(_last_line(moved))
+
+    why: str | None = other_submodules.carry(task.work_dir, commit, move, aside)
+    if why is not None:
+        return why
     harness = harness_submodule.update(task.work_dir, [known] if known is not None else [])
-    if harness is not None and not harness.done:
-        return str(harness.text)
-    others: str | None = harness_submodule.others_follow(task.work_dir, before, {*before, *filled})
-    return others
+    return None if harness is None or harness.done else str(harness.text)
 
 
 def _merge_base(task: Task, base: str, head: str, tip: str) -> list[str] | None:
@@ -1497,8 +1501,7 @@ def _merge_base(task: Task, base: str, head: str, tip: str) -> list[str] | None:
         raise Stop("error", f"{base} could not be merged into {task.branch}: {_last_line(made)}.")
     commit = made.stdout.strip()
     brought = gate_record.commits(task.work_dir, head, tip, neutral=True)
-    filled = list(harness_submodule.others_filled(task.work_dir))
-    if not _keep(task, merging={"from": head, "commit": commit, "commits": brought, "filled": filled}):
+    if not _keep(task, merging={"from": head, "commit": commit, "commits": brought}):
         raise Stop("error", _UNWRITTEN)
     why = _move(task, commit, "merge", "--ff-only")
     if why is not None:
@@ -1533,7 +1536,7 @@ def _undo_merge(task: Task) -> str | None:
             edited = set(harness_submodule.answer(task.work_dir, *names, "HEAD").splitlines())
             moved = harness_submodule.answer(task.work_dir, *names, back, "HEAD").splitlines()
             held = [path for path in moved if path in edited]
-            why = _move(task, back, "reset", "--keep", left=made, filled=merging["filled"])
+            why = _move(task, back, "reset", "--keep", left=made)
         except harness_submodule.GitError as exc:
             held, why = [], str(exc)
         if why is not None:
@@ -1575,9 +1578,9 @@ def _run_gate(tree: Path, base: str, *options: str) -> _Gate:
     return _Gate(_RED if code == 1 and verdict.startswith("[verify] FAIL") else _NOT_RUN, verdict, whole)
 
 
-def _red(task: Task, pr: dict[str, Any], gate: _Gate, *, merged: bool, stuck: str | None) -> dict[str, Any]:
-    """``blocked``: the local gate is red, on the branch with its base in it when ``merged``; ``stuck``, why that merge
-    is still in the worktree."""
+def _red(task: Task, pr: dict[str, Any], gate: _Gate, *, merged: str | None, stuck: str | None) -> dict[str, Any]:
+    """``blocked``: the local gate is red, on the branch with its base in it when ``merged``, that merge; ``stuck``, why
+    it is still in the worktree."""
     base = pr["base"]
     where = f"{task.branch} brought up to {base}" if merged else task.branch
     lines = [f"PR #{pr['number']} cannot be merged: the local gate is red on {where}.", gate.verdict]
@@ -1585,15 +1588,20 @@ def _red(task: Task, pr: dict[str, Any], gate: _Gate, *, merged: bool, stuck: st
     if stuck is not None:
         lines.append(stuck)
     elif merged:
-        commands = ["git fetch origin", f"git merge {shlex.quote(f'origin/{base}')}"]
-        commands += [harness_submodule.COMMAND] if harness_submodule.is_submodule(task.work_dir) else []
-        others = harness_submodule.others_filled(task.work_dir).values()
-        commands += [harness_submodule.others_command(others)] if others else []
+        clear, fill = other_submodules.by_hand(task.work_dir, merged)
+        commands = ["git fetch origin", *clear, f"git merge {shlex.quote(f'origin/{base}')}"]
+        commands += [harness_submodule.COMMAND] if harness_submodule.recorded(task.work_dir, merged) else []
+        commands += fill
         lines.append(
             "The merge of the base was undone: the worktree is as it was. To see the failure and fix it, in the "
             f"implement session: {' && '.join(commands)}, then python SPHarness/scripts/verify.py --commit; then "
             "commit and push."
         )
+        if clear:
+            lines.append(
+                "That rm deletes the folder of a submodule which has no place there any more, with the files that git "
+                "ignores in it: first copy the ones that you want to keep."
+            )
     else:
         lines.append("Fix it in the implement session, then commit and push.")
     lines.append("The PR was not merged, and nothing was removed. Run finish-task again once this is fixed.")
@@ -1662,12 +1670,14 @@ def _checked(
     if not behind and _passed(task, head, onto):
         return _Checked(head, worked=False)
     stuck: str | None = None
+    merged: str | None = None
     try:
         with processes.stoppable():
             try:
                 conflicts = _merge_base(task, onto, head, tip) if behind else None
                 found = None if conflicts is not None else _gate_and_push(task, args, pr, head)
             finally:
+                merged = (_state(task).get("merging") or {}).get("commit")
                 stuck = _undo_merge(task)
     except processes.Stopped as stopped:
         said = [f"the finish was stopped by {stopped}.", stuck, _pushed_before(task)]
@@ -1680,7 +1690,7 @@ def _checked(
         conflict["detail"] = f"the PR has a merge conflict with its base, in {_shown(conflicts or [])}"
         return blocked(task, pr, conflict, base, labels)
     if isinstance(found, _Gate):
-        return _red(task, pr, found, merged=behind, stuck=stuck)
+        return _red(task, pr, found, merged=merged, stuck=stuck)
     if stuck is not None and isinstance(found, dict):
         found = {**found, "message": f"{found['message']}\n{stuck}"}
     return found

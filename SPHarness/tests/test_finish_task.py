@@ -20,6 +20,7 @@ import json
 import os
 import runpy
 import shlex
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Mapping
@@ -1050,21 +1051,36 @@ def test_a_gate_with_no_record_in_a_shell_that_says_ci_names_the_cause(env: Env,
 LIBRARY = "my lib"
 
 
+def _repository(env: Env, name: str, files: dict[str, str]) -> HarnessOrigin:
+    """A repository of its own, beside the project's, with one commit."""
+    root = env.world.root
+    made = HarnessOrigin(origin=root / f"{name}.git", clone=root / name)
+    made.git("init", "-q", "--bare", str(made.origin), cwd=root)
+    made.git("clone", "-q", str(made.origin), str(made.clone), cwd=root)
+    write_files(made.clone, files)
+    made.git("add", "-A")
+    made.git("commit", "-q", "--allow-empty", "-m", "first")
+    made.git("push", "-q", "origin", f"HEAD:{SAMPLE_BASE}")
+    return made
+
+
 def _with_a_library(env: Env) -> HarnessOrigin:
-    """The project holds a submodule of its own, which the worktree has filled; its repository."""
+    """The project holds a submodule of its own, which holds another one; the worktree has filled both, and they hold
+    files that git ignores. The repository of the first."""
     world = env.world
-    library = HarnessOrigin(origin=world.root / "library.git", clone=world.root / "library")
-    library.git("init", "-q", "--bare", str(library.origin), cwd=world.root)
-    library.git("clone", "-q", str(library.origin), str(library.clone), cwd=world.root)
-    library.git("commit", "-q", "--allow-empty", "-m", "first")
+    library = _repository(env, "library", {".gitignore": "*.log\n", "lib.py": "1\n"})
+    nested = _repository(env, "nested", {".gitignore": "*.log\n", "dep.py": "1\n"})
+    library.git("submodule", "--quiet", "add", f"file://{nested.origin}", "dep")
+    library.git("commit", "-q", "-m", "a dependency")
     library.git("push", "-q", "origin", f"HEAD:{SAMPLE_BASE}")
     world.git("submodule", "--quiet", "add", f"file://{library.origin}", LIBRARY)
     world.git("commit", "-q", "-m", "a library")
     world.git("push", "-q", "origin", SAMPLE_BASE)
     world.git("reset", "-q", "--hard", f"origin/{SAMPLE_BASE}", cwd=world.work)
-    world.git("submodule", "--quiet", "update", "--init", cwd=world.work)
+    world.git("submodule", "--quiet", "update", "--init", "--recursive", cwd=world.work)
     world.commit("feature.txt")
     world.git("push", "-q", "-f", "origin", BRANCH, cwd=world.work)
+    write_files(world.work / LIBRARY, {"mine.log": "mine\n", "dep/mine.log": "mine too\n"})
     return library
 
 
@@ -1074,41 +1090,145 @@ def _library_at(env: Env, path: str = LIBRARY) -> str | None:
     return env.world.git("rev-parse", "HEAD", cwd=inside) if (inside / ".git").exists() else None
 
 
-def test_the_other_submodules_follow_the_merge_and_its_undoing(env: Env, capsys) -> None:
-    """The base moves one, which the worktree has filled: the gate checks the version that will land, and the record is
-    of it."""
-    new = _with_a_library(env).version({"new.py": "new\n"})
-    commit_on(env.world.origin, SAMPLE_BASE, {LIBRARY: Recorded(new)})
-    before, old, seen = _state_of(env), _library_at(env), []
-    env.gates.during, env.gates.codes = lambda: seen.append(_library_at(env)), [1]
-    out = finish(env, capsys)
-    assert out["status"] == "blocked" and "git submodule update --init --recursive -- 'my lib'" in out["message"]
-    assert seen == [new] and _library_at(env) == old and _state_of(env) == before
-    assert finish(env, capsys)["status"] == "done"
+def _every_file(env: Env) -> dict[str, bytes]:
+    """The files of the worktree and of its submodules, the ignored ones and the links to git included, but for what the
+    gate says."""
+    work = env.world.work
+    found = {path.relative_to(work).as_posix(): path for path in work.rglob("*") if path.is_file()}
+    return {name: path.read_bytes() for name, path in found.items() if not name.startswith(".sph/verify/")}
 
 
-@pytest.mark.parametrize("to", [None, "vendor/lib"], ids=["removed", "renamed"])
-def test_a_submodule_that_the_base_takes_away_goes_and_comes_back(env: Env, capsys, to: str | None) -> None:
-    """Git leaves its directory behind, which would be taken for a repository of the task's."""
-    _with_a_library(env)
-    before, old = _state_of(env), _library_at(env)
+def _the_base_changes_the_library(env: Env, library: HarnessOrigin, how: str) -> dict[str, str | None]:
+    """The base changes the library, as ``how`` says, and something else; what the gate must then find: the text of a
+    file by its path, ``None`` for one that is not there."""
+    old, declared = _library_at(env), env.world.git("show", f"{SAMPLE_BASE}:.gitmodules")
     assert old is not None
-    declared = env.world.git("show", f"{SAMPLE_BASE}:.gitmodules")
-    files: dict[str, str | Recorded | None] = {LIBRARY: None, ".gitmodules": None}
-    if to is not None:
-        files = {LIBRARY: None, ".gitmodules": declared.replace(f"path = {LIBRARY}", f"path = {to}"), to: Recorded(old)}
-    # With another file: without the library alone, the content would be the one that the world's record holds.
+    files: dict[str, str | Recorded | None] = {}
+    expected: dict[str, str | None] = {}
+    if how == "another version":
+        files = {LIBRARY: Recorded(library.version({"lib.py": "2\n"}))}
+        expected = {f"{LIBRARY}/lib.py": "2\n", f"{LIBRARY}/dep/dep.py": "1\n", f"{LIBRARY}/mine.log": "mine\n"}
+    elif how == "a version without its own submodule":
+        files = {
+            LIBRARY: Recorded(
+                commit_on(library.origin, SAMPLE_BASE, {"lib.py": "2\n", "dep": None, ".gitmodules": None})
+            )
+        }
+        expected = {f"{LIBRARY}/lib.py": "2\n", f"{LIBRARY}/dep/dep.py": None}
+    elif how == "removed":
+        files = {LIBRARY: None, ".gitmodules": None}
+        expected = {f"{LIBRARY}/lib.py": None}
+    elif how == "renamed":
+        new = library.version({"lib.py": "2\n"})
+        files = {LIBRARY: None, ".gitmodules": declared.replace(f"path = {LIBRARY}", "path = vendor/lib")}
+        files["vendor/lib"] = Recorded(new)
+        expected = {f"{LIBRARY}/lib.py": None, "vendor/lib/lib.py": "2\n", "vendor/lib/dep/dep.py": "1\n"}
+        expected["vendor/lib/mine.log"] = "mine\n"
+    elif how == "a fork at its place":
+        fork = _repository(env, "fork", {"lib.py": "the fork's\n"})
+        text = declared.replace(f'"{LIBRARY}"', '"fork"').replace(str(library.origin), str(fork.origin))
+        files = {".gitmodules": text, LIBRARY: Recorded(fork.git("rev-parse", "HEAD"))}
+        expected = {f"{LIBRARY}/lib.py": "the fork's\n", f"{LIBRARY}/mine.log": None}
+    else:
+        files = {LIBRARY: None, ".gitmodules": None, f"{LIBRARY}/lib.py": "plain\n"}
+        expected = {f"{LIBRARY}/lib.py": "plain\n", f"{LIBRARY}/mine.log": None}
     commit_on(env.world.origin, SAMPLE_BASE, {**files, "theirs.txt": "theirs\n"})
-    seen = []
-    env.gates.during = lambda: seen.append(((env.world.work / LIBRARY).exists(), to and _library_at(env, to)))
-    env.gates.codes = [1]
+    return expected
+
+
+@pytest.mark.parametrize(
+    "how",
+    [
+        *("another version", "a version without its own submodule", "removed", "renamed", "a fork at its place"),
+        "plain files at its place",
+    ],
+)
+def test_the_projects_other_submodules_follow_the_merge_and_its_undoing(env: Env, capsys, how: str) -> None:
+    """Whatever the base does to one that the worktree has filled: the gate checks what will land, a red one leaves the
+    worktree as it was, each ignored file included, and the commands that it gives lead to the same content."""
+    import gate_record  # type: ignore[import-not-found]
+
+    expected = _the_base_changes_the_library(env, _with_a_library(env), how)
+    work, before, files, seen = env.world.work, _state_of(env), _every_file(env), []
+
+    def look() -> None:
+        found = {name: (work / name).read_text() if (work / name).is_file() else None for name in expected}
+        seen.append((found, gate_record.of_tree(work)))
+
+    env.gates.during, env.gates.codes = look, [1]
     out = finish(env, capsys)
     assert out["status"] == "blocked" and "local gate is red" in out["message"], out
-    assert seen == [(False, to and old)]
-    assert _library_at(env) == old and _state_of(env) == before
-    assert to is None or not (env.world.work / to).exists()
+    assert seen[0][0] == expected
+    assert _state_of(env) == before
+    assert _every_file(env) == files
+
+    root = env.world.root / "by hand"
+    commands = out["message"].partition("in the implement session: ")[2].partition(", then python")[0]
+    env.world.git("clone", "-q", str(env.world.origin), str(root))
+    env.world.git("checkout", "-q", BRANCH, cwd=root)
+    env.world.git("submodule", "--quiet", "update", "--init", "--recursive", cwd=root)
+    subprocess.run(["bash", "-ec", commands], cwd=root, check=True, capture_output=True)
+    assert gate_record.of_tree(root) == seen[0][1]
+
     out = finish(env, capsys)
     assert out["status"] == "done", out
+    assert len(env.gates.runs) == 2
+
+
+@pytest.mark.parametrize("how", ["a version without its own submodule", "renamed"])
+def test_a_folder_whose_move_was_cut_comes_back(tmp_path: Path, capsys, how: str) -> None:
+    """A run killed just before or just after each move of a submodule's folder: the next one leaves every file, the
+    ignored ones included, and the link to git as they were."""
+
+    class Killed(BaseException):
+        pass
+
+    move, cuts = shutil.move, 0
+    while True:
+        root = tmp_path / str(cuts)
+        root.mkdir()
+        with pytest.MonkeyPatch.context() as patch:
+            env = make_env(make_world(root, patch), patch)
+            _the_base_changes_the_library(env, _with_a_library(env), how)
+            before, files, left = _state_of(env), _every_file(env), [cuts]
+
+            def step(left: list[int] = left) -> None:
+                left[0] -= 1
+                if left[0] < 0:
+                    raise Killed
+
+            def cut(source: Path, to: Path, step: Callable[[], None] = step) -> None:
+                step()
+                move(source, to)
+                step()
+
+            env.gates.codes = [1, 1]
+            with patch.context() as killing:
+                killing.setattr(shutil, "move", cut)
+                try:
+                    env.module.main(["--work-dir", str(env.world.work)])
+                except Killed:
+                    capsys.readouterr()
+                else:
+                    break
+            assert finish(env, capsys)["status"] == "blocked"
+            assert _every_file(env) == files and _state_of(env) == before, cuts
+        cuts += 1
+    assert cuts >= 4  # there and back
+
+
+def test_a_file_that_the_gate_leaves_in_a_submodule_does_not_hold_the_undoing(env: Env, capsys) -> None:
+    """Nobody but the gate made it: it stays where it is, and the merge goes."""
+    library = _with_a_library(env)
+    old = _library_at(env)
+    _the_base_changes_the_library(env, library, "another version")
+    head = env.world.branch_head()
+    env.gates.during = lambda: write_files(env.world.work, {f"{LIBRARY}/report.txt": "a report\n"})
+    env.gates.codes = [1]
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and "could not be undone" not in out["message"]
+    assert env.world.git("rev-parse", "HEAD", cwd=env.world.work) == head and _library_at(env) == old
+    assert (env.world.work / LIBRARY / "report.txt").is_file()
 
 
 def test_a_submodule_with_work_that_the_base_takes_away_stops_the_finish(env: Env, capsys) -> None:
