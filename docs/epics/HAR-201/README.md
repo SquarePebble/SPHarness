@@ -94,10 +94,36 @@ user accepted it for that line alone (decision 9 of the issue). The task of the
 session says which of its other steps need the computer, and asks before one
 stays so.
 
+## Tasks that joined later
+
+- **#209**, a follow-up of #203: six rare cases where the advice that the
+  adoption script prints does not work. It joined on the user's yes, so that the
+  release holds it.
+- **#216**: the finish merges only code that the local gate has passed, on a
+  branch brought up to its base. It came from the study of what a larger project
+  needs before it adopts the harness: a project whose CI does not run every
+  test. The rule is the same for every project, with no new setting; the base
+  "has not moved" when only neutral paths arrived on it. The release and its
+  reminder were left for later, on the user's word. #205 does not wait for it.
+- **#221**, a follow-up of #216: a test of the harness that fails at random. It
+  joined on the user's yes, to be fixed before the release: the harness's tests
+  run in the CI of every project that adopts it, and a red run now stops a
+  finish.
+- **#220**, a follow-up of #216: seven rarer cases where the finish's message on
+  a project's own submodules is incomplete or misleads. It joined on the user's
+  word.
+- **#222**, asked by the user after the practice adoption of #205: a session of
+  a project files an issue on the harness, on the user's yes. It joined on the
+  user's word, to be in the release before the trial on real projects.
+- **#223**, a follow-up of #205: two rare cases of the adoption, a push that
+  cannot work and signed commits that stop it. It joined on the user's word.
+
 ## After the tasks
 
 A release follows the last merge at once: the line takes the harness from
 `release`. Then the user tries the adoption on a first small project, then on a
 larger one with long-lived branches and a former process of its own. That trial
-is no task of this repository. What it finds comes back as issues, in generic
-words: nothing of those projects enters this repository.
+is no task of this repository. What it finds comes back as issues. An issue may
+name the project that a defect or an example comes from, as principle 8 allows
+and as the user said on 30 December; it holds no private detail of that
+project, and nothing of it enters what the projects receive.
