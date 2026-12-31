@@ -1301,7 +1301,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 5
     },
     {
       "id": "F-031",
@@ -1335,7 +1336,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 5
     },
     {
       "id": "F-032",
@@ -1369,7 +1371,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 5
     },
     {
       "id": "F-033",
