@@ -59,8 +59,9 @@ checks have not failed, is merged only once the pre-commit run
 2. when something not neutral (``targets.Classes``) arrived on the base since the
    branch last held it, the base is merged into the branch, by a merge commit. A
    conflict is ``blocked``, with nothing changed; so is a base that changed one of
-   the project's own submodules, in any way, with the commands that merge it by hand:
-   the finish touches none of them (``other_submodules.py``);
+   the project's own submodules, in any way: the finish touches none of them, and gives
+   the commands that merge it by hand, or the facts when one moves, goes or is replaced,
+   or when a version cannot be had (``other_submodules.py``);
 3. when the record of the worktree (``gate_record.py``) is not of this content and
    this base, the worktree's own ``verify.py --commit`` runs. Red is ``blocked``;
    a gate that could not run, or that passed and left no record, is ``error``;
@@ -76,9 +77,10 @@ After the merge, the content of GitHub's merge commit is compared with the one
 that the gate passed. When they differ, a commit slipped in between the last reading and the
 merge: the report names it, and the main checkout, once updated, runs its own
 ``verify.py --commit`` with the commit before the merge as its base. A red run, or
-one that could not be made, as in a checkout on another branch or with files that
-are not committed, is a ``Warning:`` line with the command; the clean-up
-goes on. A PR that this finish did not merge gets no such check.
+one that could not be made, as in a checkout on another branch, with files that
+are not committed, or with a submodule of the project left at another version, is a
+``Warning:`` line with the commands; the clean-up goes on. A PR that this finish did
+not merge gets no such check.
 
 What a run leaves for the next one is in a file of the worktree's git directory
 (:func:`_state`). A second finish started in the same worktree meanwhile ends
@@ -648,7 +650,8 @@ def _unblocked(task: Task) -> str:
 def _update_main(task: Task, base: str, done: list[str]) -> bool:
     """Fast-forward the main checkout to ``origin/<base>``, the merged PR's base, when it is on that branch, then bring
     its submodule ``SPHarness/`` to the recorded commit; False when it is not there afterwards."""
-    fetch = git_in(task.main_dir, "fetch", "origin")
+    # Without the submodules: one that cannot be fetched, as when its address changed, would stop the update of the rest.
+    fetch = git_in(task.main_dir, "fetch", "--no-recurse-submodules", "origin")
     if fetch.returncode != 0:
         done.append(f"Warning: origin could not be fetched in the main checkout ({_last_line(fetch)}).")
         return False
@@ -1236,7 +1239,16 @@ def _base_advice(task: Task, pr: dict[str, Any], base: str, labels: list[str]) -
         ways.append(f"give the PR a base that a task may have: gh pr edit {number} --base <branch>")
     choice = "; ".join(gone) if gone else "the user says which base is right"
     known = f"the checks of {base} say nothing of {new}, and running them again from their link keeps {base}"
-    return "\n".join([f"{known}. What to do, {choice}:", *(f"  {n}. {way}." for n, way in enumerate(ways, 1))])
+    listed = [f"  {n}. {way}." for n, way in enumerate(ways, 1)]
+    return "\n".join([f"{known}. What to do, {choice}:", *listed, *_submodules_if_right(task, new)])
+
+
+def _submodules_if_right(task: Task, base: str) -> list[str]:
+    """What goes with :func:`_checked_with` for the PR's ``base``, which the user has not said to be the right one yet:
+    what it did to the project's own submodules. Nothing for a branch that cannot be a task's base."""
+    if task_base.problem(base, task_names.names()) is not None:
+        return []
+    return _submodules_changed(task, base, _head(task), lead=f"If {base} is right: ")
 
 
 def _off_record(task: Task, local: dict[str, Any]) -> str | None:
@@ -1250,6 +1262,49 @@ def _off_record(task: Task, local: dict[str, Any]) -> str | None:
         return None
     when = ", once its commits are pushed" if local["harness_unpushed"] else ""
     return f"- {harness_submodule.NAME}/ is not at the commit that the project records{when}: {what}"
+
+
+# What is said of a submodule whose folder is not what is recorded, by the ``why`` of ``other_submodules.Behind``.
+_WHY_BEHIND = {
+    "version": (
+        "is not at the version that the project records, and is no local file to commit: a merge leaves its folder as it "
+        "was. Only when this task moves it: git add -f -- {quoted}, which records the version that is there in its place"
+    ),
+    "below": "holds a submodule that is not at its recorded version",
+    "moved": "was moved to {path}, and its folder is no local file to commit: a merge leaves it where it was",
+    "replaced": "was replaced by another submodule, and is no local file to commit: a merge leaves its folder as it was",
+    "misled": (
+        "is no longer the folder that its repository serves, as after a merge that was filled in, then undone: git reads "
+        "another folder in its place, and fails once that one is deleted, unless a git submodule update of this one came "
+        "before"
+    ),
+    "gone": (
+        "is the folder of a submodule that the project no longer has there: what it left is no local file to commit, "
+        "beside what the project tracks there, if anything"
+    ),
+}
+
+
+def _others_off_record(task: Task) -> list[str]:
+    """:func:`_off_record` for the project's own submodules: a commit would record again the former version of one that a
+    merge by hand left behind. Whether the task moves it is not guessed."""
+    tree = task.work_dir
+    lines = [
+        f"- {path} is in conflict: decide which version to keep, as for any conflict, then bring its folder in line with it"
+        for path in other_submodules.in_conflict(tree)
+    ]
+    left = other_submodules.behind(tree, gone=True)
+    if not left:
+        return lines
+    lines += [
+        f"- {each.folder} {_WHY_BEHIND[each.why].format(path=each.path, quoted=shlex.quote(each.folder))}"
+        for each in left
+    ]
+    notes, commands = _to_recorded(tree, left)
+    run_it = (
+        [f"To bring it to what the project records, run in the worktree: {' && '.join(commands)}"] if commands else []
+    )
+    return [*lines, *notes, *run_it]
 
 
 def blocked(
@@ -1277,10 +1332,16 @@ def blocked(
         said["base-changed"] = _base_advice(task, pr, base, labels)
     lines += [f"- {code}: {text}" for code, text in said.items()]
     if "conflict" in said:
-        lines += _submodules_in_conflict(task, pr["base"], verdict["head_sha"])
+        lines += _submodules_changed(task, pr["base"], verdict["head_sha"])
     if verdict["local"]["uncommitted"]:
         off_record = _off_record(task, verdict["local"])
         lines += [off_record] if off_record else []
+        try:
+            lines += _others_off_record(task)
+        except harness_submodule.GitError as exc:
+            lines.append(
+                f"Whether a submodule of the project is as recorded could not be read ({exc}): look before a commit."
+            )
         lines.append("Uncommitted or untracked: " + _shown(verdict["local"]["uncommitted"]))
     # A merge of the base that this finish pushed is on the branch, though the PR is not merged.
     lines += _told(_state(task), pr["base"])
@@ -1472,49 +1533,119 @@ def _move(task: Task, commit: str, *how: str, left: str | None = None) -> str | 
     return None if harness is None or harness.done else str(harness.text)
 
 
-def _work_to_save(task: Task, names: Iterable[str]) -> list[str]:
-    """A line for each work that the submodules ``names`` of the project hold in the worktree."""
-    folders = other_submodules.filled(task.work_dir)
-    held = [other_submodules.work_in(task.work_dir / folders[name]) for name in names if name in folders]
+# What the checkout that comes before git's update of a submodule does, and what that update alone does.
+_IGNORED_NAMED = (
+    "A checkout that stops names files that git ignores in a submodule and that the new version tracks: put them aside, "
+    "then run the commands again."
+)
+_NOTHING_ELSE = "Nothing is to run, and nothing to delete, until it can be had: the next finish then says what to do."
+_NO_COMMAND = (
+    "A submodule moved, went or was replaced: no command is right in every layout, and none is given. Bring each folder to "
+    "what the project records, and delete what is left over, once what you want to keep is saved."
+)
+_IGNORED_LOST = (
+    "Deleting or replacing a folder loses the files that git ignores there, and an update replaces those that the new "
+    "version tracks: they are to show to the user first."
+)
+
+
+def _work_to_save(tree: Path, paths: Iterable[str], *, versions: bool = True) -> list[str]:
+    """A line for each work that the filled submodules of ``tree`` at ``paths`` hold; ``versions`` as in
+    ``other_submodules.work_in``."""
+    held = [other_submodules.work_in(tree / path, versions=versions) for path in paths]
     return [f"Work to save first: {line}." for lines in held for line in lines]
 
 
-def _submodules_in_conflict(task: Task, base: str, head: str) -> list[str]:
-    """What the advice on a conflict with ``base`` says of the project's own submodules that it changed too: facts, and no
-    command. A merge by hand leaves their folders at the former version, which a ``git add -A`` would record again."""
+def _work_of(task: Task, names: Iterable[str]) -> list[str]:
+    """:func:`_work_to_save` for the submodules ``names`` that the worktree has filled."""
+    folders = other_submodules.filled(task.work_dir)
+    return _work_to_save(task.work_dir, [folders[name] for name in names if name in folders])
+
+
+def _submodules_changed(task: Task, base: str, head: str, *, lead: str = "") -> list[str]:
+    """What the advice that sends to a merge of ``base`` says of the project's own submodules that it changed since
+    ``head`` left it: facts, after ``lead``, and no command. A merge by hand leaves their folders at the former version,
+    which a ``git add -A`` would record again."""
     try:
         done = other_submodules.done_by(task.work_dir, head, _fetched_base(task, base))
-        work = _work_to_save(task, done)
     except (Stop, harness_submodule.GitError) as exc:
         return [
-            f"Whether {base} also changed a submodule of the project could not be read ({exc}): look before a commit."
+            f"{lead}Whether {base} also changed a submodule of the project could not be read ({exc}): look before a commit."
         ]
     if not done:
         return []
     return [
-        f"{base} also changed submodules of the project, which the finish never touches:",
+        f"{lead}{base} also changed submodules of the project, which the finish never touches:",
+        *_what_it_did(task, done),
+    ]
+
+
+def _what_it_did(task: Task, done: dict[str, str], below: Iterable[str] = ()) -> list[str]:
+    """What a merge does to the submodules, ``done`` as ``other_submodules.done_by`` says it, with the lines on those
+    ``below``, and what to look at."""
+    try:
+        work = _work_of(task, done)
+    except harness_submodule.GitError as exc:
+        work = [f"The work that their folders hold could not be read ({exc}): look before you delete one."]
+    return [
         *(f"  - {each}" for each in done.values()),
-        "A merge does not change what their folders hold. Once the conflict is solved, bring each folder in line with what "
-        "you decided to keep, before any git add -A or commit, which would record its former version again.",
+        *below,
+        "A merge does not change what their folders hold. Once it is made, with any conflict solved, bring each folder in "
+        "line with what you decided to keep, before any git add -A or commit, which would record its former version again.",
+        _IGNORED_LOST,
         *work,
     ]
 
 
-def _by_hand(task: Task, merge: str, commit: str) -> list[str]:
-    """What to run in the implement session to have ``commit``, by the git command ``merge``, with every submodule that is
-    filled; a second line when that deletes something."""
-    first, last = other_submodules.by_hand(task.work_dir, commit)
-    harness = [harness_submodule.COMMAND] if harness_submodule.recorded(task.work_dir, commit) else []
-    commands = " && ".join(["git fetch origin", *first, merge, *harness, *last])
-    lines = [
-        f"In the implement session: {commands}, then python SPHarness/scripts/verify.py --commit; then commit and push."
+def _displaced(tree: Path, folders: list[Path]) -> list[str]:
+    """What to say of the submodules below others that do not keep their place."""
+    return [f"  - {each.relative_to(tree)}: does not keep its place in the new version" for each in folders]
+
+
+def _missing(tree: Path, versions: list[other_submodules.Lacking]) -> list[str]:
+    """What to say of the versions that the submodules of ``tree`` could not fetch."""
+    return [
+        f"The version {commit[:10]} of {inside.relative_to(tree)} could not be fetched from {', nor from '.join(asked)}: "
+        "it was never pushed there, or there was no answer."
+        for inside, commit, asked in versions
     ]
-    if first:
-        lines.append(
-            "That rm deletes the folder of a submodule, with the files that git ignores in it, and the copy of its "
-            "repository, with its branches and stashes: first save what you want to keep."
-        )
-    return lines
+
+
+def _to_recorded(tree: Path, left: list[other_submodules.Behind]) -> tuple[list[str], list[str]]:
+    """What to know before the submodules ``left`` of ``tree`` are brought to what is recorded, and the commands that do
+    it, none when one of them does not keep its place or when a version is missing."""
+    work = _work_to_save(tree, [each.folder for each in left], versions=False)
+    ways = {each.folder: each.way for each in left if each.way is not None}
+    found = other_submodules.to_run(tree, ways, facts=len(ways) < len(left))
+    notes = [*_displaced(tree, found.displaced), *work]
+    if found.lacking:
+        return [*notes, *_missing(tree, found.lacking), _IGNORED_LOST, _NOTHING_ELSE], []
+    if found.facts:
+        return [*notes, _NO_COMMAND, _IGNORED_LOST], []
+    return [*notes, *([_IGNORED_NAMED] if found.guarded else [])], found.commands
+
+
+def _by_hand(task: Task, merge: str, commit: str) -> list[str]:
+    """How to have ``commit``, by the git command ``merge``, with every submodule that is filled: the commands to run in
+    the implement session, what is missing, or, when one of them does not keep its place, what that commit does."""
+    tree = task.work_dir
+    found = other_submodules.by_hand(tree, commit)
+    facts = []
+    if found.facts:
+        done = other_submodules.done_by(tree, "HEAD", commit)
+        facts = _what_it_did(task, done, _displaced(tree, found.displaced))
+    if found.lacking:
+        return [*facts, *_missing(tree, found.lacking), _NOTHING_ELSE]
+    harness = [harness_submodule.COMMAND] if harness_submodule.recorded(tree, commit) else []
+    commands = " && ".join(["git fetch origin", merge, *harness, *found.commands])
+    then = "python SPHarness/scripts/verify.py --commit; then commit and push."
+    if found.facts:
+        return [
+            *facts,
+            _NO_COMMAND,
+            f"In the implement session: {commands}, then bring the folders in line, then {then}",
+        ]
+    return [*([_IGNORED_NAMED] if found.guarded else []), f"In the implement session: {commands}, then {then}"]
 
 
 def _other_submodules(task: Task, pr: dict[str, Any], commit: str, who: str, merge: str) -> dict[str, Any] | None:
@@ -1529,8 +1660,8 @@ def _other_submodules(task: Task, pr: dict[str, Any], commit: str, who: str, mer
         f"PR #{pr['number']} cannot be merged: {who} changed submodules of the project ({paths}). The "
         "finish touches none of them: nothing was done, and they are brought in by hand."
     ]
-    lines += _work_to_save(task, changed)
-    lines += _by_hand(task, merge, commit)
+    how = _by_hand(task, merge, commit)
+    lines += [line for line in _work_of(task, changed) if line not in how] + how
     lines += _told(_state(task), pr["base"])
     lines.append("The PR was not merged, and nothing was removed. Run finish-task again once this is done.")
     lines.append('"merge anyway" merges the PR as it is on GitHub.')
@@ -1723,6 +1854,18 @@ def _checked(
     behind = bool(gate_record.arrived(task.work_dir, head, tip))
     if not behind and _passed(task, head, onto):
         return _Checked(head, worked=False)
+    left = _others_off_record(task)
+    if left:
+        # Git's status shows none: that would have blocked before.
+        lines = [
+            f"PR #{pr['number']} cannot be merged: the local gate would check submodules of the project that are not what "
+            "it records, which a setting hides from git's status.",
+            *left,
+            *_told(_state(task), onto),
+            "The PR was not merged, and nothing was removed. Run finish-task again once this is fixed.",
+            '"merge anyway" merges the PR as it is on GitHub.',
+        ]
+        return _result("blocked", "\n".join(lines), pr=pr)
     merged = _merged_aside(task, onto, head, tip) if behind else None
     if isinstance(merged, list):
         conflict = {**verdict, "blockers": ["conflict"], "failed": []}
@@ -1839,17 +1982,13 @@ def _slipped(task: Task, pr: dict[str, Any], head: str, updated: bool) -> list[s
     what = f"Reached {base} between its last reading and the merge, unseen by the local gate with this task: {slipped}."
     options = ("--branch", task.branch)
     command = f"GITHUB_BASE_REF={before} python SPHarness/scripts/verify.py --commit {shlex.join(options)}"
-    again = f"in the main checkout, on {base} and up to date: {command}"
-    local = git_in(task.main_dir, "status", "--porcelain")
-    cannot = None
+    again = f"in the main checkout, on {base} and up to date"
     if not updated or git_in(task.main_dir, "merge-base", "--is-ancestor", merge, "HEAD").returncode != 0:
-        cannot = "the main checkout is not there"
-    elif local.returncode != 0 or local.stdout.strip():
-        files = _shown([line.strip() for line in local.stdout.splitlines()]) or _last_line(local)
-        cannot = f"the main checkout holds files that are not committed, which it would check too ({files})"
-        again = again.replace("up to date", "up to date, without them", 1)
-    if cannot is not None:
-        return [f"Warning: {what} The local gate was not run on {base}: {cannot}. Run it {again}"]
+        why = "the main checkout is not there"
+        return [f"Warning: {what} The local gate was not run on {base}: {why}. Run it {again}: {command}"]
+    kept = _kept_from_the_gate(task, base, again, command)
+    if kept is not None:
+        return [f"Warning: {what} The local gate was not run on {base}: {kept}"]
     try:
         with processes.stoppable():
             gate = _run_gate(task.main_dir, before, *options)
@@ -1860,8 +1999,35 @@ def _slipped(task: Task, pr: dict[str, Any], head: str, updated: bool) -> list[s
     how = "is red" if gate.outcome == _RED else "could not run"
     return [
         f"Warning: {what} On {base}, with both, the local gate {how}: {gate.verdict} (whole output: {gate.whole}). "
-        f"To run it again, {again}"
+        f"To run it again, {again}: {command}"
     ]
+
+
+def _kept_from_the_gate(task: Task, base: str, again: str, command: str) -> str | None:
+    """Why the main checkout, updated, is not what ``base`` records, and how to run the gate ``command`` there, ``again``
+    saying where: files that are not committed, or a submodule of the project that git left as it was, which a setting
+    may hide from its status."""
+    tree = task.main_dir
+    try:
+        left = other_submodules.behind(tree)
+        files = [line.strip() for line in harness_submodule.changed_files(tree, {each.folder for each in left})]
+        notes, commands = _to_recorded(tree, left) if left else ([], [])
+    except harness_submodule.GitError as exc:
+        return f"whether the main checkout is what {base} records could not be read ({exc}). Run it {again}: {command}"
+    why = []
+    if left:
+        names = [each.folder + (f", moved to {each.path}" if each.why == "moved" else "") for each in left]
+        why.append(f"submodules of the main checkout are not what {base} records ({'; '.join(names)})")
+    if files:
+        why.append(f"the main checkout holds files that are not committed, which it would check too ({_shown(files)})")
+        again += ", without those files"
+    if not why:
+        return None
+    run_it = "Run it"
+    if left and not commands:
+        notes = [each for each in notes if each != _NOTHING_ELSE]
+        run_it = f"Once these folders are what {base} records, run it"
+    return " ".join([f"{'; '.join(why)}.", *notes, f"{run_it} {again}: {' && '.join([*commands, command])}"])
 
 
 def _moved_on(task: Task, head: str, base: str) -> bool:
@@ -1933,8 +2099,15 @@ def _finish(task: Task, args: argparse.Namespace) -> dict[str, Any]:
             f"PR #{pr['number']} cannot be merged: {exc}. The base of the task cannot be told, nor compared with the "
             f"PR's, {pr['base']}.\nThe user says which base is right. When it is {pr['base']}, the checks of the PR may "
             f"be those of a base before it: first, {_checked_with(task, pr['base'])}. Then leave issue #{task.issue} "
-            "one base label, the right one.\nNothing was merged or removed. Run finish-task again once this is fixed."
-            '\n"merge anyway" does not get past it.'
+            "one base label, the right one."
+        )
+        message = "\n".join(
+            [
+                message,
+                *_submodules_if_right(task, pr["base"]),
+                "Nothing was merged or removed. Run finish-task again once this is fixed.",
+                '"merge anyway" does not get past it.',
+            ]
         )
         return _result("blocked", message, pr=pr)
     try:

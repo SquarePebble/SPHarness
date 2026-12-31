@@ -262,10 +262,17 @@ def empty(where: Path) -> list[str]:
     return []
 
 
-def held(inside: Path, known: Collection[str], *, files: bool) -> str | None:
+def changed_files(tree: Path, apart: Collection[str] = ()) -> list[str]:
+    """The lines of git's status in ``tree``, without the paths ``apart``."""
+    less = ["--", ".", *(f":(exclude,literal){path}" for path in apart)] if apart else []
+    return answer(tree, "status", "--porcelain", *less).splitlines()
+
+
+def held(inside: Path, known: Collection[str], *, files: bool, apart: Collection[str] = ()) -> str | None:
     """The work that the submodule ``inside`` holds, with how to save it; ``None`` when it holds none. The commits of
-    ``known``, and those before them, are no work; the files that are not committed count with ``files``."""
-    changed = len(answer(inside, "status", "--porcelain").splitlines()) if files else 0
+    ``known``, and those before them, are no work; the files that are not committed count with ``files``, but for the
+    paths ``apart``."""
+    changed = len(changed_files(inside, apart)) if files else 0
     commits = len(_checked_commits(inside, None, known))
     parts = [
         *([f"{changed} file(s) not committed"] if changed else []),
