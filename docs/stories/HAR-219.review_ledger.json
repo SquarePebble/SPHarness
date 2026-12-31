@@ -83,6 +83,24 @@
         "F-013": "resolved",
         "F-015": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "4d140efe997c331c25f796a64af90062f95ca53d",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-018": "new"
+      }
     }
   ],
   "findings": [
@@ -730,6 +748,40 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/phases.py:218",
+      "title": "`_OPTION` / `same_question` — Hypothetical: unhandled: an option whose bold closes after a spaced colon or dash (`**A :** Yes`, `**A —** Yes`)",
+      "note": "Hypothetical: the pattern does miss these two forms, but a phase would have to depart twice from the form of led-phase.md (`Why asked:` above the options, and a letter in bold with a spaced colon or dash inside the bold), then ask again with an option changed and the same recommendation. The forms named by F-015 and F-016 are matched now; this is another variant of the same gap, and no use of it is known.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
