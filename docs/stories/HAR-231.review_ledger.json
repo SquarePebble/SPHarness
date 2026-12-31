@@ -720,5 +720,14 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-015"
+      ],
+      "outcome": "dropped",
+      "reason": "Done in this task, on the user's word: the GitHub reference is 163 s, the median of seven times, in place of 128"
+    }
+  ]
 }
