@@ -1849,7 +1849,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 7
     },
     {
       "id": "F-044",
@@ -1883,7 +1884,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 7
     },
     {
       "id": "F-045",
@@ -2084,6 +2086,15 @@
       ],
       "outcome": "dropped",
       "reason": "settled in this pull request, in the commit fae8688: F-040 has no command left to correct, the three others are corrected; no issue filed, on the user's word"
+    },
+    {
+      "keys": [
+        "F-045",
+        "F-046",
+        "F-047"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this pull request, in the commit 88cba82; no issue filed, on the user's word"
     }
   ],
   "max_review_rounds": 7,
