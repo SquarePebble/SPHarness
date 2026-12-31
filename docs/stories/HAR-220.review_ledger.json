@@ -1417,6 +1417,13 @@
       ],
       "outcome": "dropped",
       "reason": "fixed in this pull request on the user's word, in the commit 33b7e9f: no issue filed"
+    },
+    {
+      "keys": [
+        "F-033"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this pull request, in the commit 1d65a48, by removing its cause: no message deletes the repository of a submodule any more; no issue filed, on the user's word"
     }
   ],
   "max_review_rounds": 6,
