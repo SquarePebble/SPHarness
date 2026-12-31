@@ -384,7 +384,8 @@ project checks, which need the project. There is no such part when none is selec
 - **Mark a test `on_machine`** when what it proves may differ from one system to the
   other: a shell script, `ps`, a lock, the case of a path. It runs in both places.
   Choose the fewest tests that cover what differs, since each one is paid at every
-  commit.
+  commit. Those of the worktree's setup are not marked, though it is a shell script: they are
+  many, start many programs, and run on macOS before each publication and with `--full`.
 - A defect of macOS alone that no marked test sees is found by the next `--full` run
   there.
 

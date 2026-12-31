@@ -14,6 +14,8 @@ from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._sample import _built, run_directory
 from SPHarness.tests.review_loop._ledger import ISSUE, Ledger, _build_template, _place
 
+_PARSER: list[Any] = []
+
 
 @pytest.fixture
 def _states(tmp_path_factory: pytest.TempPathFactory) -> Path:
@@ -29,8 +31,14 @@ def _repo(tmp_path: Path, _states: Path) -> Path:
 
 
 @pytest.fixture
-def mod() -> ModuleType:
-    return importlib.import_module("review_ledger")
+def mod(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """The script. Its parser, which it makes twice for each command, is made once for all the tests: making it took more
+    than a third of their time."""
+    module = importlib.import_module("review_ledger")
+    if not _PARSER:
+        _PARSER.append(module.build_parser())
+    monkeypatch.setattr(module, "build_parser", lambda: _PARSER[0])
+    return module
 
 
 @pytest.fixture

@@ -146,9 +146,9 @@ class Library:
         """Git's own update of the submodules, at every depth."""
         self.git("submodule", "--quiet", "update", "--init", "--recursive", *(["--", *paths] if paths else []), cwd=cwd)
 
-    def head(self, inside: Path | None = None) -> str:
-        """The commit that is checked out in the library of the worktree, or in another folder."""
-        return self.git("rev-parse", "HEAD", cwd=inside or self.inside)
+    def head(self) -> str:
+        """The commit that is checked out in the library of the worktree."""
+        return self.git("rev-parse", "HEAD", cwd=self.inside)
 
     def files(self) -> dict[str, bytes]:
         """The files of the worktree and of its submodules, the ignored ones and the links to git included, but for what

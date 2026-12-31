@@ -55,6 +55,7 @@ from SPHarness.tests._sample import (
     built_state,
     clear_git_variables,
     copy_state,
+    let_them_go,
     make_sample,
     read_only_state,
     run_directory,
@@ -97,6 +98,14 @@ def _shared_states(tmp_path_factory: pytest.TempPathFactory) -> None:
     """The shared states of the run (``SPHarness/tests/_sample.py``) live in its directory: each is built inside the
     first test that needs it, never here."""
     use_states(run_directory(tmp_path_factory))
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_sessionfinish() -> None:
+    """Before pytest deletes the directory of the run. An xdist worker leaves the states to the others, and
+    ``verify.py``, which starts them, deletes its own."""
+    if "PYTEST_XDIST_WORKER" not in os.environ:
+        let_them_go()
 
 
 @pytest.fixture(scope="session")

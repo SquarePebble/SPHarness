@@ -64,6 +64,7 @@ from SPHarness.tests.conftest import (
     write_harness_python,
     write_notice,
 )
+from SPHarness.tests.test_finish_steps import BACK_TO_THE_OLD, IMPLEM, PLAN, TAKE_THE_NEW
 
 ISSUE = 42
 pytestmark = pytest.mark.usefixtures("machine")
@@ -74,22 +75,16 @@ PR_URL = "https://github.com/acme/sample/pull/7"
 KEYS = {"status", "message", "run", "answers", "failed", "pr", "pr_url", "close_session"}
 
 # What the main checkout's own scripts are replaced by: they record their call. The verify stub stands for the
-# project's after-merge step: two lines and a blank one, nothing (`.gate-silent`), or a failure
-# (`.gate-fails`).
+# project's after-merge step: two lines and a blank one.
 AFTER_MERGE_LINE = "Testmon baseline of main: copied from the worktree (main's tree is the worktree's)."
-FAILED_LINE = "Warning: the testmon baseline of main was not refreshed: the seed did not start (no such interpreter)."
 GATE_STUB = f"""\
 import json, pathlib, sys
 root = pathlib.Path(__file__).resolve().parents[2]
 with open(root / ".gate-calls", "a") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\\n")
-if (root / ".gate-fails").exists():
-    print({FAILED_LINE!r})
-    sys.exit(1)
-if not (root / ".gate-silent").exists():
-    print("a first line")
-    print({AFTER_MERGE_LINE!r})
-    print()
+print("a first line")
+print({AFTER_MERGE_LINE!r})
+print()
 """
 RENDER_STUB = """\
 import json, pathlib, sys
@@ -175,15 +170,27 @@ def make_world(
     ``SPHarness/`` is one, in the main checkout and in the worktree. ``library``: the project has a submodule of its own,
     filled in both, which holds another one (``SPHarness/tests/_library.py``).
     """
-    arguments = (branch, settings, base, settings_text, submodule, library)
-    state = built_state(
-        f"finish-world-{state_key(*arguments)}", lambda work: _build_world(work, monkeypatch, *arguments)
-    )
+    state = _world_state(monkeypatch, branch, settings, base, settings_text, submodule, library)
     if library:
         library_copy(state, tmp_path, monkeypatch)
     else:
         copy_state(state, tmp_path, monkeypatch)
     return _world_at(tmp_path.resolve(), branch, base, submodule, library)
+
+
+def _world_state(
+    monkeypatch: pytest.MonkeyPatch,
+    branch: str = BRANCH,
+    settings: dict[str, Any] | None = None,
+    base: str = SAMPLE_BASE,
+    settings_text: str | None = None,
+    submodule: bool = False,
+    library: bool = False,
+) -> Path:
+    """The shared state of the world of :func:`make_world` for these arguments."""
+    arguments = (branch, settings, base, settings_text, submodule, library)
+    name = f"finish-world-{state_key(*arguments)}"
+    return built_state(name, lambda work: _build_world(work, monkeypatch, *arguments))
 
 
 def _world_at(root: Path, branch: str, base: str, submodule: bool = False, library: bool = False) -> World:
@@ -397,11 +404,8 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
 @pytest.fixture
 def still_env(monkeypatch: pytest.MonkeyPatch) -> Env:
     """The same, on the world that the tests of a refusal share: nothing can be written there."""
-    arguments = (BRANCH, None, SAMPLE_BASE, None, False, False)
-    state = built_state(
-        f"finish-world-{state_key(*arguments)}", lambda work: _build_world(work, monkeypatch, *arguments)
-    )
-    return make_env(_world_at(read_only_state(state, monkeypatch)[0], BRANCH, SAMPLE_BASE), monkeypatch)
+    root, _ = read_only_state(_world_state(monkeypatch), monkeypatch)
+    return make_env(_world_at(root, BRANCH, SAMPLE_BASE), monkeypatch)
 
 
 def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
@@ -428,7 +432,16 @@ def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
     monkeypatch.setattr(finish_task, "_now", lambda: wall["t"])
     gates = Gates(world)
     monkeypatch.setattr(finish_task.processes, "run_group", gates)
-    env = Env(world=world, gh=github, pr=pr, runner=fake, clock=clock, wall=wall, module=finish_task, gates=gates)
+    env = Env(
+        world=world,
+        gh=github,
+        pr=pr,
+        runner=fake,
+        clock=clock,
+        wall=wall,
+        module=finish_task,
+        gates=gates,
+    )
     env.issue.labels = ["kind:feature", "target:factory"]
     # A finish runs on a developer's machine, even when CI runs these tests.
     for name in ("CI", "GITHUB_ACTIONS"):
@@ -563,12 +576,13 @@ def test_ci_that_finishes_during_the_wait_is_merged_in_the_same_run(env: Env, ca
 # --------------------------------------------------------------------------- #
 
 
-def _assert_session_open(env: Env, record: Path, out: dict[str, Any]) -> None:
-    """A run that is not done removes no session, and does not close its own."""
+def _assert_session_open(env: Env, claude: FakeClaude, record: Path, out: dict[str, Any]) -> None:
+    """A run that is not done removes no session, lists none for the sweep, and does not close its own."""
     assert env.removed == [] and record.exists() and out["close_session"] is None
+    assert claude.calls() == []
 
 
-def test_pending_ci_is_a_wait(env: Env, capsys, monkeypatch) -> None:
+def test_pending_ci_is_a_wait(env: Env, capsys, monkeypatch, fake_claude: FakeClaude) -> None:
     record = _in_own_session(env, monkeypatch)
     monkeypatch.setattr(env.module, "WAIT_S", 30)
     env.pr["checks"] = PENDING
@@ -578,10 +592,10 @@ def test_pending_ci_is_a_wait(env: Env, capsys, monkeypatch) -> None:
     assert out["run"] == f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
     assert "1 of 2 check(s) pending: Tests" in out["message"]
     assert_untouched(env)
-    _assert_session_open(env, record, out)
+    _assert_session_open(env, fake_claude, record, out)
 
 
-def test_a_failed_check_blocks(env: Env, capsys, monkeypatch) -> None:
+def test_a_failed_check_blocks(env: Env, capsys, monkeypatch, fake_claude: FakeClaude) -> None:
     record = _in_own_session(env, monkeypatch)
     env.pr["checks"] = RED
     out = finish(env, capsys)
@@ -591,7 +605,7 @@ def test_a_failed_check_blocks(env: Env, capsys, monkeypatch) -> None:
     assert "no log" not in out["message"]
     assert env.clock.sleeps == []
     assert_untouched(env)
-    _assert_session_open(env, record, out)
+    _assert_session_open(env, fake_claude, record, out)
 
 
 @pytest.mark.parametrize("conclusion", ["startup_failure", "cancelled"])
@@ -1175,6 +1189,8 @@ def test_a_commit_that_slipped_in_is_told_and_checked(env: Env, capsys, monkeypa
     """The gate runs in the main checkout, once updated, with the task's change set: since the base before the merge."""
     _in_own_session(env, monkeypatch)
     env.gates.codes = [code]
+    # On the base, a gate that passed may leave no record, as beside files that git is told to ignore.
+    env.gates.records = False
     if later:
         env.gh.merge_queue = True
         assert finish(env, capsys, wait=0)["status"] == "waiting"
@@ -1507,7 +1523,7 @@ def test_a_merge_refused_for_a_new_commit_waits_for_its_ci(env: Env, capsys) -> 
 # --------------------------------------------------------------------------- #
 
 
-def test_local_work_after_the_merge_is_a_question(env: Env, capsys, monkeypatch) -> None:
+def test_local_work_after_the_merge_is_a_question(env: Env, capsys, monkeypatch, fake_claude: FakeClaude) -> None:
     """Asked; its yes, ``--discard-local-work``, cleans up, with no merge and no reading of the checks."""
     record = _in_own_session(env, monkeypatch)
     env.gh.merge(PR)
@@ -1521,7 +1537,7 @@ def test_local_work_after_the_merge_is_a_question(env: Env, capsys, monkeypatch)
     ]
     assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
     assert env.world.gate_calls() == []
-    _assert_session_open(env, record, out)
+    _assert_session_open(env, fake_claude, record, out)
 
     assert finish(env, capsys, "--discard-local-work")["status"] == "done"
     assert_cleaned(env)
@@ -1545,6 +1561,7 @@ def test_keep_worktree_does_everything_else(env: Env, capsys) -> None:
     (env.world.work / "notes.txt").write_text("not committed\n")
     out = finish(env, capsys, "--keep-worktree")
     assert out["status"] == "done"
+    assert out["close_session"] is None and "stays listed" not in out["message"]  # run from no session of the task
     assert (env.world.work / "notes.txt").is_file()
     assert BRANCH not in env.world.origin_heads()
     assert (env.world.main / ".rendered").exists()
@@ -1819,13 +1836,13 @@ def test_an_unreadable_pr_list_is_not_taken_for_no_pr(still_env: Env, capsys) ->
     assert_untouched(env)
 
 
-def test_an_unreadable_pr_is_an_error(env: Env, capsys, monkeypatch) -> None:
+def test_an_unreadable_pr_is_an_error(env: Env, capsys, monkeypatch, fake_claude: FakeClaude) -> None:
     record = _in_own_session(env, monkeypatch)
     env.gh.refuse = {"pr view"}
     out = finish(env, capsys, "--merge-anyway")
     assert out["status"] == "error"
     assert_untouched(env)
-    _assert_session_open(env, record, out)
+    _assert_session_open(env, fake_claude, record, out)
 
 
 def test_the_main_checkout_is_refused(still_env: Env, capsys) -> None:
@@ -1903,9 +1920,6 @@ def test_an_unexpected_exception_is_an_error_object(still_env: Env, capsys, monk
 # --------------------------------------------------------------------------- #
 # The task's sessions: each step apart is in test_finish_steps.py
 # --------------------------------------------------------------------------- #
-
-PLAN = {"phase": "create-plan", "id": "aaaa1111", "session_id": "aaaa1111-full", "title": "SMP_42 sph-plan a b"}
-IMPLEM = {"phase": "implement-task", "id": "bbbb2222", "session_id": "bbbb2222-full", "title": "SMP_42 sph-implem a b"}
 
 
 def _record_sessions(env: Env, *entries: dict[str, Any]) -> Path:
@@ -2227,15 +2241,6 @@ def test_an_unreadable_merged_base_is_a_wait(integration_env: Env, capsys, answe
     assert finish(env, capsys)["status"] == "done"
     assert env.issue.state == "CLOSED"
     assert len(env.gh.asked("pr", "merge")) == 1
-
-
-# The two ways out of a changed base, for a task of ``trunk`` whose PR goes to ``integration``.
-TAKE_THE_NEW = [
-    "git merge origin/integration",
-    "git commit --allow-empty",
-    "gh issue edit 42 --add-label base:integration --remove-label base:trunk",
-]
-BACK_TO_THE_OLD = "gh pr edit 7 --base trunk"
 
 
 @pytest.fixture

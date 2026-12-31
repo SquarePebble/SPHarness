@@ -440,6 +440,17 @@ def read_only_state(state: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path,
     return root, _isolate(root, monkeypatch)
 
 
+def let_them_go() -> None:
+    """The read-only states can be deleted again: pytest, which deletes the directory of a run that it chose, does not
+    get past a directory where nothing can be written."""
+    for states in _STATES:
+        for directory, dirs, _ in os.walk(states / "read-only"):  # from the top: each is opened before it is read
+            for name in dirs:
+                path = Path(directory) / name
+                if not path.is_symlink():
+                    path.chmod(0o755)
+
+
 def _copy(state: Path, dst: Path, final: Path) -> None:
     """Copy ``state`` under ``dst``, re-pointed to ``final``, where the copy will be."""
     built = (state / _BUILT_IN).read_text(encoding="utf-8").encode()

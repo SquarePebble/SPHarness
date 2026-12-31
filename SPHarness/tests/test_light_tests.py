@@ -7,12 +7,13 @@ runs it.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._sample import built_state, make_sample, read_only_state, write_files
+from SPHarness.tests._sample import Sample, write_files
 from SPHarness.tests.conftest import FILES, run_small_harness
 
 MODULE = "SPHarness/tests/test_writes.py"
@@ -88,21 +89,27 @@ def test_only_a_test_that_failed_in_its_own_body_keeps_its_files(
     ]
 
 
-def _read_only(monkeypatch: pytest.MonkeyPatch) -> Path:
-    def build(work: Path) -> None:
-        make_sample(work, monkeypatch)
+def test_a_run_that_shared_a_repository_leaves_nothing(
+    small_harness: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Run by raw pytest, which chooses the directory of the run and deletes it when it is green."""
+    monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)  # of this run: the small one has no worker
+    result = _run(
+        small_harness, "def test_reads(still_sample):\n    assert (still_sample.main / 'README.md').is_file()\n"
+    )
+    assert "1 passed" in result.stdout, result.stdout
+    assert [each for each in tmp_path.glob("pytest-of-*/pytest-*") if not each.is_symlink()] == []
 
-    return read_only_state(built_state("light-tests", build), monkeypatch)[0] / "repo"
 
-
+@pytest.mark.skipif(os.geteuid() == 0, reason="root writes whatever the permissions say")
 @pytest.mark.parametrize("what", ["a new file", "a tracked file", "a commit", "a branch"])
-def test_nothing_can_be_written_in_the_repository_that_tests_share(monkeypatch: pytest.MonkeyPatch, what: str) -> None:
+def test_nothing_can_be_written_in_the_repository_that_tests_share(still_sample: Sample, what: str) -> None:
     """The next test that takes it finds it as it was; what only reads it works there."""
 
     def git(*args: str, check: bool = True) -> str:
         return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=check).stdout
 
-    repo = _read_only(monkeypatch)
+    repo = still_sample.main
     before = git("for-each-ref"), git("status", "--porcelain")
     if what.endswith("file"):
         with pytest.raises(PermissionError):
@@ -111,7 +118,7 @@ def test_nothing_can_be_written_in_the_repository_that_tests_share(monkeypatch: 
         command = ["commit", "-q", "--allow-empty", "-m", "mine"] if what == "a commit" else ["branch", "mine"]
         with pytest.raises(subprocess.CalledProcessError):
             git(*command)
-    assert _read_only(monkeypatch) == repo
     assert (git("for-each-ref"), git("status", "--porcelain")) == before
-    assert before[1] == "" and git("remote", "get-url", "origin").strip() == str(repo.parent / "origin.git")
+    assert before[1] == "" and (repo / "README.md").read_text(encoding="utf-8") == "The sample project.\n"
+    assert git("remote", "get-url", "origin").strip() == str(repo.parent / "origin.git")
     assert git("ls-remote", "origin", "trunk") != ""
