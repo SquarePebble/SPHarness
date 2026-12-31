@@ -59,9 +59,9 @@ checks have not failed, is merged only once the pre-commit run
 2. when something not neutral (``targets.Classes``) arrived on the base since the
    branch last held it, the base is merged into the branch, by a merge commit. A
    conflict is ``blocked``, with nothing changed; so is a base that changed one of
-   the project's own submodules, in any way, with the commands that merge it by hand, or
-   what is missing when a version cannot be had: the finish touches none of them
-   (``other_submodules.py``);
+   the project's own submodules, in any way: the finish touches none of them, and gives
+   the commands that merge it by hand, or the facts when one moves, goes or is replaced,
+   or when a version cannot be had (``other_submodules.py``);
 3. when the record of the worktree (``gate_record.py``) is not of this content and
    this base, the worktree's own ``verify.py --commit`` runs. Red is ``blocked``;
    a gate that could not run, or that passed and left no record, is ``error``;
@@ -1264,6 +1264,27 @@ def _off_record(task: Task, local: dict[str, Any]) -> str | None:
     return f"- {harness_submodule.NAME}/ is not at the commit that the project records{when}: {what}"
 
 
+# What is said of a submodule whose folder is not what is recorded, by the ``why`` of ``other_submodules.Behind``.
+_WHY_BEHIND = {
+    "version": (
+        "is not at the version that the project records, and is no local file to commit: a merge leaves its folder as it "
+        "was. Only when this task moves it: git add -f -- {quoted}, which records the version that is there in its place"
+    ),
+    "below": "holds a submodule that is not at its recorded version",
+    "moved": "was moved to {path}, and its folder is no local file to commit: a merge leaves it where it was",
+    "replaced": "was replaced by another submodule, and is no local file to commit: a merge leaves its folder as it was",
+    "misled": (
+        "is no longer the folder that its repository serves, as after a merge that was filled in, then undone: git reads "
+        "another folder in its place, and fails once that one is deleted, unless a git submodule update of this one came "
+        "before"
+    ),
+    "gone": (
+        "is the folder of a submodule that the project no longer has there: what it left is no local file to commit, "
+        "beside what the project tracks there, if anything"
+    ),
+}
+
+
 def _others_off_record(task: Task) -> list[str]:
     """:func:`_off_record` for the project's own submodules: a commit would record again the former version of one that a
     merge by hand left behind. Whether the task moves it is not guessed."""
@@ -1275,39 +1296,15 @@ def _others_off_record(task: Task) -> list[str]:
     left = other_submodules.behind(tree, gone=True)
     if not left:
         return lines
-    for each in left:
-        if each.path is None:
-            what = (
-                "is the folder of a submodule that the project no longer has there, and is no local file to commit: a "
-                "merge leaves it where it was"
-            )
-        elif each.folder != each.path:
-            what = (
-                f"was moved to {each.path}, and its folder is no local file to commit: a merge leaves it where it was"
-            )
-        elif each.misled:
-            what = (
-                "is no longer the folder that its repository serves, as after a merge that was filled in, then undone: "
-                "git reads another folder in its place"
-            )
-        elif each.itself:
-            what = (
-                "is not at the version that the project records, and is no local file to commit: a merge leaves its "
-                f"folder as it was. Only when this task moves it: git add -f -- {shlex.quote(each.path)}, which records "
-                "the version that is there in its place"
-            )
-        else:
-            what = "holds a submodule that is not at its recorded version"
-        lines.append(f"- {each.folder} {what}")
-    bring = other_submodules.bring(tree, left)
-    lines += _notes(tree, left, bring)
-    if bring.lacking:
-        return [*lines, _NOTHING_ELSE]
-    after = _to_delete(bring.after)
-    if not bring.commands:
-        return [*lines, f"To bring it to what the project records, {after}"]
-    run_it = f"To bring it to what the project records, run in the worktree: {' && '.join(bring.commands)}"
-    return [*lines, f"{run_it}{f', then {after}' if after else ''}"]
+    lines += [
+        f"- {each.folder} {_WHY_BEHIND[each.why].format(path=each.path, quoted=shlex.quote(each.folder))}"
+        for each in left
+    ]
+    notes, commands = _to_recorded(tree, left)
+    run_it = (
+        [f"To bring it to what the project records, run in the worktree: {' && '.join(commands)}"] if commands else []
+    )
+    return [*lines, *notes, *run_it]
 
 
 def blocked(
@@ -1541,12 +1538,16 @@ _IGNORED_NAMED = (
     "A checkout that stops names files that git ignores in a submodule and that the new version tracks: put them aside, "
     "then run the commands again."
 )
-_IGNORED_REPLACED = (
-    "An update of a submodule replaces, without a word, a file that git ignores in it and that the new version tracks: "
-    "save it first."
-)
 _NOTHING_ELSE = (
     "Nothing is to run, and nothing to delete, until it can be had: the next finish then gives the commands."
+)
+_NO_COMMAND = (
+    "A submodule moved, went or was replaced: no command is right in every layout, and none is given. Bring each folder to "
+    "what the project records, and delete what is left over, once what you want to keep is saved."
+)
+_IGNORED_LOST = (
+    "Deleting or replacing a folder loses the files that git ignores there, and an update replaces those that the new "
+    "version tracks: they are to show to the user first."
 )
 
 
@@ -1575,61 +1576,66 @@ def _submodules_changed(task: Task, base: str, head: str, *, lead: str = "") -> 
         ]
     if not done:
         return []
+    return [
+        f"{lead}{base} also changed submodules of the project, which the finish never touches:",
+        *_what_it_did(task, done),
+    ]
+
+
+def _what_it_did(task: Task, done: dict[str, str]) -> list[str]:
+    """What a merge does to the submodules, ``done`` as ``other_submodules.done_by`` says it, and what to look at."""
     try:
         work = _work_of(task, done)
     except harness_submodule.GitError as exc:
         work = [f"The work that their folders hold could not be read ({exc}): look before you delete one."]
     return [
-        f"{lead}{base} also changed submodules of the project, which the finish never touches:",
         *(f"  - {each}" for each in done.values()),
         "A merge does not change what their folders hold. Once it is made, with any conflict solved, bring each folder in "
         "line with what you decided to keep, before any git add -A or commit, which would record its former version again.",
-        "Deleting or replacing a folder loses the files that git ignores there, and an update replaces those that the new "
-        "version tracks: they are to show to the user first.",
+        _IGNORED_LOST,
         *work,
     ]
 
 
-def _to_delete(folders: list[str]) -> str:
-    """What asks the user to delete ``folders``: the finish prints no command that does; nothing for none."""
-    return f"once what you want to keep is saved, delete: {shlex.join(folders)}" if folders else ""
+def _missing(tree: Path, versions: list[other_submodules.Lacking]) -> list[str]:
+    """What to say of the versions that the submodules of ``tree`` could not fetch."""
+    return [
+        f"The version {commit[:10]} of {inside.relative_to(tree)} could not be fetched from {', nor from '.join(asked)}: "
+        "it was never pushed there, or there was no answer."
+        for inside, commit, asked in versions
+    ]
 
 
-def _notes(tree: Path, left: list[other_submodules.Behind], bring: other_submodules.Bring) -> list[str]:
-    """What to know before the commands that bring the submodules ``left`` of ``tree`` to what is recorded: their work,
-    the versions that are missing, what is to be deleted and what may be replaced."""
-    # The files of one whose repository serves another folder are not touched.
-    lines = _work_to_save(tree, dict.fromkeys(each.folder for each in left if not each.misled), versions=False)
-    for inside, commit, asked, address in bring.lacking:
-        nor = f", nor from {address}, which the project records" if address != asked else ""
-        lines.append(
-            f"The version {commit[:10]} of {inside.relative_to(tree)} could not be fetched from {asked}, the address "
-            f"that its copy asks{nor}: it was never pushed there, or there was no answer."
-        )
-    if bring.before:
-        lines.append(f"First, for something else takes the place, {_to_delete(bring.before)}.")
-    if bring.before or bring.after:
-        lines.append(
-            "The files that git ignores in a folder go with it; the repository of a submodule stays in git's directory."
-        )
-    return [*lines, *([_IGNORED_NAMED] if bring.guarded else [])]
+def _to_recorded(tree: Path, left: list[other_submodules.Behind]) -> tuple[list[str], list[str]]:
+    """What to know before the submodules ``left`` of ``tree`` are brought to what is recorded, and the commands that do
+    it, none when one of them does not keep its place or when a version is missing."""
+    # Nothing touches the files of one whose repository serves another folder.
+    work = _work_to_save(tree, [each.folder for each in left if each.why != "misled"], versions=False)
+    ways = {each.folder: each.way for each in left if each.way is not None}
+    if len(ways) < len(left):
+        return [*work, _NO_COMMAND, _IGNORED_LOST], []
+    found = other_submodules.to_run(tree, ways)
+    if found.lacking:
+        return [*work, *_missing(tree, found.lacking), _NOTHING_ELSE], []
+    return [*work, *([_IGNORED_NAMED] if found.guarded else [])], found.commands
 
 
 def _by_hand(task: Task, merge: str, commit: str) -> list[str]:
-    """What to run in the implement session to have ``commit``, by the git command ``merge``, with every submodule that is
-    filled, and what to know before; or what is missing, and no command."""
+    """How to have ``commit``, by the git command ``merge``, with every submodule that is filled: the commands to run in
+    the implement session, what is missing, or, when one of them does not keep its place, what that commit does."""
     found = other_submodules.by_hand(task.work_dir, commit)
-    notes = _notes(task.work_dir, [], found)
-    if found.lacking:
-        return [*notes, _NOTHING_ELSE]
+    if found is not None and found.lacking:
+        return [*_missing(task.work_dir, found.lacking), _NOTHING_ELSE]
     harness = [harness_submodule.COMMAND] if harness_submodule.recorded(task.work_dir, commit) else []
-    commands = " && ".join(["git fetch origin", merge, *harness, *found.commands])
-    after = f", then {_to_delete(found.after)}" if found.after else ""
-    return [
-        *notes,
-        f"In the implement session: {commands}{after}, then python SPHarness/scripts/verify.py --commit; then commit and "
-        "push.",
-    ]
+    commands = " && ".join(["git fetch origin", merge, *harness, *(found.commands if found else [])])
+    then = "python SPHarness/scripts/verify.py --commit; then commit and push."
+    if found is None:
+        return [
+            *_what_it_did(task, other_submodules.done_by(task.work_dir, "HEAD", commit)),
+            _NO_COMMAND,
+            f"In the implement session: {commands}, then bring the folders in line, then {then}",
+        ]
+    return [*([_IGNORED_NAMED] if found.guarded else []), f"In the implement session: {commands}, then {then}"]
 
 
 def _other_submodules(task: Task, pr: dict[str, Any], commit: str, who: str, merge: str) -> dict[str, Any] | None:
@@ -1644,8 +1650,8 @@ def _other_submodules(task: Task, pr: dict[str, Any], commit: str, who: str, mer
         f"PR #{pr['number']} cannot be merged: {who} changed submodules of the project ({paths}). The "
         "finish touches none of them: nothing was done, and they are brought in by hand."
     ]
-    lines += _work_of(task, changed)
-    lines += _by_hand(task, merge, commit)
+    how = _by_hand(task, merge, commit)
+    lines += [line for line in _work_of(task, changed) if line not in how] + how
     lines += _told(_state(task), pr["base"])
     lines.append("The PR was not merged, and nothing was removed. Run finish-task again once this is done.")
     lines.append('"merge anyway" merges the PR as it is on GitHub.')
@@ -1995,13 +2001,12 @@ def _kept_from_the_gate(task: Task, base: str, again: str, command: str) -> str 
     try:
         left = other_submodules.behind(tree)
         files = [line.strip() for line in harness_submodule.changed_files(tree, {each.folder for each in left})]
-        bring = other_submodules.bring(tree, left) if left else None
-        notes = _notes(tree, left, bring) if bring else []
+        notes, commands = _to_recorded(tree, left) if left else ([], [])
     except harness_submodule.GitError as exc:
         return f"whether the main checkout is what {base} records could not be read ({exc}). Run it {again}: {command}"
     why = []
     if left:
-        names = [each.folder + (f", moved to {each.path}" if each.folder != each.path else "") for each in left]
+        names = [each.folder + (f", moved to {each.path}" if each.why == "moved" else "") for each in left]
         why.append(f"submodules of the main checkout are not what {base} records ({'; '.join(names)})")
     if files:
         why.append(f"the main checkout holds files that are not committed, which it would check too ({_shown(files)})")
@@ -2009,15 +2014,10 @@ def _kept_from_the_gate(task: Task, base: str, again: str, command: str) -> str 
     if not why:
         return None
     run_it = "Run it"
-    if bring and bring.lacking:
-        notes.append(_IGNORED_REPLACED)
-        run_it = f"Once it can be had, bring these folders to what {base} records, then run it"
-    commands = bring.commands if bring else []
-    if bring and bring.after:
-        command = f"{' && '.join(commands)}, then {_to_delete(bring.after)}, then {command}"
-    else:
-        command = " && ".join([*commands, command])
-    return " ".join([f"{'; '.join(why)}.", *notes, f"{run_it} {again}: {command}"])
+    if left and not commands:
+        notes = [each for each in notes if each != _NOTHING_ELSE]
+        run_it = f"Once these folders are what {base} records, run it"
+    return " ".join([f"{'; '.join(why)}.", *notes, f"{run_it} {again}: {' && '.join([*commands, command])}"])
 
 
 def _moved_on(task: Task, head: str, base: str) -> bool:

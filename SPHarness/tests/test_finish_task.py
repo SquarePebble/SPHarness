@@ -1206,38 +1206,44 @@ def _the_base_changes_the_library(env: Env, library: HarnessOrigin, how: str) ->
     return expected
 
 
+# Those where each submodule keeps its place, with all that it holds: the message gives the commands. For the others, it
+# gives the facts.
+IN_PLACE = ("another version", "another version of its own submodule", "another address", "one more")
+
 IN_THE_SESSION = "In the implement session: "
-IN_THE_WORKTREE = "To bring it to what the project records, "
-DELETE = "once what you want to keep is saved, delete: "
-
-
-def _delete(tree: Path, folders: str) -> None:
-    """As the user does, what the message names: a folder of a submodule, never the repository that git keeps."""
-    for folder in shlex.split(folders.removesuffix(".")):
-        assert not Path(folder).is_absolute() and (tree / folder / ".git").exists(), folder
-        shutil.rmtree(tree / folder)
+IN_THE_WORKTREE = "To bring it to what the project records, run in the worktree: "
 
 
 def _follow(tree: Path, message: str, start: str) -> None:
-    """Do in ``tree`` what the message says: delete the folders that go first, run the commands that come after
-    ``start``, then delete the folders that they leave."""
-    assert "rm -rf" not in message
-    first = message.partition(f"something else takes the place, {DELETE}")[2]
-    _delete(tree, first.splitlines()[0].partition(" The files that git ignores")[0] if first else "")
-    steps = message.partition(start)[2].splitlines()[0].partition(", then ")
-    if not steps[0].startswith(DELETE):
-        commands = steps[0].removeprefix("run in the worktree: ").partition(" && GITHUB_BASE_REF=")[0]
-        done = subprocess.run(["bash", "-ec", commands], cwd=tree, check=False, capture_output=True, text=True)
-        assert done.returncode == 0, f"{commands}\n{done.stderr}"
-        steps = steps[2].partition(", then ")
-    if steps[0].startswith(DELETE):
-        _delete(tree, steps[0].removeprefix(DELETE))
+    """Run in ``tree`` the commands that the message gives after ``start``."""
+    assert "rm -rf" not in message and NO_COMMAND not in message
+    commands = message.partition(start)[2].splitlines()[0].partition(", then ")[0].partition(" && GITHUB_BASE_REF=")[0]
+    done = subprocess.run(["bash", "-ec", commands], cwd=tree, check=False, capture_output=True, text=True)
+    assert done.returncode == 0, f"{commands}\n{done.stderr}"
+
+
+NO_COMMAND = "no command is right in every layout"
+
+
+def _facts_alone(message: str) -> None:
+    assert NO_COMMAND in message and "rm -rf" not in message
+    assert "git submodule init" not in message and "git submodule update --init" not in message, message
+
+
+def _bring_in_line(env: Env, tree: Path) -> None:
+    """What the user does once they saved what they want: the folders of the submodules go, and git fills them again."""
+    for path in (LIBRARY, "vendor/lib"):
+        shutil.rmtree(tree / path, ignore_errors=True)
+    env.world.git("restore", ".", cwd=tree)
+    env.world.git("submodule", "--quiet", "sync", "--recursive", cwd=tree)
+    env.world.git("submodule", "--quiet", "update", "--init", "--recursive", cwd=tree)
+    assert env.world.git("status", "--porcelain", "--ignore-submodules=none", cwd=tree) == ""
 
 
 @pytest.mark.parametrize("how", WAYS)
 def test_a_base_that_changes_a_submodule_of_the_project_stops_the_finish(env: Env, capsys, how: str) -> None:
-    """Before it touches anything. What the message says does the merge by hand: the next run goes through. A
-    folder that goes is the user's to delete, and no command does it."""
+    """Before it touches anything. The commands of the message do the merge by hand, and the next run goes
+    through. When a submodule does not keep its place, the message says what the base did, and gives none for it."""
     expected = _the_base_changes_the_library(env, _with_a_library(env), how)
     work, before, files = env.world.work, _state_of(env), _every_file(env)
     for _ in range(2):
@@ -1248,11 +1254,12 @@ def test_a_base_that_changes_a_submodule_of_the_project_stops_the_finish(env: En
         assert _state_of(env) == before and _every_file(env) == files
     assert_untouched(env)
 
-    goes = how in ("removed", "renamed", "renamed, at another address", "a fork at its place")
-    goes = goes or how in ("plain files at its place", "a version without its own submodule")
-    assert (DELETE in out["message"]) is goes
-    in_place = how.startswith(("another", "a version"))
-    assert ("that the new version tracks" in out["message"]) is in_place
+    if how not in IN_PLACE:
+        _facts_alone(out["message"])
+        [said] = _said_of(out)
+        assert LIBRARY in said
+        return
+    assert ("that the new version tracks" in out["message"]) is (how != "one more")
     _follow(work, out["message"], IN_THE_SESSION)
     held = {name: (work / name).read_text() if (work / name).is_file() else None for name in expected}
     assert held == expected
@@ -1296,7 +1303,7 @@ def test_a_version_that_its_origin_does_not_give_deletes_nothing(env: Env, capsy
     message = out["message"]
     assert out["status"] == "blocked" and _state_of(env) == before and _every_file(env) == files
     if why != "a former address":
-        assert DELETE not in message and "In the implement session" not in message, message
+        assert "In the implement session" not in message, message
         [line] = [line for line in message.splitlines() if missing[:10] in line]
         assert where in line and f"file://{asked}" in line
         if why == "no answer":
@@ -1304,7 +1311,6 @@ def test_a_version_that_its_origin_does_not_give_deletes_nothing(env: Env, capsy
         else:
             git("push", "-q", str(asked), SAMPLE_BASE, cwd=copy)
         message = finish(env, capsys)["message"]
-    assert DELETE not in message
     _follow(env.world.work, message, IN_THE_SESSION)
     assert env.world.git("status", "--porcelain", "--ignore-submodules=none", cwd=env.world.work) == ""
     if why == "a former address":
@@ -1325,7 +1331,7 @@ def test_a_relative_address_is_compared_as_git_reads_it(env: Env, capsys, former
     commit_on(env.world.origin, SAMPLE_BASE, {LIBRARY: Recorded(missing)})
     out = finish(env, capsys)
     [line] = [line for line in out["message"].splitlines() if missing[:10] in line]
-    assert (f"nor from {library.origin}," in line) is former
+    assert (f"nor from {library.origin}:" in line) is former
 
 
 def test_the_former_address_of_a_nested_submodule_is_corrected(env: Env, capsys) -> None:
@@ -1355,7 +1361,7 @@ def test_all_the_work_of_the_submodules_to_bring_in_is_named(env: Env, capsys) -
     assert out["status"] == "blocked" and env.gates.runs == []
     outer, nested = [line for line in out["message"].splitlines() if line.startswith("Work to save first")]
     assert f"{inside} holds 1 file(s)" in outer and f"{inside / 'dep'} holds 1 commit(s)" in nested
-    assert out["message"].index(nested) < out["message"].index(DELETE)
+    assert out["message"].index(nested) < out["message"].index(NO_COMMAND)
     assert (inside / "mine.txt").is_file()
 
 
@@ -1366,11 +1372,16 @@ def _conflict(env: Env, seen_by: str) -> None:
         env.pr.update(mergeable="CONFLICTING", mergeStateStatus="DIRTY")
 
 
+def _said_of(out: dict[str, Any]) -> list[str]:
+    """What the message says that a commit did to the submodules, a line for each."""
+    return [line.strip().removeprefix("- ") for line in out["message"].splitlines() if line.startswith("  - ")]
+
+
 def _said_of_submodules(out: dict[str, Any]) -> list[str]:
     """What the advice on a conflict says that the base did to the submodules, a line for each."""
     assert out["status"] == "blocked" and "- conflict:" in out["message"]
     assert "rm -rf" not in out["message"] and "submodule update" not in out["message"]
-    return [line.strip().removeprefix("- ") for line in out["message"].splitlines() if line.startswith("  - ")]
+    return _said_of(out)
 
 
 @pytest.mark.parametrize("seen_by", ["the finish", "GitHub"])
@@ -1632,9 +1643,10 @@ def test_a_main_checkout_whose_submodule_is_left_behind_gets_the_commands(env: E
     assert out["status"] == "done" and env.world.main not in [tree for tree, *_ in env.gates.runs]
     [line] = [line for line in out["message"].splitlines() if line.startswith("Warning:")]
     assert LIBRARY in line and "not committed" not in line, line
-    goes = why.startswith("renamed") or why == "a fork at its place"
-    assert ("that the new version tracks" in line) is not goes
-    assert (DELETE in line) is (goes or why == "a version without its own submodule")
+    if why.startswith("renamed") or why in ("a fork at its place", "a version without its own submodule"):
+        _facts_alone(line)
+        return
+    assert "that the new version tracks" in line
     _follow(env.world.main, line, "up to date: ")
     marks = git("submodule", "status", "--recursive").splitlines()
     assert marks and [mark for mark in marks if mark[0] in "+-"] == []
@@ -1643,16 +1655,14 @@ def test_a_main_checkout_whose_submodule_is_left_behind_gets_the_commands(env: E
 
 def test_a_version_that_the_main_checkout_cannot_have_gets_no_command(env: Env, capsys) -> None:
     """But the gate's, for once it is there."""
-    library = _with_a_library(env)
+    _with_a_library(env)
 
     def slips_in() -> None:
-        _the_base_changes_the_library(env, library, "a fork at its place")
         commit_on(env.world.origin, SAMPLE_BASE, {LIBRARY: Recorded("1" * 40)})
 
     env.gh.during("pr merge", slips_in)
     [line] = [line for line in finish(env, capsys)["message"].splitlines() if line.startswith("Warning:")]
-    assert "could not be fetched" in line and "that the new version tracks" in line and "verify.py --commit" in line
-    assert DELETE not in line and "git submodule" not in line
+    assert "could not be fetched" in line and "verify.py --commit" in line and "git submodule" not in line
 
 
 def test_the_files_of_a_main_checkout_are_named_apart_from_a_submodule_left_behind(env: Env, capsys) -> None:
@@ -1692,7 +1702,7 @@ def _merged_by_hand(env: Env) -> None:
     "how",
     [
         *("another version", "a version without its own submodule", "its own submodule alone", "hidden", "held back"),
-        *("renamed", "renamed, filled at its new place", "removed"),
+        *("renamed", "renamed, filled at its new place", "removed", "a fork at its place"),
     ],
 )
 def test_a_submodule_left_behind_by_a_merge_by_hand_is_not_to_commit(env: Env, capsys, how: str) -> None:
@@ -1725,14 +1735,16 @@ def test_a_submodule_left_behind_by_a_merge_by_hand_is_not_to_commit(env: Env, c
     (work / "vendor/lib/theirs.txt").unlink(missing_ok=True)
     [line] = [line for line in message.splitlines() if line.startswith(f"- {LIBRARY} ")]
     gone = how in ("renamed", "renamed, filled at its new place", "removed")
-    assert (DELETE in message) is (gone or how == "a version without its own submodule")
     assert ("moved to vendor/lib" in line) is (how == "renamed")
-    assert (f"git add -f -- {shlex.quote(LIBRARY)}" in line) is not (gone or how == "its own submodule alone")
+    other = gone or how in ("its own submodule alone", "a fork at its place")
+    assert (f"git add -f -- {shlex.quote(LIBRARY)}" in line) is not other
     assert "verify.py" not in message
-    _follow(work, message, IN_THE_WORKTREE)
-    assert git("status", "--porcelain", "--ignore-submodules=none", cwd=work) == ""
-    if how.startswith("renamed"):
-        assert git("log", "-1", "--format=%s", cwd=work / "vendor/lib") == "a version"
+    if gone or how in ("a version without its own submodule", "a fork at its place"):
+        _facts_alone(message)
+        _bring_in_line(env, work)
+    else:
+        _follow(work, message, IN_THE_WORKTREE)
+        assert git("status", "--porcelain", "--ignore-submodules=none", cwd=work) == ""
     assert finish(env, capsys)["status"] == "done"
 
 
@@ -1774,7 +1786,7 @@ def test_a_worktree_of_a_submodule_is_no_folder_left_behind(env: Env, capsys) ->
     library.git("worktree", "add", "-q", "--detach", "../lib-fix", cwd=work / LIBRARY)
     out = finish(env, capsys)
     assert out["status"] == "blocked" and "lib-fix" in out["message"]
-    assert DELETE not in out["message"] and "no longer has" not in out["message"]
+    assert NO_COMMAND not in out["message"] and "no longer has" not in out["message"]
 
 
 def test_the_folder_left_inside_a_submodule_at_its_version_is_named(env: Env, capsys) -> None:
@@ -1785,36 +1797,51 @@ def test_the_folder_left_inside_a_submodule_at_its_version_is_named(env: Env, ca
     git("submodule", "--quiet", "update", "--init", "--recursive", cwd=work)
     out = finish(env, capsys)
     assert f"- {LIBRARY}/dep is the folder of a submodule" in out["message"]
-    _follow(work, out["message"], IN_THE_WORKTREE)
-    assert not (work / LIBRARY / "dep").exists()
+    _facts_alone(out["message"])
+    shutil.rmtree(work / LIBRARY / "dep")
     assert finish(env, capsys)["status"] == "done"
 
 
-@pytest.mark.parametrize("version", ["the same version", "another version"])
-def test_a_merge_filled_in_then_undone_gives_its_repository_back(env: Env, capsys, version: str) -> None:
-    """The base moved the library: git gave its repository to the new place, which goes once it is given back. Without
-    that, git's status fails in the project."""
+def test_a_folder_that_also_holds_files_of_the_project_is_named(env: Env, capsys) -> None:
+    """The base removed the library, and has a file of its own in its folder: what the library left is beside it."""
+    git, work = env.world.git, env.world.work
+    _with_a_library(env)
+    commit_on(env.world.origin, SAMPLE_BASE, {LIBRARY: None, ".gitmodules": None, f"{LIBRARY}/README": "plain\n"})
+    git("fetch", "-q", "--no-recurse-submodules", "origin", cwd=work)
+    # Git refuses to merge over the folder: it is put aside meanwhile, then brought back.
+    (work / LIBRARY).rename(work.parent / "aside")
+    git("merge", "-q", "--no-edit", f"origin/{SAMPLE_BASE}", cwd=work)
+    git("push", "-q", "origin", BRANCH, cwd=work)
+    shutil.copytree(work.parent / "aside", work / LIBRARY, dirs_exist_ok=True)
+    message = finish(env, capsys)["message"]
+    assert f"- {LIBRARY} is the folder of a submodule" in message
+    _facts_alone(message)
+
+
+def test_a_merge_filled_in_then_undone_is_said(env: Env, capsys) -> None:
+    """The base moved the library: git gave its repository to the new place, and its status fails in the project once that
+    one is deleted. Done in the order that the message gives, the next run goes through."""
     library, git, work = _with_a_library(env), env.world.git, env.world.work
-    before, old = git("rev-parse", "HEAD", cwd=work), _library_at(env)
-    if version == "another version":
-        _the_base_changes_the_library(env, library, "renamed")
-    else:
-        moved = git("show", "HEAD:.gitmodules").replace(f"path = {LIBRARY}", "path = vendor/lib") + "\n"
-        files = {LIBRARY: None, ".gitmodules": moved, "vendor/lib": Recorded(str(old))}
-        commit_on(env.world.origin, SAMPLE_BASE, files)
+    before = git("rev-parse", "HEAD", cwd=work)
+    moved = git("show", "HEAD:.gitmodules").replace(f"path = {LIBRARY}", "path = vendor/lib") + "\n"
+    files = {LIBRARY: None, ".gitmodules": moved, "vendor/lib": Recorded(str(_library_at(env)))}
+    commit_on(env.world.origin, SAMPLE_BASE, files)
     git("fetch", "-q", "origin", cwd=work)
     git("merge", "-q", "--no-edit", f"origin/{SAMPLE_BASE}", cwd=work)
     git("submodule", "--quiet", "update", "--init", "--recursive", cwd=work)
     git("reset", "-q", "--hard", before, cwd=work)
-    write_files(work, {f"{LIBRARY}/lib.py": "mine\n"})
     message = finish(env, capsys)["message"]
-    assert f"{DELETE}vendor/lib" in message, message
-    _follow(work, message, IN_THE_WORKTREE)
-    # What the user changed meanwhile is there, and nothing else.
-    assert git("status", "--porcelain", "--ignore-submodules=none", cwd=work) == f'M "{LIBRARY}"'
-    assert (_library_at(env), (work / LIBRARY / "lib.py").read_text()) == (old, "mine\n")
+    _facts_alone(message)
+    lines = message.splitlines()
     for each in (LIBRARY, f"{LIBRARY}/dep"):
-        assert git("rev-parse", "--show-toplevel", cwd=work / each) == str((work / each).resolve())
+        assert [
+            line for line in lines if line.startswith(f"- {each} is no longer the folder that its repository serves")
+        ]
+    assert [line for line in lines if line.startswith("- vendor/lib is the folder of a submodule")]
+    git("submodule", "--quiet", "update", "--init", "--recursive", "--", LIBRARY, cwd=work)
+    shutil.rmtree(work / "vendor")
+    assert git("status", "--porcelain", "--ignore-submodules=none", cwd=work) == ""
+    assert library.git("rev-parse", "--show-toplevel", cwd=work / LIBRARY) == str((work / LIBRARY).resolve())
 
 
 def test_a_submodule_that_comes_back_is_not_said_to_be_gone(env: Env, capsys) -> None:
@@ -1827,7 +1854,7 @@ def test_a_submodule_that_comes_back_is_not_said_to_be_gone(env: Env, capsys) ->
     commit_on(env.world.origin, SAMPLE_BASE, {LIBRARY: Recorded(old)})
     _merged_by_hand(env)
     message = finish(env, capsys)["message"]
-    assert DELETE not in message and "no longer has" not in message, message
+    assert "no longer has" not in message, message
     _follow(work, message, IN_THE_WORKTREE)
     assert git("status", "--porcelain", "--ignore-submodules=none", cwd=work) == ""
 
@@ -1900,7 +1927,8 @@ def test_a_former_folder_whose_new_version_cannot_be_had_is_not_deleted(env: Env
     commit_on(env.world.origin, SAMPLE_BASE, {LIBRARY: None, ".gitmodules": moved, "vendor/lib": Recorded(new)})
     _merged_by_hand(env)
     out = finish(env, capsys)
-    assert out["status"] == "blocked" and DELETE not in out["message"] and new[:10] in out["message"]
+    assert out["status"] == "blocked"
+    _facts_alone(out["message"])
 
 
 def test_a_gitmodules_in_conflict_is_said(env: Env, capsys) -> None:

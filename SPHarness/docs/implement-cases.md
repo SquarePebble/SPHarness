@@ -136,21 +136,22 @@ acts on `blocked` as its own prompt says):
   the commands that merge it here: the finish undid its own merge. Run them, see the
   failure with `verify.py --commit`, fix it, commit and push, then run `next-round`
   and do its action too, for the fix is new code. **A submodule of the project that the
-  base changed** is brought in by hand, with the commands of the message, in their order.
-  No command deletes a folder: the message names the ones that are to go, before the
-  commands or after them. First save all the work that it names, show the user what else
-  would be lost, the files that git ignores there, and delete them on their word. A
-  checkout that stops names the ignored files that the new version tracks: show them,
-  put them aside as the user decides, then run the commands again. When a version cannot
-  be fetched, the message gives no command, but the addresses that were asked: run the
-  finish again once the version can be had. After a conflict, the message says what the
-  base did instead, and gives no command. A folder that plain files replace is moved out
-  of the way before the merge. Once the conflict is solved, bring each folder in line
-  with what you kept, before any `git add -A`, which would record its former version
-  again; deleting or replacing one loses the files that git ignores there too. **A
-  submodule left at its former version**, or in its former folder, by a merge by hand is
-  no file to commit: bring it in line as the message says, or `git add` it only when the
-  task moves it. Then
+  base changed** is brought in by hand, with the commands of the message, in their order,
+  when it gives any.
+  They are given when each one keeps its place, for a new version or a new address. When
+  one moves, goes or is replaced, the message says what happens and gives no command for
+  it: once the work that it names is saved, bring each folder to what the project
+  records. A folder is deleted on the user's word only: show them what would be lost,
+  the files that git ignores there. A checkout that stops names the ignored files that
+  the new version tracks: show them, put them aside as the user decides, then run the
+  commands again. When a version cannot be fetched, the message gives the addresses that
+  were asked, and no command: run the finish again once the version can be had. After a
+  conflict, the message says what the base did, and gives no command. A folder that
+  plain files replace is moved out of the way before the merge. Once the conflict is
+  solved, bring each folder in line with what you kept, before any `git add -A`, which
+  would record its former version again. **A submodule left at its former version**, or
+  in its former folder, by a merge by hand is no file to commit: bring it in line as the
+  message says, or `git add` it only when the task moves it. Then
   ask "Finish the task?" again. A changed base has its own steps, below, and so does a finish with
   nothing to merge.
 - **`question`** — ask the user its `message`, with the `answers` as the
