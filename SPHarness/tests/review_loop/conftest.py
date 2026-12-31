@@ -32,8 +32,8 @@ def _repo(tmp_path: Path, _states: Path) -> Path:
 
 @pytest.fixture
 def mod(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """The script. Its parser, which it makes twice for each command, is made once for all the tests: making it took more
-    than a third of their time."""
+    """The script. Its parser, which it makes twice for each command, is made once for all the tests: a fifth of their
+    time."""
     module = importlib.import_module("review_ledger")
     if not _PARSER:
         _PARSER.append(module.build_parser())
