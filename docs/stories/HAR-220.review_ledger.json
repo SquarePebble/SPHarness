@@ -1782,7 +1782,7 @@
       "reason": "fixed in this pull request, in the commit 1d65a48, by removing its cause: no message deletes the repository of a submodule any more; no issue filed, on the user's word"
     }
   ],
-  "max_review_rounds": 6,
+  "max_review_rounds": 7,
   "extensions": [
     {
       "round": 4,
@@ -1791,6 +1791,10 @@
     {
       "round": 5,
       "note": "orchestrator's answer: B, fix the four but simplify, then one round on the result: no printed deletion, the folder is named with what it holds and the user deletes it — the user's choices of facts over commands (#216 conflicts, #223, D1 here) and their rule in #225; D9 stands, no follow-up issue"
+    },
+    {
+      "round": 6,
+      "note": "the user's answer: A, keep commands for the ordinary case only, facts when a submodule moves, goes or is replaced; then one last round"
     }
   ]
 }
