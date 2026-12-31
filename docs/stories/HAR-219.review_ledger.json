@@ -101,6 +101,22 @@
       "effects": {
         "F-018": "new"
       }
+    },
+    {
+      "n": 5,
+      "head": "6912f12ec99c29b81d1d1905f0ad70faf13028c2",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {}
     }
   ],
   "findings": [
