@@ -65,6 +65,27 @@
         "F-012": "resolved",
         "F-013": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "dba9d751f9d622ceedc6e6b7f297aa57eb3ea78e",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-015": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-014": "resolved"
+      }
     }
   ],
   "findings": [
@@ -84,7 +105,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -117,6 +138,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: the fix already chosen"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-231.story.md:173"
         }
       ],
       "question": {
@@ -142,7 +169,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -175,6 +202,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-231.story.md:172"
         }
       ]
     },
@@ -628,7 +661,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -643,6 +676,46 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/conftest.py:109"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "scripts/tests_time.py:57",
+      "title": "[discuss] `REFERENCE` / `Place.heavy` — unhandled: normal GitHub noise around the new reference",
+      "note": "Decision to take: which GitHub reference to keep. With 128 s, the text shown before each merge says \"The tests have grown heavy\" from a median of 160 s. GitHub's times vary more than that with nearly the same tests: the story's two series give 136, 216 and 218 s, then 124, 128 and 201 s. Over the ten times that the reviewer read (I could not open GitHub to check the four others), half are above 160 s, so the sentence would be wrong about one time in two. Nothing is blocked or lost, but the warning would no longer mean much. Options: (a) keep 128 s, as D10 says to the letter, and accept these false alarms; (b) take the median of all the times at today's weight, about 150 s, which warns from about 190 s: wrong about one time in six on the same ten times, and D10 then says so; (c) keep 128 s and raise the margin of 25 %, which you chose in #197 and which also applies to Docker, where the times are steady (39 to 41 s). Whatever the choice, the sentence is expected for this task and probably the next one or two, since the older, slower tasks still count.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/tests_time.py:102",
+      "reproduces_when": "five tasks in a row whose tests weigh what they weigh today, with GitHub times such as 136, 163, 174, 201 and 128 s: their median, 163 s, passes 128 x 1.25 = 160 s, and the text says that the tests have grown heavy",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
