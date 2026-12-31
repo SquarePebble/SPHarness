@@ -9,7 +9,7 @@ from typing import Any
 
 import task_names  # type: ignore[import-not-found]
 
-from utils import atomic_write  # type: ignore[import-not-found]
+from utils import DuplicateKey, atomic_write, strict_json  # type: ignore[import-not-found]
 
 from . import vcs
 from .changes import _own_changes
@@ -17,19 +17,16 @@ from .decisions import _triaged
 from .findings import SEVERITIES, _choice_to_fix
 from .reconcile import _effects, _reconcile
 from .store import LedgerError, _Ctx, _fail, load, save
-from .verdicts import _CONSOLIDATED_KEYS, _enum, _keys, _pairs, _text, _validate
+from .verdicts import _CONSOLIDATED_KEYS, _enum, _keys, _text, _validate
 
 
 def _stdin_json(ctx: _Ctx) -> Any:
     try:
-        obj = json.loads(ctx.read(), object_pairs_hook=_pairs)
+        return strict_json(ctx.read())
+    except DuplicateKey as exc:
+        _fail("duplicate key", key=exc.key)
     except ValueError as exc:
         raise LedgerError(1, f"not JSON: {exc}") from exc
-    try:
-        json.dumps(obj, ensure_ascii=False).encode("utf-8")
-    except UnicodeEncodeError as exc:  # JSON can escape half of a surrogate pair, which no file can hold
-        raise LedgerError(1, f"a text of the JSON cannot be written in UTF-8: {exc}") from exc
-    return obj
 
 
 def _round_diff(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any]) -> tuple[str, str]:

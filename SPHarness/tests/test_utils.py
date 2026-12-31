@@ -6,6 +6,7 @@ the older tests of the same module.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -153,3 +154,13 @@ def test_git_common_dir_is_none_for_a_missing_dir_or_outside_a_repo(tmp_path) ->
     outside.mkdir()
     (outside / ".git").write_text("not a gitdir pointer\n")
     assert utils.git_common_dir(outside) is None
+
+
+def test_a_script_prints_its_texts_as_they_are(capsys: pytest.CaptureFixture[str]) -> None:
+    """An agent shows them as it reads them. Half of a character, which a file name may hold, still gives a JSON."""
+    import utils  # type: ignore[import-not-found]
+
+    utils.output_json({"title": "Accélérer — déjà"})
+    assert "Accélérer — déjà" in capsys.readouterr().out
+    utils.output_json({"title": "é", "path": "a\udce9"})
+    assert json.loads(capsys.readouterr().out) == {"title": "é", "path": "a\udce9"}

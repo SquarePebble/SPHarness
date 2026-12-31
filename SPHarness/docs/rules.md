@@ -17,6 +17,7 @@ Everything else is read on demand:
 | [implement-cases.md](implement-cases.md) | an implement session offers follow-ups, changes a finding already decided, stops the review on the user's word, or a finish answers `blocked` or `question` |
 | [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, read what blocks an issue, or a setup stops on a blocker |
 | [explaining.md](explaining.md) | the user's free answer to a question is a doubt |
+| [explained-cards.md](explained-cards.md) | you lead a phase or an epic, and write what the user reads to decide: the message before a card, and the card |
 | [epics.md](epics.md) | the task's parent is an epic (`context.py` gives its `epic`) |
 | [create-epic.md](create-epic.md) | an idea or a task is too large for one task, or an epic's documents change |
 | [lead-epic.md](lead-epic.md) | you received `/sph-epic`: you lead an epic |
