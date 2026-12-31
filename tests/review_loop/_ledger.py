@@ -100,6 +100,7 @@ def _build_template(work: Path) -> None:
     _git(repo, "init", "-q", "--template=", "-b", BRANCH)
     _git(repo, "config", "user.name", SAMPLE_IDENTITY[0])
     _git(repo, "config", "user.email", SAMPLE_IDENTITY[1])
+    _git(repo, "config", "core.logAllRefUpdates", "false")
     _commit(repo, "a.py", "one\n")
 
 

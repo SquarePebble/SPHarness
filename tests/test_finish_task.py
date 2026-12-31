@@ -5,9 +5,16 @@ origin, a main checkout on its base, a task worktree on the sample's branch of
 issue 42), once per run for each of its variants and copied for each test
 (``SPHarness/tests/_sample.py``), and the fake GitHub (``SPHarness/tests/_fake_github.py``): ``utils.run`` is
 replaced by a runner that hands ``gh`` to it (a merge is a real merge in the throwaway
-origin), passes ``git`` on, and plays the main checkout's stub scripts in this process. The
+origin), passes ``git`` on, and plays the main checkout's stub scripts in this process. It plays the
+local gate too, which the finish starts by ``processes.run_group``: a green one unless the test says otherwise. The
+worktree starts with the record of a green run, for its first commit. The
 runner refuses any command that would work outside ``tmp_path``. ``claude agents`` is played in the process
 too (``SPHarness/tests/_in_process.py``).
+
+A run of the whole command starts some fifty git commands: here is what only it shows, each status, each refusal of a
+merge or of a removal. A step or a message alone is tested on the function that makes it
+(``SPHarness/tests/test_finish_steps.py``), and what git says of the project's submodules on its readers
+(``SPHarness/tests/test_other_submodules.py``).
 """
 
 from __future__ import annotations
@@ -18,9 +25,11 @@ import json
 import os
 import runpy
 import shlex
+import signal
 import subprocess
 import sys
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -29,31 +38,33 @@ import pytest
 
 from SPHarness.tests._ci_runs import ci_run
 from SPHarness.tests._fake_github import FakeGitHub, FakeIssue
+from SPHarness.tests._library import LIBRARY, MOVED, Library, add_library, add_ways, fill_worktree, library_copy
+from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_NAMES,
     SAMPLE_PRODUCT,
     SAMPLE_SETTINGS,
-    SAMPLE_TESTS,
     HarnessOrigin,
     Sample,
     built_state,
+    commit_on,
     copy_state,
     make_sample,
     make_submodule,
+    read_only_state,
     refs_of,
     state_key,
     write_files,
 )
 from SPHarness.tests.conftest import (
     FakeClaude,
-    harness_missing,
     is_archived,
     write_conversation,
     write_harness_python,
     write_notice,
-    write_settings,
 )
+from SPHarness.tests.test_finish_steps import BACK_TO_THE_OLD, IMPLEM, PLAN, TAKE_THE_NEW
 
 ISSUE = 42
 pytestmark = pytest.mark.usefixtures("machine")
@@ -64,22 +75,16 @@ PR_URL = "https://github.com/acme/sample/pull/7"
 KEYS = {"status", "message", "run", "answers", "failed", "pr", "pr_url", "close_session"}
 
 # What the main checkout's own scripts are replaced by: they record their call. The verify stub stands for the
-# project's after-merge step: two lines and a blank one, nothing (`.gate-silent`), or a failure
-# (`.gate-fails`).
+# project's after-merge step: two lines and a blank one.
 AFTER_MERGE_LINE = "Testmon baseline of main: copied from the worktree (main's tree is the worktree's)."
-FAILED_LINE = "Warning: the testmon baseline of main was not refreshed: the seed did not start (no such interpreter)."
 GATE_STUB = f"""\
 import json, pathlib, sys
 root = pathlib.Path(__file__).resolve().parents[2]
 with open(root / ".gate-calls", "a") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\\n")
-if (root / ".gate-fails").exists():
-    print({FAILED_LINE!r})
-    sys.exit(1)
-if not (root / ".gate-silent").exists():
-    print("a first line")
-    print({AFTER_MERGE_LINE!r})
-    print()
+print("a first line")
+print({AFTER_MERGE_LINE!r})
+print()
 """
 RENDER_STUB = """\
 import json, pathlib, sys
@@ -111,6 +116,7 @@ class World:
     branch: str = BRANCH
     base: str = SAMPLE_BASE
     harness: HarnessOrigin | None = None  # when the world's harness is a submodule
+    library: Library | None = None  # the project's own submodule, when it has one
 
     def git(self, *args: str, cwd: Path | None = None) -> str:
         result = subprocess.run(["git", *args], cwd=str(cwd or self.main), capture_output=True, text=True, check=True)
@@ -151,6 +157,7 @@ def make_world(
     base: str = SAMPLE_BASE,
     settings_text: str | None = None,
     submodule: bool = False,
+    library: bool = False,
 ) -> World:
     """The sample project, its task worktree on ``branch`` cut from ``origin/<base>``: a copy of the world built once
     per run for these arguments.
@@ -160,13 +167,35 @@ def make_world(
     ``.sph/settings.json``; ``settings_text``, when given, is that file's raw
     text. Either is in the sample's one commit, as a file, so the main
     checkout stays clean and on the sample's base. ``submodule``: its
-    ``SPHarness/`` is one, in the main checkout and in the worktree.
+    ``SPHarness/`` is one, in the main checkout and in the worktree. ``library``: the project has a submodule of its own,
+    filled in both, which holds another one (``SPHarness/tests/_library.py``).
     """
-    arguments = (branch, settings, base, settings_text, submodule)
-    state = built_state(
-        f"finish-world-{state_key(*arguments)}", lambda work: _build_world(work, monkeypatch, *arguments)
-    )
-    sample = Sample.at(tmp_path.resolve(), copy_state(state, tmp_path, monkeypatch))
+    state = _world_state(monkeypatch, branch, settings, base, settings_text, submodule, library)
+    if library:
+        library_copy(state, tmp_path, monkeypatch)
+    else:
+        copy_state(state, tmp_path, monkeypatch)
+    return _world_at(tmp_path.resolve(), branch, base, submodule, library)
+
+
+def _world_state(
+    monkeypatch: pytest.MonkeyPatch,
+    branch: str = BRANCH,
+    settings: dict[str, Any] | None = None,
+    base: str = SAMPLE_BASE,
+    settings_text: str | None = None,
+    submodule: bool = False,
+    library: bool = False,
+) -> Path:
+    """The shared state of the world of :func:`make_world` for these arguments."""
+    arguments = (branch, settings, base, settings_text, submodule, library)
+    name = f"finish-world-{state_key(*arguments)}"
+    return built_state(name, lambda work: _build_world(work, monkeypatch, *arguments))
+
+
+def _world_at(root: Path, branch: str, base: str, submodule: bool = False, library: bool = False) -> World:
+    """The world laid out under ``root``."""
+    sample = Sample.at(root, {})
     return World(
         root=sample.root,
         origin=sample.origin,
@@ -175,6 +204,7 @@ def make_world(
         branch=branch,
         base=base,
         harness=HarnessOrigin.at(sample.root) if submodule else None,
+        library=Library(sample.root) if library else None,
     )
 
 
@@ -186,10 +216,11 @@ def _build_world(
     base: str,
     settings_text: str | None,
     submodule: bool,
+    library: bool,
 ) -> None:
     """The world of :func:`make_world`, built under ``root``."""
     files = {
-        ".gitignore": ".testmondata*\n*.log\n.gate-*\n.rendered\n.sph/venv\n",
+        ".gitignore": ".testmondata*\n*.log\n.gate-*\n.rendered\n.sph/venv\n.sph/verify/\n",
         "SPHarness/scripts/verify.py": GATE_STUB,
         "SPHarness/scripts/render_agents.py": RENDER_STUB,
     }
@@ -198,14 +229,10 @@ def _build_world(
             settings_text if settings_text is not None else json.dumps({**SAMPLE_SETTINGS, **(settings or {})})
         )
     sample = make_sample(root, monkeypatch, files=files)
-    world = World(
-        root=sample.root,
-        origin=sample.origin,
-        main=sample.main,
-        work=sample.worktrees / branch,
-        branch=branch,
-        base=base,
-    )
+    world = _world_at(sample.root, branch, base)
+    if library:
+        add_library(sample.root)
+        Library(sample.root).fill(cwd=world.main)
     if submodule:
         make_submodule(sample.root, sample.main)
     if base != SAMPLE_BASE:
@@ -213,11 +240,26 @@ def _build_world(
         world.git("fetch", "-q", "origin")
     write_harness_python(world.main)  # the main checkout's harness environment
     world.git("worktree", "add", "-q", "-b", branch, str(world.work), f"origin/{base}")
+    write_harness_python(world.work)
     if submodule:
         world.git("submodule", "--quiet", "update", "--init", "SPHarness", cwd=world.work)
+    if library:
+        fill_worktree(sample.root)
+        add_ways(sample.root)
     world.commit("feature.txt")
     world.git("push", "-q", "-u", "origin", branch, cwd=world.work)
     (world.work / ".testmondata").write_text("the worktree's baseline")
+    import project_settings  # type: ignore[import-not-found]
+
+    with contextlib.suppress(project_settings.SettingsError):  # a world whose settings are bad has no record
+        passed(world.work, base)
+
+
+def passed(tree: Path, base: str = SAMPLE_BASE) -> None:
+    """The local gate passed ``tree`` as it is."""
+    import gate_record  # type: ignore[import-not-found]
+
+    gate_record.write(tree, gate_record.of_tree(tree), base)
 
 
 # --------------------------------------------------------------------------- #
@@ -245,6 +287,38 @@ ASKED = {
 }
 
 
+@dataclass
+class Gates:
+    """The local gate, in the place of ``processes.run_group``: it passes, unless ``codes`` gives how the next runs end,
+    and leaves its record when it passes and ``records``. ``runs`` holds the tree, the options, the base and the commit
+    of each; ``during`` happens while the next one runs."""
+
+    world: World
+    codes: list[int] = field(default_factory=list)
+    records: bool = True
+    runs: list[tuple[Path, list[str], str, str]] = field(default_factory=list)
+    during: Callable[[], object] | None = None
+
+    def __call__(
+        self, cmd: list[str], *, cwd: str, env: Mapping[str, str], stdout: int, stderr: int, grace: float
+    ) -> subprocess.CompletedProcess[bytes]:
+        tree = Path(cwd)
+        assert tree in (self.world.work, self.world.main) and stdout == stderr != 1
+        assert cmd[:3] == [str(tree / ".sph/venv/bin/python"), str(tree / "SPHarness/scripts/verify.py"), "--commit"]
+        self.runs.append((tree, cmd[3:], env["GITHUB_BASE_REF"], self.world.git("rev-parse", "HEAD", cwd=tree)))
+        during, self.during = self.during, None
+        if during is not None:
+            during()
+        code = self.codes.pop(0) if self.codes else 0
+        said = {0: "[verify] PASS", 1: "[verify] FAIL (check; no test was run)"}.get(
+            code, "[verify] FAIL (lock could not run)"
+        )
+        os.write(stdout, f"[verify] whole output: .sph/verify/commit.log\n{said}\n".encode())
+        if code == 0 and self.records:
+            passed(tree, env["GITHUB_BASE_REF"])
+        return subprocess.CompletedProcess(cmd, code)
+
+
 class Runner:
     """Stands in for ``utils.run``: ``gh`` is the fake GitHub, ``git`` runs for real, and the main checkout's stub scripts
     are played in this process, or run for real too with ``real_scripts``. It refuses any command that would work outside
@@ -257,6 +331,8 @@ class Runner:
         self.real_run = real_run
         self.github = github
         self.fail_git: tuple[str, ...] | None = None  # a git command (its words after -C <dir>) that fails
+        # A git command that is done, and what its caller gets in place of its answer.
+        self.cut_git: tuple[tuple[str, ...], Callable[[], subprocess.CompletedProcess[str]]] | None = None
         self.real_scripts = False
 
     def _inside(self, path: str | os.PathLike[str]) -> bool:
@@ -267,9 +343,15 @@ class Runner:
             where = cmd[2] if cmd[1] == "-C" else (kwargs.get("cwd") or os.getcwd())
             assert self._inside(where), f"git outside the throwaway repository: {cmd}"
             words = tuple(cmd[3:] if cmd[1] == "-C" else cmd[1:])
+            while words[:1] == ("-c",):  # a setting given for this command
+                words = words[2:]
             if self.fail_git is not None and words[: len(self.fail_git)] == self.fail_git:
                 return subprocess.CompletedProcess(cmd, 1, "", "fatal: the remote hung up")
-            return self.real_run(cmd, **kwargs)
+            done = self.real_run(cmd, **kwargs)
+            if self.cut_git is not None and words[: len(self.cut_git[0])] == self.cut_git[0]:
+                (_words, answer), self.cut_git = self.cut_git, None
+                return answer()
+            return done
         if cmd[0] == str(self.world.main / ".sph" / "venv" / "bin" / "python"):
             assert self._inside(cmd[1]), f"a script outside the throwaway repository: {cmd}"
             return self.real_run(cmd, **kwargs) if self.real_scripts else _play(cmd)
@@ -303,6 +385,7 @@ class Env:
     clock: Clock
     wall: dict[str, float]
     module: Any
+    gates: Gates
     # ``claude rm`` is faked: the ids it was given, and its answer per id (``None`` = removed).
     removed: list[str] = field(default_factory=list)
     rm_errors: dict[str, str] = field(default_factory=dict)
@@ -316,6 +399,13 @@ class Env:
 @pytest.fixture
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
     return make_env(make_world(tmp_path, monkeypatch), monkeypatch)
+
+
+@pytest.fixture
+def still_env(monkeypatch: pytest.MonkeyPatch) -> Env:
+    """The same, on the world that the tests of a refusal share: nothing can be written there."""
+    root, _ = read_only_state(_world_state(monkeypatch), monkeypatch)
+    return make_env(_world_at(root, BRANCH, SAMPLE_BASE), monkeypatch)
 
 
 def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
@@ -340,8 +430,22 @@ def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
     monkeypatch.setattr(pr_ready, "_now", clock.now)
     monkeypatch.setattr(pr_ready, "_sleep", clock.sleep)
     monkeypatch.setattr(finish_task, "_now", lambda: wall["t"])
-    env = Env(world=world, gh=github, pr=pr, runner=fake, clock=clock, wall=wall, module=finish_task)
+    gates = Gates(world)
+    monkeypatch.setattr(finish_task.processes, "run_group", gates)
+    env = Env(
+        world=world,
+        gh=github,
+        pr=pr,
+        runner=fake,
+        clock=clock,
+        wall=wall,
+        module=finish_task,
+        gates=gates,
+    )
     env.issue.labels = ["kind:feature", "target:factory"]
+    # A finish runs on a developer's machine, even when CI runs these tests.
+    for name in ("CI", "GITHUB_ACTIONS"):
+        monkeypatch.delenv(name, raising=False)
     # No test removes a real session, and none runs as the session that runs the tests.
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     # The records and the guard's files stay inside the throwaway repository's directory.
@@ -382,6 +486,7 @@ def run_answer(env: Env, capsys: pytest.CaptureFixture[str], out: dict[str, Any]
 
 def assert_untouched(env: Env) -> None:
     """Nothing was merged and nothing was removed."""
+    assert env.removed == []
     assert env.gh.asked("pr", "merge") == []
     assert env.pr["state"] != "MERGED"
     assert env.world.work.is_dir()
@@ -457,7 +562,7 @@ def test_green_pr_is_merged_and_everything_follows(env: Env, capsys) -> None:
 
 def test_ci_that_finishes_during_the_wait_is_merged_in_the_same_run(env: Env, capsys, monkeypatch) -> None:
     """Run from a subdirectory of the worktree, with no ``--work-dir``."""
-    env.gh.answers["pr checks"] = [PENDING, PENDING, GREEN]
+    env.gh.answers["pr checks"] = [PENDING, PENDING, PENDING, GREEN]  # the first one before the local gate is looked at
     monkeypatch.chdir(env.world.work / "docs")
     rc = env.module.main([])
     out = json.loads(capsys.readouterr().out)
@@ -467,127 +572,18 @@ def test_ci_that_finishes_during_the_wait_is_merged_in_the_same_run(env: Env, ca
 
 
 # --------------------------------------------------------------------------- #
-# The baseline of main after the merge
-# --------------------------------------------------------------------------- #
-
-
-def test_a_step_that_prints_nothing_adds_no_line(env: Env, capsys) -> None:
-    """A project with no ``after_merge``: ``verify.py`` prints nothing, and the finish reports nothing."""
-    (env.world.main / ".gate-silent").touch()
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    assert env.world.gate_calls() == [["--after-merge", str(env.world.work)]]
-    assert not [line for line in out["message"].splitlines() if "after-merge" in line or "baseline" in line]
-
-
-def test_a_failed_step_is_a_warning_that_names_the_command(env: Env, capsys) -> None:
-    (env.world.main / ".gate-fails").touch()
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    [warning] = [line for line in out["message"].splitlines() if "after-merge" in line]
-    assert warning.startswith("Warning: ")
-    assert f"python SPHarness/scripts/verify.py --after-merge {env.world.work}" in warning
-    assert FAILED_LINE in warning
-    assert_cleaned(env)
-
-
-def test_without_the_harness_environment_each_step_is_a_warning(env: Env, capsys) -> None:
-    """The render and the after-merge step are skipped, each with the message; the finish goes on."""
-    (env.world.main / ".sph" / "venv" / "bin" / "python").unlink()
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    message = harness_missing(env.world.main)
-    warnings = [line for line in out["message"].splitlines() if message in line]
-    assert len(warnings) == 2 and all(line.startswith("Warning: ") for line in warnings)
-    assert not (env.world.main / ".rendered").exists()
-    assert env.world.gate_calls() == []
-    assert_cleaned(env)
-
-
-def test_a_failed_render_is_a_warning(env: Env, capsys) -> None:
-    script = env.world.main / "SPHarness" / "scripts" / "render_agents.py"
-    script.write_text("import sys\nprint('error: no model policy row', file=sys.stderr)\nsys.exit(1)\n")
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    assert "the agents could not be rendered on main (error: no model policy row)" in out["message"]
-    assert_cleaned(env)
-
-
-# --------------------------------------------------------------------------- #
-# What the merge unblocked, and the release hint
-# --------------------------------------------------------------------------- #
-
-
-@pytest.mark.parametrize(
-    ("files", "hint"),
-    [
-        # The product's tests and docs ship in no release; its code does.
-        ([f"{SAMPLE_TESTS}/test_load.py", "docs/product/glossary.md", f"{SAMPLE_PRODUCT}/core/load.py"], True),
-        (["SPHarness/scripts/x.py", "SPHarness/docs/rules.md"], False),
-    ],
-)
-def test_release_is_suggested_when_product_code_was_merged(env: Env, capsys, files: list[str], hint: bool) -> None:
-    """A merge into the setting base of a path ``targets.Classes`` calls shipped.
-
-    The fake knows no ``gh pr diff``, which GitHub refuses above 20,000 lines.
-    """
-    env.pr["files"] = changed(*files)
-    out = finish(env, capsys)
-    assert ("/sph-release" in out["message"]) is hint
-    assert len(env.gh.asked("api", "--paginate")) == 1
-
-
-def test_release_is_suggested_for_a_product_file_on_the_second_page(env: Env, capsys) -> None:
-    """GitHub gives the list of files page by page."""
-    factory = [f"SPHarness/scripts/{n}.py" for n in range(env.gh.page_size)]
-    env.pr["files"] = changed(*factory, f"{SAMPLE_PRODUCT}/core/load.py")
-    assert "/sph-release" in finish(env, capsys)["message"]
-
-
-@pytest.mark.real_paths
-def test_the_release_is_told_by_the_paths_of_the_main_checkout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
-) -> None:
-    """The worktree, whose own setting differs, is about to go. The main checkout is on another branch,
-    so that the merge does not bring it the worktree's setting."""
-    world = make_world(tmp_path, monkeypatch, settings={"paths": {"shipped": ["lib/"]}})
-    world.git("checkout", "-q", "-b", "elsewhere")
-    write_settings(world.work, {**SAMPLE_SETTINGS, "paths": {"factory": ["lib/"]}})
-    world.git("commit", "-q", "-am", "paths", cwd=world.work)
-    world.git("push", "-q", "origin", world.branch, cwd=world.work)
-    env = make_env(world, monkeypatch)
-    env.pr["files"] = changed("lib/a.py")
-    assert "/sph-release" in finish(env, capsys)["message"]
-
-
-@pytest.mark.real_paths
-def test_a_merge_of_the_harness_is_released_where_the_setting_ships_it(env: Env, capsys) -> None:
-    """The harness's own repository ships the harness: a change of it calls for a release there."""
-    write_settings(env.world.main, {**SAMPLE_SETTINGS, "paths": {"shipped": ["SPHarness/"]}})
-    env.pr["files"] = changed("SPHarness/docs/rules.md")
-    assert "/sph-release" in finish(env, capsys)["message"]
-
-
-@pytest.mark.real_paths
-def test_paths_that_cannot_be_used_suggest_no_release(env: Env, capsys) -> None:
-    """The merge is done by then: no release is suggested, a warning says why."""
-    settings = {key: value for key, value in SAMPLE_SETTINGS.items() if key != "paths"}
-    path = write_settings(env.world.main, settings)
-    env.pr["files"] = changed(f"{SAMPLE_PRODUCT}/a.py")
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    assert "/sph-release" not in out["message"]
-    [warning] = [line for line in out["message"].splitlines() if line.startswith("Warning:")]
-    assert f"{path}: paths is missing" in warning
-    assert not env.world.work.exists()
-
-
-# --------------------------------------------------------------------------- #
 # An open PR that is not ready
 # --------------------------------------------------------------------------- #
 
 
-def test_pending_ci_is_a_wait(env: Env, capsys, monkeypatch) -> None:
+def _assert_session_open(env: Env, claude: FakeClaude, record: Path, out: dict[str, Any]) -> None:
+    """A run that is not done removes no session, lists none for the sweep, and does not close its own."""
+    assert env.removed == [] and record.exists() and out["close_session"] is None
+    assert claude.calls() == []
+
+
+def test_pending_ci_is_a_wait(env: Env, capsys, monkeypatch, fake_claude: FakeClaude) -> None:
+    record = _in_own_session(env, monkeypatch)
     monkeypatch.setattr(env.module, "WAIT_S", 30)
     env.pr["checks"] = PENDING
     out = finish(env, capsys)
@@ -596,41 +592,11 @@ def test_pending_ci_is_a_wait(env: Env, capsys, monkeypatch) -> None:
     assert out["run"] == f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
     assert "1 of 2 check(s) pending: Tests" in out["message"]
     assert_untouched(env)
+    _assert_session_open(env, fake_claude, record, out)
 
 
-def test_a_long_wait_becomes_a_question(env: Env, capsys) -> None:
-    env.pr["checks"] = PENDING
-    statuses = []
-    for minutes in (0, 10, 20, 31, 34, 50, 61):
-        env.wall["t"] = 1_000_000.0 + minutes * 60
-        out = finish(env, capsys, wait=0)
-        statuses.append(out["status"])
-    assert statuses == ["waiting", "waiting", "waiting", "question", "waiting", "waiting", "question"]
-    command = f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
-    assert out["answers"] == [
-        {"answer": "keep waiting", "run": command},
-        {"answer": "stop and leave everything as it is", "run": None},
-        {"answer": "merge anyway", "run": f"{command} --merge-anyway"},
-    ]
-    assert out["message"].endswith("Keep waiting, stop, or merge anyway?")
-    assert_untouched(env)
-
-
-def test_the_wait_starts_again_for_a_new_commit_and_after_a_pause(env: Env, capsys) -> None:
-    env.pr["checks"] = PENDING
-    finish(env, capsys, wait=0)
-    env.wall["t"] += 25 * 60
-    assert finish(env, capsys, wait=0)["status"] == "waiting"
-    # A new commit: its CI has just started.
-    env.world.push_from_elsewhere(BRANCH, "fix.txt")
-    env.wall["t"] += 10 * 60
-    assert finish(env, capsys, wait=0)["status"] == "waiting"
-    # Nobody ran finish-task for two hours: that was not a wait.
-    env.wall["t"] += 120 * 60
-    assert finish(env, capsys, wait=0)["status"] == "waiting"
-
-
-def test_a_failed_check_blocks(env: Env, capsys) -> None:
+def test_a_failed_check_blocks(env: Env, capsys, monkeypatch, fake_claude: FakeClaude) -> None:
+    record = _in_own_session(env, monkeypatch)
     env.pr["checks"] = RED
     out = finish(env, capsys)
     assert out["status"] == "blocked"
@@ -639,6 +605,7 @@ def test_a_failed_check_blocks(env: Env, capsys) -> None:
     assert "no log" not in out["message"]
     assert env.clock.sleeps == []
     assert_untouched(env)
+    _assert_session_open(env, fake_claude, record, out)
 
 
 @pytest.mark.parametrize("conclusion", ["startup_failure", "cancelled"])
@@ -687,6 +654,712 @@ def test_what_merge_anyway_cannot_get_past(env: Env, capsys, blocker: str) -> No
     assert out["status"] == "blocked"
     assert f"- {blocker}:" in out["message"]
     assert_untouched(env)
+
+
+# --------------------------------------------------------------------------- #
+# The local gate, on what will land
+# --------------------------------------------------------------------------- #
+
+STORY = "docs/stories/SMP-9.story.md"
+
+
+def _state_of(env: Env) -> tuple[str, str, str]:
+    """What a run that merges nothing leaves as it was: the worktree's commit, its files, the branch on GitHub."""
+    git, work = env.world.git, env.world.work
+    return git("rev-parse", "HEAD", cwd=work), git("status", "--porcelain", cwd=work), env.world.branch_head()
+
+
+def _brought(out: dict[str, Any]) -> list[str]:
+    return [line for line in out["message"].splitlines() if line.startswith("Brought from")]
+
+
+def test_a_moved_base_is_merged_and_checked_before_the_merge(env: Env, capsys) -> None:
+    """The gate runs on the branch that holds the base; the merge of the base is pushed before CI is read on it."""
+    world, head = env.world, env.world.branch_head()
+    theirs = world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    pushed_first = []
+    env.gates.during = lambda: pushed_first.append(world.branch_head() != head)
+    out = finish(env, capsys)
+    assert out["status"] == "done", out
+    [(tree, options, base, commit)] = env.gates.runs
+    assert (tree, options, base, pushed_first) == (world.work, [], SAMPLE_BASE, [False])
+    assert world.git("rev-parse", f"{commit}^1", f"{commit}^2").split() == [head, theirs]
+    [merged] = env.gh.asked("pr", "merge")
+    assert merged[merged.index("--match-head-commit") + 1] == commit and "--admin" not in merged
+    # The checks were read again once GitHub had that commit.
+    assert [cmd[4] for cmd in env.gh.asked("run", "list")] == [head, commit]
+    [line] = _brought(out)
+    assert "theirs.txt" in line and commit[:10] in line and "[verify] PASS" in line
+    assert out["message"].splitlines()[1] == line  # it opens the report
+    assert_cleaned(env)
+
+
+def test_a_content_already_passed_runs_no_gate(env: Env, capsys) -> None:
+    write_files(env.world.work, {STORY: "# A story\n"})
+    env.world.git("add", "-A", cwd=env.world.work)
+    env.world.git("commit", "-q", "-m", "the ledger", cwd=env.world.work)
+    env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
+    head = env.world.branch_head()
+    out = finish(env, capsys)
+    assert out["status"] == "done" and env.gates.runs == []
+    assert env.gh.asked("pr", "merge")[0][6] == head
+
+
+def test_a_content_not_passed_yet_runs_the_gate(env: Env, capsys) -> None:
+    """Of a commit pushed from elsewhere, which the worktree takes first."""
+    head = env.world.push_from_elsewhere(BRANCH, "fix.txt")
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert env.gates.runs == [(env.world.work, [], SAMPLE_BASE, head)]
+    assert _brought(out) == [] and "[verify] PASS" in out["message"].splitlines()[1]
+
+
+def test_a_base_moved_by_neutral_paths_changes_nothing(env: Env, capsys) -> None:
+    head = env.world.branch_head()
+    env.world.push_from_elsewhere(SAMPLE_BASE, "README.md")
+    _elsewhere(env).push_from_elsewhere({STORY: "# A story\n"})
+    out = finish(env, capsys)
+    assert out["status"] == "done" and env.gates.runs == []
+    assert env.gh.asked("pr", "merge")[0][6] == head
+    assert "Warning" not in out["message"]
+
+
+@pytest.mark.parametrize("submodule", [False, True], ids=["directory", "submodule"])
+def test_a_red_gate_pushes_nothing_and_undoes_the_merge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, submodule: bool
+) -> None:
+    """Of the submodule too, when the base had moved it. The user's "merge anyway" then goes through."""
+    env = make_env(make_world(tmp_path, monkeypatch, submodule=submodule), monkeypatch)
+    inside = []
+    if submodule:
+        new = _harness(env).version({"base.py": "base\n"})
+        _harness(env).recorded_elsewhere(new)
+        old = _inside(env, env.world.work)
+        env.gates.during = lambda: inside.append(_inside(env, env.world.work))
+    else:
+        env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    before = _state_of(env)
+    env.gates.codes = [1]
+    out = finish(env, capsys)
+    assert (out["status"], out["failed"]) == ("blocked", [])
+    assert len(env.gates.runs) == 1 and env.gates.runs[0][3] != before[0]
+    assert _state_of(env) == before
+    for said in (
+        "[verify] FAIL (check; no test was run)",
+        str(env.world.work / ".sph/verify/commit.log"),
+        f"git merge origin/{SAMPLE_BASE}",
+        "python SPHarness/scripts/verify.py --commit",
+        '"merge anyway"',
+    ):
+        assert said in out["message"], said
+    if submodule:
+        assert inside == [new] and _inside(env, env.world.work) == old
+        assert UPDATE in out["message"]
+    assert_untouched(env)
+    assert finish(env, capsys, "--merge-anyway")["status"] == "done"
+    assert len(env.gates.runs) == 1
+
+
+def test_a_red_gate_without_a_moved_base_blocks_too(env: Env, capsys) -> None:
+    env.world.push_from_elsewhere(BRANCH, "fix.txt")
+    env.gates.codes = [1]
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and "git merge" not in out["message"]
+    assert_untouched(env)
+
+
+@pytest.mark.parametrize("case", ["could not run", "killed", "no record", "no environment", "stopped"])
+def test_a_gate_that_gives_no_answer_is_an_error(env: Env, capsys, case: str) -> None:
+    import processes  # type: ignore[import-not-found]
+
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    before = _state_of(env)
+    if case in ("could not run", "killed"):
+        env.gates.codes = [2 if case == "could not run" else -9]
+    elif case == "no record":
+        env.gates.records = False
+    elif case == "no environment":
+        (env.world.work / ".sph/venv/bin/python").unlink()
+    else:
+
+        def stop() -> None:
+            raise processes.Stopped(15)
+
+        env.gates.during = stop
+    out = finish(env, capsys)
+    assert out["status"] == "error"
+    assert "Nothing was merged or pushed." in out["message"]
+    assert ("SIGTERM" in out["message"]) is (case == "stopped")
+    assert _state_of(env) == before
+    assert_untouched(env)
+
+
+# A ``verify.py`` whose part does not end when it is asked to: it ends itself once it has killed it, after the limit of a
+# part, here 0.5 second. The signal is blocked, so that the system keeps it until it is waited for.
+_SLOW_TO_STOP = """
+import pathlib, signal, time
+signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGTERM])
+signal.alarm(60)
+pathlib.Path("there").touch()
+signal.sigwait([signal.SIGTERM])
+time.sleep(1.5)
+print("[verify] stopped by SIGTERM")
+"""
+_STOPPED_GATE = """
+import pathlib, sys
+sys.path.insert(0, sys.argv[1])
+import finish_task, processes
+processes.GRACE = 0.5
+try:
+    finish_task._run_gate(pathlib.Path.cwd(), "main")
+except processes.Stopped as stopped:
+    print(stopped)
+"""
+
+
+def test_a_finish_that_is_stopped_lets_the_gate_kill_its_part(tmp_path: Path) -> None:
+    """Killed first, the gate would leave its part, in a session of its own, at work in the worktree."""
+    write_files(tmp_path, {"SPHarness/scripts/verify.py": _SLOW_TO_STOP})
+    write_harness_python(tmp_path)
+    command = [sys.executable, "-c", _STOPPED_GATE, str(HARNESS_SCRIPTS)]
+    run = subprocess.Popen(command, cwd=tmp_path, stdout=subprocess.PIPE, text=True)
+    while not (tmp_path / "there").exists():
+        assert run.poll() is None
+        time.sleep(0.02)
+    run.send_signal(signal.SIGTERM)
+    assert run.communicate(timeout=30)[0] == "SIGTERM\n"
+    assert (tmp_path / ".sph/verify/finish.log").read_text(encoding="utf-8") == "[verify] stopped by SIGTERM\n"
+
+
+def test_a_base_that_moves_during_ci_starts_over(env: Env, capsys, monkeypatch) -> None:
+    """As often as it does; the report names what came each time, and how many times."""
+    import pr_ready  # type: ignore[import-not-found]
+
+    names = ["second.txt", "third.txt"]
+    env.world.push_from_elsewhere(SAMPLE_BASE, "first.txt")
+    env.pr["checks"] = PENDING
+
+    def sleep(seconds: float) -> None:
+        env.clock.sleep(seconds)
+        if names:
+            env.world.push_from_elsewhere(SAMPLE_BASE, names.pop(0))
+        env.pr["checks"] = GREEN
+
+    monkeypatch.setattr(pr_ready, "_sleep", sleep)
+    for _ in range(2):
+        out = finish(env, capsys)
+        assert out["status"] == "waiting" and "starts over" in out["message"]
+        assert out["run"] == f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
+        env.pr["checks"] = PENDING
+    out = finish(env, capsys)
+    assert out["status"] == "done", out
+    assert [name for line in _brought(out) for name in ("first", "second", "third") if name in line] == [
+        *("first", "second", "third")
+    ]
+    assert "3 times" in out["message"]
+    assert len(env.gates.runs) == 3 and len(env.gh.asked("pr", "merge")) == 1
+    assert "Warning" not in out["message"]
+
+
+def test_a_red_ci_on_the_pushed_merge_says_what_was_pushed(env: Env, capsys) -> None:
+    """The branch holds a commit that nobody here made by hand: the user is told, though nothing is merged."""
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    env.gh.answers["pr checks"] = [GREEN, RED]
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and [each["name"] for each in out["failed"]] == ["Tests"]
+    [line] = _brought(out)
+    assert "theirs.txt" in line and env.world.branch_head()[:10] in line
+    assert env.gh.asked("pr", "merge") == [] and env.world.work.is_dir()
+
+
+def test_a_branch_that_moves_while_the_gate_runs_starts_over(env: Env, capsys) -> None:
+    """The push of the merge is refused: it is undone, and the next run takes the new commit."""
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    before = env.world.git("rev-parse", "HEAD", cwd=env.world.work)
+    env.gates.during = lambda: env.world.push_from_elsewhere(BRANCH, "fix.txt")
+    out = finish(env, capsys)
+    assert out["status"] == "waiting" and _state_of(env)[:2] == (before, "")
+    assert env.gh.asked("pr", "merge") == []
+    out = finish(env, capsys)
+    assert out["status"] == "done" and len(_brought(out)) == 1
+    assert (env.world.main / "fix.txt").is_file() and (env.world.main / "theirs.txt").is_file()
+
+
+@pytest.mark.parametrize("failing", ["fetch", "push"])
+def test_a_base_that_cannot_be_fetched_nor_the_merge_pushed_is_an_error(env: Env, capsys, failing: str) -> None:
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    before = _state_of(env)
+    env.runner.fail_git = (failing,)
+    out = finish(env, capsys)
+    assert out["status"] == "error" and "the remote hung up" in out["message"]
+    assert "Nothing was merged or pushed." in out["message"]
+    assert _state_of(env) == before
+
+
+def test_a_pushed_merge_that_github_does_not_show_yet_is_waited_for(env: Env, capsys) -> None:
+    """By the run that pushed it, then by the next one: it is no local work."""
+    head = env.world.branch_head()
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    env.pr["headRefOid"] = head
+    for _ in range(2):
+        out = finish(env, capsys)
+        assert out["status"] == "waiting" and "does not show" in out["message"]
+        assert env.clock.sleeps
+        env.clock.sleeps.clear()
+    del env.pr["headRefOid"]
+    out = finish(env, capsys)
+    assert out["status"] == "done" and len(env.gates.runs) == 1 and len(_brought(out)) == 1
+
+
+def test_the_report_names_every_commit_that_was_brought(env: Env, capsys) -> None:
+    """However many, the neutral ones too: the merge brings them."""
+    names = [*(f"theirs-{number}.txt" for number in range(12)), "README.md"]
+    for name in names:
+        env.world.push_from_elsewhere(SAMPLE_BASE, name)
+    out = finish(env, capsys)
+    [line] = _brought(out)
+    assert [name for name in names if f" {name}" not in line] == []
+
+
+def test_a_second_finish_in_the_same_worktree_touches_nothing(env: Env, capsys) -> None:
+    """Started while the first one is in its gate, whose merge it would undo."""
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    seen: list[Any] = []
+
+    def second() -> None:
+        before = _state_of(env)
+        seen.append((finish(env, capsys), _state_of(env) == before))
+
+    env.gates.during = second
+    out = finish(env, capsys)
+    [(other, untouched)] = seen
+    assert other["status"] == "error" and "another finish" in other["message"] and untouched
+    assert "No merge of the base was pushed" in other["message"]
+    assert out["status"] == "done" and len(_brought(out)) == 1
+
+
+def test_a_second_finish_says_that_the_first_one_pushed(env: Env, capsys) -> None:
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    env.pr["checks"] = PENDING
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
+    pushed = env.world.branch_head()
+    env.world.push_from_elsewhere(SAMPLE_BASE, "again.txt")
+    seen: list[dict[str, Any]] = []
+    env.gates.during = lambda: seen.append(finish(env, capsys))
+    finish(env, capsys, wait=0)
+    assert seen[0]["status"] == "error" and pushed[:10] in seen[0]["message"]
+
+
+def test_a_red_gate_is_said_though_its_merge_cannot_be_undone(env: Env, capsys) -> None:
+    """The gate rewrote a file that the base had changed too: nothing of it is dropped, and the user is told which."""
+    source = f"{SAMPLE_PRODUCT}/__init__.py"
+    _elsewhere(env).push_from_elsewhere({source: "theirs\n"})
+    before, path = _state_of(env), env.world.work / source
+    env.gates.during = lambda: path.write_text("formatted\n")
+    env.gates.codes = [1, 1]
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and "[verify] FAIL (check; no test was run)" in out["message"]
+    assert "could not be undone" in out["message"] and source in out["message"]
+    assert "was undone" not in out["message"] and path.read_text() == "formatted\n"
+    out = finish(env, capsys)
+    assert out["status"] == "error" and source in out["message"]
+    # Once the user dropped it, the next run undoes the merge.
+    env.world.git("checkout", "-q", "--", source, cwd=env.world.work)
+    assert finish(env, capsys)["status"] == "blocked"
+    assert _state_of(env) == before
+
+
+def test_a_merge_is_undone_though_the_base_records_a_commit_of_no_branch(sub_env: Env, capsys) -> None:
+    """The harness's branch was squashed and deleted after the base took a commit of it: that is no work of the
+    worktree's."""
+    harness = _harness(sub_env)
+    pinned = harness.version({"a.py": "a\n"}, branch="side")
+    harness.recorded_elsewhere(pinned)
+    harness.drop("side")
+    before, old = _state_of(sub_env), _inside(sub_env, sub_env.world.work)
+    sub_env.gates.codes = [1]
+    out = finish(sub_env, capsys)
+    assert out["status"] == "blocked", out
+    assert _state_of(sub_env) == before and _inside(sub_env, sub_env.world.work) == old
+
+
+def test_a_gate_with_no_record_in_a_shell_that_says_ci_names_the_cause(env: Env, capsys, monkeypatch) -> None:
+    env.world.push_from_elsewhere(BRANCH, "fix.txt")
+    env.gates.records = False
+    assert "GITHUB_ACTIONS" not in finish(env, capsys)["message"]
+    monkeypatch.setenv("CI", "1")
+    out = finish(env, capsys)
+    assert out["status"] == "error" and "CI or GITHUB_ACTIONS" in out["message"] and "unset" in out["message"]
+
+
+# --------------------------------------------------------------------------- #
+# The project's own submodules: their readers are tested in test_other_submodules.py, the messages in test_finish_steps.py
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def lib_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
+    """The project has a library, a submodule that holds another one."""
+    return make_env(make_world(tmp_path, monkeypatch, library=True), monkeypatch)
+
+
+def _library(env: Env) -> Library:
+    assert env.world.library is not None
+    return env.world.library
+
+
+def _follow(tree: Path, message: str, start: str) -> None:
+    """Run in ``tree`` the commands that the message gives after ``start``."""
+    assert "rm -rf" not in message
+    commands = message.partition(start)[2].splitlines()[0].partition(", then ")[0].partition(" && GITHUB_BASE_REF=")[0]
+    done = subprocess.run(["bash", "-ec", commands], cwd=tree, check=False, capture_output=True, text=True)
+    assert commands and done.returncode == 0, f"{commands}\n{done.stderr}"
+
+
+def test_a_base_that_changes_a_submodule_of_the_project_stops_the_finish(lib_env: Env, capsys) -> None:
+    """Before it touches anything, however often it is run. The commands of the message do the merge by hand, and the next
+    run goes through."""
+    env, library = lib_env, _library(lib_env)
+    way = library.base_takes("another version of its own submodule")
+    before, files = _state_of(env), library.files()
+    for _ in range(2):
+        out = finish(env, capsys)
+        assert (out["status"], out["failed"], env.gates.runs) == ("blocked", [], [])
+        assert "Work to save" not in out["message"] and LIBRARY in out["message"].splitlines()[0]
+        assert _state_of(env) == before and library.files() == files
+    assert_untouched(env)
+    _follow(env.world.work, out["message"], "In the implement session: ")
+    assert {name: (env.world.work / name).read_text() for name in way.holds} == way.holds
+    assert library.status() == ""
+    passed(env.world.work)
+    env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
+    out = finish(env, capsys)
+    assert out["status"] == "done" and env.gates.runs == [], out
+
+
+def test_a_worktree_behind_a_pr_that_changes_a_submodule_is_not_touched(lib_env: Env, capsys) -> None:
+    """The PR's own commit, pushed from another computer."""
+    env, library = lib_env, _library(lib_env)
+    commit_on(env.world.origin, BRANCH, {LIBRARY: None, ".gitmodules": None, "theirs.txt": "theirs\n"})
+    before, files = env.world.git("rev-parse", "HEAD", cwd=env.world.work), library.files()
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and f"git merge --ff-only origin/{BRANCH}" in out["message"]
+    assert env.world.git("rev-parse", "HEAD", cwd=env.world.work) == before and library.files() == files
+
+
+def test_a_submodule_that_the_base_leaves_alone_stays_as_it_is(lib_env: Env, capsys) -> None:
+    """The merge of the base and its undoing do not reach it, nor what the gate writes there."""
+    env, library = lib_env, _library(lib_env)
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    before, files = _state_of(env), library.files()
+    report = library.inside / "report.log"
+    env.gates.during, env.gates.codes = lambda: report.write_text("a report\n"), [1]
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and "rm -rf" not in out["message"]
+    assert _state_of(env) == before
+    assert library.files() == {**files, f"{LIBRARY}/report.log": b"a report\n"}
+    assert finish(env, capsys)["status"] == "done"
+
+
+@pytest.mark.parametrize("seen_by", ["the finish", "GitHub"])
+def test_a_conflict_says_what_the_base_did_to_the_submodules(lib_env: Env, capsys, seen_by: str) -> None:
+    """The facts, and no command: the merge does not exist yet, and who solves the conflict decides what it holds."""
+    env, library = lib_env, _library(lib_env)
+    way = library.base_takes("renamed")
+    commit_on(env.world.origin, SAMPLE_BASE, {"feature.txt": "theirs\n"})
+    if seen_by == "GitHub":
+        env.pr.update(mergeable="CONFLICTING", mergeStateStatus="DIRTY")
+    before, files = _state_of(env), library.files()
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and "- conflict:" in out["message"]
+    new = env.world.git("rev-parse", f"{way.commit}:{MOVED}", cwd=env.world.origin)
+    [line] = [line for line in out["message"].splitlines() if line.startswith("  - ")]
+    assert LIBRARY in line and f"moved to {MOVED}" in line and new[:10] in line
+    assert "rm -rf" not in out["message"] and "submodule update" not in out["message"]
+    assert _state_of(env) == before and library.files() == files
+
+
+@pytest.mark.parametrize("hidden", [False, True], ids=["seen by git", "hidden by a setting"])
+def test_a_submodule_left_behind_by_a_merge_by_hand_is_not_to_commit(lib_env: Env, capsys, hidden: bool) -> None:
+    """The base changed it, and the merge did not touch its folder: a commit would undo the base's update. A setting may
+    hide it from git's status, and then no gate runs on it either."""
+    env, library = lib_env, _library(lib_env)
+    if hidden:
+        env.world.git("config", f"submodule.{LIBRARY}.ignore", "all")
+    library.base_takes("another version")
+    library.merge(push=True)
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and env.gates.runs == [], out["message"]
+    [line] = [line for line in out["message"].splitlines() if line.startswith(f"- {LIBRARY} ")]
+    assert f"git add -f -- {shlex.quote(LIBRARY)}" in line and "verify.py" not in out["message"]
+    _follow(env.world.work, out["message"], "run in the worktree: ")
+    assert library.status() == ""
+    assert finish(env, capsys)["status"] == "done"
+
+
+def test_a_main_checkout_whose_submodule_is_left_behind_gets_the_commands(lib_env: Env, capsys) -> None:
+    """A commit that slipped in moves a submodule, and the main checkout keeps the former version: it is no file to
+    commit, and a gate there would check the wrong content."""
+    env, library = lib_env, _library(lib_env)
+    env.gh.during("pr merge", lambda: library.base_takes("another version"))
+    out = finish(env, capsys)
+    assert out["status"] == "done" and env.world.main not in [tree for tree, *_ in env.gates.runs]
+    [line] = [line for line in out["message"].splitlines() if line.startswith("Warning:")]
+    assert LIBRARY in line and "not committed" not in line and "that the new version tracks" in line
+    _follow(env.world.main, line, "up to date: ")
+    assert library.status(env.world.main) == ""
+
+
+def test_a_gate_with_no_record_names_the_submodule_that_holds_files(sub_env: Env) -> None:
+    """Git is told to ignore them, and nothing else says why no record is left."""
+    sub_env.world.git("config", "submodule.SPHarness.ignore", "dirty")
+    write_files(sub_env.world.work, {"SPHarness/built.txt": "built\n"})
+    task = sub_env.module.resolve_task(str(sub_env.world.work))
+    assert "SPHarness" in sub_env.module._why_no_record(task)
+
+
+# --------------------------------------------------------------------------- #
+# A push, or a merge, that is cut
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("cut", ["an error", "a stop"])
+def test_a_merge_that_reached_github_is_told_though_its_push_was_cut(env: Env, capsys, cut: str) -> None:
+    """GitHub took the commit, and the finish did not hear it: the report names what was brought all the same."""
+    import processes  # type: ignore[import-not-found]
+
+    def answer() -> subprocess.CompletedProcess[str]:
+        if cut == "a stop":
+            raise processes.Stopped(15)
+        return subprocess.CompletedProcess(["git", "push"], 1, "", "fatal: the remote hung up")
+
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    env.runner.cut_git = (("push", "origin"), answer)
+    out = finish(env, capsys)
+    if cut == "a stop":
+        assert out["status"] == "error" and "Nothing was merged or pushed" not in out["message"]
+        assert env.world.branch_head()[:10] in out["message"]
+        out = finish(env, capsys)
+    assert out["status"] == "done", out
+    [line] = _brought(out)
+    assert "theirs.txt" in line and "[verify] PASS" in line and len(env.gates.runs) == 1
+
+
+def test_a_push_that_nobody_can_tell_the_end_of_is_said_so(env: Env, capsys) -> None:
+    """The network drops while git pushes, and is still down just after: neither "pushed" nor "nothing was pushed" is
+    known. The next run reads it."""
+
+    def answer() -> subprocess.CompletedProcess[str]:
+        env.runner.fail_git = ("ls-remote",)
+        return subprocess.CompletedProcess(["git", "push"], 1, "", "fatal: the remote hung up")
+
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    env.runner.cut_git = (("push", "origin"), answer)
+    for _ in range(2):
+        out = finish(env, capsys)
+        assert out["status"] == "error" and "could not be read" in out["message"]
+        assert "Nothing was merged or pushed" not in out["message"] and "The PR is not merged." in out["message"]
+    env.runner.fail_git = None
+    out = finish(env, capsys)
+    assert out["status"] == "done" and len(_brought(out)) == 1 and len(env.gates.runs) == 1
+
+
+def test_a_merge_refused_because_the_base_moved_starts_over(env: Env, capsys) -> None:
+    env.gh.refuse = {"pr merge"}
+    _slips_in(env, "theirs.txt")
+    out = finish(env, capsys)
+    assert out["status"] == "waiting" and "starts over" in out["message"]
+    env.gh.refuse = set()
+    out = finish(env, capsys)
+    assert out["status"] == "done" and len(_brought(out)) == 1
+
+
+def _elsewhere(env: Env) -> Sample:
+    return Sample(root=env.world.root, origin=env.world.origin, main=env.world.main, env=dict(os.environ))
+
+
+def _slips_in(env: Env, name: str = "slipped.txt") -> None:
+    """Someone pushes ``name`` to the base right before GitHub makes the merge."""
+    env.gh.during("pr merge", lambda: env.world.push_from_elsewhere(SAMPLE_BASE, name))
+
+
+@pytest.mark.parametrize("later", [False, True], ids=["same run", "later run"])
+@pytest.mark.parametrize("code", [0, 1, 2])
+def test_a_commit_that_slipped_in_is_told_and_checked(env: Env, capsys, monkeypatch, code: int, later: bool) -> None:
+    """The gate runs in the main checkout, once updated, with the task's change set: since the base before the merge."""
+    _in_own_session(env, monkeypatch)
+    env.gates.codes = [code]
+    # On the base, a gate that passed may leave no record, as beside files that git is told to ignore.
+    env.gates.records = False
+    if later:
+        env.gh.merge_queue = True
+        assert finish(env, capsys, wait=0)["status"] == "waiting"
+        env.world.push_from_elsewhere(SAMPLE_BASE, "slipped.txt")
+        env.gh.merge(PR)
+    else:
+        _slips_in(env)
+    out = finish(env, capsys)
+    assert out["status"] == "done", out
+    merge = refs_of(env.world.origin)[SAMPLE_BASE]
+    before = env.world.git("rev-parse", f"{merge}^1")
+    assert env.gates.runs == [(env.world.main, ["--branch", BRANCH], before, merge)]
+    line = out["message"].splitlines()[1]
+    assert "slipped.txt" in line
+    assert line.startswith("Warning:") is (code != 0)
+    assert (f"GITHUB_BASE_REF={before} python SPHarness/scripts/verify.py --commit --branch {BRANCH}" in line) is (
+        code != 0
+    )
+    assert (out["close_session"] is None) is (code != 0)
+    assert_cleaned(env)
+
+
+def test_a_neutral_commit_that_slipped_in_is_not_told(env: Env, capsys) -> None:
+    _slips_in(env, "README.md")
+    out = finish(env, capsys)
+    assert out["status"] == "done" and env.gates.runs == []
+    assert "README.md" not in out["message"]
+
+
+@pytest.mark.parametrize("why", ["another branch", "local files"])
+def test_a_commit_that_slipped_in_is_a_warning_where_the_gate_cannot_run(env: Env, capsys, why: str) -> None:
+    """The main checkout is on another branch, or holds files that are not the base's: the report gives the command."""
+    if why == "another branch":
+        env.world.git("checkout", "-q", "-b", "elsewhere")
+    else:
+        write_files(env.world.main, {"mine.txt": "half written\n"})
+    _slips_in(env)
+    out = finish(env, capsys)
+    assert out["status"] == "done" and env.gates.runs == []
+    line = out["message"].splitlines()[1]
+    assert line.startswith("Warning:") and "slipped.txt" in line and "verify.py --commit --branch" in line
+    assert ("mine.txt" in line) is (why == "local files")
+
+
+def test_a_queue_that_merges_during_the_run_that_follows_it_is_checked(env: Env, capsys, monkeypatch) -> None:
+    """That run listed the pull request as open, with no merge commit."""
+    import pr_ready  # type: ignore[import-not-found]
+
+    env.gh.merge_queue = True
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
+    env.world.push_from_elsewhere(SAMPLE_BASE, "slipped.txt")
+
+    def sleep(seconds: float) -> None:
+        env.clock.sleep(seconds)
+        if env.pr["state"] == "OPEN":
+            env.gh.merge(PR)
+
+    monkeypatch.setattr(pr_ready, "_sleep", sleep)
+    out = finish(env, capsys)
+    assert out["status"] == "done" and [tree for tree, *_ in env.gates.runs] == [env.world.main]
+    assert "slipped.txt" in out["message"].splitlines()[1] and "Warning" not in out["message"]
+
+
+def test_a_second_pr_of_the_same_worktree_takes_nothing_from_the_first(env: Env, capsys) -> None:
+    """The user kept the worktree after the first merge, and goes on there."""
+    env.world.push_from_elsewhere(SAMPLE_BASE, "first.txt")
+    env.gh.merge_queue = True
+    assert finish(env, capsys, wait=0)["status"] == "waiting"
+    env.world.push_from_elsewhere(SAMPLE_BASE, "slipped-first.txt")
+    env.gh.merge(PR)
+    write_files(env.world.work, {"notes.txt": "more\n"})
+    out = finish(env, capsys, "--keep-worktree")
+    assert out["status"] == "done" and "slipped-first.txt" in out["message"]
+
+    env.gh.merge_queue = False
+    env.world.commit("notes.txt")
+    env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
+    second = env.gh.add_pr(BRANCH, PR + 1, checks=GREEN, files=[])
+    _slips_in(env, "slipped-second.txt")
+    out = finish(env, capsys)
+    assert (out["status"], out["pr"], second["state"]) == ("done", PR + 1, "MERGED"), out
+    told = "\n".join(out["message"].splitlines()[1:4])
+    assert "slipped-second.txt" in told and " first.txt" not in out["message"]
+
+
+def test_the_gate_on_the_base_is_not_run_again_by_a_rerun(env: Env, capsys) -> None:
+    _slips_in(env)
+    env.runner.fail_git = ("push", "origin", "--delete")
+    assert finish(env, capsys)["status"] == "error"
+    env.runner.fail_git = None
+    out = finish(env, capsys)
+    assert out["status"] == "done" and len(env.gates.runs) == 1
+    assert "slipped.txt" in out["message"].splitlines()[1]
+
+
+def test_a_pr_merged_by_hand_is_cleaned_up_with_no_check(env: Env, capsys) -> None:
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    env.gh.merge(PR)
+    out = finish(env, capsys)
+    assert out["status"] == "done" and env.gates.runs == []
+
+
+def test_a_conflict_with_the_base_is_undone(env: Env, capsys) -> None:
+    """GitHub has not computed it yet."""
+    _elsewhere(env).push_from_elsewhere({"feature.txt": "theirs\n"})
+    before = _state_of(env)
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and env.gates.runs == []
+    assert "feature.txt" in out["message"]
+    assert f"- conflict: merge origin/{SAMPLE_BASE} into the branch in the implement session, and push" in (
+        out["message"].splitlines()
+    )
+    assert _state_of(env) == before
+    assert not Path(env.world.git("rev-parse", "--absolute-git-dir", cwd=env.world.work), "MERGE_HEAD").exists()
+    assert_untouched(env)
+
+
+@pytest.mark.parametrize("queued", [False, True], ids=["merged at once", "queued"])
+def test_merge_anyway_goes_past_the_local_gate(env: Env, capsys, queued: bool) -> None:
+    """Neither the base brought in, nor a gate, before the merge or after it, also when a later run sees it made."""
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    head = env.world.branch_head()
+    env.gh.merge_queue = queued
+    out = finish(env, capsys, "--merge-anyway", wait=0)
+    if queued:
+        assert out["status"] == "waiting"
+        env.gh.merge(PR)
+        out = finish(env, capsys)
+    assert out["status"] == "done" and env.gates.runs == []
+    assert env.gh.asked("pr", "merge")[0][6] == head
+    [line] = [line for line in out["message"].splitlines() if line.startswith("Merged")]
+    assert "without the local gate" in line and "on the user's word" in line and head[:10] in line
+
+
+def _killed_in_its_gate(env: Env) -> None:
+    """A finish that ends with its merge of the base in the worktree, as a ``SIGKILL`` leaves it."""
+    real, calls = env.module._undo_merge, []
+
+    def undo(task: Any) -> Any:
+        calls.append(1)
+        if len(calls) > 1:
+            raise SystemExit(137)
+        return real(task)
+
+    env.gates.codes = [1]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(env.module, "_undo_merge", undo)
+        with pytest.raises(SystemExit):
+            env.module.main(["--work-dir", str(env.world.work)])
+
+
+@pytest.mark.parametrize("on_top", ["nothing", "a commit"])
+def test_a_merge_left_by_a_killed_run_is_undone(env: Env, capsys, on_top: str) -> None:
+    """The next run undoes it before anything is read; with a commit of the user's on top of it, it is local work."""
+    env.world.push_from_elsewhere(SAMPLE_BASE, "theirs.txt")
+    before = _state_of(env)
+    _killed_in_its_gate(env)
+    left = env.world.git("rev-parse", "HEAD", cwd=env.world.work)
+    assert left != before[0]
+    if on_top == "a commit":
+        mine = env.world.commit("mine.txt")
+        for _ in range(2):
+            out = finish(env, capsys)
+            assert out["status"] == "blocked" and "- unpushed:" in out["message"]
+            assert env.world.git("rev-parse", "HEAD", cwd=env.world.work) == mine
+        return
+    env.gh.refuse = {"pr list"}
+    assert finish(env, capsys)["status"] == "error"
+    assert _state_of(env) == before
 
 
 # --------------------------------------------------------------------------- #
@@ -850,8 +1523,9 @@ def test_a_merge_refused_for_a_new_commit_waits_for_its_ci(env: Env, capsys) -> 
 # --------------------------------------------------------------------------- #
 
 
-def test_local_work_after_the_merge_is_a_question(env: Env, capsys) -> None:
+def test_local_work_after_the_merge_is_a_question(env: Env, capsys, monkeypatch, fake_claude: FakeClaude) -> None:
     """Asked; its yes, ``--discard-local-work``, cleans up, with no merge and no reading of the checks."""
+    record = _in_own_session(env, monkeypatch)
     env.gh.merge(PR)
     (env.world.work / "notes.txt").write_text("not committed\n")
     out = finish(env, capsys)
@@ -863,6 +1537,7 @@ def test_local_work_after_the_merge_is_a_question(env: Env, capsys) -> None:
     ]
     assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
     assert env.world.gate_calls() == []
+    _assert_session_open(env, fake_claude, record, out)
 
     assert finish(env, capsys, "--discard-local-work")["status"] == "done"
     assert_cleaned(env)
@@ -886,6 +1561,7 @@ def test_keep_worktree_does_everything_else(env: Env, capsys) -> None:
     (env.world.work / "notes.txt").write_text("not committed\n")
     out = finish(env, capsys, "--keep-worktree")
     assert out["status"] == "done"
+    assert out["close_session"] is None and "stays listed" not in out["message"]  # run from no session of the task
     assert (env.world.work / "notes.txt").is_file()
     assert BRANCH not in env.world.origin_heads()
     assert (env.world.main / ".rendered").exists()
@@ -1019,7 +1695,7 @@ def test_a_question_right_after_the_merge_says_that_it_is_made(env: Env, capsys)
     assert out["status"] == "question"
     assert env.gh.asked("pr", "merge")[0][-1] == "--admin" and env.clock.sleeps == []
     made, question = out["message"].splitlines()
-    assert made == f"Merged without green checks, on the user's word: head {head[:10]}."
+    assert made.startswith("Merged without green checks") and made.endswith(f"on the user's word: head {head[:10]}.")
     assert question.startswith(f"PR #{PR} is merged.") and "elsewhere.txt" in question
 
 
@@ -1151,7 +1827,8 @@ def test_a_merged_base_does_not_hide_the_merged_pr(env: Env, capsys) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_an_unreadable_pr_list_is_not_taken_for_no_pr(env: Env, capsys) -> None:
+def test_an_unreadable_pr_list_is_not_taken_for_no_pr(still_env: Env, capsys) -> None:
+    env = still_env
     env.gh.refuse = {"pr list"}
     out = finish(env, capsys)
     assert out["status"] == "error"
@@ -1159,14 +1836,17 @@ def test_an_unreadable_pr_list_is_not_taken_for_no_pr(env: Env, capsys) -> None:
     assert_untouched(env)
 
 
-def test_an_unreadable_pr_is_an_error(env: Env, capsys) -> None:
+def test_an_unreadable_pr_is_an_error(env: Env, capsys, monkeypatch, fake_claude: FakeClaude) -> None:
+    record = _in_own_session(env, monkeypatch)
     env.gh.refuse = {"pr view"}
     out = finish(env, capsys, "--merge-anyway")
     assert out["status"] == "error"
     assert_untouched(env)
+    _assert_session_open(env, fake_claude, record, out)
 
 
-def test_the_main_checkout_is_refused(env: Env, capsys) -> None:
+def test_the_main_checkout_is_refused(still_env: Env, capsys) -> None:
+    env = still_env
     out = finish(env, capsys, work_dir=env.world.main)
     assert out["status"] == "error"
     assert "is the main checkout" in out["message"]
@@ -1183,17 +1863,18 @@ def test_a_worktree_that_is_not_on_a_task_branch_is_refused(env: Env, capsys) ->
     assert other.is_dir() and env.gh.calls == []
 
 
-def test_a_directory_that_is_no_work_tree_is_refused(env: Env, capsys, tmp_path: Path) -> None:
-    out = finish(env, capsys, work_dir=tmp_path / "nowhere")
+def test_a_directory_that_is_no_work_tree_is_refused(still_env: Env, capsys, tmp_path: Path) -> None:
+    out = finish(still_env, capsys, work_dir=tmp_path / "nowhere")
     assert out["status"] == "error"
-    assert env.gh.calls == []
+    assert still_env.gh.calls == []
 
 
-def test_bad_arguments_are_an_error_object(env: Env, capsys) -> None:
-    rc = env.module.main(["--merged-pr", "nobody"])
+def test_bad_arguments_are_an_error_object(capsys) -> None:
+    import finish_task  # type: ignore[import-not-found]
+
+    rc = finish_task.main(["--merged-pr", "nobody"])
     out = json.loads(capsys.readouterr().out)
     assert rc == 2 and out["status"] == "error" and set(out) == KEYS
-    assert env.gh.calls == []
 
 
 def test_a_clean_up_step_that_fails_stops_there_and_a_rerun_completes(env: Env, capsys) -> None:
@@ -1224,7 +1905,9 @@ def test_a_branch_that_ends_with_the_tasks_name_is_not_its_branch(env: Env, caps
     assert_cleaned(env)
 
 
-def test_an_unexpected_exception_is_an_error_object(env: Env, capsys, monkeypatch) -> None:
+def test_an_unexpected_exception_is_an_error_object(still_env: Env, capsys, monkeypatch) -> None:
+    env = still_env
+
     def boom(*_a: object) -> None:
         raise RuntimeError("boom")
 
@@ -1235,12 +1918,8 @@ def test_an_unexpected_exception_is_an_error_object(env: Env, capsys, monkeypatc
 
 
 # --------------------------------------------------------------------------- #
-# The sessions the pipeline started are removed when the task is done
+# The task's sessions: each step apart is in test_finish_steps.py
 # --------------------------------------------------------------------------- #
-
-STAYS_LISTED = "stays listed"
-PLAN = {"phase": "create-plan", "id": "aaaa1111", "session_id": "aaaa1111-full", "title": "SMP_42 sph-plan a b"}
-IMPLEM = {"phase": "implement-task", "id": "bbbb2222", "session_id": "bbbb2222-full", "title": "SMP_42 sph-implem a b"}
 
 
 def _record_sessions(env: Env, *entries: dict[str, Any]) -> Path:
@@ -1252,177 +1931,11 @@ def _record_sessions(env: Env, *entries: dict[str, Any]) -> Path:
     return path
 
 
-def _ready_for(env: Env, path_name: str) -> tuple[str, ...]:
-    if path_name == "merge":
-        return ()
-    env.gh.merge(PR)
-    return ("--keep-worktree",)
-
-
-@pytest.mark.parametrize("path_name", ["merge", "keep-worktree"])
-def test_done_removes_the_task_sessions(env: Env, capsys, path_name: str) -> None:
-    """Every recorded session is removed, named in ``done`` and ``message``; the record is deleted, with the files of
-    its runs."""
-    from launchers import sessions  # type: ignore[import-not-found]
-
-    record = _record_sessions(env, PLAN, IMPLEM)
-    runs = sessions.runs_dir(record)
-    runs.mkdir()
-    (runs / "run-1.jsonl").write_text("{}\n", encoding="utf-8")  # the events of a phase run as a process
-    out = finish(env, capsys, *_ready_for(env, path_name))
-    assert out["status"] == "done"
-    assert not runs.exists()
-    assert env.removed == ["aaaa1111", "bbbb2222"]
-    for line in ("Session removed: SMP_42 sph-plan a b.", "Session removed: SMP_42 sph-implem a b."):
-        assert line in out["message"].splitlines()
-    assert not record.exists()
-    assert out["close_session"] is None
-    # Run from no recorded session: no "stays listed" line, a kept worktree included.
-    assert STAYS_LISTED not in out["message"]
-
-
-@pytest.mark.parametrize("path_name", ["merge", "keep-worktree"])
-def test_done_archives_the_conversations_of_the_worktree(env: Env, capsys, monkeypatch, path_name: str) -> None:
-    """Every one started in it or beneath it, recorded or not, the own session's included: the desktop app lists each
-    until it is marked. They are kept as they are, and a sibling task's are left alone."""
-    _in_own_session(env, monkeypatch)
-    work = env.world.work
-    ours = [
-        write_conversation(work, "aaaa1111-full", {"archived": False, "at": "x", "by": "cli"}),
-        write_conversation(work, "bbbb2222-full"),
-        write_conversation(work, "a-run"),
-        write_conversation(work, "opened-by-hand"),
-        write_conversation(work / ".trial" / "repo", "beneath"),
-    ]
-    other = work.with_name(f"{work.name}0")
-    other.mkdir()
-    sibling = write_conversation(other, "sibling")
-    before = [path.read_bytes() for path in ours]
-    out = finish(env, capsys, *_ready_for(env, path_name))
-    assert out["status"] == "done"
-    assert [path.stem for path in ours if not is_archived(path)] == []
-    assert [path.read_bytes() for path in ours] == before
-    assert not is_archived(sibling)
-    [line] = [line for line in out["message"].splitlines() if "claude --resume" in line]
-    assert line.startswith("5 conversations")
-
-
-def test_a_conversation_that_cannot_be_archived_is_a_warning(env: Env, capsys, monkeypatch) -> None:
-    """The finish is done all the same, and its session stays open on the warning."""
-    _in_own_session(env, monkeypatch)
-    write_conversation(env.world.work, "unknown", "not json")
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    [warning] = [line for line in out["message"].splitlines() if line.startswith("Warning:")]
-    assert "unknown" in warning
-    assert out["close_session"] is None
-    assert_cleaned(env)
-
-
-def test_an_old_conversation_that_cannot_be_archived_does_not_keep_the_session(env: Env, capsys, monkeypatch) -> None:
-    """One of a worktree removed long ago: the sweep meets it at every finish."""
-    _in_own_session(env, monkeypatch)
-    write_conversation(env.world.work.with_name("SMP_7"), "unknown", "not json")
-    out = finish(env, capsys)
-    assert any("unknown" in line for line in out["message"].splitlines())
-    assert out["close_session"] == "claude rm bbbb2222"
-
-
-@pytest.mark.parametrize("state", ["waiting", "question", "blocked", "error"])
-def test_an_unfinished_run_removes_no_session(
-    env: Env, capsys, monkeypatch, fake_claude: FakeClaude, state: str
-) -> None:
-    """It does not close the session it runs in either, and lists no session for the sweep."""
-    record = _record_sessions(env, PLAN, IMPLEM)
+def _in_own_session(env: Env, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The task's sessions are recorded, and the finish runs in the implement session; the record."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bbbb2222-full")
-    if state == "waiting":
-        env.pr["checks"] = PENDING
-    elif state == "question":
-        env.gh.merge(PR)
-        (env.world.work / "notes.txt").write_text("not committed\n")
-    elif state == "blocked":
-        env.pr["checks"] = RED
-    else:
-        env.gh.refuse = {"pr view"}
-    out = finish(env, capsys)
-    assert out["status"] == state
-    assert env.removed == []
-    assert record.exists()
-    assert out["close_session"] is None
-    assert fake_claude.calls() == []
+    return _record_sessions(env, PLAN, IMPLEM)
 
-
-def test_a_failed_removal_is_a_warning(env: Env, capsys) -> None:
-    record = _record_sessions(env, PLAN, IMPLEM)
-    env.rm_errors["aaaa1111"] = "claude was not found"
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    warning = (
-        "Warning: the session SMP_42 sph-plan a b could not be removed (claude was not found); "
-        "remove it with claude rm aaaa1111."
-    )
-    assert warning in out["message"].splitlines()
-    assert "Session removed: SMP_42 sph-implem a b." in out["message"].splitlines()
-    assert not record.exists()
-
-
-def test_a_record_that_cannot_be_deleted_is_a_warning(env: Env, capsys, monkeypatch) -> None:
-    record = _record_sessions(env, PLAN)
-    real_unlink = Path.unlink
-
-    def unlink(self: Path, *a: Any, **k: Any) -> None:
-        if self == record:
-            raise PermissionError(13, "Permission denied")
-        real_unlink(self, *a, **k)
-
-    monkeypatch.setattr(Path, "unlink", unlink)
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    assert any(
-        line.startswith(f"Warning: the session record {record} could not be deleted")
-        for line in out["message"].splitlines()
-    )
-
-
-def test_an_unusable_record_is_kept_with_a_warning(env: Env, capsys) -> None:
-    """A record that cannot be used is not deleted, and ``done`` says how to find its sessions."""
-    content = "{truncated"
-    record = _record_sessions(env, PLAN)
-    record.write_text(content, encoding="utf-8")
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    assert env.removed == []
-    assert record.read_text(encoding="utf-8") == content
-    warning = next(
-        line for line in out["message"].splitlines() if line.startswith(f"Warning: the session record {record}")
-    )
-    assert "claude agents" in warning and "claude rm <id>" in warning
-    assert out["close_session"] is None
-
-
-def test_the_sessions_are_removed_in_parallel(env: Env, capsys, monkeypatch) -> None:
-    """The removals run at the same time, so a slow ``claude rm`` does not add up per session."""
-    import threading
-
-    _record_sessions(env, PLAN, IMPLEM)
-    barrier = threading.Barrier(2, timeout=5)
-
-    def remove_session(session: str, timeout: int = 0) -> str | None:
-        barrier.wait()  # raises BrokenBarrierError when the calls run one after another
-        env.removed.append(session)
-        return None
-
-    monkeypatch.setattr(env.module.claude_cli, "remove_session", remove_session)
-    out = finish(env, capsys)
-    assert sorted(env.removed) == ["aaaa1111", "bbbb2222"]
-    # The lines keep the order of the record.
-    lines = [line for line in out["message"].splitlines() if line.startswith("Session removed")]
-    assert lines == ["Session removed: SMP_42 sph-plan a b.", "Session removed: SMP_42 sph-implem a b."]
-
-
-# --------------------------------------------------------------------------- #
-# A finish that is done sweeps the sessions whose worktree is gone
-# --------------------------------------------------------------------------- #
 
 BY_HAND = "dddd4444"
 
@@ -1433,115 +1946,10 @@ def _listed_by_hand(env: Env, fake_claude: FakeClaude) -> None:
     fake_claude.agents([entry])
 
 
-def test_a_kept_worktree_keeps_its_sessions(env: Env, capsys, fake_claude: FakeClaude) -> None:
-    """With ``--keep-worktree`` the sweep runs and removes nothing of this task."""
-    _listed_by_hand(env, fake_claude)
-    out = finish(env, capsys, *_ready_for(env, "keep-worktree"))
-    assert out["status"] == "done"
-    assert env.removed == []
-    assert ["agents", "--json", "--all"] in fake_claude.calls()
-
-
-def test_the_finish_forgets_the_guard_states(env: Env, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The guard state of every recorded session is deleted, the own session's included."""
-    from launchers import sessions  # type: ignore[import-not-found]
-
-    directory = _record_sessions(env, PLAN, IMPLEM).parent
-    for entry in (PLAN, IMPLEM):
-        sessions.write_guard_state(directory, entry["id"], "connected")
-        assert sessions.write_cleared_session(directory, entry["id"], f"{entry['id']}-cleared")
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bbbb2222-full")
-    out = finish(env, capsys)
-    assert out["close_session"] == "claude rm bbbb2222"
-    assert sessions.read_guard_state(directory, "aaaa1111") is None
-    assert sessions.read_guard_state(directory, "bbbb2222") is None
-    assert list((directory / "guard").iterdir()) == []
-
-
-def test_a_sweep_that_cannot_list_does_not_fail_the_finish(env: Env, fake_claude: FakeClaude, capsys) -> None:
-    """The finish is ``done`` all the same; the listing is a ``warning:`` on stderr."""
-    _record_sessions(env, PLAN)
-    fake_claude.agents("{not json")
-    rc = env.module.main(["--work-dir", str(env.world.work)])
-    captured = capsys.readouterr()
-    out = json.loads(captured.out)
-    assert rc == 0 and out["status"] == "done"
-    assert set(out) == KEYS
-    assert "Session removed: SMP_42 sph-plan a b." in out["message"].splitlines()
-    assert not any("worktree is gone" in line for line in out["message"].splitlines())
-    assert "warning: the running sessions could not be read (its output is not JSON)" in captured.err
-
-
-def test_a_cleared_session_is_still_the_own_one(env: Env, capsys, monkeypatch) -> None:
-    """Run from a session whose id changed with /clear, the finish keeps it, for ``close_session``."""
-    _record_sessions(env, PLAN, IMPLEM)
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "8106c72e-de71-482b-b6ff-f23244229314")
-    monkeypatch.setenv("CLAUDE_JOB_DIR", "/Users/x/.claude/jobs/bbbb2222")
-    out = finish(env, capsys)
-    assert env.removed == ["aaaa1111"]
-    assert out["close_session"] == "claude rm bbbb2222"
-
-
-# --------------------------------------------------------------------------- #
-# A clean finish closes its session; one with something to act on leaves it open
-# --------------------------------------------------------------------------- #
-
-
-def _in_own_session(env: Env, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """The task's sessions are recorded, and the finish runs in the implement session; the record."""
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bbbb2222-full")
-    return _record_sessions(env, PLAN, IMPLEM)
-
-
-def _archived_session(env: Env, *, over: bool) -> None:
-    """The notice of an archived session of task 43; its phase can be started again unless it is ``over``."""
-    from launchers import sessions  # type: ignore[import-not-found]
-
-    notice = write_notice(env.world.main, 43, id="eeee5555")
-    if not over:
-        Path(notice["worktree"]).mkdir()
-        entry = {"phase": notice["phase"], "id": notice["id"], "session_id": None, "title": notice["title"]}
-        assert sessions.save(sessions.record_path(env.world.main, 43), {"short_name": "a b", "sessions": [entry]})
-
-
-@pytest.mark.parametrize("readable", [True, False])
-def test_what_the_report_names_next_does_not_keep_the_session(env: Env, capsys, monkeypatch, readable: bool) -> None:
-    """The unblocked issues, read or not, the release and a notice without a command are no reason to stay; issues
-    that cannot be read stop nothing."""
-    _in_own_session(env, monkeypatch)
-    _archived_session(env, over=True)
-    env.pr["files"] = changed(f"{SAMPLE_PRODUCT}/core/load.py")
-    env.issue.title = "This task"
-    env.gh.add(50, title="The next task", labels=["kind:feature", "target:factory"], blocked_by=[ISSUE])
-    if not readable:
-        env.gh.refuse = {"bulk"}
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    if readable:
-        assert "| #50 | The next task |" in out["message"]
-        assert "/sph-setup-task --issue <N>" in out["message"]
-    else:
-        assert "What this merge unblocked could not be read" in out["message"]
-    assert "/sph-release" in out["message"]
-    assert any("(eeee5555) was archived on" in line for line in out["message"].splitlines())
-    assert out["close_session"] == "claude rm bbbb2222"
-
-
-def test_a_warning_keeps_the_session(env: Env, capsys, monkeypatch) -> None:
-    """A warning of the report is something to act on."""
-    _in_own_session(env, monkeypatch)
-    env.rm_errors["aaaa1111"] = "claude was not found"
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    assert any(line.startswith("Warning:") for line in out["message"].splitlines())
-    assert out["close_session"] is None
-    assert STAYS_LISTED not in out["message"]
-
-
 def test_a_warning_of_the_sweep_keeps_the_session(
     env: Env, capsys, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The verdict is taken after the sweep."""
+    """A warning of the report is something to act on, and the verdict is taken after the sweep."""
     _in_own_session(env, monkeypatch)
     _listed_by_hand(env, fake_claude)
     env.rm_errors[BY_HAND] = "claude was not found"
@@ -1550,35 +1958,38 @@ def test_a_warning_of_the_sweep_keeps_the_session(
     assert out["close_session"] is None
 
 
-def test_a_notice_with_a_command_does_not_keep_the_session(env: Env, capsys, monkeypatch) -> None:
-    """The next setup, hand-off or finish prints it again: it does not go with the session."""
+def test_what_the_report_names_next_does_not_keep_the_session(env: Env, capsys, monkeypatch) -> None:
+    """The unblocked issues, the release and the notice of an archived session are no reason to stay."""
     _in_own_session(env, monkeypatch)
-    _archived_session(env, over=False)
+    write_notice(env.world.main, 43, id="eeee5555")
+    env.pr["files"] = changed(f"{SAMPLE_PRODUCT}/core/load.py")
+    env.issue.title = "This task"
+    env.gh.add(50, title="The next task", labels=["kind:feature", "target:factory"], blocked_by=[ISSUE])
     out = finish(env, capsys)
     assert out["status"] == "done"
-    assert "SPHarness/scripts/next_step.py --next-cmd implement-task" in out["message"]
+    assert "| #50 | The next task |" in out["message"]
+    assert "/sph-setup-task --issue <N>" in out["message"]
+    assert "/sph-release" in out["message"]
+    assert any("(eeee5555) was archived on" in line for line in out["message"].splitlines())
     assert out["close_session"] == "claude rm bbbb2222"
 
 
-def test_a_worktree_that_the_settings_no_longer_give_closes_its_session_all_the_same(
-    env: Env, capsys, monkeypatch
+def test_a_kept_worktree_keeps_the_session_of_the_run(
+    env: Env, capsys, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The directory of the worktrees changed while the task ran: the script would take its session for no session of
-    the task, once the record is deleted."""
-    write_files(env.world.main, {"SPHarness/scripts/close_session.py": ""})
-    _in_own_session(env, monkeypatch)
-    monkeypatch.setattr(env.module.sweep, "_worktrees_dirs", lambda main_dir: {"/elsewhere"})
-    out = finish(env, capsys)
-    assert out["status"] == "done" and out["close_session"] == "claude rm bbbb2222"
-
-
-def test_a_finished_session_is_closed_by_the_script_that_checks_it(env: Env, capsys, monkeypatch) -> None:
-    """The main checkout's, by its whole path: the session's shell is in no directory of the project any more."""
-    write_files(env.world.main, {"SPHarness/scripts/close_session.py": ""})
-    _in_own_session(env, monkeypatch)
-    out = finish(env, capsys)
-    script = env.world.main.resolve() / "SPHarness" / "scripts" / "close_session.py"
-    assert out["close_session"] == f"python {script} --issue 42 bbbb2222"
+    """The others of the record are removed, and the record deleted; the sweep runs, and leaves the one started by hand
+    in that worktree. The report says how to remove its own."""
+    record = _in_own_session(env, monkeypatch)
+    _listed_by_hand(env, fake_claude)
+    conversation = write_conversation(env.world.work, "opened-by-hand")
+    env.gh.merge(PR)
+    out = finish(env, capsys, "--keep-worktree")
+    assert out["status"] == "done", out
+    assert is_archived(conversation)  # by the finish itself: the sweep archives those of a worktree that is gone
+    assert env.removed == ["aaaa1111"] and ["agents", "--json", "--all"] in fake_claude.calls()
+    assert env.world.work.is_dir() and not record.exists()
+    assert out["close_session"] is None
+    assert "stays listed" in out["message"] and "claude rm bbbb2222" in out["message"].rsplit("\n\n", 1)[1]
 
 
 # --------------------------------------------------------------------------- #
@@ -1681,9 +2092,11 @@ def test_the_sessions_go_before_the_worktree_and_the_record_after_it(
     record = _zz_record(env)
     ghost = {"id": "cccc3333", "kind": "background", "name": "ZZ_7 sph-plan by hand", "cwd": str(env.world.work)}
     fake_claude.agents([ghost])
+    conversation = write_conversation(env.world.work, "opened-by-hand")
     order = _watch(env, monkeypatch, record)
     out = finish(env, capsys)
     assert out["status"] == "done", out
+    assert is_archived(conversation)
     assert order.events == ["rm aaaa1111", "worktree (record kept)", "record deleted", "rm cccc3333"]
     assert order.after_removal == []
     assert "Session removed: ZZ_7 sph-plan a b." in out["message"].splitlines()
@@ -1691,7 +2104,7 @@ def test_the_sessions_go_before_the_worktree_and_the_record_after_it(
     swept = "Removed a session whose worktree is gone: ZZ_7 sph-plan by hand (cccc3333)."
     assert swept in out["message"].splitlines()
     assert "Session removed: ZZ_7 sph-implem a b." not in out["message"]
-    assert STAYS_LISTED not in out["message"]
+    assert "stays listed" not in out["message"]
     assert out["close_session"] == "claude rm bbbb2222"
     assert not record.exists()
     assert not env.world.work.exists()
@@ -1724,20 +2137,6 @@ def test_a_failed_worktree_removal_keeps_the_record_for_the_rerun(
     assert not record.exists()
 
 
-def test_keep_worktree_removes_the_sessions_and_deletes_the_record(env: Env, capsys, monkeypatch) -> None:
-    record = _in_own_session(env, monkeypatch)
-    env.gh.merge(PR)
-    out = finish(env, capsys, "--keep-worktree")
-    assert out["status"] == "done", out
-    assert env.removed == ["aaaa1111"]
-    assert env.world.work.is_dir()
-    assert not record.exists()
-    # A kept worktree keeps the session, and the report says how to remove it.
-    assert out["close_session"] is None
-    assert "claude rm bbbb2222" in out["message"].rsplit("\n\n", 1)[1]
-    assert STAYS_LISTED in out["message"]
-
-
 @pytest.mark.real_task_names
 def test_bad_settings_stop_the_finish_before_anything(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
     """Status ``error``, every key and ``error``/``detail``, exit 2, nothing on stderr, nothing touched."""
@@ -1755,33 +2154,6 @@ def test_bad_settings_stop_the_finish_before_anything(tmp_path: Path, monkeypatc
     assert captured.err == ""
     assert env.gh.calls == []
     assert_untouched(env)
-
-
-def test_a_session_added_meanwhile_stays_in_the_kept_record(env: Env, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The record is trimmed under its lock from its current content, not from the copy read first."""
-    import cleanup_worktree  # type: ignore[import-not-found]
-    from launchers import sessions  # type: ignore[import-not-found]
-
-    record = _in_own_session(env, monkeypatch)
-    late = {
-        "phase": "implement-task",
-        "id": "dddd4444",
-        "session_id": "dddd4444-full",
-        "title": "SMP_42 sph-implem late",
-    }
-    remove_session = env.module.claude_cli.remove_session
-
-    def remove_and_hand_off(session: str, timeout: int = 0) -> str | None:
-        with sessions.locked(record):
-            current = sessions.load(record)
-            current["sessions"].append(late)
-            sessions.save(record, current)
-        return remove_session(session, timeout)
-
-    monkeypatch.setattr(env.module.claude_cli, "remove_session", remove_and_hand_off)
-    monkeypatch.setattr(cleanup_worktree, "remove_worktree", lambda work_dir: "refusing to remove it: no proof")
-    assert finish(env, capsys)["status"] == "error"
-    assert [entry["id"] for entry in sessions.read(record)[0]["sessions"]] == ["bbbb2222", "dddd4444"]
 
 
 # --------------------------------------------------------------------------- #
@@ -1804,18 +2176,12 @@ def _label(env: Env, *bases: str) -> None:
     env.gh.labels = [*env.issue.labels]
 
 
-def test_a_labelled_issue_is_not_edited(env: Env, capsys) -> None:
-    env.issue.labels.append("base:trunk")
-    env.gh.labels.append("base:trunk")
-    finish(env, capsys)
-    assert env.gh.asked("issue", "edit") == [] and env.gh.asked("label") == []
-
-
 def test_a_merge_into_another_branch_closes_the_issue(integration_env: Env, capsys) -> None:
     """Merged by hand into a base that is not the task's. The main checkout on the base is left with the warning;
     ``base:trunk`` replaced; the issue closed."""
     env = integration_env
     _label(env, "trunk")
+    env.pr["files"] = changed(f"{SAMPLE_PRODUCT}/core/load.py")
     env.gh.merge(PR)
     main_head = env.world.git("rev-parse", "HEAD")
     out = finish(env, capsys)
@@ -1832,7 +2198,8 @@ def test_a_merge_into_another_branch_closes_the_issue(integration_env: Env, caps
     ]
     assert env.issue.state == "CLOSED"
     assert "Issue #42 closed: merged into integration." in out["message"]
-    assert "/sph-release" not in out["message"]
+    # A release ships the setting's base: the files are not even asked.
+    assert "/sph-release" not in out["message"] and env.gh.asked("api", "--paginate") == []
     assert_cleaned(env)
 
 
@@ -1846,14 +2213,6 @@ def test_a_merge_into_another_branch_fast_forwards_a_checkout_on_it(integration_
         "rev-parse", "refs/heads/integration", cwd=env.world.origin
     )
     assert (env.world.main / "feature.txt").is_file()
-
-
-def test_an_issue_already_closed_is_not_closed_again(integration_env: Env, capsys) -> None:
-    """The default branch is not read for it."""
-    integration_env.issue.state = "CLOSED"
-    finish(integration_env, capsys)
-    assert integration_env.gh.asked("issue", "close") == []
-    assert integration_env.gh.asked("repo", "view") == []
 
 
 def test_a_pr_retargeted_during_the_wait_follows_its_new_base(integration_env: Env, capsys) -> None:
@@ -1875,81 +2234,13 @@ def test_an_unreadable_merged_base_is_a_wait(integration_env: Env, capsys, answe
     env = integration_env
     if answer == "merged-meanwhile":
         env.gh.during("pr merge", lambda: env.gh.merge(PR))
-    env.gh.refuse = {"pr view:state,baseRefName"}
+    env.gh.refuse = {"pr view:state,baseRefName,mergeCommit"}
     assert finish(env, capsys)["status"] == "waiting"
     env.gh.refuse = set()
     assert_merge_asked(env)
     assert finish(env, capsys)["status"] == "done"
     assert env.issue.state == "CLOSED"
     assert len(env.gh.asked("pr", "merge")) == 1
-
-
-def test_the_release_is_suggested_only_for_the_setting_base(integration_env: Env, capsys) -> None:
-    """No hint, and no list of files asked, for a merge into another base."""
-    integration_env.pr["files"] = changed(f"{SAMPLE_PRODUCT}/core/load.py")
-    out = finish(integration_env, capsys)
-    assert "/sph-release" not in out["message"]
-    assert integration_env.gh.asked("api", "--paginate") == []
-
-
-def test_another_default_branch_closes_a_merge_into_main(env: Env, capsys) -> None:
-    """The default branch is read from GitHub, not taken for the setting."""
-    env.gh.default_branch = "develop"
-    out = finish(env, capsys)
-    assert env.issue.state == "CLOSED"
-    assert "Issue #42 closed: merged into trunk." in out["message"]
-
-
-@pytest.mark.parametrize(
-    ("refused", "command"),
-    [
-        ("issue view", "gh issue edit 42 --add-label base:integration"),
-        ("label list", "gh label create base:integration"),
-        ("repo view", "gh issue close 42 --comment"),
-        ("issue close", "gh issue close 42 --comment"),
-    ],
-)
-def test_a_failed_label_or_close_is_a_warning(integration_env: Env, capsys, refused: str, command: str) -> None:
-    """Each failure is a ``Warning:`` line that names the command to run by hand; the clean-up goes on."""
-    env = integration_env
-    if refused == "label list":
-        # The label is made only where the PR, merged by hand, went to another base than the task's.
-        _label(env)
-        env.gh.merge(PR)
-    # The issue is read before the merge too, for the task's base.
-    env.gh.during("pr merge" if refused == "issue view" else "pr list", lambda: env.gh.refuse.add(refused))
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    warnings = [line for line in out["message"].splitlines() if line.startswith("Warning:")]
-    assert any(command in line for line in warnings), warnings
-    assert_cleaned(env)
-
-
-def test_a_base_with_a_problem_skips_the_label_and_the_close(integration_env: Env, capsys) -> None:
-    """A PR merged by hand into a task branch: no label, no close, a warning."""
-    env = integration_env
-    env.world.git("push", "-q", "origin", "origin/integration:refs/heads/SMP_12")
-    env.pr["baseRefName"] = "SMP_12"
-    env.gh.merge(PR)
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    assert env.gh.asked("issue") == [] and env.gh.asked("label") == []
-    assert any(line.startswith("Warning:") and "SMP_12" in line for line in out["message"].splitlines())
-
-
-def test_the_conflict_advice_names_the_base(integration_env: Env, capsys) -> None:
-    integration_env.pr.update(mergeable="CONFLICTING", mergeStateStatus="DIRTY")
-    out = finish(integration_env, capsys)
-    assert "merge origin/integration into the branch in the implement session, and push" in out["message"]
-
-
-# The two ways out of a changed base, for a task of ``trunk`` whose PR goes to ``integration``.
-TAKE_THE_NEW = [
-    "git merge origin/integration",
-    "git commit --allow-empty",
-    "gh issue edit 42 --add-label base:integration --remove-label base:trunk",
-]
-BACK_TO_THE_OLD = "gh pr edit 7 --base trunk"
 
 
 @pytest.fixture
@@ -1959,45 +2250,15 @@ def retargeted_env(integration_env: Env) -> Env:
     return integration_env
 
 
-@pytest.mark.parametrize("case", ["both", "old-base-gone", "new-base-of-a-task", "conflict"])
-def test_a_changed_base_blocks_the_merge(retargeted_env: Env, capsys, case: str) -> None:
-    """The green checks are the old base's: nothing is merged, and the message gives the ways out that exist."""
+def test_a_changed_base_blocks_the_merge_until_the_label_is_corrected(retargeted_env: Env, capsys) -> None:
+    """The green checks are the old base's: they are not even read, and the message gives the two ways out."""
     env = retargeted_env
-    new, ways = "integration", [*TAKE_THE_NEW, BACK_TO_THE_OLD]
-    if case == "old-base-gone":
-        env.world.git("update-ref", "-d", "refs/heads/trunk", cwd=env.world.origin)
-        ways = TAKE_THE_NEW
-    elif case == "new-base-of-a-task":
-        env.world.git("push", "-q", "origin", "origin/integration:refs/heads/SMP_12")
-        env.pr["baseRefName"] = new = "SMP_12"
-        ways = [BACK_TO_THE_OLD]
-    elif case == "conflict":
-        env.pr.update(mergeable="CONFLICTING", mergeStateStatus="DIRTY")
     out = finish(env, capsys)
-    assert out["status"] == "blocked"
-    message = out["message"]
-    assert "- base-changed:" in message and new in message and "trunk" in message
-    assert [way for way in [*TAKE_THE_NEW, BACK_TO_THE_OLD] if way in message] == ways
-    # The label lets the merge through: last. And no advice to merge the new base but as one of the two ways.
-    assert sorted(ways, key=message.index) == ways
-    assert message.count("git merge ") == ("git merge origin/integration" in ways)
-    assert "- conflict:" not in message
+    assert out["status"] == "blocked" and "- base-changed:" in out["message"]
+    assert [way for way in [*TAKE_THE_NEW, BACK_TO_THE_OLD] if way not in out["message"]] == []
     assert env.gh.asked("pr", "checks") == [] and env.clock.sleeps == []
     assert_untouched(env)
     assert env.gh.asked("issue", "edit") == [] and env.gh.asked("label") == []
-
-
-def test_an_issue_with_no_label_has_none_to_remove(integration_env: Env, capsys) -> None:
-    """Its base is the setting's."""
-    _label(integration_env)
-    message = finish(integration_env, capsys)["message"]
-    assert "gh issue edit 42 --add-label base:integration" in message and "--remove-label" not in message
-    assert BACK_TO_THE_OLD in message
-
-
-def test_the_corrected_label_lets_the_merge_through(retargeted_env: Env, capsys) -> None:
-    env = retargeted_env
-    assert finish(env, capsys)["status"] == "blocked"
     _label(env, "integration")
     out = finish(env, capsys)
     assert out["status"] == "done"
@@ -2044,8 +2305,9 @@ def test_a_pr_retargeted_and_merged_by_hand_during_the_wait_follows_its_new_base
 
 
 @pytest.mark.parametrize("case", ["two-labels", "unreadable"])
-def test_a_base_that_cannot_be_told_merges_nothing(env: Env, capsys, case: str) -> None:
+def test_a_base_that_cannot_be_told_merges_nothing(env: Env, capsys, monkeypatch, case: str) -> None:
     """There is nothing to compare with, whatever the user said of the checks."""
+    monkeypatch.setattr(env.module, "_submodules_if_right", lambda task, base: [f"What {base} did to the submodules"])
     if case == "two-labels":
         _label(env, "trunk", "integration")
     else:
@@ -2058,30 +2320,12 @@ def test_a_base_that_cannot_be_told_merges_nothing(env: Env, capsys, case: str) 
             # The label left may be a new base of the PR, whose green checks are the old one's: a commit comes first.
             commit = out["message"].index("git commit --allow-empty")
             assert out["message"].index("git merge origin/trunk") < commit < out["message"].index("one base label")
+            assert "What trunk did to the submodules" in out["message"].splitlines()
         else:
             assert out["status"] == "error" and "Bad Gateway" in out["message"]
         assert (out["pr"], out["pr_url"]) == ((PR, PR_URL) if case == "two-labels" else (None, None))
     assert env.gh.asked("pr", "view") == []
     assert_untouched(env)
-
-
-def test_the_protected_branches_are_never_deleted(env: Env) -> None:
-    """``main``, ``master`` (always), the setting's base and the PR's base."""
-    module = env.module
-    for branch, setting, pr_base in (
-        ("main", SAMPLE_BASE, None),
-        ("master", SAMPLE_BASE, None),
-        (SAMPLE_BASE, SAMPLE_BASE, None),
-        ("beta-test", "beta-test", None),
-        ("integration", SAMPLE_BASE, "integration"),
-    ):
-        task = module.Task(
-            work_dir=env.world.work, main_dir=env.world.main, branch=branch, issue=ISSUE, setting=setting
-        )
-        with pytest.raises(module.Stop) as exc:
-            module._delete_remote_branch(task, "", [], pr_base)
-        assert "protected" in exc.value.message
-    assert {SAMPLE_BASE, "SMP_42"} <= env.world.origin_heads()
 
 
 # --------------------------------------------------------------------------- #
@@ -2273,14 +2517,6 @@ def test_after_a_merge_of_the_base_the_advice_names_the_command(sub_env: Env, ca
     if not unpushed:
         sub_env.world.git("submodule", "--quiet", "update", "--init", "SPHarness", cwd=sub_env.world.work)
         assert finish(sub_env, capsys)["status"] == "done"
-
-
-def test_the_conflict_advice_adds_the_command_for_a_submodule(sub_env: Env, capsys) -> None:
-    sub_env.pr.update(mergeable="CONFLICTING", mergeStateStatus="DIRTY")
-    out = finish(sub_env, capsys)
-    assert (f"merge origin/{SAMPLE_BASE} into the branch in the implement session, then run {UPDATE}, and push") in out[
-        "message"
-    ]
 
 
 def test_a_pushed_commit_is_counted_though_its_submodule_cannot_be_fetched(sub_env: Env, capsys) -> None:

@@ -17,6 +17,7 @@ Everything else is read on demand:
 | [implement-cases.md](implement-cases.md) | an implement session offers follow-ups, changes a finding already decided, stops the review on the user's word, or a finish answers `blocked` or `question` |
 | [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, read what blocks an issue, or a setup stops on a blocker |
 | [explaining.md](explaining.md) | the user's free answer to a question is a doubt |
+| [explained-cards.md](explained-cards.md) | you lead a phase or an epic, and write what the user reads to decide: the message before a card, and the card |
 | [epics.md](epics.md) | the task's parent is an epic (`context.py` gives its `epic`) |
 | [create-epic.md](create-epic.md) | an idea or a task is too large for one task, or an epic's documents change |
 | [lead-epic.md](lead-epic.md) | you received `/sph-epic`: you lead an epic |
@@ -29,6 +30,7 @@ Everything else is read on demand:
 | [sessions.md](sessions.md) | you change `launchers/`, the sweep or the archive guard, or a session is missing, listed twice or not resumed |
 | [settings.md](settings.md) | you change the project's paths, where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.sph/settings.json`) |
 | [install.md](install.md) | you put the harness in a project or move it to another version, set up a new machine, or change a file that the harness writes in a project; or the user asks how to run the reviewers or the phases on API credits ("how do I enable the API mode here?"): [install.md](install.md), "The reviewers on API credits", for the key, then [leading-a-phase.md](leading-a-phase.md), "API mode and quota mode", for the mode |
+| [adoption.md](adoption.md) | you received `/sph-adopt`: you lead an adoption to its merged pull request |
 | [project-scripts.md](project-scripts.md) | you write or change what the project gives the harness, its bricks in `scripts/project/`: its checks and tests, its part of a worktree's setup, of a merge and of a release |
 
 ## Sources of truth
@@ -193,7 +195,10 @@ project's: [quality-gate.md](quality-gate.md), "The contract".
 
 Before a merge, CI runs the harness's checks on the pull request, the lane
 check and doc drift with them, and the project's own workflow runs the
-project's checks and tests; the finish waits for all of them. In a project
+project's checks and tests; the finish waits for all of them. It also merges only a
+content that the pre-commit run passed, on a branch that holds what is on its base:
+it merges the base and starts that run itself when it must
+([phase-protocols.md](phase-protocols.md), "`finish-task`"). In a project
 with no such workflow, only the pre-commit run has checked the project's code.
 
 When a run fails, fix the code or the tests; do not run the full gate

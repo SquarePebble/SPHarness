@@ -10,6 +10,8 @@ marker.
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Callable
 from typing import NamedTuple
 
@@ -22,6 +24,7 @@ from SPHarness.tests.test_render_agents import principles_readers
 
 import api_mode  # type: ignore[import-not-found]  # isort: skip
 import check_doc_drift  # type: ignore[import-not-found]  # isort: skip
+import epic_ledger  # type: ignore[import-not-found]  # isort: skip
 import led_phase  # type: ignore[import-not-found]  # isort: skip
 import plan_review  # type: ignore[import-not-found]  # isort: skip
 import release  # type: ignore[import-not-found]  # isort: skip
@@ -97,8 +100,9 @@ MARKERS = (
     Marker("· the whole task", (), (LED_PAGE, LEADING_PAGE)),
     Marker("From the user:", (), (LED_PAGE,)),
     Marker("Recommended:", (), (LED_PAGE,)),
+    Marker("Why asked:", (), (LED_PAGE,), (lambda it: it == phases.WHY_ASKED,)),
     Marker("Whose:", (), (LED_PAGE, LEADING_PAGE, LEAD_PAGE)),
-    Marker("Story's choice:", (), (LED_PAGE, LEAD_PAGE)),
+    Marker("Story's choice:", (), (LED_PAGE, LEAD_PAGE), (phases.has_storys_choice,)),
     Marker("The user's answer:", (), (LED_PAGE, LEADING_PAGE, LEAD_PAGE)),
     Marker("Settled:", (), (LED_PAGE,)),
     Marker("The user corrects:", (), (LED_PAGE, LEAD_PAGE)),
@@ -128,9 +132,10 @@ MARKERS = (
         (lambda it: it in str(release._base_changed("trunk", "")),),
     ),
     # What a card shows of who chose an option.
-    Marker("(plan's choice)", PLANNERS, (LEAD_PAGE,)),
-    Marker("(my view)", (), (LEAD_PAGE,)),
-    Marker("My view:", (), (LEADING_PAGE, LEAD_PAGE)),
+    Marker("(plan's choice)", PLANNERS, (LEADING_PAGE, LEAD_PAGE), (lambda it: it == epic_ledger.WORDS["plan_mark"],)),
+    Marker("(the phase's choice)", (), (LEADING_PAGE, LEAD_PAGE), (lambda it: it == epic_ledger.WORDS["phase_mark"],)),
+    Marker("(my view)", (), (LEADING_PAGE, LEAD_PAGE), (lambda it: it == epic_ledger.WORDS["my_mark"],)),
+    Marker("My view:", (), (LEADING_PAGE, LEAD_PAGE), (lambda it: it == epic_ledger.WORDS["view"],)),
     # What a story and its review record hold.
     Marker("(planner's call)", (*PLANNERS, "sph-plan-scope-guardian")),
     Marker(
@@ -192,3 +197,9 @@ def test_a_marker_is_the_same_for_all_that_write_it_or_read_it_back(marker: Mark
     }
     assert [name for name, text in texts.items() if marker.text not in text] == []
     assert all(script(marker.text) for script in marker.scripts)
+
+
+def test_the_page_gives_the_words_of_the_cards_that_the_script_takes() -> None:
+    page = (HARNESS_DOCS / LEAD_PAGE).read_text(encoding="utf-8")
+    [words] = re.findall(r"<<'SPH_WORDS'\n(.*?)^SPH_WORDS$", page, re.MULTILINE | re.DOTALL)
+    assert json.loads(words) == epic_ledger.WORDS

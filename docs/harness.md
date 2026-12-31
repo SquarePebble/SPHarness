@@ -28,9 +28,11 @@ started — its resume, its record, its end — is in
   - `sweep.py`: the sessions whose worktree is gone, and the notices of the
     archived ones.
 
-  Three scripts start `claude` themselves: `run_phase.py` and
-  `run_reviewers.py`, with the command lines of `claude_cli.py`, and
-  `epic_session.py`, which writes its own.
+  Two scripts start `claude` themselves, `run_phase.py` and
+  `run_reviewers.py`, with the command lines of `claude_cli.py`. Two others
+  start a session that leads no phase, by `phase_launch.py`:
+  `epic_session.py`, the one that leads an epic, and `adopt.py`, the one that
+  leads an adoption.
 
 ## The launch
 
@@ -110,7 +112,9 @@ without `--launch`, which says that a session that leads the phase adds
 already runs in another session, `message` names the stopped one with no
 command: the launch would refuse to resume it beside that one. The session that leads an epic is the exception: `epic_session.py`
 names one listed with no process too, and starts nothing beside it, since
-opening that session wakes it, and two would lead the epic.
+opening that session wakes it, and two would lead the epic. `adopt.py` does the
+same, but only for a session open in the project itself: the name of the session
+comes from the project's directory, which another project may share.
 
 **Permissions.** The launch passes no permission flag: the session takes
 the user's own default mode (`permissions.defaultMode`). If that mode blocks a phase, the remedy is first an
@@ -141,7 +145,7 @@ the manual line in a terminal). This case was not tested.
    for its alignment check asks, unless the request says to skip the
    alignment: go on with
    `claude --agent sph-<phase>` in the worktree. Use such a command only where
-   the hand-off is not available. Seven commands run inline instead, in the main
+   the hand-off is not available. Nine commands run inline instead, in the main
    session: `/sph-setup-task`, because setup asks one question first;
    `/sph-release`, because the push needs the user's approval in the session
    that runs it; `/sph-update-harness`, which may ask about a rollback or
@@ -150,7 +154,10 @@ the manual line in a terminal). This case was not tested.
    writes the epic, then leads it ([lead-epic.md](lead-epic.md));
    `/sph-principles`, which only sets up a task, whose plan leads the
    interview ([principles-interview.md](principles-interview.md));
-   `/sph-abandon-task`, which asks before it destroys anything; and
+   `/sph-adopt`, which leads an adoption and asks all along
+   ([adoption.md](adoption.md));
+   `/sph-abandon-task`, which asks before it destroys anything;
+   `/sph-harness-issue`, which asks before it files an issue on the harness; and
    `/sph-what-next`, a read-only list with no agent.
 4. **Desktop app, through the pin** — "GUI launch surface" below.
 5. **By another session, which leads it** ([led-phase.md](led-phase.md)): the

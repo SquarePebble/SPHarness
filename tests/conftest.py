@@ -27,6 +27,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from collections import Counter
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -49,11 +50,14 @@ from SPHarness.tests._sample import (
     SAMPLE_PATHS,
     SAMPLE_PREFIX,
     SAMPLE_SETTINGS,
+    SMALL,
     Sample,
     built_state,
     clear_git_variables,
     copy_state,
+    let_them_go,
     make_sample,
+    read_only_state,
     run_directory,
     use_states,
 )
@@ -96,6 +100,17 @@ def _shared_states(tmp_path_factory: pytest.TempPathFactory) -> None:
     use_states(run_directory(tmp_path_factory))
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    """Before the main process of pytest, once its workers have no more test, deletes the directory of the run. That one is
+    in pytest's own object, with no other way to it here: a fixture would run in the workers alone."""
+    if hasattr(session.config, "workerinput"):  # an xdist worker: the others may still read the states
+        return
+    run = getattr(getattr(session.config, "_tmp_path_factory", None), "_basetemp", None)
+    if run is not None:
+        let_them_go(run)
+
+
 @pytest.fixture(scope="session")
 def _recorder(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
     """This process and every Python that a test starts record the files of the harness that they read
@@ -134,6 +149,46 @@ def _reads_are_listed(request: pytest.FixtureRequest, _recorder: Path) -> Iterat
         pytest.fail(
             f"{module} reads {', '.join(unlisted)}, and the list of who reads what does not say so: add it in READERS, "
             "in SPHarness/scripts/harness_select.py, to a place that covers the file",
+            pytrace=False,
+        )
+
+
+# How many files and directories a test may leave in its ``tmp_path``. A count, for a time depends on the machine.
+FILES = 300
+_PASSED = pytest.StashKey[bool]()
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) -> Iterator[None]:
+    report = yield
+    if report.when == "call":
+        item.stash[_PASSED] = report.passed
+    return report
+
+
+@pytest.fixture(autouse=True)
+def _few_files(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[None]:
+    """A test that passed and leaves more than :data:`FILES` files and directories in its ``tmp_path`` ends in an error,
+    unless it carries the marker ``many_files``, which says why it needs them."""
+    marker = request.node.get_closest_marker("many_files")
+    if marker is not None and not (
+        len(marker.args) == 1 and isinstance(marker.args[0], str) and marker.args[0].strip()
+    ):
+        pytest.fail('the marker many_files says why the test needs them: many_files("<why>")', pytrace=False)
+    yield
+    if marker is not None or not request.node.stash.get(_PASSED, False):
+        return
+    held: Counter[str] = Counter()
+    for directory, dirs, files in os.walk(tmp_path):
+        inside = Path(directory).relative_to(tmp_path).parts
+        for depth in range(min(len(inside), 3) + 1):
+            held["/".join(inside[:depth]) or "."] += len(dirs) + len(files)
+    if held["."] > FILES:
+        most = ", ".join(f"{name} ({count})" for name, count in held.most_common(8) if name != ".")
+        pytest.fail(
+            f"the test leaves {held['.']} files and directories in its tmp_path, and the limit is {FILES}. Most of them "
+            f'are in: {most}. Make it lighter (SPHarness/docs/harness-tests.md, "A light test"), or say why it needs '
+            'them: @pytest.mark.many_files("<why>")',
             pytrace=False,
         )
 
@@ -357,6 +412,22 @@ def sample(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.M
 
 
 @pytest.fixture
+def writes() -> None:
+    """The test writes in its repository, and has a copy of its own, where the others of its module share one that nothing
+    can write in: a fixture that gives either looks for this one in the names of the test's."""
+
+
+@pytest.fixture
+def still_sample(monkeypatch: pytest.MonkeyPatch) -> Sample:
+    """The sample project, one for all the tests that only read it: nothing can be written there."""
+
+    def build(work: Path) -> None:
+        make_sample(work, monkeypatch)
+
+    return Sample.at(*read_only_state(built_state("still-sample", build), monkeypatch), dict(SAMPLE_SETTINGS))
+
+
+@pytest.fixture
 def sample_worktree(sample: Sample) -> Path:
     """A worktree of the sample, ``<sample root>/wt``, on ``feature``: a branch that is not a task branch, so a
     script run there looks up no issue."""
@@ -381,7 +452,10 @@ exit 1
 """
 
 
-_FAKE_DOCKER = f'''#!{sys.executable}
+# The first line of a fake that is a Python program. `-S`: no package is read, coverage's start in each process included,
+# which would cost ten times what the fake does.
+_FAKE = f"#!{sys.executable} -S"
+_FAKE_DOCKER = f'''{_FAKE}
 """The docker of the harness's tests: it answers nothing until a test gives it a directory, where it logs its calls and
 keeps a file for each container, from its start until it ends by itself or is removed."""
 import json, os, pathlib, sys, time
@@ -425,9 +499,16 @@ def _fake_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
     bin_dir = tmp_path_factory.mktemp("fake-bin")
     write_step(bin_dir, "docker", _FAKE_DOCKER)
     program = Path(_fake_claude.__file__).read_text(encoding="utf-8")
-    write_step(bin_dir, "claude", f"#!{sys.executable}\n{program}")
+    write_step(bin_dir, "claude", f"{_FAKE}\n{program}")
     write_step(bin_dir, "gh", _FAKE_GH)
     return bin_dir
+
+
+@pytest.fixture
+def unmeasured(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The scripts that the test starts are not measured, which costs more than most of them do: for a test that proves a
+    shell script, or that scripts follow one another, when their lines are measured in tests of their own."""
+    monkeypatch.delenv("COVERAGE_PROCESS_CONFIG", raising=False)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -437,9 +518,8 @@ def _no_git_settings(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]
     config = tmp_path_factory.mktemp("git") / "gitconfig"
     # Without the first two, git reads `ignore` and `attributes` of `~/.config/git`. The project checks run git on the
     # checkout itself, which may be another user's, in a container: the developer's own setting would say it is safe.
-    config.write_text(
-        "[core]\n\texcludesFile = /dev/null\n\tattributesFile = /dev/null\n[safe]\n\tdirectory = *\n", encoding="utf-8"
-    )
+    ignored = "[core]\n\texcludesFile = /dev/null\n\tattributesFile = /dev/null\n[safe]\n\tdirectory = *\n"
+    config.write_text(ignored + SMALL, encoding="utf-8")
     # Not the tests' own `monkeypatch`, which some undo midway.
     with pytest.MonkeyPatch.context() as patch:
         clear_git_variables(patch)
@@ -491,11 +571,14 @@ def _own_verify_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SPH_VERIFY_LOCK_HELD", raising=False)
 
 
+# How often a run that a test starts tries again to have the lock, in seconds.
+LOCK_INTERVAL = 0.05
 _LOCK_HOLDER = """\
 import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import verify_lock
+verify_lock.INTERVAL = float(sys.argv[5])
 with verify_lock.turn(sys.argv[2], Path(sys.argv[3]), int(sys.argv[4])):
     print("held", flush=True)
     sys.stdin.read()
@@ -508,7 +591,7 @@ class LockHolder:
 
     def __init__(self, mode: str, tree: str, at_once: int, waits: bool) -> None:
         self.process = subprocess.Popen(
-            [sys.executable, "-c", _LOCK_HOLDER, str(HARNESS_SCRIPTS), mode, tree, str(at_once)],
+            [sys.executable, "-c", _LOCK_HOLDER, str(HARNESS_SCRIPTS), mode, tree, str(at_once), str(LOCK_INTERVAL)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -529,9 +612,9 @@ class LockHolder:
         assert self.process.stdout.readline() == "held\n", "the holder could not take the lock"
 
     def still_waits(self) -> bool:
-        """Whether the holder has not had its turn for longer than the time between two tries."""
+        """Whether the holder has not had its turn during several of its tries."""
         assert self.process.stdout is not None
-        return not select.select([self.process.stdout], [], [], 1.5)[0]
+        return not select.select([self.process.stdout], [], [], 10 * LOCK_INTERVAL)[0]
 
     def release(self) -> None:
         """End the holder's turn: it frees the lock and exits."""
@@ -790,7 +873,7 @@ def git_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         monkeypatch.delenv(key, raising=False)
     repo = tmp_path / "real" / "repo"
     repo.mkdir(parents=True)
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "init", "-q", "--template=", str(repo)], check=True)
     return repo
 
 

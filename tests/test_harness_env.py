@@ -117,12 +117,15 @@ class Fakes:
         self.calls: list[list[str]] = []
         self.fail: str | None = None
         self.pip = True  # whether an environment that is there has its pip
+        self.starts = True  # whether the interpreter that is there can be started
         real = subprocess.run
 
         def run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
             if cmd[0] == "git":
                 return real(cmd, *args, **kwargs)
             if cmd[1:] == ["-m", "pip", "--version"]:
+                if not self.starts:
+                    raise OSError(8, "Exec format error", cmd[0])
                 return subprocess.CompletedProcess(cmd, 0 if self.pip else 1)
             self.calls.append([str(part) for part in cmd])
             kind = "venv" if cmd[1:3] == ["-m", "venv"] else "pip" if cmd[1:3] == ["-m", "pip"] else None
@@ -217,6 +220,15 @@ def test_an_environment_cut_before_its_pip_is_built_again(he: Any, fakes: Fakes,
     _requirements_file(sample.main)
     write_harness_python(sample.main)
     fakes.pip = False
+    assert he.setup(sample.main) == 0
+    assert fakes.calls[0] == [sys.executable, "-m", "venv", "--clear", str(sample.main / ".sph" / "venv")]
+
+
+def test_an_interpreter_that_cannot_start_is_built_again(he: Any, fakes: Fakes, sample: Sample) -> None:
+    """Made for another machine, say: it is an executable file, and the system does not start it."""
+    _requirements_file(sample.main)
+    write_harness_python(sample.main)
+    fakes.starts = False
     assert he.setup(sample.main) == 0
     assert fakes.calls[0] == [sys.executable, "-m", "venv", "--clear", str(sample.main / ".sph" / "venv")]
 
@@ -372,6 +384,7 @@ def test_the_cli_needs_a_mode(he: Any) -> None:
     assert caught.value.code == 2
 
 
+@pytest.mark.many_files("a real environment, which venv fills")
 def test_a_real_build(sample: Sample) -> None:
     """The real ``venv`` and ``pip``, offline: the main checkout's own copy of the module, an empty requirements
     file."""

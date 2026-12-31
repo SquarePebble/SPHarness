@@ -127,6 +127,7 @@ _TWO = """The plan is pushed. The steps:
 From the user: they want it short.
 1. Keep the cache?
    A. Keep it — faster
+   Why asked: the build is slow without it
    Recommended: A — measured
    Whose: the user's — a choice of taste
    Always the user's: surface
@@ -152,8 +153,8 @@ def test_a_question_message_is_read() -> None:
     first, second = message.questions
     assert first == Question(
         1,
-        "Keep the cache?\n   A. Keep it — faster\n   Recommended: A — measured\n   Whose: the user's — a choice of "
-        "taste\n   Always the user's: surface",
+        "Keep the cache?\n   A. Keep it — faster\n   Why asked: the build is slow without it\n"
+        "   Recommended: A — measured\n   Whose: the user's — a choice of taste\n   Always the user's: surface",
         "user",
         None,
         "surface",
@@ -207,6 +208,42 @@ def test_a_question_is_the_same_whatever_its_spaces_its_apostrophes_and_its_reco
     one = "Keep the user's cache?\n   A. Yes\n   Story's choice: A — fast\n   Whose: the user's — x"
     assert same_question(one, "Keep the user\u2019s  cache?\nA. Yes\nStory\u2019s choice: B — small")
     assert not same_question(one, one.replace("A. Yes", "A. No"))
+    # Why it is asked does not count either, wherever the line stands: the options after it still do.
+    why = "\n   Why asked: the build is slow"
+    for before in ("\n   Story's", "\n   A. Yes"):
+        asked = one.replace(before, f"{why}{before}")
+        assert same_question(one, asked) and same_question(asked, asked.replace("slow", "slow, and often stale"))
+        assert not same_question(asked, asked.replace("A. Yes", "A. No"))
+        wrapped = asked.replace("slow", "slow,\n   and often stale")
+        assert same_question(one, wrapped) and not same_question(wrapped, wrapped.replace("A. Yes", "A. No"))
+    # The options that stand after it, whatever their form.
+    for option in ("A) {}", "**A.** {}", "**A** {}", "(A) {}", "A: {}", "A : {}", "**A** : {}", "A — {}", "- {}"):
+        asked = f"Keep the cache?\n   Why asked: it is slow\n   {option}\n   Recommended: A\n   Whose: the user's — x"
+        assert not same_question(asked.format("Yes"), asked.format("No")), option
+    more = "Keep the cache?\n   Why asked: it is slow.\n   A {} build hides it\n   A. Yes\n   Whose: the user's — x"
+    assert same_question(more.format("fast"), more.format("long"))
+
+
+@pytest.mark.parametrize(
+    ("line", "letter"),
+    [
+        ("Recommended: A", "A"),
+        ("Recommended: B — measured", "B"),
+        ("Story\u2019s choice: C. Keep it — measured", "C"),
+        ("Recommended: A, with a test — measured", "A"),
+        ("Recommended: A local file — seen by one", None),
+        ("Recommended: A, B and D — together", None),
+        ("Recommended: A, and B for the old files — both are needed", None),
+        ("Recommended: E — the fifth one", None),  # a card has four options at most
+        ("Recommended: neither", None),
+        ("Whose: the user's — a taste", None),
+        ("Recommended: A\nRecommended: B", None),
+    ],
+)
+def test_the_letter_that_a_question_recommends(line: str, letter: str | None) -> None:
+    from launchers.phases import recommended_letter  # type: ignore[import-not-found]
+
+    assert recommended_letter(f"Keep the cache?\n   A. Yes\n   {line}") == letter
 
 
 @pytest.mark.parametrize(

@@ -61,7 +61,9 @@ a brick is the project's: another environment, another language.
 `check` and `test-impacted` get two variables from `verify.py --commit`:
 
 - `SPH_BASE`: the full id of the commit to compare with, the merge-base
-  of `HEAD` and the task's base;
+  of `HEAD` and the task's base. When the finish runs the gate in the main checkout,
+  because a commit reached the base just before the merge, it is the commit before
+  that merge: the change set is then the task's, on the base;
 - `SPH_CHANGED_FILES`: the path of a UTF-8 file, one path per line,
   relative to the root, sorted: the committed, staged, unstaged and
   untracked changes, deleted files and both sides of a move included. It
@@ -87,7 +89,7 @@ is always `machine` for `test-all`, and in a project that holds the harness as a
 submodule. A project that has no container for its tests ignores it.
 
 A signal that stops `verify.py` reaches `verify.sh` and all that it started, which then
-have 4 seconds to end. A container is no child of the script that started it: a script
+have 8 seconds to end. A container is no child of the script that started it: a script
 that starts one removes it when it is stopped.
 
 ## What the harness does around them
@@ -99,7 +101,10 @@ that starts one removes it when it is stopped.
   after it has linked `.sph/venv` and before it pushes the branch; not in
   a worktree already set up. Its output goes to the setup's stderr. What a
   failure leaves: [phase-protocols.md](phase-protocols.md), "setup-task".
-- **The finish** reports the last line of `after_merge.sh`'s output; a
+- **The finish** starts `verify.sh` too, by `verify.py --commit`, on a content that has
+  not passed it: in the worktree before the merge, and in the main checkout after it
+  when a commit slipped in ([phase-protocols.md](phase-protocols.md),
+  "`finish-task`"). It reports the last line of `after_merge.sh`'s output; a
   failure is a warning. The brick prints one line that stands alone, and
   starts anything long in the background.
 - **The dry run of a release** runs `release_dry_run.sh` after its own

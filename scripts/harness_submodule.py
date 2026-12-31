@@ -22,6 +22,9 @@ submodule. It answers even when the directory is empty.
   the submodule, and fails with it;
 - :func:`answer`: git, asked in a directory, whose failure is an error.
 
+The project's other submodules are ``other_submodules.py``'s, which takes
+:func:`held` from here.
+
 As a command, for ``worktree-setup.sh``, which reads its first line::
 
     python SPHarness/scripts/harness_submodule.py recorded <tree> [<commit>]
@@ -57,7 +60,7 @@ REPLACE = f"rm -rf {NAME} && {COMMAND}"
 # How many of the files that stop it are named.
 _NAMED = 3
 # The mode of a submodule, in an index and in a commit.
-_MODE = "160000"
+MODE = "160000"
 
 
 class GitError(Exception):
@@ -71,10 +74,10 @@ class Update(NamedTuple):
     text: str
 
 
-def answer(directory: Path, *args: str, what: str = "") -> str:
-    """The output of ``git -C <directory> <args>``; raises :class:`GitError` when it fails, its message led by
-    ``what``."""
-    result = git_in(directory, *args)
+def answer(directory: Path, *args: str, what: str = "", env: dict[str, str] | None = None) -> str:
+    """The output of ``git -C <directory> <args>``, with ``env`` over the environment; raises :class:`GitError` when it
+    fails, its message led by ``what``."""
+    result = git_in(directory, *args, env=env)
     if result.returncode != 0:
         lead = f"{what}: " if what else ""
         raise GitError(f"{lead}git {args[0]} failed in {directory}: {last_line(result)}")
@@ -87,7 +90,7 @@ def recorded(tree: Path, commit: str | None = None) -> str | None:
     command = ("ls-files", "-s") if commit is None else ("ls-tree", commit)
     for line in answer(tree, *command, "--", NAME).splitlines():
         entry, _, path = line.partition("\t")
-        if path == NAME and entry.startswith(f"{_MODE} "):
+        if path == NAME and entry.startswith(f"{MODE} "):
             # The index gives `<mode> <commit> <stage>`, a commit `<mode> commit <commit>`.
             return entry.split()[1 if commit is None else 2]
     return None
@@ -123,7 +126,7 @@ def _ever_recorded(tree: Path) -> set[str]:
     changes = answer(tree, "log", "--full-history", "--raw", "--no-abbrev", "--format=", "--", NAME)
     # `:<old mode> <new mode> <old commit> <new commit> <status>`, then the path.
     entries = [line.partition("\t")[0].split() for line in changes.splitlines() if line.startswith(":")]
-    return {entry[3] for entry in entries if entry[1] == _MODE}
+    return {entry[3] for entry in entries if entry[1] == MODE}
 
 
 def _commits(inside: Path, wanted: str | None, known: Collection[str]) -> dict[str, str | None]:
@@ -183,12 +186,13 @@ def describe(tree: Path, count: int) -> str:
     return f"{count} commit(s) inside {NAME}/ that are on no branch of its origin"
 
 
-def update(tree: Path) -> Update | None:
-    """Bring the submodule of ``tree``, a main checkout, to the commit that its index records.
+def update(tree: Path, known: Collection[str] = ()) -> Update | None:
+    """Bring the submodule of ``tree`` to the commit that its index records.
 
     ``None`` when there is nothing to do: a directory, or the right commit. It is left as it is when it holds work:
     files not committed, or commits on no branch of its origin. A commit that the project's history recorded is no such
-    work, nor is what precedes it: an earlier update that failed may have left it there.
+    work, nor is what precedes it: an earlier update that failed may have left it there. Nor are those of ``known``,
+    recorded by a commit that the project has just left.
 
     A merge that replaces a plain directory by the submodule leaves the files that git does not track, and git then
     fills nothing: the caches of Python are removed first, and anything else is left, with all there is.
@@ -203,11 +207,12 @@ def update(tree: Path) -> Update | None:
         unfilled = there is not None and _unfilled(tree)
         if wanted == there and not unfilled:
             return None
-        held = _held(tree, unfilled=unfilled) if there is not None else None
+        # Of one with no file yet, git would call them all deleted.
+        work = held(where, {*_ever_recorded(tree), *known}, files=not unfilled) if there is not None else None
     except (GitError, OSError) as exc:
         return Update(False, f"{where} could not be read ({exc}); run: {COMMAND}")
-    if held is not None:
-        return Update(False, f"{where} was left as it is: it holds {held}, then run: {COMMAND}")
+    if work is not None:
+        return Update(False, f"{where} was left as it is: it holds {work}, then run: {COMMAND}")
     if there is None and where.is_dir():
         try:
             others = empty(where)
@@ -257,18 +262,24 @@ def empty(where: Path) -> list[str]:
     return []
 
 
-def _held(tree: Path, *, unfilled: bool) -> str | None:
-    """The work that the submodule of ``tree`` holds, with how to save it; ``None`` when it holds none. ``unfilled``: it
-    has no file yet, and git would call them all deleted."""
-    inside = tree / NAME
-    files = 0 if unfilled else len(answer(inside, "status", "--porcelain").splitlines())
-    commits = len(_checked_commits(inside, None, _ever_recorded(tree)))
+def changed_files(tree: Path, apart: Collection[str] = ()) -> list[str]:
+    """The lines of git's status in ``tree``, without the paths ``apart``."""
+    less = ["--", ".", *(f":(exclude,literal){path}" for path in apart)] if apart else []
+    return answer(tree, "status", "--porcelain", *less).splitlines()
+
+
+def held(inside: Path, known: Collection[str], *, files: bool, apart: Collection[str] = ()) -> str | None:
+    """The work that the submodule ``inside`` holds, with how to save it; ``None`` when it holds none. The commits of
+    ``known``, and those before them, are no work; the files that are not committed count with ``files``, but for the
+    paths ``apart``."""
+    changed = len(changed_files(inside, apart)) if files else 0
+    commits = len(_checked_commits(inside, None, known))
     parts = [
-        *([f"{files} file(s) not committed"] if files else []),
+        *([f"{changed} file(s) not committed"] if changed else []),
         *([f"{commits} commit(s) that are on no branch of its origin"] if commits else []),
     ]
     save = [
-        *(["commit or drop the files"] if files else []),
+        *(["commit or drop the files"] if changed else []),
         *(["push the commits to a branch of its origin"] if commits else []),
     ]
     return f"{' and '.join(parts)}: {' and '.join(save)} first" if parts else None

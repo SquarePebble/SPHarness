@@ -77,6 +77,7 @@ From the user: <what they said in this session since the last message, and what 
 1. <the question, as the user would read it>
    A. <option> — <its effect>
    B. <option> — <its effect>
+   Why asked: <what happened, and why the question exists>
    Recommended: A — <why>
    Whose: <the user's | the orchestrator's> — <why>
    Blocks: <merge | pull-request>
@@ -96,6 +97,10 @@ From the user: <what they said in this session since the last message, and what 
   After the first line of the form, no other line starts with a number and a
   point: in an epic, a script reads this form
   ([leading-a-phase.md](leading-a-phase.md), "Receive and answer").
+- `Why asked:` is one line for each question, its own, in a turn that asks
+  several too: what happened, and what makes it a choice, for someone who has read
+  neither the story nor the code. The orchestrator explains the question to the
+  user from it.
 - `Blocks:` is left out when it does not apply. It says what waits for the
   answer, never who gives it: a question that holds the merge has
   `Blocks: merge`; one that an implementation needs answered before its
@@ -110,8 +115,8 @@ From the user: <what they said in this session since the last message, and what 
   request. It has `Whose: the user's` and `Always the user's: publication`, for
   others see what it closes.
 - In the alignment check, `Story's choice: <option>` stands in place of
-  `Recommended:`. How the orchestrator shows it: [lead-epic.md](lead-epic.md),
-  "Answer or ask".
+  `Recommended:`. How the orchestrator shows it:
+  [explained-cards.md](explained-cards.md).
 - `Whose:` says `the orchestrator's` in two cases only: you see the
   decision of the user that settles the question, and name it; or only one
   answer is sensible. It says `the user's` otherwise, and always for a

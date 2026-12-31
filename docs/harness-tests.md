@@ -146,7 +146,9 @@ command that builds it.
   only on a green run.
 - **The measured run** — it measures `SPHarness/scripts`,
   child processes included (coverage's `[run] patch = subprocess`), with
-  the settings of `SPHarness/scripts/coverage.ini`. `update_harness.py`, which
+  the settings of `SPHarness/scripts/coverage.ini`. Two kinds of processes are not
+  measured, which coverage would slow down several times: the fake programs of the tests,
+  and what a test that takes the fixture `unmeasured` starts ("A light test", below). `update_harness.py`, which
   its tests run from the harness of a sample project, is measured there by its
   name and counted as the script here (`source_pkgs`, `[paths]`). Its data goes under
   `.sph/coverage/` of the copy. After a green run, `verify.py` reads the
@@ -253,7 +255,9 @@ each set of its arguments, inside the first test that needs it, and
 copied for each test, git's own files and configuration re-pointed to
 the copy; a test module builds its own starting states on it the same
 way (`built_state` and `copy_state`), and such a state holds an absolute
-path nowhere but in git's files. The agents rendered for the sample with a
+path nowhere but in git's files. The tests that only read their repository share
+one, with no copy (`read_only_state`, and the fixture `still_sample`; "A light test",
+below). The agents rendered for the sample with a
 given set of labels are shared too (`agents_for`,
 `SPHarness/tests/agents/_rendered.py`), but read and never copied, so they
 alone may hold the path where they were built: a test that reads that path,
@@ -315,14 +319,37 @@ computes costs next to nothing.
 - **Test a rule on the function that decides it**, called in the process: its cases
   cost nothing there. One test of the whole command then proves that the command calls
   it, not one for each case.
+- **No repository without a need of git.** A step or a message is tested on the data that
+  it is given. What a script says of what git answered is tested so too: the reader, the
+  function of the harness that asks git, is replaced, and tested apart on a real
+  repository. The whole command keeps one test of each of its ends, and of each of its
+  refusals.
 - **Build a state once, and copy it**: a repository, a story or a ledger that several
   tests start from is made by `built_state` and copied by `copy_state` ("The sample
   project", above), never made again by the same commands in each test.
+- **A test that only reads its repository shares it**, with no copy: `read_only_state`
+  gives one for the whole run, whose files cannot be written, so that a write fails the test
+  that makes it, and the next one finds the repository as it was. In a module where most
+  tests read, the one that writes takes the fixture `writes`, and has a copy.
+- **A repository is small.** Git's sample hooks and its logs are off, the objects of a
+  shared state are packed, and the harness in it is a stand-in of a few files, but where
+  its scripts are what is tested.
+- **At most 300 files and directories** are left in the `tmp_path` of a test when it ends:
+  beyond, a test that passed ends in an error, which gives the count and names the
+  directories that hold the most. A count, for a time depends on the machine. A test that
+  needs more says why, `@pytest.mark.many_files("<why>")`; without a reason, the marker is
+  an error. A repository that a test writes in goes under its `tmp_path`, where the limit
+  sees it.
 - **Nothing waits for real**: the clock and the pause of the code are replaced, and a
   test that needs another process waits for what it says, not for a time.
 - **A program is started for what only a program shows**: its exit code, its output, its
   signals, what git itself does. The refusals of an action that cannot be undone stay
   on the real command ([rules.md](rules.md), "Tests").
+- **A process that proves no line of a script is not measured.** In CI, coverage starts in
+  each Python process, and costs more than most of them do. A fake that is a Python program
+  starts with `python -S`, which reads no package; a test of a shell script, or of scripts
+  that follow one another, takes the fixture `unmeasured`, when their lines are measured in
+  tests of their own.
 
 What all the tests take is kept at each pre-commit run that runs them all
 ([quality-gate.md](quality-gate.md), "What a run says").
@@ -357,7 +384,8 @@ project checks, which need the project. There is no such part when none is selec
 - **Mark a test `on_machine`** when what it proves may differ from one system to the
   other: a shell script, `ps`, a lock, the case of a path. It runs in both places.
   Choose the fewest tests that cover what differs, since each one is paid at every
-  commit.
+  commit. Those of the worktree's setup are not marked, though it is a shell script: they are
+  many, start many programs, and run on macOS before each publication and with `--full`.
 - A defect of macOS alone that no marked test sees is found by the next `--full` run
   there.
 
@@ -382,9 +410,14 @@ again just before the verdict.
 **To read what a test wrote** in Docker, run it again with `--tests-in machine`: its
 temporary files go with the container.
 
+**What a test wrote is deleted when it ends.** Only a test that failed in its own body keeps
+its files: not one that passed, nor one that ended in an error of its setup or of its end,
+the limit on its files included. To read those of any test, run it alone with raw `pytest` and
+`-o tmp_path_retention_policy=all` ("Raw `pytest`", below).
+
 **On the machine**, each run has a temporary directory of its own, `sph-tests-…` in the
-system's temporary space. It is removed when the run is green, and when it is stopped. A red run keeps its own
-and names it, `[harness] the temporary files of this run are in <directory>`, to be
+system's temporary space. It is removed when the run is green, and when it is stopped. A red run keeps its own,
+with the files of the tests that failed, and names it, `[harness] the temporary files of this run are in <directory>`, to be
 read; macOS empties that space by itself of what nobody opened for a few days. In
 pytest's shared place, each run would first delete what the runs before it left. On
 macOS, `-n auto` starts half as many workers as there are cores, since more of them only

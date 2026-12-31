@@ -19,11 +19,13 @@ import os
 import re
 import stat
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+import harness_env  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from processes import run, time_limit  # type: ignore[import-not-found]  # noqa: F401  # re-exported
 from project_settings import (  # type: ignore[import-not-found]  # noqa: F401  # re-exported
@@ -54,9 +56,22 @@ def run_git(args: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
     return run(["git", *args], **kwargs)
 
 
-def git_in(where: str | Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """``git -C <where> <args>``, whatever it answers: the caller reads the exit code."""
-    return run_git(["-C", str(where), *args], check=False)
+def git_in(where: str | Path, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    """``git -C <where> <args>``, with ``env`` over the environment, whatever it answers: the caller reads the exit
+    code."""
+    return run_git(["-C", str(where), *args], check=False, env=env)
+
+
+def render_agents(main: Path) -> str | None:
+    """Render the agents of the main checkout ``main`` by its own renderer, in a process of its own: a merge or a pull
+    may have brought a newer one than the modules of the caller. ``None``, or why it failed."""
+    try:
+        python = harness_env.python(main)
+    except harness_env.Missing as exc:
+        return str(exc)
+    script = main / "SPHarness" / "scripts" / "render_agents.py"
+    result = run([python, str(script), "--work-dir", str(main)], check=False, cwd=str(main))
+    return None if result.returncode == 0 else last_line(result)
 
 
 # ---------------------------------------------------------------------------
@@ -137,8 +152,42 @@ def is_worktree(work_dir: str | Path) -> bool:
 
 
 def output_json(data: dict) -> None:
-    """Print ``data`` as pretty JSON to stdout."""
-    print(json.dumps(data, indent=2))
+    """Print ``data`` as pretty JSON to stdout, its accents and dashes as they are: an agent shows its texts as it reads
+    them. One that stdout cannot hold, such as half of a character in the name of a file, makes it all escaped."""
+    text = json.dumps(data, indent=2, ensure_ascii=False)
+    try:
+        text.encode(sys.stdout.encoding or "utf-8")
+    except UnicodeEncodeError:
+        text = json.dumps(data, indent=2)
+    print(text)
+
+
+class DuplicateKey(ValueError):
+    """An object of a JSON holds ``key`` twice."""
+
+    def __init__(self, key: str) -> None:
+        super().__init__(f"the key {key!r} is there twice")
+        self.key = key
+
+
+def strict_json(text: str) -> Any:
+    """The JSON of ``text``, given by an agent; ``ValueError`` when it is none, when an object holds a key twice
+    (:class:`DuplicateKey`), of which one would be lost, or when a text of it, half of a character that JSON can escape, could not be written."""
+
+    def pairs(found: list[tuple[str, Any]]) -> dict[str, Any]:
+        made: dict[str, Any] = {}
+        for key, value in found:
+            if key in made:
+                raise DuplicateKey(key)
+            made[key] = value
+        return made
+
+    try:
+        given = json.loads(text, object_pairs_hook=pairs)
+        json.dumps(given, ensure_ascii=False).encode()
+    except RecursionError as exc:
+        raise ValueError(str(exc)) from None
+    return given
 
 
 def read_object(path: Path, empty: dict[str, Any], valid: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:

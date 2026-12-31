@@ -28,7 +28,15 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, SAMPLE_TESTS, Sample, write_files
+from SPHarness.tests._sample import (
+    SAMPLE_BASE,
+    SAMPLE_NAMES,
+    SAMPLE_SETTINGS,
+    SAMPLE_TESTS,
+    Sample,
+    make_submodule,
+    write_files,
+)
 from SPHarness.tests.conftest import (
     FakeDocker,
     LockHolder,
@@ -595,7 +603,7 @@ def test_an_absent_after_merge_prints_nothing(vf: Any, tree: Tree, capfd: pytest
     [
         [],
         ["--full", "--commit"],
-        ["--commit", "--branch", "x"],
+        ["--full", "--branch", "x"],
         ["--harness-tests", "SPHarness/tests/test_a.py"],
         ["--full", "--tests-in", "docker"],
         ["--commit", "--tests-in", "container"],
@@ -903,6 +911,91 @@ def test_the_bricks_get_the_merge_base_and_the_real_change_set(
     (sample_worktree / "two\nlines.txt").write_text("n\n")
     assert vf.main(["--commit"]) == 0
     assert {(call.get("base"), call.get("listed")) for call in tree.calls()} <= {("unset", "unset"), (None, None)}
+
+
+@pytest.fixture
+def checked(sample: Sample, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """``verify`` on the main checkout of the sample, a real repository on its base, whose brick records and passes."""
+    import change_set  # type: ignore[import-not-found]
+    import verify  # type: ignore[import-not-found]  # not the fixture, which replaces the change set
+
+    for module in (verify, change_set):
+        monkeypatch.setattr(module, "REPO_ROOT", sample.main)
+    monkeypatch.setattr(change_set, "_GATE_BASE", None)
+    for name in ("GITHUB_STEP_SUMMARY", "CI", "GITHUB_ACTIONS", "GITHUB_BASE_REF"):
+        monkeypatch.delenv(name, raising=False)
+    tree = Tree(sample.main)
+    tree.brick()
+    write_harness_python(sample.main)
+    _fake(verify, monkeypatch, _Pytest(tree))
+    write_files(sample.main, {".gitignore": "calls.jsonl\n.sph/venv\n.sph/verify/\n.lane_check_cache\n"})
+    sample.git("add", "-A")
+    sample.git("commit", "-q", "-m", "the brick")
+    sample.git("push", "-q")
+    return verify
+
+
+NO_RECORD = ("red", "quick", "full", "CI", "no base", "changed meanwhile", "submodule")
+
+
+@pytest.mark.parametrize("case", ["green", *NO_RECORD])
+def test_a_green_commit_run_leaves_a_record(
+    checked: Any, sample: Sample, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], case: str
+) -> None:
+    """Of the content that it checked, compared with the base; a run that leaves none leaves the former one."""
+    tree, passed = Tree(sample.main), checked.gate_record.passed
+    checked.gate_record.write(sample.main, "the former one", SAMPLE_BASE)
+    write_files(sample.main, {f"{SAMPLE_TESTS}/new.py": "new\n"})
+    argv, code = ["--commit"], 0
+    if case == "red":
+        tree.brick(test_impacted=1)
+        code = 1
+    elif case == "quick":
+        argv = ["--quick", SAMPLE_TESTS]
+    elif case == "full":
+        argv = ["--full"]
+        _floor(tree)
+    elif case == "CI":
+        monkeypatch.setenv("CI", "true")
+    elif case == "no base":
+        monkeypatch.setattr(checked.change_set, "fetched_changes", lambda: None)
+    elif case == "changed meanwhile":
+        write_brick(sample.main, "verify.sh", '[ "$1" != check ] || echo more >>README.txt')
+    elif case == "submodule":
+        write_files(sample.main, {"SPHarness/a.py": ""})
+        sample.git("add", "SPHarness")
+        sample.git("commit", "-q", "-m", "the harness")
+        make_submodule(sample.root, sample.main)
+        write_files(sample.main, {"SPHarness/a.py": "not committed\n"})
+    assert checked.main(argv) == code, capfd.readouterr().err
+    assert passed(sample.main, "the former one", SAMPLE_BASE) is (case != "green")
+    if case == "green":
+        sample.git("add", "-A")
+        sample.git("commit", "-q", "-m", "the change")
+        assert passed(sample.main, checked.gate_record.of_commit(sample.main, "HEAD"), SAMPLE_BASE)
+
+
+def test_a_commit_run_on_the_base_reads_the_story_of_the_task(
+    checked: Any, sample: Sample, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """As the finish starts it once the task is merged: the change set is the task's, since the commit before it, and the
+    lane check, on a branch that is no task's, passes."""
+    before = sample.git("rev-parse", "HEAD").stdout.strip()
+    _docs(Tree(sample.main))
+    sample.git("add", "-A")
+    sample.git("commit", "-q", "-m", "a doc and its source")
+    story = SAMPLE_NAMES.story_path(7)
+    write_files(sample.main, {SOURCE: "# changed\n", story: f"- Doc-OK: {DOC} — still true\n"})
+    sample.git("commit", "-q", "-a", "-m", "the source alone")
+    sample.git("add", "-A")
+    sample.git("commit", "-q", "-m", "the story")
+    monkeypatch.setenv("GITHUB_BASE_REF", sample.git("rev-parse", "HEAD~2").stdout.strip())
+    assert checked.main(["--commit"]) == 1
+    assert f"[doc-drift] stale: {DOC} (sources: {SOURCE})" in capfd.readouterr().err
+    assert checked.main(["--commit", "--branch", SAMPLE_NAMES.branch(7)]) == 0
+    assert capfd.readouterr().err.splitlines()[-1] == "[verify] PASS"
+    [call] = [call for call in Tree(sample.main).calls() if call["verb"] == "test-impacted"]
+    assert SOURCE in call["listed"] and before != call["base"] == os.environ["GITHUB_BASE_REF"]
 
 
 def test_the_checker_runs_on_the_trees_harness_interpreter(
@@ -1838,6 +1931,7 @@ def test_a_run_that_is_stopped_while_it_deletes_leaves_nothing(
         ("harness", 1),
     ],
 )
+@pytest.mark.many_files("the scripts of the harness, committed in the repository that is sent to the container")
 def test_no_container_is_left(
     small_harness: Path, fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch, side: str, how: int
 ) -> None:

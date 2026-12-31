@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests.conftest import LockHolder
+from SPHarness.tests.conftest import LOCK_INTERVAL, LockHolder
 
 # The lock is the system's own: macOS has another one than Linux.
 pytestmark = pytest.mark.on_machine
@@ -30,6 +30,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import verify_lock
+verify_lock.INTERVAL = float(sys.argv[2])
 with verify_lock.turn("--commit", Path("/a/tree")):
     print("started", flush=True)
 """
@@ -94,7 +95,7 @@ def test_a_tilde_is_the_home_and_a_relative_lock_file_is_refused(
 def test_a_killed_holder_frees_the_lock(lock_holder: Callable[..., LockHolder]) -> None:
     holder = lock_holder("--harness-tests", "/the holder's tree")
     waiter = subprocess.Popen(
-        [sys.executable, "-c", WAITER, str(HARNESS_SCRIPTS)],
+        [sys.executable, "-c", WAITER, str(HARNESS_SCRIPTS), str(LOCK_INTERVAL)],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

@@ -25,7 +25,7 @@ As on GitHub: a sub-issue is refused when the child already has a parent, unless
 a blocker when it is already there; a label that does not exist cannot be put on an issue; a pull request with no number
 is the one of the current branch, ``branch`` when the test sets it, else git's in the ``cwd`` of the call; its last
 commit is the one of its branch on the bare repository ``origin``, until it is merged; it is merged at the commit that
-``--match-head-commit`` names, by a merge commit on ``origin``; merged into the default branch, it closes the issue that
+``--match-head-commit`` names, on ``origin``, by the kind of merge that is asked for; merged into the default branch, it closes the issue that
 its text names (``Fixes #<N>``). A pull request is a plain dict in ``prs``, by branch, the newest first: a field that it
 lacks has the value of :data:`PULL_REQUEST`; one that it holds, ``headRefOid`` and ``files`` included, is what is shown.
 
@@ -43,6 +43,7 @@ lacks has the value of :data:`PULL_REQUEST`; one that it holds, ``headRefOid`` a
   checks, for ``pr view`` the fields that differ, shown as the state is;
 - :meth:`FakeGitHub.during` — what happens on GitHub at the next command of a key, before or after its answer;
 - ``merge_queue`` — a merge is accepted, and nothing moves;
+- ``merge_methods`` — the kinds of merge that the repository allows, all three by default;
 - ``new_pr`` — what a pull request made by ``gh pr create`` holds, beside its text;
 - ``concurrent_edit`` — a body someone writes in the web UI right before the REST read that precedes a PATCH;
 - ``lagging`` — the first ``lagging`` reads ignore the links the POSTs added (a stale read);
@@ -109,13 +110,15 @@ RUN_FIELDS = (
     *("name", "workflowName", "status", "conclusion", "databaseId", "workflowDatabaseId", "event", "url"),
     *("headBranch", "headSha"),
 )
+# The kinds of merge, by the field of `gh repo view` that says whether the repository allows each.
+_METHODS = {"mergeCommitAllowed": "merge", "squashMergeAllowed": "squash", "rebaseMergeAllowed": "rebase"}
 CHECK_FIELDS = ("name", "state", "bucket", "link")
 # The fields that the `--json` of each command may ask: it asks at least one.
 _FIELDS = {
     "issue view": ISSUE_FIELDS,
     "issue list": ISSUE_FIELDS,
     "label list": ("name",),
-    "repo view": ("defaultBranchRef", "nameWithOwner", "url"),
+    "repo view": ("defaultBranchRef", "nameWithOwner", "url", *_METHODS),
     "run list": RUN_FIELDS,
     "run view": ("jobs",),
     "pr list": PULL_REQUEST,
@@ -142,14 +145,14 @@ _OPTIONS = {
     "pr create": ("--title --body --base --head", ""),
     "pr comment": ("--body-file", ""),
     "pr close": ("--comment", ""),
-    "pr merge": ("--match-head-commit", "--merge --admin"),
+    "pr merge": ("--match-head-commit", "--merge --squash --rebase --admin"),
 }
 # The options that the scripts always give, by family, with their one value when it matters.
 _ALWAYS: dict[str, dict[str, str | None]] = {
     "issue list": {"--state": "open"},
     "pr comment": {"--body-file": "-"},  # the text is on the standard input
     "comment": {"-F": "body=@-"},  # the same: `-f` would send "@-" itself
-    "pr merge": {"--merge": None, "--match-head-commit": None},
+    "pr merge": {"--match-head-commit": None},
 }
 # What a refused command answers, where it is not `BAD_GATEWAY` with exit 1.
 _REFUSALS = {
@@ -318,6 +321,7 @@ class FakeGitHub:
     origin: str | None = None  # the bare repository that the pull requests are read from and merged in
     branch: str | None = None  # the current branch, where git is faked too
     merge_queue: bool = False
+    merge_methods: list[str] = field(default_factory=lambda: list(_METHODS.values()))  # that the repository allows
     new_pr: dict[str, Any] = field(default_factory=dict)
     next_number: int = 500
     next_pr: int = 900
@@ -376,11 +380,12 @@ class FakeGitHub:
         issue = self.issue(number)
         issue.state, issue.state_reason, issue.closed_at = "CLOSED", reason, "2026-01-02T00:00:00Z"
 
-    def merge(self, number: int) -> None:
-        """The pull request is merged on GitHub, as it is now: a merge commit on its base."""
+    def merge(self, number: int, method: str = "merge") -> None:
+        """The pull request is merged on GitHub, as it is now: by a merge commit on its base, by one commit that holds it
+        all (``squash``), or by its own commits put on the base (``rebase``)."""
         pr = self.pr(number)
         base, head, files = self._shown(pr, "baseRefName"), self._shown(pr, "headRefOid"), self._files(pr)
-        commit = self.merge_commit(base, head, f"Merge #{number}")
+        commit = getattr(self, f"{method}_commit")(base, head, f"Merge #{number}")
         pr.update(state="MERGED", headRefOid=head, files=files, mergeCommit={"oid": commit}, isInMergeQueue=False)
         if base == self.default_branch:
             for issue in _CLOSES.findall(self._shown(pr, "body")):
@@ -679,6 +684,7 @@ class FakeGitHub:
 
     def _on_repo_view(self, asked: _Asked, _call: Call) -> Response:
         known = {"defaultBranchRef": {"name": self.default_branch}, "nameWithOwner": "acme/sample", "url": REPO_URL}
+        known |= {name: method in self.merge_methods for name, method in _METHODS.items()}
         return (0, asked.print({name: known[name] for name in asked.fields}), "")
 
     def _on_run_list(self, asked: _Asked, call: Call) -> Response:
@@ -719,9 +725,27 @@ class FakeGitHub:
 
     def merge_commit(self, base: str, head: str, message: str) -> str:
         """A merge commit of ``head``, the new tip of the branch ``base``."""
-        tree = self._git("merge-tree", "--write-tree", base, head).splitlines()[0]
+        return self._committed(base, head, message, "-p", head)
+
+    def squash_commit(self, base: str, head: str, message: str) -> str:
+        """All that ``head`` brings, in one commit, the new tip of the branch ``base``."""
+        return self._committed(base, head, message)
+
+    def rebase_commit(self, base: str, head: str, _message: str) -> str:
+        """Each commit of ``head`` that ``base`` lacks, put on it; the last one."""
+        last = ""
+        for commit in self._git("rev-list", "--reverse", "--no-merges", f"{base}..{head}").splitlines():
+            subject = self._git("log", "-1", "--format=%s", commit)
+            last = self._committed(base, commit, subject, onto=f"{commit}^")
+        return last
+
+    def _committed(self, base: str, head: str, message: str, *parents: str, onto: str | None = None) -> str:
+        """The new tip of the branch ``base``: a commit with what ``head`` changes since ``onto``, by default the commit
+        that it left the base at."""
+        since = [] if onto is None else [f"--merge-base={onto}"]
+        tree = self._git("merge-tree", "--write-tree", *since, base, head).splitlines()[0]
         author = ("-c", "user.name=GitHub", "-c", "user.email=noreply@github.com")
-        commit = self._git(*author, "commit-tree", tree, "-p", base, "-p", head, "-m", message)
+        commit = self._git(*author, "commit-tree", tree, "-p", base, *parents, "-m", message)
         self._git("update-ref", f"refs/heads/{base}", commit)
         return commit
 
@@ -854,6 +878,11 @@ class FakeGitHub:
 
     def _on_pr_merge(self, asked: _Asked, call: Call) -> Response:
         pr, head = self._asked_pr(asked, call), asked.get("--match-head-commit")
+        given = [method for method in _METHODS.values() if f"--{method}" in asked.options]
+        if len(given) != 1:
+            raise Unanswered(f"the fake GitHub wants one kind of merge: {asked.cmd}")
+        if given[0] not in self.merge_methods:
+            raise _Refused(f"GraphQL: {given[0]} merges are not allowed on this repository. (mergePullRequest)")
         if pr["state"] == "MERGED":
             raise _Refused("GraphQL: Pull request is already merged (mergePullRequest)")
         if head != self._shown(pr, "headRefOid"):
@@ -861,7 +890,7 @@ class FakeGitHub:
         if self.merge_queue:
             pr["isInMergeQueue"] = True
         else:
-            self.merge(pr["number"])
+            self.merge(pr["number"], given[0])
         return (0, "", "")
 
 
@@ -911,13 +940,15 @@ _KEPT = (
     "origin",
     "branch",
     "merge_queue",
+    "merge_methods",
     "new_pr",
     "next_number",
     "next_pr",
 )
 _KEPT_SETS = ("only", "refuse")
 _NEVER_KEPT = ("calls", "log", "_posted_parent", "_posted_blockers")
-_GH = """#!{python}
+# `-S`: no package is read, coverage's start in each process included, which would cost ten times this program.
+_GH = """#!{python} -S
 import sys
 sys.path.insert(0, {directory!r})
 from {module} import answer_as_a_program

@@ -120,7 +120,7 @@ from utils import (
     get_main_worktree,
     last_line,
     output_json,
-    run,
+    render_agents,
     run_git,
     time_limit,
 )
@@ -226,19 +226,8 @@ def dry_run_step(version: str, main_dir: Path) -> str | None:
 
 
 def render_agents_after_pull() -> None:
-    """Re-render the main checkout's agents; warn on failure, never stop the release.
-
-    In a process of its own: this one loaded its modules before the pull, and
-    the pulled renderer may need the pulled ones.
-    """
-    main_dir = get_main_worktree()
-    script = main_dir / "SPHarness" / "scripts" / "render_agents.py"
-    try:
-        command = [harness_env.python(main_dir), str(script), "--work-dir", str(main_dir)]
-        result = run(command, check=False, cwd=str(main_dir))
-        why = last_line(result) if result.returncode != 0 else None
-    except harness_env.Missing as exc:
-        why = str(exc)
+    """Re-render the main checkout's agents; warn on failure, never stop the release."""
+    why = render_agents(get_main_worktree())
     if why is not None:
         print(f"warning: agent render failed ({why}); run python SPHarness/scripts/render_agents.py", file=sys.stderr)
 

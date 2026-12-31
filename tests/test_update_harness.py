@@ -41,6 +41,7 @@ from SPHarness.tests.test_chain import FILED, LABELS, SESSION, Chain, _missing, 
 # The versions of the shared state: the base records FIRST, the open move goes to SECOND; OLDEST has a broken mover and
 # none of its rights. A test publishes the later ones.
 OLDEST, FIRST, SECOND, THIRD, FOURTH = "2025.12.01.0", "2026.01.05.0", "2026.02.10.0", "2026.03.15.1", "2026.04.20.0"
+WHOLE = pytest.mark.many_files("the whole harness in two versions, in a project and in the worktree of its move")
 NOTE = "The project names its release step"
 NOTE_TEXT = "Every project writes `scripts/project/release.sh`.\n\n```bash\n## not a heading\n```"
 NOTES_PAGE = "# Upgrade notes\n\nWhat a version asks of the projects.\n"
@@ -309,6 +310,7 @@ def _version_line(tag: str) -> str:
 # --------------------------------------------------------------------------- #
 
 
+@WHOLE
 def test_an_open_move_is_found_then_abandoned_for_the_newest_version(move: Move, fake_claude: FakeClaude) -> None:
     """The question of the abandon comes back with its answers; after its yes, the same command goes on. The installed
     scripts abandon and set up: those of the version asked for would refuse this project."""
@@ -364,6 +366,7 @@ def test_an_open_move_is_found_then_abandoned_for_the_newest_version(move: Move,
     assert starts[-1][starts[-1].index("-n") + 1] == name
 
 
+@WHOLE
 def test_start_answers_for_the_version_asked(move: Move) -> None:
     """The main checkout's copy is cut at the version in place: git sees none of the older ones behind it."""
     sample, inside = move.chain.sample, move.main / "SPHarness"
@@ -414,6 +417,7 @@ def test_start_answers_for_the_version_asked(move: Move) -> None:
     assert f"setup_task.py {filed} --short-name 'harness {SECOND}' --next-cmd update-harness" in failed["message"]
 
 
+@WHOLE
 def test_start_has_nothing_to_do_when_the_newest_version_is_in_place(move: Move) -> None:
     move.record(move.harness.published(SECOND))
     newest = move.start()
@@ -426,6 +430,7 @@ def test_start_has_nothing_to_do_when_the_newest_version_is_in_place(move: Move)
 # --------------------------------------------------------------------------- #
 
 
+@WHOLE
 def test_a_move_goes_from_its_steps_to_its_summary(move: Move, tmp_path: Path) -> None:
     """Led by the version moved to, on its published files alone: an agent may write in the main checkout's harness, and
     neither the steps nor the rights that are kept come from there. Nothing is left in the temporary space."""
@@ -509,6 +514,7 @@ def test_a_move_goes_from_its_steps_to_its_summary(move: Move, tmp_path: Path) -
     assert OF_THE_SECOND in move.call(work, "steps")
 
 
+@WHOLE
 def test_a_failed_check_stops_the_sync_and_is_handed_off(move: Move, monkeypatch: pytest.MonkeyPatch) -> None:
     check = 'print("missing: a page of the new version — write it")\nprint("1 missing")\nraise SystemExit(1)\n'
     move.publish(THIRD, {"scripts/check_project.py": check})
@@ -539,6 +545,7 @@ def test_the_hand_off_takes_a_file_that_is_not_all_utf8(tmp_path: Path) -> None:
     assert update_harness._failure(str(tmp_path / "commit.log")) == "caf\ufffd.py: red\n"
 
 
+@WHOLE
 def test_the_hand_off_files_the_notes_once_and_abandons_the_move(move: Move) -> None:
     work = move.worktree(FILED)
     move.inside(work, "move")
@@ -595,6 +602,7 @@ print(json.dumps({"status": "done", "message": "by the older finish", "closed": 
 """
 
 
+@WHOLE
 def test_a_version_in_place_with_no_abandon_removes_the_worktree_by_its_finish(move: Move) -> None:
     """The script leads the move from a newer version than the one in place."""
     scripts, work = move.script.parent, move.worktree(FILED)
@@ -647,6 +655,7 @@ def test_the_moves_own_pull_requests_are_closed(monkeypatch: pytest.MonkeyPatch)
     assert utils.close_prs("a-branch", "Abandoned.") is False
 
 
+@WHOLE
 def test_a_shallow_copy_finds_a_commit_and_compares_the_versions(move: Move, tmp_path: Path) -> None:
     """A submodule made with ``--depth 1`` holds the last commit of one branch: neither another branch nor an older
     commit of its own, and git sees no parent past the cut."""
@@ -679,6 +688,7 @@ def test_a_shallow_copy_finds_a_commit_and_compares_the_versions(move: Move, tmp
         update_harness._older(alone, first, second)
 
 
+@WHOLE
 def test_a_rollback_below_this_command_is_led_by_the_version_in_place(move: Move) -> None:
     """The version rolled back to has a broken mover, no right for it, nor the move's agent: the verbs still run, the
     summary says the rights go, and the move's session can still be started again."""
@@ -710,6 +720,7 @@ def test_a_rollback_below_this_command_is_led_by_the_version_in_place(move: Move
     assert agent.is_file()
 
 
+@WHOLE
 def test_a_hand_over_that_fails_changes_nothing(move: Move) -> None:
     """The version in place never leads in its stead."""
     running = ".".join(str(part) for part in sys.version_info[:2])
@@ -754,6 +765,7 @@ def _before_the_steps(script: str) -> str:
     return old
 
 
+@WHOLE
 def test_a_move_of_a_version_without_steps_is_picked_up(move: Move) -> None:
     """The worktree holds the new version by then: its own script prints the steps, and serves the rest."""
     move.script.write_text(_before_the_steps(move.original(SCRIPT)), encoding="utf-8")

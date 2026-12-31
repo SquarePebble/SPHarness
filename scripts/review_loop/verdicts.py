@@ -22,15 +22,6 @@ _FINDING_OPTIONAL = frozenset({"needs_user", "grave_if_true", "settled"})
 _RELATION_KEYS = frozenset({"kind", "ref"})
 
 
-def _pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in out:
-            _fail("duplicate key", key=key)
-        out[key] = value
-    return out
-
-
 def _keys(obj: Any, allowed: frozenset[str], where: str, optional: frozenset[str] = frozenset()) -> None:
     if not isinstance(obj, dict):
         _fail(f"{where}: expected an object")

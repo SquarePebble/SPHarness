@@ -7,7 +7,8 @@ project, on its main checkout and on the branch where its work starts:
 git submodule add -b release https://github.com/SquarePebble/SPHarness.git SPHarness && python3 SPHarness/scripts/adopt.py
 ```
 
-It asks before it changes anything. What it does, asks and leaves: "The line that starts
+It asks before it changes anything, then starts a session of Claude Code that leads you
+through the rest, from your phone too. What it does, asks and leaves: "The line that starts
 an adoption", below.
 
 Read this page to put the harness in a project, to set up a new machine, to
@@ -28,7 +29,8 @@ commands do the link:
   with what to do for each thing. It changes nothing.
 
 A third one, `python3 SPHarness/scripts/adopt.py`, the second half of the line above, starts
-an adoption: it runs both, and writes a first text of what the project must write.
+an adoption: it runs both, and writes a first text of what the project must write. The
+command `/sph-adopt`, in a session, leads the rest.
 
 **Versions.** The harness's repository publishes each version on its branch
 `release`, which holds the harness alone, at its root, under a tag
@@ -48,14 +50,15 @@ the project can write.
 
 **It checks first**, and changes nothing when it refuses. It needs the Python of
 `SPHarness/scripts/.python-version` or a newer one, `gh` logged in with a repository of the
-project on GitHub, a last commit that does not hold the harness, and a clean tree: commit or stash your own
-changes before you type the line. Each cause is one `error:` line, with what to correct and
+project on GitHub, a last commit that does not hold the harness, a clean tree, and no commit of your branch that
+GitHub lacks: commit or stash your own changes, and push, before you type the line. Each cause is one `error:` line, with what to correct and
 the command to go on.
 
 **Then it asks one question**, in the terminal: whether to give Claude Code the rights that the
 harness needs in this repository. It shows them, the broad ones with what they can do, and
 says what a yes starts. What they are: "2. What the harness gives", below. Any answer but `y`
 or `yes` is a no, and changes nothing. No option answers for you, and with no terminal it refuses.
+Stay until its last line: one command may remain to paste.
 
 **On a yes, it leaves**:
 
@@ -67,25 +70,38 @@ or `yes` is a no, and changes nothing. No option answers for you, and with no te
 - the labels of the lanes and of the epics, in the project's repository on GitHub. One that
   cannot be made is a `warning:` line;
 - `.claude/settings.json`, **not committed**: it holds the rights. Read it
-  (`git diff .claude/settings.json`, or the whole file when it is new), then commit it.
+  (`git diff .claude/settings.json`, or the whole file when it is new). The session shows it
+  to you, then commits it;
+- a session of Claude Code in the background, `<directory of the project> adoption`, with
+  Remote Control: it is in the desktop app and on your phone. It leads you through the
+  principles, then the few decisions that are yours, opens the pull request, and merges it on
+  your yes ([adoption.md](adoption.md)).
 
 It replaces no file of the project. `.gitignore` and `.claude/settings.json` receive the harness's
-part. An `AGENTS.md` or a `CLAUDE.md` that exists receives its line at its end. One that is a link
+part. An `AGENTS.md` or a `CLAUDE.md` that exists receives its line at its end; the session then
+moves the rules of `CLAUDE.md` to `AGENTS.md`, as they are: one text, for every tool. Two that have
+the same text, but for their first line, are left as they are, and named: the project keeps them
+identical, and the session makes them one. One that is a link
 is left as it is, and named, `left: …`: make it a file of its own, then run the script again. When `AGENTS.md` is
 the link, both are left. So is an entry file that cannot be read, that ends in a block of code that is not closed, or
-whose name has other capitals, such as `claude.md`: the line says what to do.
+whose name has other capitals, on the disk or in git, such as `claude.md`: the line says what to do.
 
 It refuses, before its question, a project where `.claude`, `.github` or another directory that it writes
-in is a link or a submodule, or has other capitals in its name, such as `Docs`: git could not commit the
-files there.
+in is a link or a submodule, or has other capitals in its name, on the disk or in git, such as `Docs`: git
+could not commit the files there. On a disk that ignores capitals, git may keep a name that the disk shows no more.
 
 A file that the project's `.gitignore` hides is written, left out of the commit, and named with
 the pattern, `not committed: …`, by each run until the pattern is corrected.
 
 **Last, it says what is still missing**, as `check_project.py` does. A skeleton counts as missing
 until it is written: it holds one line with the text `SPHarness skeleton:`, which says what to write.
-Write the file, then delete that line. "3. What the project writes", below, says more of each
-file. Then commit, and render the agents ("4. The agents").
+The session writes them with you; "3. What the project writes", below, says more of each file.
+
+**When Claude Code refuses to start the session**, as in a folder that it was never told to
+trust, the last lines give the command that opens it in the terminal: paste it, and answer
+what it asks. The session is then on your phone as well. A run that starts none, such as one
+made again later, gives the same command. In any session on the main checkout, `/sph-adopt`
+goes on from where the adoption stands.
 
 **When a step fails**, what was done stays: correct the cause and run
 `python3 SPHarness/scripts/adopt.py` again, which goes on from there. When a hook of the
@@ -94,6 +110,9 @@ the message that you want. Once the harness is committed, the script commits not
 again, it only says what is still missing.
 
 ## Give an adoption up
+
+In the session of the adoption, say it: it says what is lost, asks once, then does all that
+follows. By hand:
 
 **Before the branch is cut**, after a refusal, a no or an environment that could not be
 built, the script prints the commands that undo the line. Run them as they are: `git status` then shows what it showed before the line.
@@ -112,6 +131,10 @@ git config --remove-section submodule.SPHarness
 
 The stash keeps what was not committed, in case you want it back: `git stash drop` deletes it.
 
+When the branch was pushed, close its pull request, if there is one, then delete it on GitHub:
+`gh pr close sph-adoption`, `git push origin --delete sph-adoption`. Last, remove the session:
+`claude agents` lists it, `<directory of the project> adoption`, and `claude rm <id>` removes it.
+
 **These commands leave the files that git ignores**, those that the script named
 `not committed: … git ignores it`. Remove them by hand, `.claude/settings.json` first: while it is
 there, the agents keep the rights, and the hooks run a script that is gone. In a file that the project had
@@ -120,8 +143,85 @@ the `git` and `gh` rules that you do not want, `autoMemoryEnabled` and `BASH_MAX
 file, its line.
 
 The labels made on GitHub stay: delete those that you do not want with `gh label delete <name>`.
-Once the adoption is merged, the project has the harness, and removing it is an ordinary change of the
-project.
+Once the adoption is merged, the project has the harness: "Remove the harness", below.
+
+## Remove the harness
+
+Once an adoption is merged. Any session does it on the user's word, on the main checkout. One pull
+request takes away what the harness brought, and gives back what the adoption changed. **What
+stays**: the work of the tasks, their stories in `docs/stories/`, their issues, and the labels.
+
+**1. End the open tasks**, each finished or abandoned: `git worktree list` shows their worktrees.
+Their commands go with the harness.
+
+**2. Find what brought it**, on the base, up to date:
+
+```bash
+git log -1 --no-patch --first-parent --diff-merges=first-parent --diff-filter=A --format=%H -- SPHarness
+gh pr list --head sph-adoption --state merged --limit 1 --json mergeCommit --jq '.[0].mergeCommit.oid'
+```
+
+The first line gives `<first>`, the commit that added the harness. The second gives `<last>`: the same
+one after a merge commit or a squash, the last of the commits of the adoption after a rebase. With no
+such pull request, as for a harness put there by hand, `<last>` is `<first>`, and what other commits
+brought for the harness is taken out by hand, in step 4.
+
+**3. Take back what later versions brought**, on a branch, before the adoption itself: the command
+that knows what a version brought goes with it. The harness goes back to the version of its adoption,
+and its own command removes what that version did not have. When it is still at that version, nothing
+is committed:
+
+```bash
+git switch -c remove-the-harness
+git -C SPHarness checkout --quiet $(git rev-parse <last>:SPHarness)
+python SPHarness/scripts/sync_project.py --files-only
+git add --all
+git diff --cached --quiet || git commit -m 'Take the harness back to the version of its adoption'
+```
+
+**4. Revert the adoption**, all its commits at once, whatever the kind of its merge:
+
+```bash
+git cherry-pick --no-commit $(git commit-tree -p <last> -m 'The project before the harness' '<first>^^{tree}')
+```
+
+The commit that it makes goes from the end of the adoption to the project as it was before, and
+its changes are put on what the project is now. Git leaves its marks in each file that changed since,
+all in one go. In a file that is the project's, take the adoption's part out, and keep what was written
+since: `git add <path>`. A file that is only the harness's goes: `git rm <path>`. **Never
+`git add --all` from here on**: the harness's part of `.gitignore` is gone, and that would commit its
+directory, its environment and the settings of this machine. Then look at four things:
+
+- **nothing of the harness is left**: `git ls-files SPHarness` prints nothing;
+- **the rules of the agents** written since in `AGENTS.md`: they go where the project had its own
+  before, `CLAUDE.md` for one;
+- **`.claude/settings.json`**: a general right, `git …` or `gh …`, that a later version brought is
+  still there. Take it out;
+- **the pages written with the user**: `docs/product/principles.md` first, then
+  `docs/project/context.md` and `docs/project/rules.md`. Name them, and ask which to keep. For each
+  one that is kept: `git checkout HEAD -- <page>`.
+
+**5. Commit what is staged**, a plain `git commit`. Copy step 6 first: this page goes with it.
+
+**6. Clean the machine** of what git ignored, which is still there. On this one, now: a check of the
+project that the adoption kept out of `SPHarness/` would go into it again. On each other one, once the
+pull request is merged and the base is pulled:
+
+```bash
+rm -rf SPHarness .git/modules/SPHarness .sph
+git config --remove-section submodule.SPHarness
+find .claude -path '*/agents/sph-*.md' -delete
+find . -maxdepth 1 -name '.lane_check_cache*' -delete
+```
+
+`.sph` holds the settings of that machine, `.sph/settings.local.json`: read it first. In
+`.claude/settings.local.json`, take out the keys `agent`, `effortLevel`, `autoCompactWindow` and
+`idleCompaction`, when they are there, and the rules of `permissions.deny` that name the command of
+the API key. A session that was open keeps the hooks until it ends.
+
+**7. Open the pull request**: run the project's own checks, push, `gh pr create`. Its body holds the
+commands of step 6, for the other machines. It is merged by hand, on GitHub: the finish belongs to the
+harness.
 
 ## Install
 
@@ -195,7 +295,7 @@ Do what each `missing:` line says and run it again, until it ends on
 | `docs/product/principles.md` | the project's principles, a numbered list where each one opens with its title in bold: [principles-interview.md](principles-interview.md), "The form of the page" |
 | the sections of `docs/project/rules.md` | "Lanes", "The quality gate" and "Doc maintenance", each opening on a link to the rule of the method it completes; `check_project.py` prints the link |
 | `AGENTS.md` | what the project is, in a few lines, and the line `@SPHarness/docs/method.md` |
-| `CLAUDE.md` | the line `@AGENTS.md`; a project that has one adds the line to it. When it is a link to the page of another tool, make it a file of its own first: else that page would import itself |
+| `CLAUDE.md` | the line `@AGENTS.md`; a project that has one adds the line to it, and moves the rules that it holds to `AGENTS.md`, but for what is specific to Claude Code. When it is a link to the page of another tool, make it a file of its own first: else that page would import itself |
 | `scripts/project/verify.sh` | the project's checks and tests, [project-scripts.md](project-scripts.md); the four other bricks only when the project needs them |
 | the labels `kind:bug`, `kind:feature`, `target:product` and `target:factory` | on GitHub: `check_project.py` prints each command |
 | the lane of each issue form | exactly one `kind:*` and one `target:*` label ([lane-model.md](lane-model.md)), in the project's own forms too |
@@ -406,7 +506,9 @@ and a pull request. It writes no code of the project. It asks:
   the move, or stop;
 - **"Finish the task?"**, under the summary of the pull request, the change of the
   agents' rights first: read it, for no review loop reads the move. The checks, CI
-  and your reading stand for it.
+  and your reading stand for it. The finish is that of any task: when the project's
+  base moved meanwhile, it merges it into the move and runs the local gate on the
+  result, up to an hour, before it merges. A red gate is a failed check, above.
 
 An issue filed so goes through the normal pipeline. A stop keeps the task as it
 is. In its worktree, `claude --agent sph-update-harness` picks the move up; tell
@@ -539,4 +641,4 @@ at each call and never kept, so that no edit between two calls reaches it.
 The rights then come
 from the harness's maintainer, not from the agent, and the user reads
 their change in the pull request before the merge. A question there would
-stop a move started from the phone, which only a terminal answers.
+hold a move started from the phone until someone sees it and answers.

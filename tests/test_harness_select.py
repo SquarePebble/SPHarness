@@ -267,6 +267,7 @@ def test_an_agent_template_leaves_the_installers_to_ci(hs: Any, harness_alone: P
         for name in (
             "test_chain",
             "test_adopt",
+            "test_adoption",
             "test_check_project",
             "test_harness_env",
             "test_installation_project",
@@ -335,6 +336,7 @@ def test_a_project_file_selects_the_project_checks(hs: Any, tmp_path: Path, path
 
 
 @pytest.mark.real_paths
+@pytest.mark.many_files("a copy of all the harness, whose files are selected")
 def test_a_workflow_and_its_copy_select_its_readers_and_the_project_checks(
     hs: Any, harness_alone: Path, tmp_path: Path, read_once: None
 ) -> None:

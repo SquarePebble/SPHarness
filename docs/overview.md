@@ -20,7 +20,9 @@ agent's, and the user drives them with buttons:
    alignment check. No button: the answers start the implement session. A
    diagnosis that leads to no fix abandons its task instead, on one question.
 3. **The implementation**, its pull request reviewed, ends on "Finish the
-   task? It merges the PR as soon as CI is green." The finish runs inside that
+   task? It brings the branch up to its base if that moved, runs the local gate if
+   this content has not passed it (up to an hour), and merges the PR as soon as CI
+   is green." The finish runs inside that
    session, as a sub-agent.
 4. **The end**: the session closes itself, unless the report holds something to
    act on ([sessions.md](sessions.md), "The record, and the sessions' end").
@@ -45,7 +47,7 @@ flowchart TB
     end
 
     impl["implement-task / implement-setup-task<br/>tests · pre-commit run · PR · review loop<br/>✋ review decisions · round cap · follow-up offer"]
-    fin["finish-task · sub-agent of the implement session<br/>waits for CI · merges when green · worktree and sessions cleanup<br/>what this merge unblocked<br/>✋ the yes to Finish the task? authorizes the merge"]
+    fin["finish-task · sub-agent of the implement session<br/>base merged in · local gate on what will land<br/>waits for CI · merges when green · worktree and sessions cleanup<br/>what this merge unblocked<br/>✋ the yes to Finish the task? authorizes the merge"]
     drop["/sph-abandon-task · worktree or main checkout<br/>closes the PR unmerged · removes the worktree and the branches<br/>✋ what is lost, and what becomes of the issue"]
     rel["release · main checkout<br/>✋ confirm the dry run"]
     upd["update-harness · set up by /sph-update-harness on the main checkout<br/>moves the harness's submodule · sync · checks · PR<br/>✋ a rollback · an open move · a note or a failure · Finish the task?"]
@@ -87,6 +89,8 @@ project to a published version of the harness, with no plan and no review loop
   another round — then offers the finish, which it runs as a
   `sph-finish-task` sub-agent. See
   [adversarial-review.md](adversarial-review.md) "The code-review loop".
+- The finish merges only what the local gate passed, on a branch brought up to its
+  base ([phase-protocols.md](phase-protocols.md), "`finish-task`").
 - The finish only merges. `/sph-abandon-task` abandons a task, at any moment: it
   says what is lost, asks once, and merges nothing
   ([phase-protocols.md](phase-protocols.md), "Abandoning a task").
@@ -127,7 +131,9 @@ start a phase").
 | Move the harness    | `/sph-update-harness` (main checkout)   | `claude --agent sph-update-harness`            | worktree      |
 | Lead an epic        | `/sph-epic` (runs in the session)       | —                                              | main checkout |
 | Revise the principles | `/sph-principles` (runs in the session; starts a plan) | —                             | main checkout |
+| Adopt the harness   | `python3 SPHarness/scripts/adopt.py`, at its end | `/sph-adopt` (runs in the session) | main checkout |
 | What next           | `/sph-what-next`                        | `python SPHarness/scripts/what_next.py --text` | any checkout  |
+| Report on the harness | `/sph-harness-issue` (runs in the session; files an issue on your yes) | —           | any checkout  |
 
 The implement agent, reopened on a branch that has a PR, resumes the review
 loop.

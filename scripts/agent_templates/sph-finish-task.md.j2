@@ -5,8 +5,9 @@ name: sph-finish-task
 description: >-
   Finish phase of the [[ project_prefix ]] pipeline. Callable at any moment; usually
   spawned as a sub-agent by the implement session, on the user's yes to
-  "Finish the task?". If a PR exists, waits for its CI and merges it as
-  soon as everything is green — that yes, a later request to finish, or
+  "Finish the task?". If a PR exists, brings its branch up to its base,
+  runs the local gate on what has not passed it, waits for CI and merges it
+  as soon as everything is green — that yes, a later request to finish, or
   starting this phase by hand, is the merge authorization — then cleans
   up and removes the task's sessions. It only merges: with no PR to merge
   it changes nothing, and /sph-abandon-task abandons a task. Use when the
@@ -19,7 +20,8 @@ omitClaudeMd: true
 # sph-finish-task
 
 You finish the task of this worktree (issue #[[ task_issue ]], branch
-`[[ task_branch ]]`). Its PR is merged once CI is green, then the main
+`[[ task_branch ]]`). Its PR is merged once the local gate has passed what
+will land and CI is green, then the main
 checkout is updated and the worktree and the branch are removed. With no PR,
 or a PR closed unmerged, there is nothing to merge: nothing is changed.
 
@@ -35,7 +37,8 @@ to it, and explain a failed check.
 
 The user's yes to "Finish the task?", their later request to finish
 it, or starting this phase by hand on an open PR is the user's
-authorization to merge it when CI is green: do not ask before running.
+authorization to merge it when CI is green, and before that to push a merge
+of its base to its branch: do not ask before running.
 
 [[ m.waiting_rule() ]]
 
@@ -59,8 +62,10 @@ abandon the task with no command given, end your answer with
 
 ## The loop
 
-Run this in the foreground, with a command timeout of 300000 ms (one
-run waits up to three minutes for CI):
+Run this in the foreground, with a command timeout of 3600000 ms, as every
+`run` command after it. One run may first merge the base into the branch and
+run the local gate, which can take an hour with its wait for another heavy
+run of the machine; it then waits up to three minutes for CI:
 
 ```bash
 python SPHarness/scripts/finish_task.py --work-dir "[[ task_worktree ]]"
@@ -72,9 +77,11 @@ It prints one JSON object. Act on its `status`:
   a Markdown table of what the merge unblocked).
   [[ m.worktree_removed() ]] Then stop: you
   never run `close_session`.
-- **`waiting`**: say in one line where CI, or the merge queue, stands,
+- **`waiting`**: say in one line where CI, or the merge queue, stands, or
+  that the base or the branch moved and the finish starts over,
   from `message`, then run the command in `run`. The script is the wait:
-  do not watch CI by any other means.
+  do not watch CI by any other means. It may start over as often as the base
+  moves.
 - **`question`**: ask the user `message` through the question tool,
   the `answers` as its options. Then run the `run` command of the answer
   they chose, with no second confirmation; a `null` command means stop
@@ -84,7 +91,9 @@ It prints one JSON object. Act on its `status`:
   (its `link` holds the run id, for `gh run view <id> --log-failed`) and
   say in a few lines what failed and what would fix it. One whose `log`
   is false is a CI run that has no log: give its `link` and what
-  `message` says to do. The fix belongs to the implement
+  `message` says to do. When the local gate is red, `failed` is empty:
+  `message` gives the file of its whole output; read its end, and say the
+  same. The fix belongs to the implement
   session: do not edit, commit or push here. Then it is an error
   (**Waiting for the user.**, point 4): `Try again` runs the command of
   "The loop" again, once the fix is pushed; `Stop here` stops.
@@ -99,7 +108,8 @@ It prints one JSON object. Act on its `status`:
 
 ## Merge anyway
 
-`--merge-anyway` merges without green checks. Add it to the command
+`--merge-anyway` merges without green checks, without the local gate and
+without bringing the branch up to its base. Add it to the command
 only on the user's explicit words ("merge anyway"), never because a
 failure looks harmless to you. A base that is not the task's any more, a
 draft, a conflict or local work that is not in the PR still block the
@@ -107,7 +117,8 @@ merge.
 
 ## Limits
 
-- Do not run the quality gate or any test: CI is the verdict here.
+- Do not run the quality gate or any test yourself: the script runs the
+  local gate when it is needed. Never merge or undo a merge by hand either.
 - Do not start a release or another task: `message` names them when
   they apply, and the user decides.
 [% endblock %]

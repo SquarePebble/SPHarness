@@ -32,6 +32,10 @@ SIDE_FILES = (
 LEAD_EPIC = f"{DOCS}/lead-epic.md"
 # Its other page, for a session that leads a phase.
 LEADING = f"{DOCS}/leading-a-phase.md"
+# How a question is explained to the user, for both of them.
+EXPLAINED = f"{DOCS}/explained-cards.md"
+# The page that the command of an adoption names: the session that received it follows it.
+ADOPTION = f"{DOCS}/adoption.md"
 # The pages for whoever changes the harness, or a session that goes wrong: the table alone sends to them.
 BY_THE_TABLE = (
     f"{DOCS}/adversarial-review.md",
@@ -56,13 +60,29 @@ def test_the_command_of_an_epic_points_to_its_page_and_to_where_it_starts(harnes
         assert f'"{section}"' in command and f"\n## {section}\n" in page, section
 
 
-@pytest.mark.parametrize("doc", (*SIDE_FILES, LEAD_EPIC, LEADING, *BY_THE_TABLE))
+def test_the_command_of_an_adoption_points_to_its_page(harness_alone: Path) -> None:
+    command = collapsed((harness_alone / "SPHarness/install/commands/sph-adopt.md").read_text(encoding="utf-8"))
+    assert ADOPTION in command and '"Where the adoption stands"' in command
+    page = (harness_alone / ADOPTION).read_text(encoding="utf-8")
+    assert re.findall(r"^## (.+)$", page, re.MULTILINE) == [
+        "Where the adoption stands",
+        "How it asks",
+        "The interview",
+        "The decisions",
+        "What it writes",
+        "The pull request",
+        "The finish",
+        "The tasks that follow",
+    ]
+
+
+@pytest.mark.parametrize("doc", (*SIDE_FILES, LEAD_EPIC, LEADING, EXPLAINED, ADOPTION, *BY_THE_TABLE))
 def test_the_side_file_has_its_row_in_the_table_of_the_rules(harness_alone: Path, doc: str) -> None:
     name = Path(doc).name
     assert f"\n| [{name}]({name}) | " in (harness_alone / DOCS / "rules.md").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("doc", (*SIDE_FILES, LEAD_EPIC, LEADING))
+@pytest.mark.parametrize("doc", (*SIDE_FILES, LEAD_EPIC, LEADING, ADOPTION))
 def test_paths_and_flags_named_in_the_side_file_exist(harness_alone: Path, doc: str) -> None:
     text = (harness_alone / doc).read_text(encoding="utf-8")
     paths = [path for path in _PATH_RE.findall(text) if path.startswith("SPHarness/")]

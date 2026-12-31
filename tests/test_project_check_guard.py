@@ -433,8 +433,9 @@ def test_the_code_doc_list_holds_every_module_that_reads_them() -> None:
     listed = harness_select.CODE_DOC_TESTS
     present = {harness_relative(path) for path in HARNESS_TESTS.rglob("test_*.py")}
     assert sorted(set(listed) - present) == [], "harness_select.CODE_DOC_TESTS names modules that do not exist"
-    assert _code_doc_readers(HARNESS_TESTS), "no module reads the code docs: the scan is broken"
-    missing = _missing_code_doc_tests(HARNESS_TESTS, listed)
+    readers = _code_doc_readers(HARNESS_TESTS)
+    assert readers, "no module reads the code docs: the scan is broken"
+    missing = sorted(readers - set(listed))
     assert missing == [], f"these modules read the code docs: add them to harness_select.CODE_DOC_TESTS: {missing}"
 
 

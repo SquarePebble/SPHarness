@@ -26,7 +26,7 @@ harness's own checks and the project's bricks, the scripts of
 | `verify.py` | Runs | Who runs it |
 |---|---|---|
 | `--quick <paths>` | `verify.sh test` on the project's paths, then the harness's tests on its own; a side with no path starts nothing | the agent, in the TDD loop |
-| `--commit` | the checks, then the tests that the change set calls for ("The pre-commit run", below) | the agent, before every commit |
+| `--commit` | the checks, then the tests that the change set calls for ("The pre-commit run", below) | the agent, before every commit; `finish_task.py`, on a content that has not passed it, and in the main checkout when a commit slipped in before the merge |
 | `--full` | `verify.sh check`, `verify.sh test-all`, then all the harness's tests, in their two runs. Not the lane check nor doc drift, which judge a change set | the user, or an agent on the user's request |
 | `--after-merge <worktree>` | `after_merge.sh`; its output and nothing else | `finish_task.py`, in the main checkout after a merge |
 | `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI: the `SPH Lane Check` job, and the `SPH Harness tests` job for doc drift |
@@ -99,10 +99,11 @@ rerun line; the verdict.
 
 **A run that is stopped**, by Ctrl-C or by a signal that asks it to end
 (`SIGINT`, `SIGTERM`, `SIGHUP`), passes the signal on to the part that runs and to all that this part
-started, waits 4 seconds at most for their end, then kills what is left. Its last line
+started, waits 8 seconds at most for their end, then kills what is left. Its last line
 is `[verify] stopped by <signal>`, and it exits with 128 and the signal's number.
 The temporary files of the harness's tests are deleted, those of a red run alone being
-kept: a run that was stopped has no result to read. The deletion may go on for a few
+kept, for the tests that failed in their own body ([harness-tests.md](harness-tests.md),
+"Where the tests run"): a run that was stopped has no result to read. The deletion may go on for a few
 seconds after the last line.
 A `SIGKILL` cannot be passed on: a part then goes on to its own end.
 
@@ -119,6 +120,30 @@ machine` included and the wait for a turn left out. Two times are compared only 
 both runs were alone, in the same place. Nothing is kept in CI, in a project that holds
 the harness as a submodule, nor in a tree with no main checkout. A line that cannot be
 written changes neither the verdict nor the exit code.
+
+### The record of what passed
+
+A green `--commit` replaces `.sph/verify/passed.json` in the checked tree
+(`SPHarness/scripts/gate_record.py`): `content`, a hash of the files without the
+neutral ones ([settings.md](settings.md), "`paths`"), and `base`, the name of the
+branch that the change set was compared with. The hash is of the files, not of the
+commit: the commit made from the checked files has the same one, and so has a later
+commit that touches neutral files alone, such as the review ledger. The finish
+merges a content with a record, and runs `--commit` itself on another one
+([phase-protocols.md](phase-protocols.md), "`finish-task`").
+
+It is not written, and the former record stays: in CI; when no base resolves; when
+the content changed during the run; when a submodule holds files that are not
+committed. A shell where `CI` or `GITHUB_ACTIONS` is set counts as CI: unset it there, or each
+finish runs the gate and stops for want of a record. `--full` writes none: it checks neither the lane nor doc drift. No record
+means one more run, never a merge that nobody checked.
+
+**On the base, after a merge**, the finish runs
+`GITHUB_BASE_REF=<the commit before the merge> python SPHarness/scripts/verify.py --commit --branch <the task's branch>`
+in the main checkout: the commit gives the change set, and `--branch` the task whose
+story may hold the `Doc-OK` lines. The lane check does not read it, and passes on a
+branch that is no task's. What the gate says there, and in the worktree, is in
+`.sph/verify/finish.log` of the tree.
 
 ### The verdict
 

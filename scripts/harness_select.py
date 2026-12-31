@@ -119,6 +119,7 @@ _LINKS = ("docs/test_doc_links_resolve",)
 # The modules that install the harness in a sample, or check an installation.
 _INSTALLERS = (
     "test_adopt",
+    "test_adoption",
     "test_chain",
     "test_check_project",
     "test_harness_env",
@@ -142,8 +143,9 @@ READERS: dict[str, tuple[str, ...]] = {
         "test_no_copied_wording",
     ),
     "SPHarness/docs/create-epic.md": _modules("agents/test_reviewers_run_by_script"),
+    "SPHarness/docs/explained-cards.md": _modules("test_epic_ledger"),
     "SPHarness/docs/implement-cases.md": _modules("agents/test_prompts_match_code"),
-    "SPHarness/docs/install.md": _modules("test_adopt", "test_chain"),
+    "SPHarness/docs/install.md": _modules("test_adopt", "test_adoption", "test_chain"),
     "SPHarness/docs/lanes/": _modules("test_models", "test_render_agents"),
     "SPHarness/docs/led-phase.md": _modules("launchers/test_phase_mapping"),
     "SPHarness/docs/method.md": _modules("agents/test_rule_files"),
