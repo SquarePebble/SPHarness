@@ -89,11 +89,13 @@ def test_only_a_test_that_failed_in_its_own_body_keeps_its_files(
     ]
 
 
+@pytest.mark.parametrize("workers", ["0", "2"])
 def test_a_run_that_shared_a_repository_leaves_nothing(
-    small_harness: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    small_harness: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, workers: str
 ) -> None:
     """Run by raw pytest, which chooses the directory of the run and deletes it when it is green."""
-    monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)  # of this run: the small one has no worker
+    monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)  # of this run
+    monkeypatch.setenv("PYTEST_ADDOPTS", f"-n {workers}")
     result = _run(
         small_harness, "def test_reads(still_sample):\n    assert (still_sample.main / 'README.md').is_file()\n"
     )

@@ -101,11 +101,14 @@ def _shared_states(tmp_path_factory: pytest.TempPathFactory) -> None:
 
 
 @pytest.hookimpl(tryfirst=True)
-def pytest_sessionfinish() -> None:
-    """Before pytest deletes the directory of the run. An xdist worker leaves the states to the others, and
-    ``verify.py``, which starts them, deletes its own."""
-    if "PYTEST_XDIST_WORKER" not in os.environ:
-        let_them_go()
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    """Before the main process of pytest, once its workers have no more test, deletes the directory of the run. That one is
+    in pytest's own object, with no other way to it here: a fixture would run in the workers alone."""
+    if hasattr(session.config, "workerinput"):  # an xdist worker: the others may still read the states
+        return
+    run = getattr(getattr(session.config, "_tmp_path_factory", None), "_basetemp", None)
+    if run is not None:
+        let_them_go(run)
 
 
 @pytest.fixture(scope="session")
