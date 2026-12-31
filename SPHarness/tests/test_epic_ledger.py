@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import subprocess
 import threading
 from pathlib import Path
@@ -26,6 +27,21 @@ EPIC = 47
 DOCUMENTS = f"docs/epics/SMP-{EPIC}"
 LEDGER = f"{DOCUMENTS}/ledger.json"
 QUESTION = "Keep the cache?\nA. Keep it — faster\nB. Drop it — simpler\nRecommended: A"
+EXPLANATION: dict[str, Any] = {
+    "task": "#10, Speed up the build, so that a change is seen at once",
+    "question": "Do we keep the cache of the build?",
+    "why": "The build is slow without it, and it was wrong twice this week.",
+    "options": [
+        {"label": "Keep it", "does": "A build takes one minute."},
+        {"label": "Drop it", "does": "A build takes five minutes, and is never wrong."},
+    ],
+    "example": "On Monday, an old page was shown for an hour.",
+    "settled": "The cache is emptied each night.",
+    "links": ["[The plan](https://example.org/plan)"],
+    "view": {"answer": "A, telling it to test the emptying", "why": "you build ten times a day"},
+    "my_option": "A",
+    "phase_option": "A",
+}
 
 
 class Ledger(Docs):
@@ -59,6 +75,18 @@ class Ledger(Docs):
     def entry(self, entry_id: str) -> dict[str, Any]:
         [found] = self("show", "--id", entry_id)["entries"]
         return dict(found)
+
+    def given(self, text: str, *args: str, code: int = 0) -> dict[str, Any]:
+        """Run a command with ``text`` on its standard input."""
+        with pytest.MonkeyPatch.context() as patched:
+            patched.setattr("sys.stdin", io.StringIO(text))
+            return self(*args, code=code)
+
+    def explain(self, question: str, /, **changed: Any) -> dict[str, Any]:
+        """Record :data:`EXPLANATION`, some of its keys changed."""
+        out = self.given(json.dumps({**EXPLANATION, **changed}), "explain", "--id", question)
+        assert out == {"id": question, "state": self.entry(question)["state"]}
+        return out
 
     def file(self) -> dict[str, Any] | None:
         """The ledger in the documents' directory, ``None`` when it is not there."""
@@ -116,18 +144,17 @@ def test_ask_records_the_question_as_the_phase_sent_it(ledger: Ledger) -> None:
     out = ledger(
         "ask",
         *("--task", "10", "--phase", "create-plan", "--number", "2", "--whose", "user"),
-        *("--original", QUESTION, "--rewording", "Keep the cache, or drop it?", "--view", "A: it is measured"),
+        *("--original", QUESTION),
     )
     assert out == {"id": "Q-1", "state": "for-user", "status": "added"}
     entry = ledger.entry("Q-1")
-    assert {key: entry[key] for key in ("kind", "tasks", "phase", "number", "original", "rewording", "view")} == {
+    assert {key: entry[key] for key in ("kind", "tasks", "phase", "number", "original", "explanation")} == {
         "kind": "question",
         "tasks": [10],
         "phase": "create-plan",
         "number": 2,
         "original": QUESTION,
-        "rewording": "Keep the cache, or drop it?",
-        "view": "A: it is measured",
+        "explanation": None,
     }
     assert {key: entry[key] for key in ("whose", "state", "repeats", "notes", "answer", "sent", "withdrawn")} == {
         "whose": "user",
@@ -185,28 +212,25 @@ def test_a_repeat_is_known_by_its_words_and_its_options(ledger: Ledger) -> None:
 def test_a_repeat_that_recommends_something_else_takes_the_place_of_the_first(ledger: Ledger) -> None:
     """The user decides on what the phase thinks now. A question may become the user's, never stop being theirs."""
     first = ledger.ask(whose="orchestrator")
-    ledger("state", "--id", first, "--rewording", "A or B?", "--view", "A")
+    ledger.explain(first)
     ledger("settle", "--id", first, "--by", "orchestrator", "--answer", "A", "--only-answer", "--why", "B breaks it")
     now = QUESTION.replace("Recommended: A", "Recommended: B — the user's wish")
     assert ledger.ask(original=f"{now} ", whose="user") == first
     entry = ledger.entry(first)
     assert entry["original"].strip() == now and [each["text"] for each in entry["repeats"]] == [QUESTION]
     assert (entry["whose"], entry["state"], entry["answer"]) == ("user", "for-user", None)
-    assert (entry["rewording"], entry["view"]) == (None, None)
-    ledger("state", "--id", first, "--rewording", "B or A?")
+    assert entry["explanation"] is None
+    ledger.explain(first, phase_option="B")
     ledger.ask(original=now.replace(" ", "  ").replace("'", "\u2019"), whose="orchestrator")
     entry = ledger.entry(first)
-    assert (entry["whose"], entry["rewording"], len(entry["repeats"])) == ("user", "B or A?", 1)
-
-
-@pytest.mark.parametrize("original", [QUESTION.replace("Recommended: A", "Recommended: B"), QUESTION])
-def test_a_repeat_keeps_the_rewording_and_the_view_given_with_it(ledger: Ledger, original: str) -> None:
-    first = ledger.ask()
-    ledger("state", "--id", first, "--rewording", "A or B?", "--view", "A")
-    assert ledger.ask("--rewording", "B or A?", "--view", "B: simpler", original=original) == first
-    assert (ledger.entry(first)["rewording"], ledger.entry(first)["view"]) == ("B or A?", "B: simpler")
-    ledger.ask("--same-as", first, "--view", "B, still", original="Again: the cache?")
-    assert (ledger.entry(first)["rewording"], ledger.entry(first)["view"]) == ("B or A?", "B, still")
+    assert (entry["whose"], entry["explanation"]["phase_option"], len(entry["repeats"])) == ("user", "B", 1)
+    # The reason of what it recommends, then why it is asked: the explanation rests on both.
+    reason = now.replace("the user's wish", "smaller")
+    for text in (reason, reason.replace("Recommended:", "Why asked: the disk is full\nRecommended:")):
+        assert ledger.ask(original=text) == first
+        assert ledger.entry(first)["explanation"] is None
+        ledger.explain(first, phase_option="B")
+    assert len(ledger("show", "--kind", "question")["entries"]) == 1
 
 
 def test_a_repeat_in_other_words_is_linked_to_its_question(ledger: Ledger) -> None:
@@ -678,7 +702,7 @@ def test_summary_says_what_waits_for_whom(ledger: Ledger) -> None:
     empty = ledger("summary")
     assert empty == {
         "for_user": {"questions": [], "in_discussion": [], "todos": []},
-        "for_orchestrator": {"questions": [], "reports": [], "todos": [], "unsent": []},
+        "for_orchestrator": {"questions": [], "reports": [], "todos": [], "unsent": [], "to_explain": []},
         "orders": [],
         "notice": {"count": 0, "by_task": []},
     }
@@ -687,6 +711,7 @@ def test_summary_says_what_waits_for_whom(ledger: Ledger) -> None:
     implement = ledger.ask(task=11, phase="implement-task", original="Fix F-1?")
     discussed = ledger.ask(task=11, phase="implement-task", original="Fix F-2?")
     ledger("state", "--id", discussed, "--to", "in-discussion")
+    ledger.explain(plan_2, phase_option=None)
     mine = ledger.ask(whose="orchestrator", original="Name?")
     order = ledger("order", "--words", "pause")["id"]
     ledger("lift", "--id", ledger("order", "--words", "old")["id"], "--why", "w")
@@ -695,6 +720,9 @@ def test_summary_says_what_waits_for_whom(ledger: Ledger) -> None:
     ledger("done", "--id", ledger("todo", "--for", "user", "--text", "done already")["id"])
 
     out = ledger("summary")
+    # What waits for its explanation, the discussion too; and no entry repeats one that is recorded.
+    assert out["for_orchestrator"].pop("to_explain") == [plan, implement, discussed]
+    assert all("explanation" not in entry for entry in out["for_user"]["questions"])
     ids = {
         part: {key: [entry["id"] for entry in entries] for key, entries in out[part].items()}
         for part in ("for_user", "for_orchestrator")
@@ -807,6 +835,285 @@ def test_what_rests_on_an_answer(ledger: Ledger) -> None:
     assert ledger("show", "--rests-on", moved)["entries"] == []
     assert _unchanged(ledger, "show", "--rests-on", "Q-9")["error"] == "unknown id"
     _unchanged(ledger, "show", "--id", "Q-9")
+
+
+# --------------------------------------------------------------------------- #
+# The explanations and the cards
+# --------------------------------------------------------------------------- #
+
+FRENCH = {
+    "view": "Mon avis :",
+    "explain": "Pas clair ? Répondez « explique ».",
+    "my_mark": "(mon avis)",
+    "phase_mark": "(le choix de la phase)",
+    "plan_mark": "(le choix du plan)",
+    "example": "Exemple :",
+    "settled": "Déjà réglé par la phase :",
+    "links": "Liens :",
+    "done": "Fait",
+    "not_yet": "Pas encore",
+}
+
+
+def _labels(shown: dict[str, Any]) -> list[str]:
+    return [option["label"] for option in shown["card"]["options"]]
+
+
+def test_a_question_is_not_shown_without_its_explanation(ledger: Ledger) -> None:
+    question = ledger.ask()
+
+    def missing(*expected: str) -> None:
+        for shown in (ledger("next"), ledger("card", "--id", question)):
+            assert shown["entry"]["id"] == question and "explanation" not in shown["entry"]
+            assert shown["missing"] == list(expected)
+            assert (shown["message"] is None, shown["card"] is None) == (bool(expected), bool(expected))
+
+    missing("explanation", "words")
+    ledger("words", "--english")
+    missing("explanation")
+    ledger.explain(question)
+    missing()
+    # One in discussion, or settled and corrected by the user, is shown again; next does not give it.
+    ledger("state", "--id", question, "--to", "in-discussion")
+    assert ledger("next") == {"entry": None}
+    assert ledger("card", "--id", question)["card"]
+    ledger("settle", "--id", question, "--by", "user", "--answer", "A")
+    assert ledger("card", "--id", question)["card"]
+    ledger("withdraw", "--id", question, "--why", "the phase was started again")
+    order = ledger("order", "--words", "go")["id"]
+    for refused in (question, ledger.ask(whose="orchestrator", original="Name?"), order, "Q-9"):
+        _unchanged(ledger, "card", "--id", refused)
+    assert ledger.given(json.dumps(EXPLANATION), "explain", "--id", question, code=1)["error"]
+
+
+@pytest.mark.parametrize(
+    ("change", "key"),
+    [
+        ({"why": ...}, "why"),
+        ({"rewording": "Keep it?"}, "rewording"),
+        ({"question": " "}, "question"),
+        ({"example": ""}, "example"),
+        ({"settled": ["a", "b"]}, "settled"),
+        ({"task": "The build"}, "task"),
+        ({"task": "#101, The build"}, "task"),
+        ({"options": EXPLANATION["options"][:1]}, "options"),
+        ({"options": (EXPLANATION["options"] * 3)[:5]}, "options"),
+        ({"options": ["Keep it", "Drop it"]}, "options.A"),
+        ({"options": [{"label": "Keep it"}, EXPLANATION["options"][1]]}, "options.A.does"),
+        ({"links": "https://example.org"}, "links"),
+        ({"links": [""]}, "links"),
+        ({"view": "A"}, "view"),
+        ({"view": {"answer": "A", "why": ""}}, "view.why"),
+        ({"my_option": "C"}, "my_option"),
+        ({"my_option": "AB"}, "my_option"),
+        ({"phase_option": "B"}, "phase_option"),
+        ({"phase_option": None}, "phase_option"),
+    ],
+)
+def test_an_explanation_is_whole_or_refused(ledger: Ledger, change: dict[str, Any], key: str) -> None:
+    question = ledger.ask()
+    ledger.explain(question)
+    before = ledger.file()
+    given = {name: value for name, value in {**EXPLANATION, **change}.items() if value is not ...}
+    out = ledger.given(json.dumps(given), "explain", "--id", question, code=1)
+    assert set(out) == {"error", "detail"} and re.search(rf"(^|; ){re.escape(key)} ", out["detail"]), out
+    assert ledger.file() == before
+
+
+@pytest.mark.parametrize("text", ["", "keep it", "[]", '{"task": "\\ud83d"}', '{"why": "a", "why": "b"}'])
+def test_what_is_no_object_is_refused(ledger: Ledger, text: str) -> None:
+    question = ledger.ask()
+    before = ledger.file()
+    for args in (("explain", "--id", question), ("words",)):
+        assert ledger.given(text, *args, code=1)["error"] == "not a JSON object"
+    assert ledger.file() == before
+
+
+def test_each_card_of_an_unstacking_is_ready(ledger: Ledger) -> None:
+    """Two questions of one message, each with its own whole explanation: the second is as complete as the first."""
+    form = "[phase: question] create-plan · #10\n"
+    asked = "{}. {}\n   A. Yes — x\n   B. No — y\n   Recommended: B — y\n   Whose: the user's — x\n"
+    _record(ledger, ("m-1", form + asked.format(1, "Keep the cache?") + asked.format(2, "Empty it at night?")))
+    ledger("words", "--english")
+    second = {
+        "task": "#10, Accélérer le build, pour voir un changement tout de suite",
+        "question": "Vider le cache chaque nuit ?",
+        "why": "Il était périmé lundi.",
+        "example": None,
+        "settled": None,
+        "links": [],
+    }
+    ledger.explain("Q-1", phase_option="B")
+    ledger.explain("Q-2", phase_option="B", **second)
+
+    first = ledger("next")
+    assert first["message"] == (
+        "#10, Speed up the build, so that a change is seen at once\n\n"
+        "The build is slow without it, and it was wrong twice this week.\n\n"
+        "Do we keep the cache of the build?\n\n"
+        "- **A. Keep it (my view)** — A build takes one minute.\n"
+        "- **B. Drop it (the phase's choice)** — A build takes five minutes, and is never wrong.\n\n"
+        "Example: On Monday, an old page was shown for an hour.\n\n"
+        "Settled by the phase itself: The cache is emptied each night.\n\n"
+        "Links:\n\n- [The plan](https://example.org/plan)\n\n"
+        "My view: A, telling it to test the emptying — you build ten times a day"
+    )
+    assert first["card"] == {
+        "question": "#10, Speed up the build, so that a change is seen at once\n\n"
+        "Do we keep the cache of the build?\n\n"
+        "My view: A, telling it to test the emptying — you build ten times a day\n\n"
+        'Not clear? Answer "explain".',
+        "header": "#10",
+        "multiSelect": False,
+        "options": [
+            {"label": "A. Keep it (my view)", "description": "A build takes one minute."},
+            {
+                "label": "B. Drop it (the phase's choice)",
+                "description": "A build takes five minutes, and is never wrong.",
+            },
+        ],
+    }
+
+    import epic_ledger  # type: ignore[import-not-found]
+
+    assert epic_ledger.main(["next", "--issue", str(EPIC), "--after", "Q-1"]) == 0
+    raw = ledger._capsys.readouterr().out  # noqa: SLF001
+    assert "Accélérer le build" in raw and " — " in raw
+    then = json.loads(raw)
+    assert then["entry"]["id"] == "Q-2"
+    assert then["message"].split("\n\n") == [
+        second["task"],
+        second["why"],
+        second["question"],
+        first["message"].split("\n\n")[3],
+        first["message"].split("\n\n")[-1],
+    ]
+    assert then["card"]["question"].split("\n\n") == [
+        second["task"],
+        second["question"],
+        *first["card"]["question"].split("\n\n")[-2:],
+    ]
+    assert then["card"]["options"] == first["card"]["options"]
+
+
+@pytest.mark.parametrize(
+    ("line", "mine", "phases", "labels"),
+    [
+        ("Recommended: A", "B", "A", ["A. Keep it (the phase's choice)", "B. Drop it (my view)"]),
+        ("Recommended: A", "A", "A", ["A. Keep it (my view) (the phase's choice)", "B. Drop it"]),
+        ("Story\u2019s choice: B", "B", "B", ["A. Keep it", "B. Drop it (my view) (plan's choice)"]),
+        ("Whose: the user's", None, None, ["A. Keep it", "B. Drop it"]),
+        ("Recommended: the first one", None, "A", ["A. Keep it (the phase's choice)", "B. Drop it"]),
+    ],
+    ids=["they differ", "they agree", "a plan's", "none", "read by the orchestrator"],
+)
+def test_the_options_say_who_chose_them(
+    ledger: Ledger, line: str, mine: str | None, phases: str | None, labels: list[str]
+) -> None:
+    ledger("words", "--english")
+    ledger.explain(ledger.ask(original=QUESTION.replace("Recommended: A", line)), my_option=mine, phase_option=phases)
+    shown = ledger("next")
+    assert _labels(shown) == labels
+    assert all(f"- **{label}** — " in shown["message"] for label in labels)
+
+
+def test_the_cards_speak_the_users_language(ledger: Ledger) -> None:
+    question = ledger.ask()
+    ledger.explain(question)
+    before = ledger.file()
+    for wrong, key in (
+        ({name: text for name, text in FRENCH.items() if name != "done"}, "done"),
+        ({**FRENCH, "links": " "}, "links"),
+        ({**FRENCH, "title": "Question"}, "title"),
+    ):
+        assert key in ledger.given(json.dumps(wrong), "words", code=1)["detail"]
+    assert ledger.file() == before
+    assert ledger.given(json.dumps(FRENCH), "words") == {"status": "recorded"}
+    shown = ledger("next")
+    for text in (shown["message"], shown["card"]["question"]):
+        assert "\n\nMon avis : A, telling it to test the emptying — you build ten times a day" in text
+    assert shown["card"]["question"].endswith("\n\nPas clair ? Répondez « explique ».")
+    assert all(f"\n\n{FRENCH[key]}" in shown["message"] for key in ("example", "settled", "links"))
+    assert _labels(shown) == ["A. Keep it (mon avis) (le choix de la phase)", "B. Drop it"]
+    assert ledger("words", "--english") == {"status": "recorded"}
+    assert _labels(ledger("next")) == ["A. Keep it (my view) (the phase's choice)", "B. Drop it"]
+
+
+def test_a_todo_of_the_user_has_its_card(ledger: Ledger) -> None:
+    text = "Open the preview of #12 on your phone, and say whether the button is there"
+    todo = ledger("todo", "--for", "user", "--text", text, "--task", "12")["id"]
+    assert (ledger("next")["missing"], ledger("next")["card"]) == (["words"], None)
+    ledger.given(json.dumps(FRENCH), "words")
+    shown = ledger("next")
+    assert (shown["entry"]["id"], shown["missing"], shown["message"]) == (todo, [], text)
+    assert shown["card"] == {
+        "question": f"{text}\n\nPas clair ? Répondez « explique ».",
+        "header": "#12",
+        "multiSelect": False,
+        "options": [{"label": "Fait", "description": ""}, {"label": "Pas encore", "description": ""}],
+    }
+    assert ledger("card", "--id", todo) == shown
+    of_none = ledger("todo", "--for", "user", "--text", "Update the app")["id"]
+    assert ledger("card", "--id", of_none)["card"]["header"] == "epic"
+    mine = ledger("todo", "--for", "orchestrator", "--text", "close the sessions")["id"]
+    ledger("done", "--id", todo)
+    for refused in (mine, todo):
+        _unchanged(ledger, "card", "--id", refused)
+
+
+def test_a_question_of_the_epic_needs_no_number(ledger: Ledger) -> None:
+    ledger("words", "--english")
+    own = ledger.ask(phase="epic", task=EPIC, original="Release now?")
+    ledger.explain(own, task="The epic of the reports", phase_option=None)
+    assert ledger("next")["card"]["header"] == "epic"
+
+
+def test_a_question_from_before_the_explanations_is_explained(ledger: Ledger) -> None:
+    question = ledger.ask()
+    before = ledger.file()
+    assert before is not None
+    [old] = before["entries"]
+    del old["explanation"]
+    old |= {"rewording": "The cache?", "view": "A: faster"}
+    (ledger.work / LEDGER).write_text(json.dumps(before), encoding="utf-8")
+    ledger("words", "--english")
+    assert ledger("summary")["for_orchestrator"]["to_explain"] == [question]
+    assert ledger("next")["missing"] == ["explanation"]
+    assert (ledger.entry(question)["rewording"], ledger.entry(question)["view"]) == ("The cache?", "A: faster")
+    ledger.explain(question)
+    assert ledger("next")["card"] and ledger("summary")["for_orchestrator"]["to_explain"] == []
+
+
+def test_a_list_in_an_option_stays_under_it(ledger: Ledger) -> None:
+    """What an abandon loses is a list, which must not read as more options."""
+    ledger("words", "--english")
+    does = "This is lost:\n- the branch\n\n- the pull request"
+    ledger.explain(ledger.ask(), options=[{"label": "Abandon it", "does": does}, EXPLANATION["options"][1]])
+    shown = ledger("next")
+    listed = "** — This is lost:\n  - the branch\n\n  - the pull request\n- **B. Drop it** — "
+    assert listed in shown["message"]
+    assert shown["card"]["options"][0]["description"] == does
+
+
+def test_the_guide_is_the_page_and_its_example_is_accepted(ledger: Ledger) -> None:
+    import epic_ledger  # type: ignore[import-not-found]
+
+    ledger.ask(whose="orchestrator", original="Name?")
+    question = ledger.ask(task=12)
+    before = ledger.file()
+    out = ledger("explain", "--guide")
+    page = epic_ledger.GUIDE.read_text(encoding="utf-8")
+    assert epic_ledger.GUIDE.name == "explained-cards.md"
+    assert out == {"to_explain": [question], "guide": page}
+    assert ledger.file() == before
+    assert all(f"`{key}`" in page for key in EXPLANATION)
+    [example] = re.findall(r"^```json\n(.*?)^```$", page, re.MULTILINE | re.DOTALL)
+    ledger("ask", *("--task", "12", "--phase", "create-plan", "--number", "1", "--whose", "user"),
+           *("--original", QUESTION.replace("Recommended: A", "Recommended: B")))  # fmt: skip
+    ledger.given(example, "explain", "--id", question)
+    assert ledger.entry(question)["explanation"] == json.loads(example)
+    for args in ([], ["--guide", "--id", question]):
+        assert ledger("explain", *args, code=2)["error"] == "bad arguments"
 
 
 # --------------------------------------------------------------------------- #
@@ -1265,11 +1572,11 @@ def test_the_questions_left_after_a_partial_answer_keep_their_entries(ledger: Le
     assert _record(ledger, ("m-1", form + first + left)) == [["Q-1", "Q-2", "Q-3"]]
     ledger("settle", "--id", "Q-1", "--by", "user", "--answer", "A")
     ledger("sent", "--id", "Q-1")
-    ledger("state", "--id", "Q-3", "--view", "A: one name")
+    ledger.explain("Q-3")
     assert _record(ledger, ("m-2", f"{said}\n\n{form}{left}")) == [["Q-2", "Q-3"]]
     entries = ledger("show")["entries"]
     assert [(entry["id"], entry["number"]) for entry in entries] == [("Q-1", 1), ("Q-2", 2), ("Q-3", 3)]
-    assert entries[2]["view"] == "A: one name"
+    assert entries[2]["explanation"] == EXPLANATION
     assert [[note["text"] for note in entry["notes"]] for entry in entries] == [[], [said], [said]]
 
 
@@ -1280,22 +1587,19 @@ def test_what_ends_a_message_after_its_last_question_does_not_clear_the_view(led
     kept, end = asked.format(2, "Keep the cache?"), "\nStory: written · Branch: pushed"
     first = form + asked.format(1, "Which lane?") + kept + asked.format(3, "Which name?") + end
     _record(ledger, ("m-1", first))
-    ledger("state", "--id", "Q-2", "--rewording", "The cache?", "--view", "A: faster")
+    ledger.explain("Q-2")
     for mark, text, whole in (
         ("m-2", form + kept + end, True),
         ("m-3", form + kept + asked.format(4, "Which page?") + end, False),
     ):
         assert _record(ledger, (mark, text))[0][0] == "Q-2"
         entry = ledger.entry("Q-2")
-        assert (entry["rewording"], entry["view"]) == ("The cache?", "A: faster")
+        assert entry["explanation"] == EXPLANATION
         assert entry["original"].endswith("Branch: pushed") is whole
 
 
-def test_state_adds_what_the_leading_session_thinks(ledger: Ledger) -> None:
+def test_state_adds_the_marks_that_the_phase_forgot(ledger: Ledger) -> None:
     question = ledger.ask(whose="orchestrator", original="Which name?")
-    ledger("state", "--id", question, "--rewording", "a", "--view", "b")
-    entry = ledger.write("state", "--id", question, "--rewording", "Which name?", "--view", "A: shorter")
-    assert (entry["rewording"], entry["view"], entry["state"]) == ("Which name?", "A: shorter", "for-orchestrator")
     assert ledger.write("state", "--id", question, "--blocks", "pull-request")["state"] == "for-orchestrator"
     ledger("settle", "--id", question, "--by", "orchestrator", "--answer", "A", "--only-answer", "--why", "x")
     assert ledger.write("state", "--id", question, "--blocks", "merge")["state"] == "settled"
@@ -1304,10 +1608,9 @@ def test_state_adds_what_the_leading_session_thinks(ledger: Ledger) -> None:
     assert ledger.write("state", "--id", question, "--blocks", "pull-request")["blocks"] == "merge"
     assert ledger.write("state", "--id", question, "--always-user", "issue")["always_user"] == "merge"
     _unchanged(ledger, "state", "--id", question, "--always-user", "surface", "--to", "for-orchestrator")
-    _unchanged(ledger, "state", "--id", question, "--view", " ")
 
 
-@pytest.mark.parametrize("option", ["--rewording", "--view", "--blocks", "--always-user"])
+@pytest.mark.parametrize("option", ["--blocks", "--always-user"])
 @pytest.mark.parametrize("closed", ["sent", "withdrawn"])
 def test_a_question_that_no_phase_waits_on_takes_no_change(ledger: Ledger, closed: str, option: str) -> None:
     question = ledger.ask(whose="orchestrator")

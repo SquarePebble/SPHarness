@@ -254,10 +254,11 @@ def stop_with(error: str, detail: str) -> SystemExit:
     """Print the stop ``{"error": error, "detail": detail}`` on stdout, as ``utils.output_json`` prints it, and
     ``error: <error>: <detail>`` on stderr; return the exit 2 for the caller to raise. :func:`stop`'s shape, for
     a script's own errors (``project_traces.main``)."""
-    import json  # noqa: PLC0415
     import sys  # noqa: PLC0415
 
-    print(json.dumps({"error": error, "detail": detail}, indent=2))  # utils imports this module
+    import utils  # type: ignore[import-not-found]  # noqa: PLC0415  # it imports this module
+
+    utils.output_json({"error": error, "detail": detail})
     print(f"error: {error}: {detail}", file=sys.stderr)
     return SystemExit(2)
 

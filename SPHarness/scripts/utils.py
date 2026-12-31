@@ -19,6 +19,7 @@ import os
 import re
 import stat
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -151,8 +152,42 @@ def is_worktree(work_dir: str | Path) -> bool:
 
 
 def output_json(data: dict) -> None:
-    """Print ``data`` as pretty JSON to stdout."""
-    print(json.dumps(data, indent=2))
+    """Print ``data`` as pretty JSON to stdout, its accents and dashes as they are: an agent shows its texts as it reads
+    them. One that stdout cannot hold, such as half of a character in the name of a file, makes it all escaped."""
+    text = json.dumps(data, indent=2, ensure_ascii=False)
+    try:
+        text.encode(sys.stdout.encoding or "utf-8")
+    except UnicodeEncodeError:
+        text = json.dumps(data, indent=2)
+    print(text)
+
+
+class DuplicateKey(ValueError):
+    """An object of a JSON holds ``key`` twice."""
+
+    def __init__(self, key: str) -> None:
+        super().__init__(f"the key {key!r} is there twice")
+        self.key = key
+
+
+def strict_json(text: str) -> Any:
+    """The JSON of ``text``, given by an agent; ``ValueError`` when it is none, when an object holds a key twice
+    (:class:`DuplicateKey`), of which one would be lost, or when a text of it, half of a character that JSON can escape, could not be written."""
+
+    def pairs(found: list[tuple[str, Any]]) -> dict[str, Any]:
+        made: dict[str, Any] = {}
+        for key, value in found:
+            if key in made:
+                raise DuplicateKey(key)
+            made[key] = value
+        return made
+
+    try:
+        given = json.loads(text, object_pairs_hook=pairs)
+        json.dumps(given, ensure_ascii=False).encode()
+    except RecursionError as exc:
+        raise ValueError(str(exc)) from None
+    return given
 
 
 def read_object(path: Path, empty: dict[str, Any], valid: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:

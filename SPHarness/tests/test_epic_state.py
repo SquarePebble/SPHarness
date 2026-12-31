@@ -584,7 +584,7 @@ def _push_ledger(epic: State, *entries: dict[str, Any]) -> None:
 def test_the_ledger_counts_what_waits(epic: State) -> None:
     empty = {
         "for_user": {"questions": 0, "in_discussion": 0, "todos": 0},
-        "for_orchestrator": {"questions": 0, "reports": 0, "todos": 0, "unsent": 0},
+        "for_orchestrator": {"questions": 0, "reports": 0, "todos": 0, "unsent": 0, "to_explain": 0},
         "orders": 0,
         "notice": {"count": 0, "by_task": []},
     }
@@ -607,6 +607,7 @@ def test_the_ledger_counts_what_waits(epic: State) -> None:
     _push_ledger(epic, *entries)
     out = epic()["ledger"]
     assert (out["for_user"]["questions"], out["for_orchestrator"]["reports"], out["orders"]) == (1, 1, 1)
+    assert out["for_orchestrator"]["to_explain"] == 1
     assert out["notice"] == {"count": 1, "by_task": [{"task": 10, "phase": "create-plan", "count": 1}]}
 
 

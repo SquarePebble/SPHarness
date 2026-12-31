@@ -89,7 +89,9 @@ you lead:
    you may have been on another computer, whose ledger is newer than the one you
    read: tell the user so before you do anything on its orders. In the ledger,
    the orders in force say what the user allowed and which tasks they lead;
-   the open entries say what waits; its `unsent`, answers and instructions
+   the open entries say what waits; `to_explain` names the questions that have no
+   explanation yet, and the others keep the one recorded before you, which `next`
+   shows as it is ("Unstacking"); its `unsent`, answers and instructions
    settled and never sent, are sent first, each marked `sent` once its
    message reached the phase. A question of `unsent` whose `history` holds an
    answer already sent is sent as a correction: with the line
@@ -203,17 +205,19 @@ that ends then waits for the answer.
    user, when to ask, and how it is merged.
 4. **Take what the phases sent**, from the ledger, never typed again:
    - *a new question*: read its entry (`epic_ledger.py show --id Q-<n>`), whose
-     `context` is what its message said before its questions, then add your
-     rewording and your view: `state --id Q-<n> --rewording … --view …`. A mark
-     that the phase forgot, a question that blocks a merge for instance, is
-     added there too, `--blocks merge`;
+     `context` is what its message said before its questions. A mark that the
+     phase forgot, a question that blocks a merge for instance, is added now:
+     `state --id Q-<n> --blocks merge`. It is explained in step 5;
    - *a question asked again*: read the last of its `notes`, what the phase
-     said with it, a correction for instance. When it says something else after
-     its options, its recommendation for instance, its entry holds the new text,
-     the old one in its `repeats`, and lost its rewording and its view: make them
-     again. When the option that it recommends is another one, or cannot be read,
-     it also lost an answer not sent yet, which its `notes` keep: the question is
-     asked again. What only ends the message, after its last question, takes neither
+     said with it, a correction for instance. When it says something else beside
+     its words and its options, its recommendation or its reason for instance, its
+     entry holds the new text, the old one in its `repeats`, and lost its
+     explanation: one that waits for the user is in `to_explain` again. When the
+     option that it recommends is another one, or cannot be read, it also lost an
+     answer not sent yet, which its `notes` keep: the question is asked again.
+     An explanation that you recorded after the new text came may still rest on
+     the old one, and `to_explain` does not name it: compare them, and record a new
+     one when the reason changed. What only ends the message, after its last question, takes neither
      away;
    - *a new entry with the words of a question whose answer was sent already* is
      a new question, asked as any other: "Finish the task?" after a finish that
@@ -225,8 +229,8 @@ that ends then waits for the answer.
      again;
    - *a question that the ledger already holds in other words*, one typed by
      hand included: when its options and its recommendation are the same, carry
-     over to the new entry the rewording, the view and an answer not sent yet;
-     else none of them, for the answer was given on what the phase no longer
+     over to the new entry the explanation and an answer not sent yet;
+     else neither of them, for the answer was given on what the phase no longer
      says: the question is asked again. Then `withdraw` the older one;
    - *a message that could not be read*, whose entry holds it whole, with no
      `number`: read it, record its questions with `ask`, then `withdraw` it;
@@ -236,7 +240,12 @@ that ends then waits for the answer.
    A phase that an order in force says the user leads is left alone until its
    report, but for the two messages of "After a plan": its questions are the
    user's, on their cards.
-5. **Answer the questions** that you may answer alone (below).
+5. **Answer the questions** that you may answer alone (below), **then explain
+   those that go to the user**: when `for_orchestrator.to_explain`, in `summary`,
+   names some, run `epic_ledger.py explain --issue <N> --guide` once, then record
+   the explanation of each ("The ledger", "How a question is explained"). It is
+   done when the question arrives, not when its card is shown: you then know
+   what happened. "Finish the task?" is checked first ("Before a merge").
 6. **Do your to-dos that are due now**, the open ones of `summary`'s
    `for_orchestrator`, and close each with `done`; never the hand-over note,
    which only the next one closes.
@@ -279,54 +288,30 @@ one answer is sensible. Everything else, and every doubt, is the user's. Each
 merge is always theirs.
 
 - **The user's questions** are asked on cards, in this session, **one card,
-  one question**: short, in their words and not those of the code, with what
-  you recommend and why, and the task it is about. The card holds the whole
-  question and its options, each choice marked on its option (below). It
-  ends with
-  `Not clear? Answer "explain".`: a card has four options at most, so
-  "explain" is typed in its free text. No new card while one is open or its
+  one question**. The message before the card and the card itself come from
+  `epic_ledger.py`, made from the explanation that you recorded: show both as
+  they are ("Unstacking"). A card has four options at most, so "explain" is typed
+  in its free text. No new card while one is open or its
   discussion goes on: the others wait in the ledger. When the user prefers
   to answer in the session of the phase, order it to ask.
+- **What the user reads to decide** is said in one page,
+  [explained-cards.md](explained-cards.md): each part of an explanation, and
+  your own view. `explain --guide` gives it again: run it right before you write
+  an explanation, in the round, in a discussion, for a correction or before a
+  merge.
+- **A card that is in no ledger**, such as the one of API mode or of the creation
+  of an epic, is written by hand, its message first, with the same parts as that
+  page. Its options carry the same marks, and its question ends on the line of
+  your view, then on `Not clear? Answer "explain".`.
 - **A task is named in full**, in every message and card to the user, the
   notice, its push to the phone and the reminder of the watch included: its
   number, its name — the `title` that `epic_state.py` gives — and a few words
   on what it is for, never its number alone: "#<N>, Export the report, so that
   it can be sent by mail". The user does not know the tasks by their numbers.
-- **Before every card, a message** to the user, written before the question
-  tool is called, never left to your thinking, which the user may not see:
-  the question's context in plain words — what happened, what each option
-  does, with an example when it helps —; the links, since a card shows
-  none; what the phase settled by itself; and your own view, signed, on a
-  line of its own, `My view: <the answer> — <why>`, that line itself and
-  its why, never a paraphrase such as "I recommend it", with the precisions
-  for the agent offered as such. Every card has it, the alignment check's and
-  the ones of an unstacking included.
-- **The card holds your view too**, so that it is seen where the message is
-  not: its question ends on the same line, `My view: <the answer> — <why>`,
-  right before `Not clear? Answer "explain".`, and its options say who
-  chose them, in their labels and in the user's language: yours
-  `(my view)`; the phase's recommendation `(the phase's choice)`, or in an
-  alignment check the story's `(plan's choice)`. When they differ both
-  marks show, so that the user sees at a glance where you depart from the
-  phase; when they agree, one option carries both. No other recommended
-  label.
-- **Your own view**, for each question, the alignment check's included, apart
-  from the phase's recommendation and signed as yours: the answer you think
-  right and why, above all where you disagree or the phase missed
-  something. Write it when the question arrives, as its entry's `view` in
-  the ledger (`state --view`), and show it before its card, whenever that comes. Review the
-  question itself, not only its options: propose an answer that the phase
-  did not offer (no cut at all where it offers two cuts, a fix in this pull
-  request where it offers an issue, a finding moved to another task of the
-  epic); say when a question is badly framed, or needs no question at all;
-  and add what the phase missed, in its own task or against the epic.
-  Offer the precisions to give the agent with the answer as such ("A,
-  telling it also to …"), which the user keeps or drops. The user always
-  decides.
 - **The alignment check** of a plan or a diagnosis: the story's option comes on
-  the phase's line `Story's choice: <option>`. Each of its questions keeps the
-  words that open it, `Last check before…` and its number, however you reword the
-  rest: they tell the user what comes after it, and how far it goes.
+  the phase's line `Story's choice: <option>`. The `question` of its explanation
+  keeps the words that open it, `Last check before…` and its number, however you
+  say the rest: they tell the user what comes after it, and how far it goes.
 - **Judgment with the whole epic in view**, which no phase has. Every
   proposal of a phase that reaches beyond its task — a finish, a cut of a
   task, new tasks or an epic, a follow-up, a change of scope, a release — is
@@ -335,20 +320,23 @@ merge is always theirs.
   another task changes). Tell the user whether it is useful, and why. A
   finish is checked as "Before a merge" says.
 - **The question of an abandon**, of `/sph-abandon-task` or of a diagnosis with no
-  fix, is always the user's: show it as the phase gave it, for it lists what is
-  lost. Abandon a task of the epic yourself only on their word, with
+  fix, is always the user's. It lists what is lost: its explanation keeps the
+  whole list, in the `does` of the option that abandons, so that the message and
+  the card both show it. Abandon a task of the epic yourself only on their word, with
   `/sph-abandon-task <T>` here, whose card asks them.
 - **A free answer on a card opens a discussion**: answer it in text, a doubt
   as [explaining.md](explaining.md) says, move the question
   `in-discussion`, and pass nothing on to the phase before the user
   settles. Note where the discussion stands with `state --note`: a session
-  that takes the epic over then knows what was said.
+  that takes the epic over then knows what was said. When the talk changed the
+  question, its options or your view, record a new explanation.
 - **A discussion is never interrupted.** While one is open, the phases'
   questions and reports wait silently, in the ledger, where the watch records
   them: answer alone what you may. An end of the watch says at most one line, what arrived,
   without its content. What waits is shown once the discussion is settled.
 - **Each message that waits for an answer** holds the whole open question
-  again, with its options, even when it was asked before.
+  again, with its options, even when it was asked before: `epic_ledger.py card
+  --id Q-<n>` gives it for a question in discussion, which `next` does not give.
 - **Each answer that you gave alone** is recorded with
   `settle --by orchestrator` and what it rests on, and is in your next
   message, with what it rests on: the user can disagree while it is easy to
@@ -380,13 +368,50 @@ SPH_TEXT
 Any other text goes in single quotes, a `'` in it written `'\''`. Never in double
 quotes: a backtick or `$(…)` in it would run.
 
+**The words of the cards** are in the user's language. Record them once per epic,
+before its first card, whole: the same keys, each text translated. For a user who
+writes in English, `words --issue <N> --english` is enough. With none, `next`
+gives no card, and says so.
+
+```bash
+python SPHarness/scripts/epic_ledger.py words --issue <N> <<'SPH_WORDS'
+{
+  "view": "My view:",
+  "explain": "Not clear? Answer \"explain\".",
+  "my_mark": "(my view)",
+  "phase_mark": "(the phase's choice)",
+  "plan_mark": "(plan's choice)",
+  "example": "Example:",
+  "settled": "Settled by the phase itself:",
+  "links": "Links:",
+  "done": "Done",
+  "not_yet": "Not yet"
+}
+SPH_WORDS
+```
+
+**How a question is explained.** `explain` reads one JSON object, whose keys and
+an example are in [explained-cards.md](explained-cards.md), which `explain --guide`
+gives. It is recorded whole or refused, with each key at fault, and takes the
+place of the one before:
+
+```bash
+python SPHarness/scripts/epic_ledger.py explain --issue <N> --id Q-<n> <<'SPH_EXPLAINED'
+<the JSON object>
+SPH_EXPLAINED
+```
+
+What the user is shown is what is recorded, never a text changed on the way: to
+say it otherwise, record a new explanation, then take the question again with
+`card --id Q-<n>`.
+
 The ledger holds five kinds of entries:
 
 - **Questions**, every question of a phase, those that you answer alone
   included. The watch records them, each as its phase sent it, with its
-  number, its `Whose:` line and its marks. You add your rewording and your
-  view with `state`, and a mark that the phase forgot. `--blocks` says what
-  waits for the answer: `merge`, or `pull-request` for an implementation that
+  number, its `Whose:` line and its marks. You add its explanation with
+  `explain`, when it goes to the user, and with `state` a mark that the phase
+  forgot. `--blocks` says what waits for the answer: `merge`, or `pull-request` for an implementation that
   waits on it before its pull request. Who answers is said by the `Whose:` line
   and by `--always-user`: an issue to file, a publication, a breach of a
   principle, a change of the user's surface, and `merge` for "Finish the task?",
@@ -425,7 +450,8 @@ The ledger holds five kinds of entries:
   number is caught.
 
   **When the user corrects an answer**, or disagrees with one that you gave in
-  their place, ask the question again on a card if they want it, then record
+  their place, ask the question again on a card if they want it — `card --id
+  Q-<n>`, after a new explanation when something changed since —, then record
   the new answer with `correct --reason`, why it changed; the old one stays in
   the entry's `history`. Send it with the line `The user corrects:`
   ([led-phase.md](led-phase.md), "The messages"), then `sent`:
@@ -461,8 +487,10 @@ The ledger holds five kinds of entries:
   to propose once another is done, the sessions to close after a finish, a
   phase to resume) and the hand-over note, and the user's, what only they can do (open a link on
   the phone, approve a permission prompt, try something). `todo --for
-  orchestrator|user`, then `done`. When the note of a done one proves wrong or
-  incomplete, `amend --note` replaces it, and keeps the old one.
+  orchestrator|user`, then `done`. The text of one of the user's is its message
+  and its card: write it in their language, so that it stands alone — the task
+  in full, what to do and where, what you wait for. When the note of a done one
+  proves wrong or incomplete, `amend --note` replaces it, and keeps the old one.
 
 **The notice.** When a question or a to-do for the user arrives, tell them in
 one plain sentence, never a card, whatever runs: the count per task and
@@ -477,16 +505,18 @@ notice left open would hold the whole epic.
 entry, the first one `next` gives, then `next` with one `--after <id>` for each
 card shown, answered or not, until it gives `null`. A question that its phase
 asks again after its card, saying something else, leaves that list, to be shown
-again. Each card comes after its text ("Answer or ask"): the links,
-what the phase settled, and `My view:`, the entry's `view`, which the card
-holds too. The order is a question that blocks a merge, then one that
-blocks a pull request, the implementations', the plans' and diagnoses',
+again. `next` gives the `message`, which you write in the conversation before
+the question tool is called, and the `card`, the one question that you give to
+the tool: both as they are, nothing added, left out or reworded. When it says
+that something is `missing`, record it ("The words of the cards", "How a question
+is explained"), then ask for the entry again. The order is a question that blocks
+a merge, then one that blocks a pull request, the implementations', the plans' and diagnoses',
 your own about the epic, then the user's to-dos, the oldest first in each.
 Each card is answered before the next one is asked, and each answer goes to
 its phase at once. A question that arrives meanwhile and comes before the
 current one in that order — a "Finish the task?" while the user answers
 plans — is the next card of that round: `next --after` gives it first. A
-to-do is asked "done" / "not yet": "not yet" leaves it open.
+to-do has its card too, done or not yet: "not yet" leaves it open.
 
 **When it is pushed**, with `epic_docs.py push`: at a pause — the user asks for
 one, announces that they stop, or no phase runs and none can start without
@@ -547,8 +577,11 @@ computer.
 
 ## Before a merge
 
-"Finish the task?" is checked before it is asked, and the question says what
-was found. The merge stays the user's.
+"Finish the task?" is checked before it is explained, and its explanation says
+what was found. The user may read it hours later: check again when `next` gives
+the question, before you show it. When the answer is no longer the same, record a
+new explanation, then take the question with `card --id Q-<n>`. The merge stays the
+user's.
 
 ```bash
 python SPHarness/scripts/before_merge.py --issue <T>
@@ -556,7 +589,7 @@ python SPHarness/scripts/before_merge.py --issue <T>
 
 It reads CI and whether GitHub can merge, what the base changed since the branch
 left it, and how the review ended, and fetches the base alone. `clear` says that
-nothing holds the merge; `why` gives each reason that does, for the question. A
+nothing holds the merge; `why` gives each reason that does, for the explanation. A
 base that moved elsewhere is none: the finish brings the branch up to it by itself,
 and runs the local gate on the result before it merges, which may take up to an hour.
 A pull request
@@ -564,7 +597,7 @@ that no longer goes to its task's base is one, and the finish refuses it: its ph
 settles it first ([implement-cases.md](implement-cases.md), "A finish that is
 blocked or asks"). When
 `review` says `unreviewed`, code was committed after the last round: tell the
-user in the question, also when `clear` is true.
+user in the explanation, also when `clear` is true.
 
 Then check what no script reads: that the story's manual checks are done and
 their trials cleaned up, from the phase's report and its story.
