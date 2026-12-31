@@ -2111,5 +2111,9 @@
       "round": 6,
       "note": "the user's answer: A, keep commands for the ordinary case only, facts when a submodule moves, goes or is replaced; then one last round"
     }
-  ]
+  ],
+  "closed": {
+    "round": 7,
+    "note": "the user's answer: stop the review; the fixes of round 7 are committed and tested, and no round read them"
+  }
 }
