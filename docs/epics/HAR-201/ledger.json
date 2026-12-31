@@ -8,8 +8,11 @@
       "received": "2026-12-28T17:29:15Z",
       "tasks": [],
       "text": "After the last merge of the epic: propose the release at once (the line on the README that GitHub shows takes the harness from release), then tell the user that the trial can start, on a first small project then on a larger one, and record it as a to-do of theirs. What the trial finds comes back as issues in generic words.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "released v2026.12.31.0; the user is told and holds the to-do of the trial",
+        "at": "2026-12-31T13:51:40Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -2689,8 +2692,11 @@
       "received": "2026-12-30T01:24:48Z",
       "tasks": [],
       "text": "STANDING NOTE, to carry into the next hand-over, never closed before the end of the epic. The user said on 30 December that in a series of cards only the first one had a real explanation, and that the following ones had a thin paragraph that explained nothing. The rule of lead-epic.md is clear and was not followed: every card of an unstacking gets its own whole message. For each card, write: what happened and why the question exists, in plain words; what each option does concretely, with an example; the links; what the phase settled alone; then the line My view. Never rely on the context of the previous card, and never say that the card hides the message: the user can fold the card. The card itself ends its question with My view and the line Not clear, and its option labels carry the marks (my view), (the phase s choice) or (plan s choice).",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "the epic has no card left",
+        "at": "2026-12-31T13:51:40Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -4529,8 +4535,11 @@
       "received": "2026-12-30T23:48:55Z",
       "tasks": [],
       "text": "STANDING NOTE, to carry into the next hand-over. The user said on 31 December, on the card that offered two follow-up issues for task 220: \"ras le cul de creer des issues ...tu devais les fixer toi meme maintenant et iic\". They do not want confirmed findings turned into follow-up issues: a finding that a review confirms is fixed in the task that found it, now. So, when a phase offers \"follow-up or skip\" for a confirmed finding, the view of the orchestrator is to fix it in the task, and the card offers that option first; a follow-up issue is proposed only when the fix cannot be made in the task, and the card then says why. They had already chosen \"fix it here\" three times that day, for tasks 220, 221 and 223.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "the last task is merged with no follow-up",
+        "at": "2026-12-31T13:51:40Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -4740,8 +4749,11 @@
       "received": "2026-12-31T00:31:12Z",
       "tasks": [],
       "text": "HAND-OVER, written on 31 December just after task 219 was merged, the conversation at 388,000 of 400,000: it replaces T-9 and takes over T-16, T-17, T-20 and T-21. The standing notes T-13 (cards) and T-19 (no follow-up issues) stay open: read both.\n\nHow the user wants to be spoken to. In French, with \"tu\". They say \"je reponds\" to unstack the waiting questions, one card each. Every card names the task in full (number, English title, a few French words on what it is for) and comes after its own whole message (T-13); \"Last check before the implementation, question n of m.\", \"My view:\" and \"Not clear? Answer \"explain\".\" stay in English; option labels carry « (mon avis) », « (choix de la phase) » or « (choix du plan) ». They follow an argued view, and often take an option that the orchestrator added. On 31 December they were tired of this epic and above all of task 220 (\"on finit cette tache de merde\"): keep messages short, bring nothing that can wait.\n\nWhat they decided, that only this conversation holds.\n- No follow-up issues: a finding that a review confirms is fixed in the task, now (T-19). They chose \"fix it here\" for tasks 220, 221 and 223.\n- Facts instead of commands where no command is right for every project: chosen three times, and issue 225 writes it as a rule, outside the epic, to start whenever they want.\n- An issue may name the project it comes from: principle 8 was changed by task 222 to say so for a defect, an idea, a feature or an example. Private details and paths stay out everywhere. The two projects of the trial are still named in the chat only, never by the orchestrator in this repository.\n- API mode: no, on 31 December; api_mode.py decline holds until 2027-01-01T00:00:00+01:00. The subscription was at 46 % of the week on day 3, just above the pace line.\n- They do the trials at the computer, not on the phone.\n\nWhat they were told or promised.\n- After the last merge: push the documents of the epic, then propose the release at once (T-1), then the trial on a first small project and a larger one, then offer to close issue 201.\n- The practice repository tmenguy/sph-throwaway-larder and the folder ~/Developer/larder are no longer needed: remind them that they can delete both (T-7); the token cannot.\n- The tests of the harness have grown heavy (47 % above the reference in Docker on this machine): a clean-up can be asked later.\n\nWhere things stand.\n- Merged: 202, 203, 204, 205, 209, 216, 221, 222, 223. Only task 220 runs: session \"HAR_220 sph-implem the finish's messages\", pull request 226. The user chose A on its last question: commands for the ordinary case only, facts elsewhere; then one last review round; then \"Finish the task?\". They want it over: no new scope. Before that card: before_merge.py --issue 220, then the manual checks of its story.\n- Task 219, outside the epic, was merged on 31 December (pull request 229) and task 220 was told to merge its base. It changed lead-epic.md, leading-a-phase.md, led-phase.md, a new page explained-cards.md, epic_ledger.py and epic_state.py: the orchestrator that wrote this note worked with the pages of before. Read them again before any card; the commands of the ledger may ask for more fields.\n- No question waits for the user.\n\nEdits of the documents of the epic that are not pushed. In .sph/epics/HAR-201/docs/epics/HAR-201/: README.md, section \"Tasks that joined later\" (209, 216, 221, 220, 222, 223) and the sentence of \"After the tasks\" on what a trial brings back; and ledger.json. Decision 12 in the body of issue 201 was corrected on GitHub. Push at the end of the epic.\n\nTraps met.\n- A question marked always the user's cannot be settled by the orchestrator, whatever it rests on: the ledger refuses. Read always_user first, and never send an answer to a phase in the same step as the settle: on 31 December an answer went out before the refusal was seen, and had to be withdrawn.\n- A session that was resumed may ask a one-time confirm of SendMessage with its ref: check with ListAgents.\n- zsh: call the ledger with full commands; texts in single quotes hold no apostrophe; the words of the user or of a phase go on standard input.\n- issue_links.py cannot move a sub-issue: the GraphQL mutation addSubIssue with replaceParent does (the id of issue 201 is I_kwDOWXpsz88AAAABtWagsw).\n\nScratch files, of no use to a new session: /private/tmp/claude-501/s/229703855810/scratchpad/. The address of the orchestrator, as the phases have it: Migration d'un autre projet vers la BD.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "the epic ends in this session; no hand-over needed",
+        "at": "2026-12-31T13:51:41Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -4915,8 +4927,11 @@
         231
       ],
       "words": "on ne peut pas rester avec des tests qui explosent comme ca : tu va me mesurer ces merdes et preparer des fixes, on ne peut pas avoir plein de tests qui cree des depot git et autres : c'est trop pour un cas (le adopt) qu'on fait tres tres peu. Then, to \"create this task in epic 201 and start its plan at once, the release waiting for its merge\": oui crée la tâche et lance le plan",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "done: task 231 merged, the tests are light again",
+        "at": "2026-12-31T13:51:41Z"
+      }
     },
     {
       "id": "O-3",
@@ -4926,8 +4941,11 @@
         231
       ],
       "words": "Et il faut attaquer bien sûr les deux gros contributeur : le finish task et le adopt (En priorité )",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "done: the finish and the adoption were lightened first in task 231",
+        "at": "2026-12-31T13:51:41Z"
+      }
     },
     {
       "id": "Q-120",
@@ -5250,8 +5268,11 @@
       "received": "2026-12-31T12:41:11Z",
       "tasks": [],
       "text": "DEFECT OF THE HARNESS, noted on the user's word (31 December): the session that leads the epic was compacted by Claude Code itself at about 254,000 tokens, well before the default epic_context_limit of 400,000 (project_settings.py, DEFAULT_EPIC_CONTEXT_LIMIT; settings.md). The warning to start afresh (/clear then /sph-epic) therefore never came, and the hand-over note was not rewritten before the compaction. To fix: a default below the size at which Claude Code compacts (or read from the real window), outside epic 201. Before the end of the epic: ask the user whether it becomes an issue, and do not lose it.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "the user chose not to make it an issue (31 December); the note stays here",
+        "at": "2026-12-31T14:10:43Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -5387,6 +5408,17 @@
         "note": "PR 232 merged; session 18fe7c15 closed; nothing to follow up",
         "at": "2026-12-31T13:34:20Z"
       }
+    },
+    {
+      "id": "T-26",
+      "kind": "todo",
+      "received": "2026-12-31T13:51:40Z",
+      "tasks": [],
+      "text": "Le harnais est publié (v2026.12.31.0) : l'essai peut commencer, d'abord sur un petit projet, puis sur un plus grand. Ce que l'essai trouve revient comme des issues, en mots génériques.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "user"
     }
   ],
   "words": {
