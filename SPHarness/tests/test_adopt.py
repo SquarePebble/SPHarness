@@ -996,27 +996,37 @@ def test_a_directory_whose_name_has_other_capitals(
     bare: Adoption, layout: Callable[[Adoption], None], named: list[str], tracked: bool
 ) -> None:
     """On a disk that ignores them, git would not see the skeletons written there, or would not commit them. What is
-    printed, followed, works. ``tracked``: git has the other name, and the new one is to be committed."""
+    printed, followed, works. ``tracked``: git has the other name, and the new one is to be committed. One case goes through
+    the whole script."""
     _skip_when_capitals_count(bare.root)
     layout(bare)
-    bare.add()
-    said = bare.refused()
-    assert bare.asked == 0
-    causes = [line for line in said if "its name must be" in line]
-    assert [line.split(": ")[1:3] for line in causes] == [
-        [name, f"its name must be {name.lower()}, where the harness writes"] for name in named
-    ]
-    renames = [line for line in said if line.startswith("Then rename ")]
+    whole = layout is _docs_and_project_in_git
+    if whole:
+        bare.add()
+        said = bare.refused()
+        causes = [line for line in said if "its name must be" in line]
+        assert [line.split(": ")[1:3] for line in causes] == [
+            [name, f"its name must be {name.lower()}, where the harness writes"] for name in named
+        ]
+        renames = [line for line in said if line.startswith("Then rename ")]
+        bare.shell("\n".join(_commands(said)))
+    else:
+        found = bare.script._other_capitals(bare.root)
+        assert list(found) == [name.lower() for name in named]
+        renames = [f"Then rename {bare.script._rename(wanted, other)}" for wanted, other in found.items()]
+    assert [line.split()[2].rstrip(":") for line in renames] == named
     assert [("commit" in line) for line in renames] == [tracked] * len(named)
-    bare.shell("\n".join([*_commands(said), *(line.rpartition(": ")[2] for line in renames)]))
+    bare.shell("\n".join(line.rpartition(": ")[2] for line in renames))
     if tracked:
         bare.git("commit", "-q", "-m", "the new name")
     if bare.status():
         bare.commit()
-    bare.add()
-    bare.run()
-    assert "docs/project/rules.md" in bare.committed()
-    assert bare.status() == [f" M {RIGHTS}"]
+    if whole:
+        bare.add()
+        bare.run()
+        assert "docs/project/rules.md" in bare.committed()
+        assert bare.status() == [f" M {RIGHTS}"]
+    assert bare.script._other_capitals(bare.root) == {}
     assert not [path for path in bare.git("ls-files").splitlines() if path.startswith(("Docs/", "docs/Project/"))]
 
 

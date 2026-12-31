@@ -533,6 +533,7 @@ def test_the_ways_out_of_a_changed_base(
     assert sorted(ways, key=message.index) == ways  # the label lets the merge through: last
     assert ("--remove-label" in message) is (bool(labels) and new == "integration")
     # Nothing for a branch that cannot be a base.
+    assert ("lib: changed by" in message) is (new == "integration")
     said = message.partition(f"If {new} is right: ")[2]
     assert ("lib: changed by integration" in said and "before any git add -A" in said) is (new == "integration")
     assert "submodule update" not in message and "rm -rf" not in message

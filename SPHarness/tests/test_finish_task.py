@@ -1967,9 +1967,11 @@ def test_a_kept_worktree_keeps_the_session_of_the_run(
     in that worktree. The report says how to remove its own."""
     record = _in_own_session(env, monkeypatch)
     _listed_by_hand(env, fake_claude)
+    conversation = write_conversation(env.world.work, "opened-by-hand")
     env.gh.merge(PR)
     out = finish(env, capsys, "--keep-worktree")
     assert out["status"] == "done", out
+    assert is_archived(conversation)  # by the finish itself: the sweep archives those of a worktree that is gone
     assert env.removed == ["aaaa1111"] and ["agents", "--json", "--all"] in fake_claude.calls()
     assert env.world.work.is_dir() and not record.exists()
     assert out["close_session"] is None

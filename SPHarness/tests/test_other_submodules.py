@@ -26,7 +26,7 @@ from SPHarness.tests._library import (
     library_project,
     read_only_library,
 )
-from SPHarness.tests._sample import SAMPLE_BASE, Recorded, commit_on, write_files
+from SPHarness.tests._sample import SAMPLE_BASE, Recorded, Sample, commit_on, write_files
 
 HERE = f"origin/{SAMPLE_BASE}"
 
@@ -255,12 +255,13 @@ def test_all_the_work_of_a_submodule_is_named(others: Any, library: Library) -> 
 
 
 @pytest.mark.on_machine
-def test_a_folder_under_another_letter_case_is_the_same_one(others: Any, library: Library) -> None:
-    """As after a rename by the case alone, on a volume that ignores it: its unpushed commit is named."""
-    other = library.work / LIBRARY.upper()
+def test_a_folder_under_another_letter_case_is_the_same_one(others: Any, sample: Sample) -> None:
+    """As after a rename by the case alone, on a volume that ignores it: its unpushed commit is named. A clone is enough for
+    it, which has its origin as a submodule has."""
+    other = sample.main.with_name(sample.main.name.upper())
     if not other.exists():
         pytest.skip("this volume tells the letter case")
-    library.git("commit", "-q", "--allow-empty", "-m", "mine", cwd=library.inside)
+    sample.git("commit", "-q", "--allow-empty", "-m", "mine")
     [line] = others.work_in(other)
     assert "holds 1 commit(s)" in line
 
@@ -310,6 +311,9 @@ def test_the_commands_bring_what_a_merge_left_behind_to_what_is_recorded(
         library.base_takes(how.partition(" that")[0])
         library.merge()
     assert _why(others, library.work) == [(LIBRARY, LIBRARY, LEFT[how])]
+    if how == "its own submodule alone":
+        # Its version is no file to commit, once it is known to be left behind.
+        assert others.work_in(library.inside, versions=False) == [] != others.work_in(library.inside)
     found = _to_recorded(others, library.work)
     assert found.guarded and not found.facts
     _run(library.work, found.commands)
