@@ -48,13 +48,14 @@ class Lacking(NamedTuple):
 
 
 class Way(NamedTuple):
-    """How a filled submodule that keeps its place, with all that it holds, gets to a version: what is ``lacking``; the
-    ``moves``, each folder to check out at another commit, the outer ones first; whether an address is to be
-    ``corrected``, its own or one below."""
+    """How a filled submodule that keeps its place gets to a version: what is ``lacking``; the ``moves``, each folder to
+    check out at another commit, the outer ones first; whether an address is to be ``corrected``, its own or one below;
+    the folders of those below that do not keep their place, ``displaced``."""
 
     lacking: list[Lacking]
     moves: list[tuple[Path, str]] = []
     corrected: bool = False
+    displaced: list[Path] = []
 
 
 class Behind(NamedTuple):
@@ -71,12 +72,14 @@ class Behind(NamedTuple):
 
 class Run(NamedTuple):
     """What to run to bring submodules to what is recorded: the ``commands``, and whether one stops on an ignored file
-    that it would replace, ``guarded``. Or the versions that are ``lacking``, and then no command: an update would
-    fail, and what they hold cannot be read."""
+    that it would replace, ``guarded``. No command when some versions are ``lacking``, for an update would fail, nor
+    with ``facts``, when one of the submodules does not keep its place; ``displaced`` names those that others hold."""
 
     commands: list[str]
     guarded: bool
     lacking: list[Lacking]
+    facts: bool
+    displaced: list[Path]
 
 
 def recorded(tree: Path, commit: str | None = None, *, harness: bool = False) -> dict[str, Submodule]:
@@ -283,8 +286,11 @@ def _common_dir(folder: Path) -> Path:
 
 
 def _copy_of(folder: Path) -> Path | None:
-    """The git directory of ``folder``, ``None`` when it is no repository of its own."""
-    return _git_dir(folder) if (folder / ".git").exists() else None
+    """The git directory of ``folder``, ``None`` when it is no repository of its own, or when that one is no more."""
+    try:
+        return _git_dir(folder) if (folder / ".git").exists() else None
+    except harness_submodule.GitError:
+        return None
 
 
 def _git_dir(tree: Path) -> Path:
@@ -297,15 +303,17 @@ def _another(holder: Path, name: str, folder: Path) -> bool:
     return copy != copies / name and copy.is_relative_to(copies)
 
 
-def to_run(tree: Path, ways: dict[str, Way]) -> Run:
-    """What to run in ``tree`` for its submodules at the paths of ``ways`` to be what is recorded.
+def to_run(tree: Path, ways: dict[str, Way], *, facts: bool) -> Run:
+    """What to run in ``tree`` for its submodules at the paths of ``ways`` to be what is recorded; ``facts`` when another
+    one does not keep its place.
 
     A copy goes on asking the address that it was made with: it is corrected, and so for a submodule below, whose holder
     says the address once it is updated. Git's update replaces, without a word, an ignored file that the new version
     tracks: each folder is checked out first by a command that refuses it and names the file."""
     lacking = [one for way in ways.values() for one in way.lacking]
-    if lacking or not ways:
-        return Run([], False, lacking)
+    displaced = [one for way in ways.values() for one in way.displaced]
+    if lacking or displaced or facts or not ways:
+        return Run([], False, lacking, facts or bool(displaced), displaced)
     moves = [move for way in ways.values() for move in way.moves]
     commands = [
         f"git -C {shlex.quote(str(folder.relative_to(tree)))} checkout -q --no-recurse-submodules --detach "
@@ -319,7 +327,7 @@ def to_run(tree: Path, ways: dict[str, Way]) -> Run:
     if any(way.corrected for way in ways.values()):
         commands += [f"git submodule init {where}", f"git submodule sync {where}"]
         commands += [f"{update} {where}", f"git submodule sync --recursive {where}"]
-    return Run([*commands, f"{update} --recursive {where}"], bool(moves), [])
+    return Run([*commands, f"{update} --recursive {where}"], bool(moves), [], False, [])
 
 
 def _held_back(holder: Path, name: str) -> bool:
@@ -339,54 +347,57 @@ def filled(tree: Path, *, harness: bool = False) -> dict[str, str]:
     return {name: each.path for name, each in known.items() if (tree / each.path / ".git").exists()}
 
 
-def by_hand(tree: Path, commit: str) -> Run | None:
+def by_hand(tree: Path, commit: str) -> Run:
     """What to run in ``tree`` once it is brought to ``commit`` by hand, for its filled submodules to be what is recorded
-    there; ``None`` when one of them does not keep its place, or holds one that does not."""
-    here, there, ways = recorded(tree), recorded(tree, commit), {}
+    there."""
+    here, there, ways, facts = recorded(tree), recorded(tree, commit), {}, False
     for name, path in filled(tree).items():
         then = there.get(name)
         if then == here[name]:
             continue
-        way = _way(tree / path, tree, then, _origin(tree), here[name]) if then and then.path == path else None
-        if way is None:
-            return None
-        ways[path] = way
-    return to_run(tree, ways)
+        if then is None or then.path != path:
+            facts = True
+        else:
+            ways[path] = _way(tree / path, tree, then, _origin(tree), here[name])
+    return to_run(tree, ways, facts=facts)
 
 
-def _way(inside: Path, holder: Path, then: Submodule, origin: str, was: Submodule | None) -> Way | None:
-    """How the filled submodule ``inside`` of ``holder``, whose own address is ``origin``, gets to ``then`` from ``was``;
-    ``None`` when one that it holds does not keep its place. The recorded address takes the place of the one that its
-    copy has when it changes, or when that one does not give all the versions."""
+def _way(inside: Path, holder: Path, then: Submodule, origin: str, was: Submodule | None) -> Way:
+    """How the filled submodule ``inside`` of ``holder``, whose own address is ``origin``, gets to ``then`` from ``was``.
+    The recorded address takes the place of the one that its copy has when it changes, or when that one does not give all
+    the versions."""
     # As the copy says it: `git remote get-url` would show what a setting puts in its place, such as a password.
     copy, address = _origin(inside), _as_git_reads(then.address, origin or str(holder))
     changes = was is not None and was.address != then.address
 
-    def by(used: str, asked: list[str]) -> Way | None:
+    def by(used: str, asked: list[str]) -> Way:
         if not _has(inside, then.commit, "origin" if used == copy else used):
             return Way([Lacking(inside, then.commit, asked)])
         here, there = recorded(inside, harness=True), recorded(inside, then.commit, harness=True)
-        if any(name not in there or there[name].path != path for name, path in filled(inside, harness=True).items()):
-            return None
-        below = []
+        displaced, below = [], []
+        for name, path in filled(inside, harness=True).items():
+            if name not in there or there[name].path != path:
+                displaced.append(inside / path)
         for name, each in there.items():
             folder = inside / each.path
-            if (folder / ".git").exists():
-                way = None if _another(inside, name, folder) else _way(folder, inside, each, used, here.get(name))
-                if way is None:
-                    return None
-                below.append(way)
+            if not (folder / ".git").exists() or folder in displaced:
+                continue
+            if _another(inside, name, folder):
+                displaced.append(folder)
+            else:
+                below.append(_way(folder, inside, each, used, here.get(name)))
         itself = [(inside, then.commit)] if _head(inside) != then.commit else []
         return Way(
             [one for way in below for one in way.lacking],
             [*itself, *(one for way in below for one in way.moves)],
             used != copy or any(way.corrected for way in below),
+            [*displaced, *(one for way in below for one in way.displaced)],
         )
 
     if changes or address == copy:
         return by(address, [address])
     found = by(copy, [copy])
-    return by(address, [copy, address]) if found is not None and found.lacking else found
+    return by(address, [copy, address]) if found.lacking else found
 
 
 def _origin(inside: Path) -> str:

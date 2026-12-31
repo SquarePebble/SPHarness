@@ -1256,8 +1256,14 @@ def test_a_base_that_changes_a_submodule_of_the_project_stops_the_finish(env: En
 
     if how not in IN_PLACE:
         _facts_alone(out["message"])
-        [said] = _said_of(out)
-        assert LIBRARY in said
+        said = _said_of(out)
+        assert LIBRARY in said[0]
+        below = (
+            [f"{LIBRARY}/dep: does not keep its place in the new version"]
+            if how == "a version without its own submodule"
+            else []
+        )
+        assert said[1:] == below
         return
     assert ("that the new version tracks" in out["message"]) is (how != "one more")
     _follow(work, out["message"], IN_THE_SESSION)
@@ -1663,6 +1669,8 @@ def test_a_version_that_the_main_checkout_cannot_have_gets_no_command(env: Env, 
     env.gh.during("pr merge", slips_in)
     [line] = [line for line in finish(env, capsys)["message"].splitlines() if line.startswith("Warning:")]
     assert "could not be fetched" in line and "verify.py --commit" in line and "git submodule" not in line
+    # Whoever updates it later has no other word on them.
+    assert "the files that git ignores there" in line
 
 
 def test_the_files_of_a_main_checkout_are_named_apart_from_a_submodule_left_behind(env: Env, capsys) -> None:
@@ -1833,6 +1841,7 @@ def test_a_merge_filled_in_then_undone_is_said(env: Env, capsys) -> None:
     message = finish(env, capsys)["message"]
     _facts_alone(message)
     lines = message.splitlines()
+    assert [line for line in lines if line.startswith("Work to save first: every file that you added or changed in")]
     for each in (LIBRARY, f"{LIBRARY}/dep"):
         assert [
             line for line in lines if line.startswith(f"- {each} is no longer the folder that its repository serves")
@@ -1915,6 +1924,37 @@ def test_the_addresses_below_are_read_from_the_corrected_one(env: Env, capsys) -
     assert "could not be fetched" not in message
     _follow(work, message, IN_THE_WORKTREE)
     assert git("status", "--porcelain", "--ignore-submodules=none", cwd=work) == ""
+
+
+@pytest.mark.parametrize("merged", [False, True], ids=["to merge", "merged by hand"])
+def test_a_missing_version_is_said_beside_a_submodule_that_goes(env: Env, capsys, merged: bool) -> None:
+    """And nothing is to run while it is missing, the merge included."""
+    library, git, work = _with_a_library(env), env.world.git, env.world.work
+    old = str(_library_at(env))
+    more = git("show", "HEAD:.gitmodules") + f'\n[submodule "more"]\n\tpath = more\n\turl = file://{library.origin}\n'
+    commit_on(env.world.origin, SAMPLE_BASE, {".gitmodules": more, "more": Recorded(old)})
+    _merged_by_hand(env)
+    git("submodule", "--quiet", "update", "--init", "--recursive", cwd=work)
+    left = f'[submodule "more"]\n\tpath = more\n\turl = file://{library.origin}\n'
+    files = {".gitmodules": left, LIBRARY: None, "more": Recorded("1" * 40)}
+    commit_on(env.world.origin, SAMPLE_BASE, files)
+    if merged:
+        _merged_by_hand(env)
+    message = finish(env, capsys)["message"]
+    assert "The version 1111111111 of more could not be fetched" in message, message
+    assert LIBRARY in message and "git merge" not in message and "git submodule" not in message
+
+
+def test_a_folder_whose_repository_is_gone_hides_no_other(env: Env, capsys) -> None:
+    """The user deleted by hand the repository that git kept for it."""
+    git, work = env.world.git, env.world.work
+    _with_a_library(env)
+    commit_on(env.world.origin, SAMPLE_BASE, {LIBRARY: None, ".gitmodules": None})
+    _merged_by_hand(env)
+    write_files(work, {"stale/file.txt": "1\n", "stale/.git": f"gitdir: {work.parent}/nowhere\n"})
+    message = finish(env, capsys)["message"]
+    assert f"- {LIBRARY} is the folder of a submodule" in message and "could not be read" not in message
+    assert git("status", "--porcelain", cwd=work) != ""
 
 
 def test_a_former_folder_whose_new_version_cannot_be_had_is_not_deleted(env: Env, capsys) -> None:

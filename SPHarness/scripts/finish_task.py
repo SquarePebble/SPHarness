@@ -1538,9 +1538,7 @@ _IGNORED_NAMED = (
     "A checkout that stops names files that git ignores in a submodule and that the new version tracks: put them aside, "
     "then run the commands again."
 )
-_NOTHING_ELSE = (
-    "Nothing is to run, and nothing to delete, until it can be had: the next finish then gives the commands."
-)
+_NOTHING_ELSE = "Nothing is to run, and nothing to delete, until it can be had: the next finish then says what to do."
 _NO_COMMAND = (
     "A submodule moved, went or was replaced: no command is right in every layout, and none is given. Bring each folder to "
     "what the project records, and delete what is left over, once what you want to keep is saved."
@@ -1582,19 +1580,26 @@ def _submodules_changed(task: Task, base: str, head: str, *, lead: str = "") -> 
     ]
 
 
-def _what_it_did(task: Task, done: dict[str, str]) -> list[str]:
-    """What a merge does to the submodules, ``done`` as ``other_submodules.done_by`` says it, and what to look at."""
+def _what_it_did(task: Task, done: dict[str, str], below: Iterable[str] = ()) -> list[str]:
+    """What a merge does to the submodules, ``done`` as ``other_submodules.done_by`` says it, with the lines on those
+    ``below``, and what to look at."""
     try:
         work = _work_of(task, done)
     except harness_submodule.GitError as exc:
         work = [f"The work that their folders hold could not be read ({exc}): look before you delete one."]
     return [
         *(f"  - {each}" for each in done.values()),
+        *below,
         "A merge does not change what their folders hold. Once it is made, with any conflict solved, bring each folder in "
         "line with what you decided to keep, before any git add -A or commit, which would record its former version again.",
         _IGNORED_LOST,
         *work,
     ]
+
+
+def _displaced(tree: Path, folders: list[Path]) -> list[str]:
+    """What to say of the submodules below others that do not keep their place."""
+    return [f"  - {each.relative_to(tree)}: does not keep its place in the new version" for each in folders]
 
 
 def _missing(tree: Path, versions: list[other_submodules.Lacking]) -> list[str]:
@@ -1609,29 +1614,34 @@ def _missing(tree: Path, versions: list[other_submodules.Lacking]) -> list[str]:
 def _to_recorded(tree: Path, left: list[other_submodules.Behind]) -> tuple[list[str], list[str]]:
     """What to know before the submodules ``left`` of ``tree`` are brought to what is recorded, and the commands that do
     it, none when one of them does not keep its place or when a version is missing."""
-    # Nothing touches the files of one whose repository serves another folder.
-    work = _work_to_save(tree, [each.folder for each in left if each.why != "misled"], versions=False)
+    work = _work_to_save(tree, [each.folder for each in left], versions=False)
     ways = {each.folder: each.way for each in left if each.way is not None}
-    if len(ways) < len(left):
-        return [*work, _NO_COMMAND, _IGNORED_LOST], []
-    found = other_submodules.to_run(tree, ways)
+    found = other_submodules.to_run(tree, ways, facts=len(ways) < len(left))
+    notes = [*_displaced(tree, found.displaced), *work]
     if found.lacking:
-        return [*work, *_missing(tree, found.lacking), _NOTHING_ELSE], []
-    return [*work, *([_IGNORED_NAMED] if found.guarded else [])], found.commands
+        return [*notes, *_missing(tree, found.lacking), _IGNORED_LOST, _NOTHING_ELSE], []
+    if found.facts:
+        return [*notes, _NO_COMMAND, _IGNORED_LOST], []
+    return [*notes, *([_IGNORED_NAMED] if found.guarded else [])], found.commands
 
 
 def _by_hand(task: Task, merge: str, commit: str) -> list[str]:
     """How to have ``commit``, by the git command ``merge``, with every submodule that is filled: the commands to run in
     the implement session, what is missing, or, when one of them does not keep its place, what that commit does."""
-    found = other_submodules.by_hand(task.work_dir, commit)
-    if found is not None and found.lacking:
-        return [*_missing(task.work_dir, found.lacking), _NOTHING_ELSE]
-    harness = [harness_submodule.COMMAND] if harness_submodule.recorded(task.work_dir, commit) else []
-    commands = " && ".join(["git fetch origin", merge, *harness, *(found.commands if found else [])])
+    tree = task.work_dir
+    found = other_submodules.by_hand(tree, commit)
+    facts = []
+    if found.facts:
+        done = other_submodules.done_by(tree, "HEAD", commit)
+        facts = _what_it_did(task, done, _displaced(tree, found.displaced))
+    if found.lacking:
+        return [*facts, *_missing(tree, found.lacking), _NOTHING_ELSE]
+    harness = [harness_submodule.COMMAND] if harness_submodule.recorded(tree, commit) else []
+    commands = " && ".join(["git fetch origin", merge, *harness, *found.commands])
     then = "python SPHarness/scripts/verify.py --commit; then commit and push."
-    if found is None:
+    if found.facts:
         return [
-            *_what_it_did(task, other_submodules.done_by(task.work_dir, "HEAD", commit)),
+            *facts,
             _NO_COMMAND,
             f"In the implement session: {commands}, then bring the folders in line, then {then}",
         ]
