@@ -99,7 +99,7 @@ rerun line; the verdict.
 
 **A run that is stopped**, by Ctrl-C or by a signal that asks it to end
 (`SIGINT`, `SIGTERM`, `SIGHUP`), passes the signal on to the part that runs and to all that this part
-started, waits 4 seconds at most for their end, then kills what is left. Its last line
+started, waits 8 seconds at most for their end, then kills what is left. Its last line
 is `[verify] stopped by <signal>`, and it exits with 128 and the signal's number.
 The temporary files of the harness's tests are deleted, those of a red run alone being
 kept: a run that was stopped has no result to read. The deletion may go on for a few

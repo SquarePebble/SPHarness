@@ -9,6 +9,7 @@
 :mod:`launchers.sweep`: the sessions whose worktree is gone, and the notices of the archived ones.
 
 Of the last five, each uses only those above it. Claude Code is known elsewhere too: by the hook scripts
-``session_guard.py`` and ``led_phase.py``, and by ``epic_session.py``, ``run_phase.py`` and ``run_reviewers.py``, which
-start ``claude`` themselves.
+``session_guard.py`` and ``led_phase.py``, and by ``run_phase.py`` and ``run_reviewers.py``, which start ``claude``
+themselves. The sessions that lead no phase, of ``epic_session.py`` and of ``adopt.py``, start by
+:func:`launchers.phase_launch.start_session`.
 """

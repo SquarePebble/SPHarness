@@ -89,7 +89,7 @@ is always `machine` for `test-all`, and in a project that holds the harness as a
 submodule. A project that has no container for its tests ignores it.
 
 A signal that stops `verify.py` reaches `verify.sh` and all that it started, which then
-have 4 seconds to end. A container is no child of the script that started it: a script
+have 8 seconds to end. A container is no child of the script that started it: a script
 that starts one removes it when it is stopped.
 
 ## What the harness does around them

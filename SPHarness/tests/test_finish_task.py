@@ -20,8 +20,10 @@ import json
 import os
 import runpy
 import shlex
+import signal
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,6 +33,7 @@ import pytest
 
 from SPHarness.tests._ci_runs import ci_run
 from SPHarness.tests._fake_github import FakeGitHub, FakeIssue
+from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_NAMES,
@@ -274,7 +277,7 @@ class Gates:
     during: Callable[[], object] | None = None
 
     def __call__(
-        self, cmd: list[str], *, cwd: str, env: Mapping[str, str], stdout: int, stderr: int
+        self, cmd: list[str], *, cwd: str, env: Mapping[str, str], stdout: int, stderr: int, grace: float
     ) -> subprocess.CompletedProcess[bytes]:
         tree = Path(cwd)
         assert tree in (self.world.work, self.world.main) and stdout == stderr != 1
@@ -887,6 +890,43 @@ def test_a_gate_that_gives_no_answer_is_an_error(env: Env, capsys, case: str) ->
     assert ("SIGTERM" in out["message"]) is (case == "stopped")
     assert _state_of(env) == before
     assert_untouched(env)
+
+
+# A ``verify.py`` whose part does not end when it is asked to: it ends itself once it has killed it, after the limit of a
+# part, here 0.5 second. The signal is blocked, so that the system keeps it until it is waited for.
+_SLOW_TO_STOP = """
+import pathlib, signal, time
+signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGTERM])
+signal.alarm(60)
+pathlib.Path("there").touch()
+signal.sigwait([signal.SIGTERM])
+time.sleep(1.5)
+print("[verify] stopped by SIGTERM")
+"""
+_STOPPED_GATE = """
+import pathlib, sys
+sys.path.insert(0, sys.argv[1])
+import finish_task, processes
+processes.GRACE = 0.5
+try:
+    finish_task._run_gate(pathlib.Path.cwd(), "main")
+except processes.Stopped as stopped:
+    print(stopped)
+"""
+
+
+def test_a_finish_that_is_stopped_lets_the_gate_kill_its_part(tmp_path: Path) -> None:
+    """Killed first, the gate would leave its part, in a session of its own, at work in the worktree."""
+    write_files(tmp_path, {"SPHarness/scripts/verify.py": _SLOW_TO_STOP})
+    write_harness_python(tmp_path)
+    command = [sys.executable, "-c", _STOPPED_GATE, str(HARNESS_SCRIPTS)]
+    run = subprocess.Popen(command, cwd=tmp_path, stdout=subprocess.PIPE, text=True)
+    while not (tmp_path / "there").exists():
+        assert run.poll() is None
+        time.sleep(0.02)
+    run.send_signal(signal.SIGTERM)
+    assert run.communicate(timeout=30)[0] == "SIGTERM\n"
+    assert (tmp_path / ".sph/verify/finish.log").read_text(encoding="utf-8") == "[verify] stopped by SIGTERM\n"
 
 
 def test_a_base_that_moves_during_ci_starts_over(env: Env, capsys, monkeypatch) -> None:

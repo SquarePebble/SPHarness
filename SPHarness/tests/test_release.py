@@ -126,7 +126,10 @@ def _run(
     branch: str = SAMPLE_BASE,
 ) -> int:
     """``release.main`` on the fakes; ``render`` is the exit code and the stderr of the render's subprocess."""
+    import harness_env  # type: ignore[import-not-found]
     import release
+
+    import utils  # type: ignore[import-not-found]
 
     if not (tmp_path / ".sph" / "settings.json").exists():
         _project(tmp_path)
@@ -134,13 +137,17 @@ def _run(
     monkeypatch.setattr(release, "get_current_branch", lambda: branch)
     monkeypatch.setattr(release, "get_main_worktree", lambda: tmp_path)
 
+    real_run = utils.run
+
     def run_render(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[0] != harness_env.python(tmp_path):
+            return real_run(cmd, **kwargs)
         assert cmd[1:] == [str(tmp_path / "SPHarness/scripts/render_agents.py"), "--work-dir", str(tmp_path)]
         repo.calls.append(("render",))
         return subprocess.CompletedProcess(cmd, render[0], "", render[1])
 
     write_harness_python(tmp_path)
-    monkeypatch.setattr(release, "run", run_render)
+    monkeypatch.setattr(utils, "run", run_render)
     monkeypatch.setattr(sys, "argv", ["release.py", *argv])
     return release.main()
 

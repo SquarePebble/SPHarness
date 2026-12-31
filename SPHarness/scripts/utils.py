@@ -25,6 +25,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+import harness_env  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from processes import run, time_limit  # type: ignore[import-not-found]  # noqa: F401  # re-exported
 from project_settings import (  # type: ignore[import-not-found]  # noqa: F401  # re-exported
@@ -59,6 +60,18 @@ def git_in(where: str | Path, *args: str, env: dict[str, str] | None = None) -> 
     """``git -C <where> <args>``, with ``env`` over the environment, whatever it answers: the caller reads the exit
     code."""
     return run_git(["-C", str(where), *args], check=False, env=env)
+
+
+def render_agents(main: Path) -> str | None:
+    """Render the agents of the main checkout ``main`` by its own renderer, in a process of its own: a merge or a pull
+    may have brought a newer one than the modules of the caller. ``None``, or why it failed."""
+    try:
+        python = harness_env.python(main)
+    except harness_env.Missing as exc:
+        return str(exc)
+    script = main / "SPHarness" / "scripts" / "render_agents.py"
+    result = run([python, str(script), "--work-dir", str(main)], check=False, cwd=str(main))
+    return None if result.returncode == 0 else last_line(result)
 
 
 # ---------------------------------------------------------------------------

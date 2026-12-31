@@ -585,20 +585,6 @@ def _delete_branch(epic: Epic, head: str) -> str:
     return f"\nIts branch {epic.branch} was not removed: {deleted}" if isinstance(deleted, str) else ""
 
 
-def _still(verdict: dict[str, Any]) -> tuple[str, bool]:
-    """Why a pull request is ``pending``, and whether the same command can go on by itself."""
-    checks, detail = verdict["checks"], verdict["detail"]
-    if checks["total"] == 0:
-        return "No check has reported on the pull request. If the project runs none, only its link merges it.", False
-    if not checks["pending"] and "mergeStateStatus BEHIND" in detail:
-        why = "Its branch is behind the base: update it from its link. That makes a new last commit, which the yes"
-        return f"{why} does not cover: ask the user again, with the new head.", False
-    if not checks["pending"] and "mergeStateStatus BLOCKED" in detail:
-        why = "Its checks passed and GitHub still holds it: it waits for an approval, or for a required check"
-        return f"{why} that has not reported. Its link says which.", False
-    return f"Not merged yet: {detail}. Run the same command again.", True
-
-
 def merge_documents(epic: Epic, seen: str) -> dict[str, Any]:
     """Merge the documents' open pull request at ``seen``, the commit the user said yes to, once its checks are green."""
     pr = _open_pr(epic)
@@ -610,30 +596,23 @@ def merge_documents(epic: Epic, seen: str) -> dict[str, Any]:
     def answer(status: str, message: str, **more: Any) -> dict[str, Any]:
         return {"status": status, "message": f"{message}\n{url}", "url": url, **more}
 
-    verdict, refused = pr_ready.evaluate(number, where, WAIT_S, local_check=False, expected=seen), ""
-    if verdict["status"] == "ready" and verdict["head_sha"] == seen:
-        result, after = pr_ready.merge(number, seen, where, local_check=False)
-        if after is None:
-            # What gh accepted may be a place in a merge queue: the pull request says whether it is merged.
-            verdict = pr_ready.evaluate(number, where, 2 * pr_ready.POLL_S, local_check=False)
-            if verdict["status"] == "error":
-                detail = f"GitHub accepted the merge, and could not be read since: {verdict['detail']}. See {url}"
-                raise Failure("the merge could not be checked", detail)
-            if "merged" not in verdict["blockers"]:
-                why = "GitHub took the merge and has not made it yet, as a merge queue does: it merges by itself."
-                return answer("waiting", why, again=False)
-        else:
-            verdict, refused = after, last_line(result)
-    if verdict["status"] == "error":
+    outcome, verdict, refused = pr_ready.merge_once_green(number, seen, where, WAIT_S, local_check=False)
+    if outcome == "unchecked":
+        detail = f"GitHub accepted the merge, and could not be read since: {verdict['detail']}. See {url}"
+        raise Failure("the merge could not be checked", detail)
+    if outcome == "error":
         raise Failure("the documents' pull request could not be read", verdict["detail"])
-    if "merged" in verdict["blockers"]:
+    if outcome == "queued":
+        why = "GitHub took the merge and has not made it yet, as a merge queue does: it merges by itself."
+        return answer("waiting", why, again=False)
+    if outcome == "merged":
         done = f"The documents are on {epic.base}." + _delete_branch(epic, verdict["head_sha"])
         return answer("merged", done)
-    if verdict["head_sha"] != seen:
+    if outcome == "changed":
         why = "Not merged: the pull request holds another commit than the one the user said yes to. Ask again."
         return answer("changed", why, head=verdict["head_sha"])
-    if verdict["status"] == "pending":
-        why, again = _still(verdict)
+    if outcome == "pending":
+        why, again = pr_ready.still(verdict)
         return answer("waiting", why, again=again)
     return answer("blocked", f"Not merged: {'GitHub refused it: ' + refused if refused else verdict['detail']}.")
 
