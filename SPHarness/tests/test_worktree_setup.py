@@ -48,6 +48,9 @@ from SPHarness.tests._sample import (
 )
 from SPHarness.tests.conftest import write_brick, write_harness_python, write_step
 
+# The subject is a shell script, which coverage does not measure; the Python scripts that it calls have tests of their own.
+pytestmark = pytest.mark.usefixtures("unmeasured")
+
 BRANCH = SAMPLE_NAMES.branch(42)
 OTHER_BRANCH = SAMPLE_NAMES.branch(43)
 UPSTREAM = f"origin/{BRANCH}"
@@ -481,7 +484,6 @@ def test_a_refused_push_is_said_on_stderr(repo: Repo) -> None:
     assert f"  cd {repo.worktrees / BRANCH} && git push -u origin {BRANCH}" in res.stderr.splitlines()
 
 
-@pytest.mark.on_machine
 def test_a_step_that_leaves_the_branch_is_repaired(repo: Repo) -> None:
     """The script puts the worktree back on its branch by itself, and says it on stderr (:meth:`Repo.raw`)."""
     write_brick(repo.clone, "worktree.sh", 'git -C "$2" checkout -q -b elsewhere')
@@ -490,7 +492,6 @@ def test_a_step_that_leaves_the_branch_is_repaired(repo: Repo) -> None:
     assert _state(repo, repo.worktrees / BRANCH).branch == BRANCH
 
 
-@pytest.mark.on_machine
 def test_a_failing_step_fails_the_setup_and_the_next_one_runs_it_again(task: tuple[Repo, Path]) -> None:
     """Exit 1, the error line on stderr, the worktree removed and its branch kept, at the tip of origin's, which the
     setup has just taken and says: the next setup has nothing left to say of it. That one creates the worktree again and
@@ -568,7 +569,6 @@ def test_a_partial_worktree_is_rebuilt_when_nothing_stops_it(task: tuple[Repo, P
     assert _from_origin(res.stdout) == []
 
 
-@pytest.mark.on_machine
 def test_a_worktree_whose_git_file_is_wrong_stops_the_setup(task: tuple[Repo, Path]) -> None:
     repo, wt = task
     (wt / ".git").write_text(f"gitdir: {repo.root / 'nowhere'}\n")
@@ -656,7 +656,7 @@ def test_a_worktree_of_another_repository_there_is_not_deleted(repo: Repo) -> No
     [
         "clone-on-the-base",
         "clone-on-the-task-branch",
-        pytest.param("clone-on-no-branch", marks=pytest.mark.on_machine),
+        "clone-on-no-branch",
         "worktree-of-another-clone",
     ],
 )
@@ -706,7 +706,6 @@ def _start_a_bisect(repo: Repo, wt: Path) -> None:
     assert (_registration(repo) / "BISECT_LOG").is_file()
 
 
-@pytest.mark.on_machine
 def test_a_deleted_worktree_is_rebuilt_elsewhere(task: tuple[Repo, Path]) -> None:
     """Two registrations on the branch (one of a ``git worktree add -f`` by hand), the directory of one deleted with its
     parent, the one of the other recreated without its ``.git`` and holding only tool clutter: each is removed, that
@@ -798,7 +797,7 @@ def test_a_worktree_with_relative_paths_deleted_with_its_parent_is_checked(relat
 
 @pytest.mark.parametrize(
     "resolved",
-    [pytest.param(["README.md"], marks=pytest.mark.on_machine), ["README.md", "two.txt"]],
+    [["README.md"], ["README.md", "two.txt"]],
     ids=["half", "whole"],
 )
 def test_what_was_staged_in_a_conflict_is_kept(task: tuple[Repo, Path], resolved: list[str]) -> None:
@@ -834,7 +833,6 @@ def test_a_deleted_worktree_whose_index_cannot_be_read_stops_the_setup(task: tup
     assert _listed(repo) == [str(wt)]
 
 
-@pytest.mark.on_machine
 def test_a_worktree_whose_registration_is_not_found_stops_the_setup(relative: tuple[Repo, Path]) -> None:
     """Git lists it through a link that leads nowhere: nothing could be checked, so nothing is removed, but by the
     command given."""
@@ -899,7 +897,10 @@ def test_a_locked_registration_is_never_removed(task: tuple[Repo, Path]) -> None
     assert _listed(repo) == [str(wt)]
 
 
-@pytest.mark.parametrize("case", ["files", "a-file", pytest.param("many", marks=pytest.mark.on_machine)])
+MANY = pytest.mark.many_files("its subject is a directory of thousands of files")
+
+
+@pytest.mark.parametrize("case", ["files", "a-file", pytest.param("many", marks=MANY)])
 def test_a_recreated_directory_holding_files_is_refused(task: tuple[Repo, Path], case: str) -> None:
     """The path recreated without its `.git` holds files, or is not a directory: exit 1 with the reason, nothing touched.
     A user dotfile (`.envrc`) is not clutter there. A directory with many entries is refused with its message, not killed
@@ -962,7 +963,7 @@ def test_a_moved_worktree_is_repaired_not_rebuilt(task: tuple[Repo, Path]) -> No
     _assert_repaired(repo, repo.root / "B")
 
 
-@pytest.mark.parametrize("place", [pytest.param("B", marks=pytest.mark.on_machine), "B/sub"], ids=["beside", "deeper"])
+@pytest.mark.parametrize("place", ["B", "B/sub"], ids=["beside", "deeper"])
 def test_a_moved_worktree_with_relative_paths_is_repaired(relative: tuple[Repo, Path], place: str) -> None:
     """Git 2.48+ may write relative paths. Moved to another depth, its relative `gitdir:` no longer resolves, and its
     registration is found by name, as `git worktree repair` does."""
@@ -986,7 +987,7 @@ def test_a_worktree_moved_in_a_rebase_keeps_it(task: tuple[Repo, Path]) -> None:
     _done(repo.setup(BRANCH, b.parent))
 
 
-@pytest.mark.parametrize("how", [pytest.param("copied", marks=pytest.mark.on_machine), "moved"])
+@pytest.mark.parametrize("how", ["copied", "moved"])
 def test_the_way_out_of_a_worktree_on_no_branch_copied_or_moved_works(task: tuple[Repo, Path], how: str) -> None:
     """Git lists none in the directory given: a command for a worktree fails there."""
     repo, wt = task
@@ -1031,7 +1032,6 @@ def test_the_way_out_of_a_worktree_that_git_cannot_read_works(
     assert _listed(repo) == [str(b)]
 
 
-@pytest.mark.on_machine
 def test_a_worktree_on_no_branch_moved_with_relative_paths_is_moved_back(relative: tuple[Repo, Path]) -> None:
     """At another depth git cannot read it, and its place is known."""
     repo, wt = relative
@@ -1061,7 +1061,6 @@ def test_the_way_out_of_a_detached_head_keeps_its_commit(task: tuple[Repo, Path]
     assert _state(repo, wt).branch == BRANCH
 
 
-@pytest.mark.on_machine
 def test_the_way_out_of_a_bisect_keeps_its_commits(task: tuple[Repo, Path]) -> None:
     """The commit where it started, on no branch, and one made since: a checkout of the branch would leave the bisect
     unfinished."""
@@ -1132,7 +1131,6 @@ def test_the_way_out_of_another_operation_in_progress_ends_it(task: tuple[Repo, 
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.on_machine
 def test_a_branch_on_origin_alone_is_taken_from_there(repo: Repo) -> None:
     """A task started on another computer: the first setup here is at its tip, and says it. A directory left there with
     nothing in it is no obstacle."""
@@ -1176,7 +1174,6 @@ def test_commits_on_both_sides_are_refused_at_every_run(task: tuple[Repo, Path])
         assert _local(repo)[BRANCH] == mine
 
 
-@pytest.mark.on_machine
 @pytest.mark.parametrize("name", ["README.md", "theirs.txt"], ids=["tracked", "untracked"])
 def test_uncommitted_work_stops_the_move_forward(task: tuple[Repo, Path], name: str) -> None:
     """A tracked file changed, which origin's commit does not touch, or an untracked one that it would overwrite."""
@@ -1261,7 +1258,6 @@ def test_a_kept_worktree_moved_forward_has_the_version_of_its_branch(filled: tup
     assert _state(repo, wt).changes == []
 
 
-@pytest.mark.on_machine
 def test_the_way_out_of_commits_on_both_sides_updates_the_harness(filled: tuple[Repo, HarnessOrigin, Path]) -> None:
     """A rebase moves the commit that the branch records, not the files: the next setup would keep the old ones."""
     repo, harness, wt = filled
@@ -1310,7 +1306,6 @@ def test_a_setup_killed_before_the_harness_follows_is_finished(killed: tuple[Rep
     assert len(_from_origin(res.stdout)) == 1
 
 
-@pytest.mark.on_machine
 def test_a_commit_made_in_the_harness_after_a_kill_stops_the_setup(killed: tuple[Repo, HarnessOrigin, Path]) -> None:
     """The setup that finishes the move would check another commit out over it, without a word. Recorded in the project,
     it is the version of the branch."""
@@ -1325,6 +1320,7 @@ def test_a_commit_made_in_the_harness_after_a_kill_stops_the_setup(killed: tuple
     assert _head(wt / "SPHarness") == mine
 
 
+@pytest.mark.many_files("two submodules, one of which holds another, beside a clone of their origin")
 def test_a_commit_made_in_a_nested_submodule_after_a_kill_stops_the_setup(libraries: tuple[Repo, Path]) -> None:
     """The update that finishes the move goes down to it. What the error gives leaves the commit for the recorded one."""
     repo, wt = libraries
@@ -1341,6 +1337,7 @@ def test_a_commit_made_in_a_nested_submodule_after_a_kill_stops_the_setup(librar
     assert _head(nested) == recorded
 
 
+@pytest.mark.many_files("two submodules, one of which holds another, beside a clone of their origin")
 def test_a_fill_cut_during_a_killed_move_is_finished(replaced: tuple[Repo, HarnessOrigin, Path]) -> None:
     """The harness was a directory: the submodule cloned in its place holds no file yet, at a commit that nobody made
     here."""
@@ -1391,7 +1388,6 @@ def test_an_ignored_file_of_the_harness_stops_the_move(filled: tuple[Repo, Harne
     assert _state(repo, wt) == (before, BRANCH, UPSTREAM, [])
 
 
-@pytest.mark.on_machine
 def test_a_submodule_that_cannot_be_filled_leaves_no_worktree(submodule: tuple[Repo, HarnessOrigin]) -> None:
     """Its origin cannot be reached: git's error and what to run, the worktree removed, the branch kept;
     the next setup succeeds."""
@@ -1451,7 +1447,7 @@ def test_a_fill_killed_after_its_git_file_is_finished(filled: tuple[Repo, Harnes
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.on_machine
+@pytest.mark.many_files("two submodules, one of which holds another, beside a clone of their origin")
 def test_another_submodule_of_the_project_follows_too(libraries: tuple[Repo, Path]) -> None:
     """One that is filled there is at the commit that the branch records, also after a ``git submodule deinit``
     elsewhere: the worktrees share the configuration, and git skips it without a word. So is the one that it nests. When
@@ -1476,7 +1472,7 @@ def test_another_submodule_of_the_project_follows_too(libraries: tuple[Repo, Pat
     assert _state(repo, wt).changes == []
 
 
-@pytest.mark.on_machine
+@pytest.mark.many_files("two submodules, one of which holds another, beside a clone of their origin")
 def test_a_harness_just_filled_goes_when_another_submodule_fails(replaced: tuple[Repo, HarnessOrigin, Path]) -> None:
     """Origin's commits make ``SPHarness/`` a submodule and move a library that cannot be reached: the directory is
     back, with nothing of the submodule."""
@@ -1599,7 +1595,6 @@ def test_what_was_staged_in_an_emptied_harness_is_named(filled: tuple[Repo, Harn
     _done(repo.setup(BRANCH))
 
 
-@pytest.mark.on_machine
 def test_a_submodule_that_a_checkout_took_away_does_not_stop_a_rebuild(
     filled: tuple[Repo, HarnessOrigin, Path],
 ) -> None:
@@ -1615,7 +1610,7 @@ def test_a_submodule_that_a_checkout_took_away_does_not_stop_a_rebuild(
     assert _version(wt) == "1\n"
 
 
-@pytest.mark.on_machine
+@pytest.mark.many_files("two submodules, one of which holds another, beside a clone of their origin")
 def test_a_rebuild_never_deletes_what_was_made_in_another_submodule(libraries: tuple[Repo, Path]) -> None:
     """Its name holds a space and a slash. The commit that the project records there is no work, though no branch of its
     origin has it any more: the three that are counted are those of a stash, and one made on no branch."""
@@ -1669,6 +1664,7 @@ def test_a_harness_commit_of_an_older_base_does_not_stop_a_rebuild(filled: tuple
     assert "on no branch" not in res.stderr, res.stderr
 
 
+@pytest.mark.many_files("two submodules, one of which holds another, beside a clone of their origin")
 def test_a_file_in_the_way_of_the_submodule_leaves_the_directory(replaced: tuple[Repo, HarnessOrigin, Path]) -> None:
     """The worktree goes back to the directory, whose files no command given may delete: the file named is to be moved
     out, and the next setup succeeds."""
@@ -1742,7 +1738,7 @@ def test_other_files_there_stop_the_setup(merged: tuple[Repo, Path]) -> None:
     assert _kept(_done(repo.setup(BRANCH)))
 
 
-@pytest.mark.on_machine
+@MANY
 def test_the_setup_says_when_it_does_not_name_every_file(merged: tuple[Repo, Path]) -> None:
     """The command it gives deletes them all. Many files are no SIGPIPE."""
     repo, wt = merged

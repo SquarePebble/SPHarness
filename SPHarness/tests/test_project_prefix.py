@@ -27,7 +27,7 @@ from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_PRODUCT, Sample
 from SPHarness.tests.conftest import shared_sample, write_settings, write_step
 
-_FAKE_GH = f"""#!{sys.executable}
+_FAKE_GH = f"""#!{sys.executable} -S
 import json, os, sys
 with open(os.environ["SPH_FAKE_GH_LOG"], "a", encoding="utf-8") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\\n")

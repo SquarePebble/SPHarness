@@ -30,6 +30,7 @@ from SPHarness.tests._sample import (
     copy_state,
     make_sample,
     make_submodule,
+    read_only_state,
 )
 
 PR = 485
@@ -85,12 +86,15 @@ def _build_harness(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def repo(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
-    """A copy of the repository of :func:`_build_repo`, or of :func:`_build_harness` when the test takes ``harness``;
-    git isolated."""
+    """The repository of :func:`_build_repo`, which the tests share, or, for a test that ``writes``, a copy; a copy too of
+    the one of :func:`_build_harness` when the test takes ``harness``. Git isolated."""
     if "harness" in request.fixturenames:
         state = built_state("pr-ready-harness", lambda work: _build_harness(work, monkeypatch))
     else:
         state = built_state("pr-ready-repo", lambda work: _build_repo(work, monkeypatch))
+        if "writes" not in request.fixturenames:
+            sample = Sample.at(*read_only_state(state, monkeypatch))
+            return Repo(origin=sample.origin, work=sample.main)
     sample = Sample.at(tmp_path.resolve(), copy_state(state, tmp_path, monkeypatch))
     return Repo(origin=sample.origin, work=sample.main)
 
@@ -174,6 +178,7 @@ def read(repo: Repo, module: Any, wait: int = 0) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.usefixtures("writes")
 def test_ready_when_all_green(env) -> None:
     repo, fake, clock, pr_ready = env
     (repo.work / "ignored.txt").write_text("a gitignored file never blocks\n")
@@ -444,6 +449,7 @@ def test_pr_side_blockers(env, fields: dict[str, Any], code: str) -> None:
         assert out["checks"]["total"] == 0
 
 
+@pytest.mark.usefixtures("writes")
 def test_blockers_list_every_code(env) -> None:
     repo, fake, _clock, pr_ready = env
     fake.pr.update(headRefOid=repo.head(), isDraft=True, mergeable="CONFLICTING")
@@ -453,6 +459,7 @@ def test_blockers_list_every_code(env) -> None:
     assert out["blockers"] == ["draft", "conflict", "uncommitted"]
 
 
+@pytest.mark.usefixtures("writes")
 def test_a_base_that_is_not_the_tasks_blocks(env) -> None:
     """At the first reading, before the checks, beside the other blockers; a merged or closed pull request has gone where
     it goes, and a caller that gives no base compares nothing."""
@@ -485,6 +492,7 @@ def test_conflict_comes_after_a_failed_check(env) -> None:
     assert out["blockers"] == ["conflict"]
 
 
+@pytest.mark.usefixtures("writes")
 def test_untracked_file_blocks(env) -> None:
     repo, fake, _clock, pr_ready = env
     (repo.work / "notes.txt").write_text("x\n")
@@ -496,6 +504,7 @@ def test_untracked_file_blocks(env) -> None:
     assert fake.times("checks") == []
 
 
+@pytest.mark.usefixtures("writes")
 def test_unpushed_commit_blocks_before_waiting(env) -> None:
     repo, fake, clock, pr_ready = env
     pr_head = repo.head()
@@ -512,6 +521,7 @@ def test_unpushed_commit_blocks_before_waiting(env) -> None:
     assert clock.sleeps == []
 
 
+@pytest.mark.usefixtures("writes")
 def test_worktree_dirtied_during_wait_blocks(env) -> None:
     repo, fake, clock, pr_ready = env
     fake.pr["checks"] = [check("Tests (100% Coverage)", "pending")]
@@ -523,6 +533,7 @@ def test_worktree_dirtied_during_wait_blocks(env) -> None:
     assert fake.times("view") == [0.0, 15.0]
 
 
+@pytest.mark.usefixtures("writes")
 def test_merged_with_local_work_reports_both(env) -> None:
     repo, fake, _clock, pr_ready = env
     pr_head = repo.head()
@@ -706,6 +717,7 @@ def test_git_status_failure_is_a_failed_read(env, monkeypatch) -> None:
     [("merge-base", 128, ""), ("rev-list", 128, "")],
     ids=["merge-base-error", "rev-list-error"],
 )
+@pytest.mark.usefixtures("writes")
 def test_ancestry_failure_is_a_failed_read(env, monkeypatch, command: str, rc: int, stdout: str) -> None:
     repo, fake, _clock, pr_ready = env
     pr_head = repo.head()

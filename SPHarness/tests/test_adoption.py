@@ -2,7 +2,8 @@
 
 The project is the sample that lived, adopted by ``adopt.py`` (``SPHarness/tests/_adoption.py``). Git is real; GitHub is
 the fake, which merges on the bare origin. In ``filled``, what the adoption asks of the project is written and pushed, and
-its pull request is open: the harness of that sample is the whole one, a submodule.
+its pull request is open: the harness of that sample, a submodule, is a stand-in of a few files. It is the whole one in
+``whole``, for the tests that run its scripts.
 """
 
 from __future__ import annotations
@@ -62,6 +63,7 @@ GREEN = [{"name": "ci", "state": "SUCCESS", "bucket": "pass", "link": "https://c
 RUNNING = [{**GREEN[0], "state": "IN_PROGRESS", "bucket": "pending"}]
 RED = [{**GREEN[0], "state": "FAILURE", "bucket": "fail"}]
 PR = 7
+WHOLE = pytest.mark.many_files("it runs the scripts of the whole harness")
 
 
 class Adopting:
@@ -153,18 +155,28 @@ def adopting(start: Start) -> Adopting:
 @pytest.fixture
 def filled(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> Adopting:
     """The adoption whose pull request is open, its checks green."""
+    return _filled("bare", tmp_path, monkeypatch, capfd)
+
+
+@pytest.fixture
+def whole(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> Adopting:
+    """The same, with the whole harness."""
+    return _filled("whole", tmp_path, monkeypatch, capfd)
+
+
+def _filled(name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> Adopting:
 
     def build(work: Path) -> None:
         # What a run replaces, its GitHub first, is not the test's.
         with pytest.MonkeyPatch.context() as patch:
-            adoption = adoption_state("whole", work, patch, capfd)
+            adoption = adoption_state(name, work, patch, capfd)
             adoption.add()
             adoption.run()
             write_files(adoption.root, FILLED)
             adoption.commit("What the project writes")
             adoption.git("push", "-q", "origin", BRANCH)
 
-    state = built_state("adoption-filled", build)
+    state = built_state(f"adoption-filled-{name}", build)
     root = (tmp_path / "sample").resolve()
     adoption = Adoption(Sample.at(root, copy_state(state, root, monkeypatch)), monkeypatch, capfd)
     adoption.github.labels += ["scale:epic", *LABELS]
@@ -461,7 +473,8 @@ def test_a_return_with_local_work_waits(filled: Adopting) -> None:
     assert filled.git("branch", "--show-current") == BRANCH
 
 
-def test_ready_for_a_first_task(filled: Adopting, capfd: pytest.CaptureFixture[str]) -> None:
+@WHOLE
+def test_ready_for_a_first_task(whole: Adopting, capfd: pytest.CaptureFixture[str]) -> None:
     """Nothing is missing on the branch, nor on the base once the adoption is finished."""
     import check_project  # type: ignore[import-not-found]
 
@@ -471,8 +484,8 @@ def test_ready_for_a_first_task(filled: Adopting, capfd: pytest.CaptureFixture[s
         return capfd.readouterr().out
 
     assert check().splitlines()[-1] == "nothing is missing"
-    filled.finish("done")
-    filled.is_back()
+    whole.finish("done")
+    whole.is_back()
     assert check().splitlines()[-1] == "nothing is missing"
 
 
@@ -481,28 +494,29 @@ def test_ready_for_a_first_task(filled: Adopting, capfd: pytest.CaptureFixture[s
 # --------------------------------------------------------------------------- #
 
 
-def test_the_way_before_still_works(filled: Adopting, capfd: pytest.CaptureFixture[str]) -> None:
+@WHOLE
+def test_the_way_before_still_works(whole: Adopting, capfd: pytest.CaptureFixture[str]) -> None:
     """A branch that is no task's passes the harness's checks, its hooks say nothing, and the project's own files are as
     before, but for what an adoption changes in them."""
     import check_doc_drift  # type: ignore[import-not-found]
     import check_project  # type: ignore[import-not-found]
     import lane_check  # type: ignore[import-not-found]
 
-    before = filled.git("rev-parse", SAMPLE_BASE)
-    filled.finish("done")
-    changed = filled.git("diff", "--name-only", "--diff-filter=a", before, "HEAD").splitlines()
+    before = whole.git("rev-parse", SAMPLE_BASE)
+    whole.finish("done")
+    changed = whole.git("diff", "--name-only", "--diff-filter=a", before, "HEAD").splitlines()
     assert set(changed) == {".gitignore", RIGHTS, "CLAUDE.md", IDEA}
-    assert (filled.root / ".gitignore").read_text(encoding="utf-8").startswith(SAMPLE_LIVED[".gitignore"])
-    old, new = json.loads(SAMPLE_LIVED[RIGHTS]), json.loads((filled.root / RIGHTS).read_text(encoding="utf-8"))
+    assert (whole.root / ".gitignore").read_text(encoding="utf-8").startswith(SAMPLE_LIVED[".gitignore"])
+    old, new = json.loads(SAMPLE_LIVED[RIGHTS]), json.loads((whole.root / RIGHTS).read_text(encoding="utf-8"))
     assert new["permissions"]["deny"] == old["permissions"]["deny"]
     assert set(old["permissions"]["allow"]) <= set(new["permissions"]["allow"])
     assert new["hooks"]["Stop"][0] == old["hooks"]["Stop"][0]
 
-    filled.git("switch", "-q", "-c", "fix-the-greeting")
-    filled.adoption.put("src/app.sh", "echo hello, world\n")
-    filled.adoption.commit()
+    whole.git("switch", "-q", "-c", "fix-the-greeting")
+    whole.adoption.put("src/app.sh", "echo hello, world\n")
+    whole.adoption.commit()
     assert lane_check.check("fix-the-greeting") == lane_check.LaneCheckResult()
-    given = ["--repo-root", str(filled.root), "--branch", "fix-the-greeting", "--paths", "src/app.sh"]
+    given = ["--repo-root", str(whole.root), "--branch", "fix-the-greeting", "--paths", "src/app.sh"]
     assert check_doc_drift.main(given) == 0
     assert check_project.main([]) == 0
     capfd.readouterr()
@@ -512,12 +526,12 @@ def test_the_way_before_still_works(filled: Adopting, capfd: pytest.CaptureFixtu
     events = ("SessionStart", "PreToolUse", "Stop")
     assert len(ours) == len(events)
     for command, event in zip(ours, events, strict=True):
-        told = {"hook_event_name": event, "session_id": "s", "cwd": str(filled.root), "tool_name": "Bash"}
+        told = {"hook_event_name": event, "session_id": "s", "cwd": str(whole.root), "tool_name": "Bash"}
         told["tool_input"] = {"command": "make check"}
         done = subprocess.run(
             ["sh", "-c", command],
-            cwd=filled.root,
-            env={**os.environ, "CLAUDE_PROJECT_DIR": str(filled.root)},
+            cwd=whole.root,
+            env={**os.environ, "CLAUDE_PROJECT_DIR": str(whole.root)},
             input=json.dumps(told),
             capture_output=True,
             text=True,
@@ -536,34 +550,34 @@ def _way_back() -> list[str]:
 
 @pytest.mark.parametrize("lived", [False, True], ids=["at-once", "after-a-task-and-a-version"])
 @pytest.mark.parametrize("method", ["merge", "squash", "rebase"])
-def test_the_way_back(filled: Adopting, method: str, lived: bool) -> None:
-    before = filled.git("rev-parse", f"{SAMPLE_BASE}^{{tree}}")
-    filled.finish("done", *([] if method == "merge" else ["--method", method]))
+def test_the_way_back(whole: Adopting, method: str, lived: bool) -> None:
+    before = whole.git("rev-parse", f"{SAMPLE_BASE}^{{tree}}")
+    whole.finish("done", *([] if method == "merge" else ["--method", method]))
     theirs = {}
     if lived:
-        theirs = _a_task_and_a_version(filled)
+        theirs = _a_task_and_a_version(whole)
 
     find, versions, revert, machine = _way_back()
-    first, last = filled.git(*shlex.split(find.splitlines()[0])[1:]), filled.pr["mergeCommit"]["oid"]
+    first, last = whole.git(*shlex.split(find.splitlines()[0])[1:]), whole.pr["mergeCommit"]["oid"]
     assert (first == last) == (method != "rebase")
 
     def shell(block: str) -> None:
         block = block.replace("<first>", first).replace("<last>", last)
-        filled.adoption.shell(block.replace("python SPHarness", f"{shlex.quote(sys.executable)} SPHarness"))
+        whole.adoption.shell(block.replace("python SPHarness", f"{shlex.quote(sys.executable)} SPHarness"))
 
     shell(versions)
     shell(revert)
-    filled.git("commit", "-q", "-m", "remove the harness")
+    whole.git("commit", "-q", "-m", "remove the harness")
     # In zsh, the shell of macOS, a pattern that matches nothing stops the command.
-    subprocess.run(["bash", "-O", "failglob", "-ec", machine], cwd=filled.root, capture_output=True, check=True)
+    subprocess.run(["bash", "-O", "failglob", "-ec", machine], cwd=whole.root, capture_output=True, check=True)
 
-    assert filled.adoption.status() == []
-    changed = filled.git("diff", "--name-only", before, "HEAD").splitlines()
+    assert whole.adoption.status() == []
+    changed = whole.git("diff", "--name-only", before, "HEAD").splitlines()
     assert sorted(changed) == sorted(theirs)
-    assert {path: (filled.root / path).read_text(encoding="utf-8") for path in theirs} == theirs
-    left = {path.name for path in filled.root.iterdir()}
-    assert left == {".git", *(line.split("/")[0] for line in filled.git("ls-files").splitlines())}
-    assert "submodule" not in filled.git("config", "--local", "--list")
+    assert {path: (whole.root / path).read_text(encoding="utf-8") for path in theirs} == theirs
+    left = {path.name for path in whole.root.iterdir()}
+    assert left == {".git", *(line.split("/")[0] for line in whole.git("ls-files").splitlines())}
+    assert "submodule" not in whole.git("config", "--local", "--list")
 
 
 def _a_task_and_a_version(adopting: Adopting) -> dict[str, str]:
@@ -598,17 +612,18 @@ def _a_task_and_a_version(adopting: Adopting) -> dict[str, str]:
     return {**theirs, RIGHTS: json.dumps(own, indent=4) + "\n"}
 
 
-def test_the_way_back_stops_once_on_what_changed_since(filled: Adopting) -> None:
+@WHOLE
+def test_the_way_back_stops_once_on_what_changed_since(whole: Adopting) -> None:
     """After a rebase, in files that several commits of the adoption wrote: what no conflict holds is reverted too."""
-    filled.finish("done", "--method", "rebase")
-    filled.adoption.put("AGENTS.md", FILLED["AGENTS.md"].replace("What it is.", "What it is now."))
-    filled.adoption.commit("a rule written since")
+    whole.finish("done", "--method", "rebase")
+    whole.adoption.put("AGENTS.md", FILLED["AGENTS.md"].replace("What it is.", "What it is now."))
+    whole.adoption.commit("a rule written since")
     find, _, revert, _ = _way_back()
-    first, last = filled.git(*shlex.split(find.splitlines()[0])[1:]), filled.pr["mergeCommit"]["oid"]
+    first, last = whole.git(*shlex.split(find.splitlines()[0])[1:]), whole.pr["mergeCommit"]["oid"]
     command = revert.replace("<first>", first).replace("<last>", last)
-    done = subprocess.run(["sh", "-c", command], cwd=filled.root, capture_output=True, text=True, check=False)
+    done = subprocess.run(["sh", "-c", command], cwd=whole.root, capture_output=True, text=True, check=False)
     assert done.returncode == 1
-    assert filled.git("ls-files", "--unmerged", "--format=%(path)").split() == ["AGENTS.md", "AGENTS.md"]
-    filled.git("rm", "-q", "AGENTS.md")
-    filled.git("commit", "-q", "-m", "remove the harness")
-    assert filled.git("diff", "--name-only", filled.git("rev-parse", f"{first}^"), "HEAD") == ""
+    assert whole.git("ls-files", "--unmerged", "--format=%(path)").split() == ["AGENTS.md", "AGENTS.md"]
+    whole.git("rm", "-q", "AGENTS.md")
+    whole.git("commit", "-q", "-m", "remove the harness")
+    assert whole.git("diff", "--name-only", whole.git("rev-parse", f"{first}^"), "HEAD") == ""

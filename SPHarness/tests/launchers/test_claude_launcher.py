@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._conversation import ARRIVED, requested, says, sent
-from SPHarness.tests._sample import SAMPLE_SETTINGS, Sample, make_sample
+from SPHarness.tests._sample import SAMPLE_SETTINGS, Sample
 from SPHarness.tests.conftest import mark_file, write_conversation, write_settings
 
 
@@ -79,7 +79,7 @@ SETTINGS_REL = Path(".claude") / "settings.local.json"
 
 
 @pytest.fixture
-def in_sample(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Sample:
+def in_sample(still_sample: Sample, monkeypatch: pytest.MonkeyPatch) -> Sample:
     """The test runs in a sample's main checkout, as the launcher does in its project.
 
     Guard 2's ``utils.is_worktree`` finds the main checkout from the process's
@@ -87,9 +87,8 @@ def in_sample(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Monk
     work directory, so a test there would not see guard 2's ``.git``-is-a-file
     check. The work directory stays the ``_fake_worktree`` stub, outside the sample.
     """
-    sample = make_sample(tmp_path_factory.mktemp("sample"), monkeypatch)
-    monkeypatch.chdir(sample.main)
-    return sample
+    monkeypatch.chdir(still_sample.main)
+    return still_sample
 
 
 def _fake_worktree(tmp_path: Path, agent: str = "sph-create-plan") -> Path:

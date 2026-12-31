@@ -1931,6 +1931,7 @@ def test_a_run_that_is_stopped_while_it_deletes_leaves_nothing(
         ("harness", 1),
     ],
 )
+@pytest.mark.many_files("the scripts of the harness, committed in the repository that is sent to the container")
 def test_no_container_is_left(
     small_harness: Path, fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch, side: str, how: int
 ) -> None:

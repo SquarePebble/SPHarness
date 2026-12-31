@@ -67,6 +67,10 @@ class Adoption:
     def add(self) -> None:
         self.shell(self.line)
 
+    def add_lib(self) -> None:
+        """Add ``lib``, a submodule of the project's own, from the harness's repository, which stands for another one."""
+        self.shell(f"git submodule add file://{self.harness.origin} lib")
+
     def shell(self, command: str) -> None:
         subprocess.run(["sh", "-ec", command], cwd=self.root, capture_output=True, text=True, check=True)
 
@@ -142,32 +146,49 @@ class Adoption:
         self.git("commit", "-q", "-m", message)
 
 
+# The harness of the project under adoption: what stands for its renderer, which writes one agent.
+_RENDERER = """\
+import pathlib, sys
+agents = pathlib.Path(sys.argv[sys.argv.index("--work-dir") + 1]) / ".claude" / "agents"
+agents.mkdir(parents=True, exist_ok=True)
+(agents / "sph-setup-task.md").write_text("An agent.\\n")
+"""
+
+
 def lived(work: Path, monkeypatch: pytest.MonkeyPatch, *, whole: bool = False) -> Sample:
-    """The sample that lived, and the harness's own repository beside it, ``whole`` or two files of it."""
+    """The sample that lived, and the harness's own repository beside it: a stand-in of a few files or, ``whole``, all
+    that a project receives, for a test that runs its scripts."""
     sample = make_sample(work, monkeypatch, empty=True)
     write_files(sample.main, SAMPLE_LIVED)
     sample.git("add", "-A")
     sample.git("commit", "-q", "-m", "a project that lives")
     sample.git("push", "-q")
     content = work / "content"
-    write_files(content, {"VERSION": "1\n", ".gitignore": "__pycache__/\n"})
+    write_files(content, {"VERSION": "1\n", ".gitignore": "__pycache__/\n", "scripts/render_agents.py": _RENDERER})
     if whole:
+        shutil.rmtree(content / "scripts")
         for directory in (HARNESS_SCRIPTS, HARNESS_DOCS, HARNESS_INSTALL):
             shutil.copytree(directory, content / directory.name, ignore=shutil.ignore_patterns("__pycache__"))
-    publish_harness(work, content)
+    # Its versions are made on its bare repository alone (``HarnessOrigin.publish``).
+    shutil.rmtree(publish_harness(work, content).clone)
     return sample
 
 
 def adoption_state(
     name: str, root: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> Adoption:
-    """A copy under ``root`` of the state ``name``, built once per run: "bare", the project before the line, "whole", the same with the
-    whole harness, "added", after the line, "adopted", after a whole run."""
+    """A copy under ``root`` of the state ``name``, built once per run: "bare", the project before the line, "whole", the
+    same with the whole harness, "lib", the same as "bare" with another submodule, ``lib``, committed, "added", after the
+    line, "adopted", after a whole run."""
 
     def build(work: Path) -> None:
         # What a run replaces, its GitHub first, is not the test's.
         with pytest.MonkeyPatch.context() as patch:
             adoption = Adoption(lived(work, patch, whole=name == "whole"), patch, capfd)
+            if name == "lib":
+                adoption.add_lib()
+                adoption.commit("lib")
+                adoption.push()
             if name in ("added", "adopted"):
                 adoption.add()
             if name == "adopted":

@@ -55,9 +55,14 @@ class Closing:
 
 @pytest.fixture
 def closing(
-    sample: Sample, fake_claude: FakeClaude, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    request: pytest.FixtureRequest,
+    fake_claude: FakeClaude,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> Closing:
-    """Run from a directory outside the repository, as every test is: the script finds it from its own path."""
+    """Run from a directory outside the repository, as every test is: the script finds it from its own path. The sample is
+    the one that the tests share, or, for a test that ``writes``, a copy."""
+    sample: Sample = request.getfixturevalue("sample" if "writes" in request.fixturenames else "still_sample")
     import close_session  # type: ignore[import-not-found]
 
     monkeypatch.setattr(close_session, "REPO_ROOT", sample.main)
@@ -142,6 +147,7 @@ def _copied(tree: Path) -> Path:
 
 
 @pytest.mark.parametrize("built", [True, False], ids=["built", "missing"])
+@pytest.mark.usefixtures("writes")
 def test_a_python_that_is_too_old_hands_over_to_the_harness_one(closing: Closing, tmp_path: Path, built: bool) -> None:
     """The home directory's ``python``, where the session of a finish runs it, may be older than the project's."""
     scripts, log = _copied(closing.main), tmp_path / "handed"
@@ -159,6 +165,7 @@ def test_a_python_that_is_too_old_hands_over_to_the_harness_one(closing: Closing
     assert closing.claude.calls() == []
 
 
+@pytest.mark.usefixtures("writes")
 def test_the_script_runs_from_outside_the_repository(closing: Closing, tmp_path: Path) -> None:
     """As the session of a finish does: its shell is in the home directory, its worktree gone. The settings read are
     those of the project that holds the script."""
