@@ -440,7 +440,10 @@ exit 1
 """
 
 
-_FAKE_DOCKER = f'''#!{sys.executable}
+# The first line of a fake that is a Python program. `-S`: no package is read, coverage's start in each process included,
+# which would cost ten times what the fake does.
+_FAKE = f"#!{sys.executable} -S"
+_FAKE_DOCKER = f'''{_FAKE}
 """The docker of the harness's tests: it answers nothing until a test gives it a directory, where it logs its calls and
 keeps a file for each container, from its start until it ends by itself or is removed."""
 import json, os, pathlib, sys, time
@@ -484,9 +487,16 @@ def _fake_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
     bin_dir = tmp_path_factory.mktemp("fake-bin")
     write_step(bin_dir, "docker", _FAKE_DOCKER)
     program = Path(_fake_claude.__file__).read_text(encoding="utf-8")
-    write_step(bin_dir, "claude", f"#!{sys.executable}\n{program}")
+    write_step(bin_dir, "claude", f"{_FAKE}\n{program}")
     write_step(bin_dir, "gh", _FAKE_GH)
     return bin_dir
+
+
+@pytest.fixture
+def unmeasured(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The scripts that the test starts are not measured, which costs more than most of them do: for a test that proves a
+    shell script, or that scripts follow one another, when their lines are measured in tests of their own."""
+    monkeypatch.delenv("COVERAGE_PROCESS_CONFIG", raising=False)
 
 
 @pytest.fixture(scope="session", autouse=True)

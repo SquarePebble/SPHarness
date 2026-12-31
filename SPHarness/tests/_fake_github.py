@@ -947,7 +947,8 @@ _KEPT = (
 )
 _KEPT_SETS = ("only", "refuse")
 _NEVER_KEPT = ("calls", "log", "_posted_parent", "_posted_blockers")
-_GH = """#!{python}
+# `-S`: no package is read, coverage's start in each process included, which would cost ten times this program.
+_GH = """#!{python} -S
 import sys
 sys.path.insert(0, {directory!r})
 from {module} import answer_as_a_program

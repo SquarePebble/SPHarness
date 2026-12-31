@@ -48,6 +48,9 @@ from SPHarness.tests._sample import (
 )
 from SPHarness.tests.conftest import write_brick, write_harness_python, write_step
 
+# The subject is a shell script, which coverage does not measure; the Python scripts that it calls have tests of their own.
+pytestmark = pytest.mark.usefixtures("unmeasured")
+
 BRANCH = SAMPLE_NAMES.branch(42)
 OTHER_BRANCH = SAMPLE_NAMES.branch(43)
 UPSTREAM = f"origin/{BRANCH}"

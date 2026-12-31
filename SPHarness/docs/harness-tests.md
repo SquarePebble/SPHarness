@@ -146,7 +146,9 @@ command that builds it.
   only on a green run.
 - **The measured run** — it measures `SPHarness/scripts`,
   child processes included (coverage's `[run] patch = subprocess`), with
-  the settings of `SPHarness/scripts/coverage.ini`. `update_harness.py`, which
+  the settings of `SPHarness/scripts/coverage.ini`. Two kinds of processes are not
+  measured, which coverage would slow down several times: the fake programs of the tests,
+  and what a test that takes the fixture `unmeasured` starts ("A light test", below). `update_harness.py`, which
   its tests run from the harness of a sample project, is measured there by its
   name and counted as the script here (`source_pkgs`, `[paths]`). Its data goes under
   `.sph/coverage/` of the copy. After a green run, `verify.py` reads the
@@ -343,6 +345,11 @@ computes costs next to nothing.
 - **A program is started for what only a program shows**: its exit code, its output, its
   signals, what git itself does. The refusals of an action that cannot be undone stay
   on the real command ([rules.md](rules.md), "Tests").
+- **A process that proves no line of a script is not measured.** In CI, coverage starts in
+  each Python process, and costs more than most of them do. A fake that is a Python program
+  starts with `python -S`, which reads no package; a test of a shell script, or of scripts
+  that follow one another, takes the fixture `unmeasured`, when their lines are measured in
+  tests of their own.
 
 What all the tests take is kept at each pre-commit run that runs them all
 ([quality-gate.md](quality-gate.md), "What a run says").
