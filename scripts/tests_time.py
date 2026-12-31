@@ -54,7 +54,7 @@ import utils  # type: ignore[import-not-found]  # noqa: E402
 GITHUB = "GitHub"
 # What the tests should take, in seconds, by place: changed by hand, by a task that makes them lighter. A place that is
 # not here has no reference.
-REFERENCE: dict[str, float] = {GITHUB: 216, tests_place.DOCKER: 49}
+REFERENCE: dict[str, float] = {GITHUB: 128, tests_place.DOCKER: 40}
 # The tests are said to have grown heavy when the median of this number of times, the task's and those of the last tasks
 # merged, reaches the reference times this.
 COMPARED = 5
