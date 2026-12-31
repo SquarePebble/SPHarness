@@ -1419,11 +1419,15 @@
       "reason": "fixed in this pull request on the user's word, in the commit 33b7e9f: no issue filed"
     }
   ],
-  "max_review_rounds": 5,
+  "max_review_rounds": 6,
   "extensions": [
     {
       "round": 4,
       "note": "orchestrator's answer: run one more round to check it — its message with the user's decision to fix the five findings here says to run the review on the result"
+    },
+    {
+      "round": 5,
+      "note": "orchestrator's answer: B, fix the four but simplify, then one round on the result: no printed deletion, the folder is named with what it holds and the user deletes it — the user's choices of facts over commands (#216 conflicts, #223, D1 here) and their rule in #225; D9 stands, no follow-up issue"
     }
   ]
 }
