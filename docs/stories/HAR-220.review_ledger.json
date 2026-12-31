@@ -141,6 +141,35 @@
         "F-033": "new",
         "F-007": "resolved"
       }
+    },
+    {
+      "n": 6,
+      "head": "5fbed6d85a242f46347422fee8de56bae3f95630",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-034": "new",
+        "F-035": "new",
+        "F-036": "new",
+        "F-037": "new",
+        "F-038": "new",
+        "F-039": "new",
+        "F-040": "new",
+        "F-041": "new",
+        "F-042": "new",
+        "F-030": "resolved",
+        "F-031": "resolved",
+        "F-032": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1285,7 +1314,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 5,
       "history": [
@@ -1300,6 +1329,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:323"
         }
       ],
       "fixed_round": 5
@@ -1320,7 +1355,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 5,
       "history": [
@@ -1335,6 +1370,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:241"
         }
       ],
       "fixed_round": 5
@@ -1355,7 +1396,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 5,
       "history": [
@@ -1370,6 +1411,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:322"
         }
       ],
       "fixed_round": 5
@@ -1405,6 +1452,312 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-034",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/other_submodules.py:316",
+      "title": "`bring` — unhandled: a submodule moves, and the base has something else at, or below, its former path",
+      "note": "`_files_at` is asked only for a removed submodule, never for a moved one: its former folder is always to delete last, once the merge or the update has written there. The user then deletes the submodule just filled, or files of the base, right before a commit. Choice: before a merge, such a folder is to delete first; after a merge, the message says to delete there only what the former submodule left, not what the project tracks. Set aside: after a merge, have the whole folder deleted, then restore the base's files with git.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:314",
+      "reproduces_when": "`lib` is filled, and the base moves it to `lib/up`, or moves it to `vendor/lib` and puts a plain `lib/README` in its former place; the user runs the commands of the message, then deletes `lib` as it says",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-035",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/other_submodules.py:316",
+      "title": "`bring` (and `_way`, lines 400-402) — unhandled: a submodule renamed by letter case alone, on a volume that ignores it (macOS by default)",
+      "note": "The folders are compared by spelling, so the message asks to delete the one folder that it has just updated. Not F-029, which was about the work named in `work_in`; but D9 says that the letter case is fixed here. Fix: leave out of the folders to delete one that is the same folder as a recorded place, with `project_settings.same_file`, in `_way` too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:316",
+      "reproduces_when": "on a Mac, `Lib` is filled and the base renames it to `lib`; the user runs the commands of the message, then deletes `Lib` as it says",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-036",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/other_submodules.py:371",
+      "title": "`by_hand` — unhandled: a filled submodule moves to the place of another filled one that the base removes or moves",
+      "note": "AC-3 is not met: the update writes the new submodule into the folder and the repository of the old one, with no guarded checkout, and replaces the ignored file without a word. The message never says that `lib` must go first. After a merge by hand, the same case is handled right. Fix: a filled folder that another submodule takes in the new commit is to delete first, also when two swap places.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:374",
+      "reproduces_when": "`lib` and `lib-ng` are both filled, the base drops `lib` and renames `lib-ng` to `lib`, and `lib` holds an ignored file that the version of `lib-ng` tracks; the user runs the commands of the message",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-037",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/other_submodules.py:416",
+      "title": "`_way` with `_notes` (SPHarness/scripts/finish_task.py:1605) — unhandled: the base changes the address, and only the new address does not give the version",
+      "note": "The message says that the version could not be fetched from the former address, which was never asked. Should-fix: nothing is lost and the faulty address is named too, but the user is also sent to look at the wrong one. Fix: name only the addresses that were asked.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:417",
+      "reproduces_when": "the base gives `my lib` a new version and a new address that does not answer, while the former address has that version; then the finish runs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-038",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/other_submodules.py:270",
+      "title": "`_gone_from` — unhandled: a removed submodule whose folder now also holds plain files of the base, after a merge by hand",
+      "note": "Raised to must-fix: AC-9 promises that the folder a removed submodule leaves is said, and here it is not. Git lists its files one by one, so the only advice is to commit or drop them, and a commit puts the submodule's files in the project. Not in F-018, whose folder held nothing else. Choice, as for C-1: name the folder, and say to delete there only what the former submodule left, not what the project tracks. Set aside: have the whole folder deleted, then restore the base's files with git.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:272",
+      "reproduces_when": "`lib` is filled, the base removes it and adds a plain `lib/README`; the user merges the base by hand, then runs the finish",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-039",
+      "round": 6,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1602",
+      "title": "`_notes` leaves out the work of every `misled` submodule, even when only a submodule below it is misled",
+      "note": "`_misled` is also true when only a submodule below serves another folder. The outer one is then checked out at the recorded version, its unpushed commit is left on no branch, and nothing names it; the line on `my lib` is false too, and does not offer the `git add`. Should-fix, not must-fix: many steps must meet, and git's reflog still has the commit. Fix: tell the two cases apart, and name the work of the outer one when its own repository serves its folder.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1602",
+      "reproduces_when": "the base moves `dep` inside `my lib`; the user merges it, fills it recursively, undoes the merge, runs `git submodule update` without `--recursive`, commits inside `my lib` without pushing, then runs the finish and its commands",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-040",
+      "round": 6,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/other_submodules.py:394",
+      "title": "A nested submodule that moves and changes address is skipped: its version is not asked for, and no `sync --recursive` is given",
+      "note": "Git reuses the kept repository of `dep`, which still asks the former address, so the last update fails once the base is merged. Should-fix, as F-006: the place and the address must change at once, the failure is loud, and nothing is lost. Fix: for a nested submodule filled at its former place, ask for its version too, and give the `sync --recursive` when its address changes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:394",
+      "reproduces_when": "a new version of `my lib` moves `dep` to `vendor/dep`, gives it another address, and records a commit that only that address has; both are filled, and the user runs the commands of the message",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-041",
+      "round": 6,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/other_submodules.py:241",
+      "title": "The guard \"not below one at another version\" looks only at the top-level submodules that are `itself` at another version",
+      "note": "The case of F-031, whose own scenario is fixed, one level deeper: the message says that the project no longer has `my lib/dep/deep`, and asks to delete it after the commands that fill it. Should-fix, not must-fix: it takes three levels of submodules and a partial update. Fix: look for left-over folders in no submodule that is at another version than recorded, at any depth.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:242",
+      "reproduces_when": "`my lib/dep` holds a submodule `deep`, whose folder was left there by a version of `dep` without it; the base goes back to the version with `deep`, the user merges it by hand, runs `git submodule update --init` without `--recursive`, then runs the finish",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-042",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/finish_task.py:1612",
+      "title": "`_notes` — unhandled: a submodule whose `.git` is a directory inside its folder, as `git submodule add` leaves an existing clone",
+      "note": "Hypothetical: the base would have to move or remove a submodule that this very task has just added in its worktree; one that git fills there keeps its repository in git's directory, as the message says.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
