@@ -170,6 +170,34 @@
         "F-031": "resolved",
         "F-032": "resolved"
       }
+    },
+    {
+      "n": 7,
+      "head": "94139b11bb2b23a0ca2235da3d423c182b77bba8",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-043": "new",
+        "F-044": "new",
+        "F-045": "new",
+        "F-046": "new",
+        "F-047": "new",
+        "F-048": "new",
+        "F-049": "new",
+        "F-034": "resolved",
+        "F-035": "resolved",
+        "F-036": "resolved",
+        "F-038": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1471,7 +1499,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 6,
       "history": [
@@ -1486,6 +1514,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 7,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:350"
         }
       ],
       "fixed_round": 6
@@ -1506,7 +1540,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 6,
       "history": [
@@ -1521,6 +1555,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 7,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:276"
         }
       ],
       "fixed_round": 6
@@ -1541,7 +1581,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 6,
       "history": [
@@ -1556,6 +1596,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 7,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:350"
         }
       ],
       "fixed_round": 6
@@ -1610,7 +1656,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 6,
       "history": [
@@ -1625,6 +1671,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 7,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/other_submodules.py:269"
         }
       ],
       "fixed_round": 6
@@ -1759,6 +1811,244 @@
         },
         {
           "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-043",
+      "round": 7,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/finish_task.py:2018",
+      "title": "The warning on ignored files is gone for a main checkout whose submodule version cannot be fetched yet",
+      "note": "AC-3 is not met: a version that cannot be had yet must come with the warning on ignored files. With a version lacking, only the missing version is said, and no later finish gives the guarded commands for the main checkout. The case of F-021, a fork under a new name, still gets the warning. Fix: add the sentence on ignored files to the main checkout's warning when a version is lacking, and put the assertion back in the test.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1619",
+      "reproduces_when": "a commit slips in before the merge and moves `my lib`, at the same place, to a version that its origin does not give yet; that version tracks a file that git ignores in the main checkout's `my lib`; the user updates the folder later, once the version is pushed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-044",
+      "round": 7,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/other_submodules.py:350",
+      "title": "A version that cannot be fetched is never said when another submodule does not keep its place",
+      "note": "Raised to must-fix: AC-2 (\"the message names it\") and D1 (no command while a version is missing) are not met. `by_hand` stops at the first submodule that does not keep its place and forgets the missing version; the merge command is then given. `_to_recorded` has the same gap after a merge. Fix: collect the missing versions of all the submodules, say them beside the facts, and give no merge command while there is one.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:351",
+      "reproduces_when": "the base moves `a`, at the same place, to a commit that was never pushed, and removes or moves another filled submodule `b`; then the finish runs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-045",
+      "round": 7,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/other_submodules.py:269",
+      "title": "`_gone_from` raises on an untracked folder whose `.git` file points to a repository that no longer exists",
+      "note": "Comes with the fix of F-038, which now looks at every parent folder. One stale folder replaces all the advice on submodules by \"could not be read\", so another one left behind is not named. Should-fix: the user must have deleted git's copy by hand, and the message still says to look before a commit. Fix: take a folder whose `.git` git cannot resolve for no copy, and go on.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:287",
+      "reproduces_when": "the base removed `b`, the merge by hand left its folder, the user deleted git's copy of its repository (`modules/b`) but not the folder `b/`, and the finish runs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-046",
+      "round": 7,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1632",
+      "title": "When only a submodule below does not keep its place, the message never names it nor says what happens to it",
+      "note": "D11 asks that the message says what happens. Here it says only that `my lib` has a new version, then that \"a submodule moved, went or was replaced\", without naming `my lib/dep`. Should-fix, not must-fix: the work in `dep` is still named, nothing is lost, and the next finish names the left-over folder once `my lib` is updated. Fix: have `_way` say which submodule below does not keep its place, and name it before a merge and after one.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1634",
+      "reproduces_when": "the base moves `my lib` to a version that drops or moves its own submodule `dep`, both are filled in the worktree, and the finish runs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-047",
+      "round": 7,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1613",
+      "title": "For a \"misled\" folder, the message no longer says enough to repair it by hand",
+      "note": "D11 asks that the message says what the folder holds. The work of such a folder is skipped because the former commands did not touch its files; now the user brings it in line by hand, and nothing says that their edits there are at risk. Should-fix: the general \"once what you want to keep is saved\" is given, and git refuses to replace the edits unless it is forced. Fix: no longer skip it, since `work_in` already has the line for this case.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1613",
+      "reproduces_when": "the base moved `my lib` to `vendor/lib` at a new version; the user merged it by hand, filled it in, undid the merge with `git reset --hard`, has an edited file in `my lib`, then runs the finish",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-048",
+      "round": 7,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/finish_task.py:2020",
+      "title": "`_kept_from_the_gate` gives no reason for `misled`, `replaced` and `below` in the main checkout",
+      "note": "Hypothetical: the main checkout must have been filled after a move with its former folder still there, and the base must undo that move in the short time between the last reading and the merge. The submodule is named in any case.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-049",
+      "round": 7,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/other_submodules.py:239",
+      "title": "A leftover folder and the submodule that it holds are both listed as `gone`, so the same work is said twice",
+      "note": "Harmless: the same line on the work to save is printed twice, and nothing is lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/other_submodules.py:269",
+      "reproduces_when": "the base removed `a` and has a plain `a/README` there, the left-over `a/dep` holds a file that is not committed, and the finish runs after a merge by hand",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
