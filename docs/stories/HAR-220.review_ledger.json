@@ -1487,7 +1487,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 6
     },
     {
       "id": "F-035",
@@ -1521,7 +1522,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 6
     },
     {
       "id": "F-036",
@@ -1555,7 +1557,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 6
     },
     {
       "id": "F-037",
@@ -1623,7 +1626,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 6
     },
     {
       "id": "F-039",
@@ -1780,6 +1784,16 @@
       ],
       "outcome": "dropped",
       "reason": "fixed in this pull request, in the commit 1d65a48, by removing its cause: no message deletes the repository of a submodule any more; no issue filed, on the user's word"
+    },
+    {
+      "keys": [
+        "F-037",
+        "F-039",
+        "F-040",
+        "F-041"
+      ],
+      "outcome": "dropped",
+      "reason": "settled in this pull request, in the commit fae8688: F-040 has no command left to correct, the three others are corrected; no issue filed, on the user's word"
     }
   ],
   "max_review_rounds": 7,
