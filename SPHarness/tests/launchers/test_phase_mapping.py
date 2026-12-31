@@ -217,7 +217,7 @@ def test_a_question_is_the_same_whatever_its_spaces_its_apostrophes_and_its_reco
         wrapped = asked.replace("slow", "slow,\n   and often stale")
         assert same_question(one, wrapped) and not same_question(wrapped, wrapped.replace("A. Yes", "A. No"))
     # The options that stand after it, whatever their form.
-    for option in ("A) {}", "**A.** {}", "**A** {}", "(A) {}", "A: {}", "A — {}", "- {}"):
+    for option in ("A) {}", "**A.** {}", "**A** {}", "(A) {}", "A: {}", "A : {}", "**A** : {}", "A — {}", "- {}"):
         asked = f"Keep the cache?\n   Why asked: it is slow\n   {option}\n   Recommended: A\n   Whose: the user's — x"
         assert not same_question(asked.format("Yes"), asked.format("No")), option
     more = "Keep the cache?\n   Why asked: it is slow.\n   A {} build hides it\n   A. Yes\n   Whose: the user's — x"
