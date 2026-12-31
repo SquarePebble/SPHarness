@@ -56,6 +56,9 @@ from SPHarness.tests._sample import (
 from SPHarness.tests.conftest import FakeClaude, write_harness_python
 from SPHarness.tests.test_run_reviewers import answers, reports
 
+# Every test sets the whole harness up in a project, then runs a task there.
+pytestmark = pytest.mark.many_files("the whole harness, installed in a project and in the worktrees of its tasks")
+
 ISSUE = 7
 PR = 8
 BRANCH = SAMPLE_NAMES.branch(ISSUE)

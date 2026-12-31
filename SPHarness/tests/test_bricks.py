@@ -235,6 +235,7 @@ def project(sample: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     return sample
 
 
+@pytest.mark.many_files("the scripts of the harness, which run the brick")
 def test_a_brick_uses_a_package_the_harness_does_not_have(project: Sample) -> None:
     harness = [str(project.main / ".sph" / "venv" / "bin" / "python")]
     without = subprocess.run([*harness, "-c", f"import {PACKAGE}"], capture_output=True, check=False)

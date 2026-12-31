@@ -384,6 +384,7 @@ def test_the_cli_needs_a_mode(he: Any) -> None:
     assert caught.value.code == 2
 
 
+@pytest.mark.many_files("a real environment, which venv fills")
 def test_a_real_build(sample: Sample) -> None:
     """The real ``venv`` and ``pip``, offline: the main checkout's own copy of the module, an empty requirements
     file."""

@@ -1,7 +1,7 @@
 """``adopt.py``: what it leaves in a project that already lives, all that it refuses, and the way back.
 
 The project is a sample with a process of its own (``SAMPLE_LIVED``), in which the line that a person types has added
-the harness, from a local origin: a stand-in of two files, for the script that runs is this harness's, in this process,
+the harness, from a local origin: a stand-in of a few files, for the script that runs is this harness's, in this process,
 with GitHub, the environment and the terminal replaced. One test runs the line as it is typed, with the whole harness, in
 a terminal of its own.
 """
@@ -74,6 +74,12 @@ def make(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureF
 @pytest.fixture
 def bare(make: Make) -> Adoption:
     return make("bare")
+
+
+@pytest.fixture
+def with_lib(make: Make) -> Adoption:
+    """The project before the line, with another submodule, ``lib``."""
+    return make("lib")
 
 
 @pytest.fixture
@@ -283,10 +289,8 @@ def test_an_adoption_started_on_its_branch(
     and committed, or left as a run leaves them, which git carries along; when the line was typed ``again``; beside an
     ``other`` submodule; once the agents were ``rendered``, which only the harness's part of ``.gitignore`` hides.
     Deleting the branch loses what was written there: it says so."""
-    bare = make("bare" if other else "adopted")
+    bare = make("lib" if other else "adopted")
     if other:
-        bare.shell(f"git submodule add file://{bare.harness.origin} lib")
-        bare.commit()
         bare.add()
         bare.run()
     if read:
@@ -535,26 +539,11 @@ def _edit_in_lib(bare: Adoption) -> None:
     bare.put("lib/built.txt", "a product\n")
 
 
-def _commit_and_edit_in_lib(bare: Adoption) -> None:
-    _commit_in_lib(bare)
-    _edit_in_lib(bare)
-
-
-def _staged_lib(bare: Adoption) -> None:
-    _commit_in_lib(bare)
-    bare.git("add", "lib")
-
-
 def _lib_behind(bare: Adoption) -> None:
     """The project was pulled, and its submodules were not updated: ``lib`` does not know the recorded commit."""
     newer = bare.harness.version({"newer.txt": "newer\n"})
     bare.git("update-index", "--cacheinfo", f"160000,{newer},lib")
     bare.git("commit", "-q", "-m", "move lib")
-
-
-def _staged_lib_behind(bare: Adoption) -> None:
-    _lib_behind(bare)
-    bare.shell("git -C lib fetch -q && git add lib")
 
 
 def _lib_removed(bare: Adoption) -> None:
@@ -594,31 +583,10 @@ def _edit_nested_in_lib(bare: Adoption) -> None:
     bare.put("lib/sub/built.txt", "a product\n")
 
 
-def _commit_nested_in_lib(bare: Adoption) -> None:
-    _nested_in_lib(bare)
-    bare.shell("git -C lib/sub commit -q --allow-empty -m mine")
-
-
-def _staged_nested_in_lib(bare: Adoption) -> None:
-    """No stash takes a commit of a submodule out of the index."""
-    _commit_nested_in_lib(bare)
-    bare.git("-C", "lib", "add", "sub")
-
-
 def _undeclared(bare: Adoption) -> None:
     """The project holds ``lib``, and ``.gitmodules`` says nothing of it: ``git submodule update`` does not know it."""
     bare.git("config", "-f", ".gitmodules", "--remove-section", "submodule.lib")
     bare.git("commit", "-q", "-m", "lib is not declared", "--", ".gitmodules")
-
-
-def _undeclared_and_commit_in_lib(bare: Adoption) -> None:
-    _undeclared(bare)
-    _commit_in_lib(bare)
-
-
-def _undeclared_and_behind(bare: Adoption) -> None:
-    _undeclared(bare)
-    _lib_behind(bare)
 
 
 def _undeclared_with_a_nested_one_and_behind(bare: Adoption) -> None:
@@ -646,31 +614,13 @@ def _undeclared_nested_and_commit(bare: Adoption) -> None:
     bare.shell("git -C lib/sub commit -q --allow-empty -m mine")
 
 
-def _undeclared_nested_and_removed(bare: Adoption) -> None:
-    _undeclared_nested_in_lib(bare)
-    shutil.rmtree(bare.root / "lib/sub")
-
-
 def _nested_just_added(bare: Adoption) -> None:
     bare.shell(f"git -C lib submodule --quiet add file://{bare.harness.origin} sub")
-
-
-def _edited_and_staged_as_removed(bare: Adoption) -> None:
-    _edit_in_lib(bare)
-    _lib_staged_as_removed(bare)
 
 
 def _commit_that_adds_a_nested_one(bare: Adoption) -> None:
     """The recorded commit of ``lib`` does not hold ``sub``."""
     bare.shell(f"git -C lib submodule --quiet add file://{bare.harness.origin} sub && git -C lib commit -q -m sub")
-
-
-def _behind_one_that_drops_the_nested_one(bare: Adoption) -> None:
-    """Nor does the newer one, which ``lib`` does not know yet."""
-    _nested_in_lib(bare)
-    newer = commit_on(bare.harness.origin, SAMPLE_BASE, {".gitmodules": None, "sub": None})
-    bare.git("update-index", "--cacheinfo", f"160000,{newer},lib")
-    bare.git("commit", "-q", "-m", "move lib")
 
 
 def _behind_one_that_moves_the_nested_one(bare: Adoption) -> None:
@@ -695,29 +645,11 @@ def _behind_a_known_one_with_files_there(bare: Adoption) -> None:
     bare.shell("git -C lib fetch -q")
 
 
-def _behind_one_with_files_there_and_nothing_here(bare: Adoption) -> None:
-    """Filled again, ``sub`` would be in the way of the files."""
+def _behind_one_with_files_there_and_an_empty_directory(bare: Adoption) -> None:
+    """With the removal of ``sub`` staged. Filled again, it would be in the way of the files."""
     _behind_one_with_files_there(bare)
     shutil.rmtree(bare.root / "lib/sub")
-
-
-def _behind_one_with_files_there_and_a_file_here(bare: Adoption) -> None:
-    _behind_one_with_files_there_and_nothing_here(bare)
-    bare.put("lib/sub", "mine\n")
-
-
-def _behind_one_with_files_there_and_an_empty_directory(bare: Adoption) -> None:
-    """With the removal of ``sub`` staged."""
-    _behind_one_with_files_there_and_nothing_here(bare)
     bare.shell("git -C lib rm -q --cached sub && mkdir lib/sub")
-
-
-def _undeclared_nested_and_behind(bare: Adoption) -> None:
-    """What ``lib/sub`` holds is nowhere else: no command brings it back."""
-    _undeclared_nested_in_lib(bare)
-    newer = bare.harness.version({"newer.txt": "newer\n"})
-    bare.git("update-index", "--cacheinfo", f"160000,{newer},lib")
-    bare.git("commit", "-q", "-m", "move lib")
 
 
 def _behind_one_that_moves_an_undeclared_nested_one(bare: Adoption) -> None:
@@ -738,135 +670,87 @@ def _behind_with_an_edit_that_git_hides(bare: Adoption) -> None:
     bare.put("lib/VERSION", "mine\n")
 
 
-def _nothing(bare: Adoption) -> None:
-    """``lib`` is what the case leaves out of the last commit."""
-
-
 KEEP, BACK, CHECKOUT = ["commit"], ["submodule update"], ["checkout"]
 
 
+def _to_settle(bare: Adoption) -> dict[str, list[str]]:
+    """What the script says of each submodule that makes the tree not clean, on the branch of the adoption."""
+    script, root = bare.script, bare.root
+    submodules = script._submodules(root)
+    found = [path for path in script._foreign(root) if path in submodules]
+    return {path: script._settle(root, path, submodules[path], alone=True) for path in found}
+
+
 @pytest.mark.parametrize(
-    ("change", "known", "adopting", "printed", "followed"),
+    ("change", "known", "printed", "followed"),
     [
-        (_edit_in_lib, True, True, ["stash"], ["stash"]),
-        (_commit_in_lib, True, True, KEEP + BACK, KEEP),
-        (_commit_in_lib, True, True, KEEP + BACK, BACK),
-        (_commit_and_edit_in_lib, True, True, ["stash", *KEEP, *BACK], ["stash", *KEEP]),
-        (_commit_and_edit_in_lib, True, True, ["stash", *KEEP, *BACK], ["stash", *BACK]),
-        (_staged_lib, True, True, KEEP + BACK, KEEP),
-        (_staged_lib, True, True, KEEP + BACK, BACK),
-        (_lib_behind, True, True, BACK, BACK),
-        (_staged_lib_behind, True, True, BACK, BACK),
-        (_lib_behind_and_a_stash_shown, True, True, BACK, BACK),
-        (_edit_nested_in_lib, True, True, ["stash"], ["stash"]),
-        (_commit_nested_in_lib, True, True, BACK, BACK),
-        (_staged_nested_in_lib, True, True, BACK, BACK),
-        (_undeclared_and_commit_in_lib, True, True, KEEP + CHECKOUT, KEEP),
-        (_undeclared_and_commit_in_lib, True, True, KEEP + CHECKOUT, CHECKOUT),
-        (_undeclared_and_behind, True, True, CHECKOUT, CHECKOUT),
-        (_undeclared_with_a_nested_one_and_behind, True, True, CHECKOUT, CHECKOUT),
-        (_unregistered_and_commit_in_lib, True, True, KEEP + BACK, BACK),
-        (_undeclared_nested_and_commit, True, True, CHECKOUT, CHECKOUT),
-        (_undeclared_nested_and_removed, True, True, ["mkdir"], ["mkdir"]),
-        (_nested_just_added, True, True, ["rm", "stash"], ["rm", "stash"]),
-        (_edited_and_staged_as_removed, True, True, ["stash", *BACK], ["stash", *BACK]),
-        (_commit_that_adds_a_nested_one, True, True, KEEP + BACK, KEEP),
-        (_commit_that_adds_a_nested_one, True, True, KEEP + BACK, BACK),
-        (_behind_one_that_drops_the_nested_one, True, True, BACK, BACK),
-        (_behind_one_that_moves_the_nested_one, True, True, BACK, BACK),
-        (_behind_one_with_files_there, True, True, BACK, BACK),
-        (_behind_a_known_one_with_files_there, True, True, BACK, BACK),
-        (_behind_one_with_files_there_and_nothing_here, True, True, ["mkdir", *BACK], ["mkdir", *BACK]),
-        (_behind_one_with_files_there_and_a_file_here, True, True, ["mkdir", *BACK], ["mkdir", *BACK]),
-        (_behind_one_with_files_there_and_an_empty_directory, True, True, ["mkdir", *BACK], ["mkdir", *BACK]),
-        (_undeclared_nested_and_behind, True, True, BACK, BACK),
-        (_behind_one_that_moves_an_undeclared_nested_one, True, True, CHECKOUT, CHECKOUT),
-        (_behind_with_an_edit_that_git_hides, True, True, ["stash", *BACK], ["stash", *BACK]),
-        (_lib_replaced, True, True, BACK, BACK),
-        (_lib_removed, True, True, BACK, BACK),
-        (_lib_staged_as_removed, True, True, BACK, BACK),
-        (_nothing, False, True, KEEP, KEEP),
-        (_nothing, False, False, KEEP, KEEP),
-        (_lib_removed, False, False, BACK + KEEP, BACK + KEEP),
+        # The everyday ones, and two settings of git that the script must see through.
+        (_edit_in_lib, True, ["stash"], ["stash"]),
+        (_behind_with_an_edit_that_git_hides, True, ["stash", *BACK], ["stash", *BACK]),
+        (_commit_in_lib, True, KEEP + BACK, KEEP),
+        (_lib_behind_and_a_stash_shown, True, BACK, BACK),
+        (_lib_removed, True, BACK, BACK),
+        (lambda bare: None, False, KEEP, KEEP),
+        # What reaches every branch of the advice.
+        (_behind_one_with_files_there_and_an_empty_directory, True, ["mkdir", *BACK], ["mkdir", *BACK]),
+        (_commit_that_adds_a_nested_one, True, KEEP + BACK, KEEP),
+        (_undeclared_with_a_nested_one_and_behind, True, CHECKOUT, CHECKOUT),
+        (_nested_just_added, True, ["rm", "stash"], ["rm", "stash"]),
+        (_behind_a_known_one_with_files_there, True, BACK, BACK),
+        (_lib_replaced, True, BACK, BACK),
+        (_behind_one_that_moves_an_undeclared_nested_one, True, CHECKOUT, CHECKOUT),
+        (_unregistered_and_commit_in_lib, True, KEEP + BACK, BACK),
+        (_undeclared_nested_and_commit, True, CHECKOUT, CHECKOUT),
+        (_edit_nested_in_lib, True, ["stash"], ["stash"]),
     ],
     ids=[
-        *("edited", "commit-kept", "commit-left", "commit-kept-and-edit", "commit-left-and-edit"),
-        *("staged-kept", "staged-left", "behind", "behind-staged", "behind-and-a-stash-shown"),
-        *("edited-in-a-nested-one", "commit-in-a-nested-one", "staged-in-a-nested-one"),
-        *("undeclared-kept", "undeclared-left", "undeclared-behind", "undeclared-behind-with-a-nested-one"),
-        *(
-            "unregistered",
-            "nested-undeclared",
-            "nested-undeclared-removed",
-            "nested-added",
-            "edited-and-removal-staged",
-        ),
-        *("nested-one-kept", "nested-one-left", "nested-one-dropped", "nested-one-moved"),
-        *(
-            "nested-one-now-files",
-            "nested-one-now-files-known",
-            "nested-one-now-files-and-missing",
-            "nested-one-now-files-and-replaced",
-            "nested-one-now-files-and-empty",
-            "nested-undeclared-behind",
-            "nested-undeclared-moved",
-            "edit-hidden",
-        ),
-        *("replaced", "removed", "removal-staged"),
-        *("added", "added-on-the-project-s-branch", "added-then-removed"),
+        *("edited", "edit-hidden", "commit-kept", "behind-and-a-stash-shown", "removed", "added"),
+        *("nested-one-now-files-and-empty", "nested-one-kept", "undeclared-behind-with-a-nested-one", "nested-added"),
+        *("nested-one-now-files-known", "replaced", "nested-undeclared-moved", "unregistered", "nested-undeclared"),
+        "edited-in-a-nested-one",
     ],
 )
 def test_another_submodule_is_settled_as_printed(
-    bare: Adoption,
-    change: Callable[[Adoption], None],
-    known: bool,
-    adopting: bool,
-    printed: list[str],
-    followed: list[str],
+    make: Make, change: Callable[[Adoption], None], known: bool, printed: list[str], followed: list[str]
 ) -> None:
-    """Each way that is printed for the submodule ``lib`` leads to a run that goes on: to keep its new commit, or to go
-    back to the one that the project records, which is the only way when that one is newer. ``known``: the last commit
-    holds ``lib``; ``adopting``: on the branch of the adoption, before the commit of the harness, else on the
-    project's, where the line is undone first."""
-    bare.shell(f"git submodule add file://{bare.harness.origin} lib")
-    if known:
-        bare.commit()
+    """The commands that are printed for the submodule ``lib``, run there, leave nothing to settle: to keep its new commit,
+    or to go back to the one that the project records, which is the only way when that one is newer. ``known``: the last
+    commit holds ``lib``. One case goes through the whole script, beside the harness that the line added."""
+    bare = make("lib" if known else "bare")
+    if not known:
+        bare.add_lib()
     change(bare)
-    bare.add()
-    if adopting:
+    whole = change is _commit_in_lib
+    if whole:
+        bare.add()
         bare.git("switch", "-q", "-c", BRANCH)
-    said = bare.refused()
-    assert "the tree is not clean: lib" in said[0]
+        said = bare.refused()
+        assert "the tree is not clean: lib" in said[0]
+    else:
+        [said] = _to_settle(bare).values()
     commands = [line.strip() for line in said if line.startswith("      ")]
     known_kinds = ("stash", "commit", "checkout", "submodule update", "mkdir", "rm")
     kinds = [next(kind for kind in known_kinds if f" {kind} " in f" {each}") for each in commands]
     assert kinds == printed
-    if printed[-2:] in (KEEP + BACK, KEEP + CHECKOUT) or change in (
-        _lib_behind,
-        _staged_lib_behind,
-        _lib_staged_as_removed,
-    ):
+    if printed == KEEP + BACK or change is _lib_behind_and_a_stash_shown:
         assert any("leaves behind a commit made inside lib" in line for line in said)
 
-    if not adopting:
-        bare.shell("\n".join(_commands(said)))
     recorded = bare.git("rev-parse", "HEAD:lib") if known else ""
     inside = bare.git("-C", "lib", "rev-parse", "HEAD") if (bare.root / "lib").is_dir() else ""
     # What is said to be done by hand, before the command or after it.
     if emptied := [line for line in said if line.startswith("  First empty lib/sub, and keep its directory: ")]:
-        assert ("or delete it" in emptied[0]) == (change is not _undeclared_nested_and_behind)
+        assert "or delete it" in emptied[0]
         shutil.rmtree(bare.root / "lib/sub")
         (bare.root / "lib/sub").mkdir()
     bare.shell("\n".join(command for kind, command in zip(kinds, commands, strict=True) if kind in followed))
-    if change is _nested_just_added or (change is _commit_that_adds_a_nested_one and followed == BACK):
+    if change is _nested_just_added:
         assert any("move lib/sub out of the project, or delete it" in line for line in said)
         shutil.rmtree(bare.root / "lib/sub")
-    if not adopting:
-        assert bare.committed() == {"lib", ".gitmodules"}
-        bare.add()
-    bare.run()
-    assert bare.status() == [f" M {RIGHTS}"]
-    wanted = recorded if followed[-1:] in (BACK, CHECKOUT) else inside or bare.git("rev-parse", "HEAD:lib")
+    if whole:
+        bare.run()
+        assert bare.status() == [f" M {RIGHTS}"]
+    assert _to_settle(bare) == {}
+    wanted = recorded if followed[-1:] in (BACK, CHECKOUT) else inside
     assert bare.git("rev-parse", "HEAD:lib") == bare.git("-C", "lib", "rev-parse", "HEAD") == wanted
 
 
@@ -928,11 +812,10 @@ def _docs_on_the_disk(bare: Adoption) -> None:
 
 
 @pytest.mark.parametrize("where", ["project", "adoption", "committed"])
-def test_another_submodule_that_is_removed_for_good(bare: Adoption, where: str) -> None:
+def test_another_submodule_that_is_removed_for_good(with_lib: Adoption, where: str) -> None:
     """``git rm`` takes it out of ``.gitmodules`` too, which goes in the commit unless it holds the harness's part of an
     adoption that is not committed."""
-    bare.shell(f"git submodule add file://{bare.harness.origin} lib")
-    bare.commit()
+    bare = with_lib
     if where != "project":
         bare.add()
         bare.git("switch", "-q", "-c", BRANCH)
@@ -994,12 +877,11 @@ def _never_filled(bare: Adoption) -> None:
     ids=["files-in-its-place", "never-filled", "undeclared", "undeclared-clone-still-there", "undeclared-replaced"],
 )
 def test_another_submodule_that_cannot_be_put_back(
-    bare: Adoption, change: Callable[[Adoption], None], left: str
+    with_lib: Adoption, change: Callable[[Adoption], None], left: str
 ) -> None:
     """``.gitmodules`` does not declare it any more, or nothing of it is there: what the person did is committed. What is
     still in its place goes first, by the stash that is printed for files, by hand for a directory."""
-    bare.shell(f"git submodule add file://{bare.harness.origin} lib")
-    bare.commit()
+    bare = with_lib
     change(bare)
     bare.add()
     bare.git("switch", "-q", "-c", BRANCH)
@@ -1037,7 +919,7 @@ def test_a_repository_that_git_add_took(bare: Adoption, gone: bool) -> None:
 def test_a_submodule_added_then_taken_out_by_hand(bare: Adoption, adopting: bool) -> None:
     """Git takes nothing out of its index while the change of ``.gitmodules`` is not staged: neither ``lib`` nor, in the
     undo, the harness."""
-    bare.shell(f"git submodule add file://{bare.harness.origin} lib")
+    bare.add_lib()
     bare.add()
     if adopting:
         bare.git("switch", "-q", "-c", BRANCH)
@@ -1058,10 +940,9 @@ def test_a_submodule_added_then_taken_out_by_hand(bare: Adoption, adopting: bool
 
 
 @pytest.mark.parametrize("adopting", [False, True])
-def test_a_repository_that_git_holds_no_more(bare: Adoption, adopting: bool) -> None:
+def test_a_repository_that_git_holds_no_more(with_lib: Adoption, adopting: bool) -> None:
     """``.gitmodules`` still declares it: no stash would take it, and it is no submodule to put back."""
-    bare.shell(f"git submodule add file://{bare.harness.origin} lib")
-    bare.commit()
+    bare = with_lib
     bare.git("rm", "-q", "--cached", "lib")
     bare.git("commit", "-q", "-m", "no lib")
     bare.add()
@@ -1080,10 +961,9 @@ def test_a_repository_that_git_holds_no_more(bare: Adoption, adopting: bool) -> 
     assert bare.status() == [f" M {RIGHTS}"]
 
 
-def test_another_submodule_in_a_merge(bare: Adoption) -> None:
+def test_another_submodule_in_a_merge(with_lib: Adoption) -> None:
     """The merge is the person's to finish: no command is printed that would drop one of its sides."""
-    bare.shell(f"git submodule add file://{bare.harness.origin} lib")
-    bare.commit()
+    bare = with_lib
     for branch in ("one", "two"):
         bare.git("switch", "-q", "-c", branch, SAMPLE_BASE)
         bare.shell("git submodule --quiet update --checkout -- lib")
@@ -1164,13 +1044,10 @@ def test_other_capitals_once_the_harness_is_committed(adopted: Adoption) -> None
 @pytest.mark.parametrize(
     ("failed", "other"), [(False, False), (True, True)], ids=["refused", "failed-build-beside-another-submodule"]
 )
-def test_the_undo_works(bare: Adoption, monkeypatch: pytest.MonkeyPatch, failed: bool, other: bool) -> None:
+def test_the_undo_works(make: Make, monkeypatch: pytest.MonkeyPatch, failed: bool, other: bool) -> None:
     import harness_env  # type: ignore[import-not-found]
 
-    if other:
-        bare.shell(f"git submodule add file://{bare.harness.origin} lib")
-        bare.commit()
-        bare.push()
+    bare = make("lib" if other else "bare")
     before = bare.state(), bare.status(), bare.git("config", "--local", "--list")
 
     def fail(tree: Path) -> str:
@@ -1473,6 +1350,7 @@ def test_an_ignored_file(bare: Adoption) -> None:
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.many_files("it runs the scripts of the whole harness")
 def test_the_line_in_a_terminal(make: Make, tmp_path: Path) -> None:
     """The scripts of the submodule, run by the line in a terminal, which gives the answer."""
     bare = make("whole")

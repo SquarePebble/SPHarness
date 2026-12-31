@@ -102,7 +102,8 @@ rerun line; the verdict.
 started, waits 8 seconds at most for their end, then kills what is left. Its last line
 is `[verify] stopped by <signal>`, and it exits with 128 and the signal's number.
 The temporary files of the harness's tests are deleted, those of a red run alone being
-kept: a run that was stopped has no result to read. The deletion may go on for a few
+kept, for the tests that failed in their own body ([harness-tests.md](harness-tests.md),
+"Where the tests run"): a run that was stopped has no result to read. The deletion may go on for a few
 seconds after the last line.
 A `SIGKILL` cannot be passed on: a part then goes on to its own end.
 

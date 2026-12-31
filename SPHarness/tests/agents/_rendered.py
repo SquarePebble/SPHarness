@@ -11,9 +11,7 @@ test reads them and never writes there.
 
 from __future__ import annotations
 
-import atexit
 import re
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -21,7 +19,7 @@ from typing import Any
 
 from SPHarness.tests import _reads
 from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
-from SPHarness.tests._sample import SAMPLE_NAMES, built_state, state_key, write_sample_pages
+from SPHarness.tests._sample import SAMPLE_NAMES, built_state, state_key, states_directory, write_sample_pages
 
 # ``render_agents`` is a top-level module under ``SPHarness/scripts/`` — put it on
 # ``sys.path`` here (idempotent with the autouse fixture) so this module can
@@ -42,10 +40,10 @@ def _render_in(root: Path, **task: Any) -> None:
 
 
 def rendered_root() -> Path:
-    """Render all templates once into a cached temp dir; each test that takes it has read what the render read."""
+    """Render all templates once per worker, in the directory of the run; each test that takes it has read what the
+    render read."""
     if not _cache:
-        tmp = Path(tempfile.mkdtemp(prefix="sph_rendered_"))
-        atexit.register(shutil.rmtree, tmp, ignore_errors=True)
+        tmp = Path(tempfile.mkdtemp(prefix="rendered-", dir=states_directory()))
         root = tmp / "root"
         root.mkdir()
         with _reads.kept(tmp / "reads"):

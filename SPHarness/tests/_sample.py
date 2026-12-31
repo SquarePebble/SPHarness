@@ -20,7 +20,11 @@ the ``sample`` fixture. Import it only as
   first test that needs it, under a lock that the xdist workers share, and
   :func:`copy_state` gives a test its own copy, git's own files re-pointed to
   it. A test module builds its own states, on a copy of the sample, the same
-  way; a build writes an absolute path nowhere but in git's files.
+  way; a build writes an absolute path nowhere but in git's files. A test that
+  only reads its repository takes :func:`read_only_state`: one for the run,
+  with no copy, where nothing can be written.
+- A repository of a test is small: git's sample hooks and its logs are off, and
+  the objects of a shared state are packed (:func:`_packed`).
 - :data:`SAMPLE_BRICKS` are its bricks, for ``files``: in ``sh``, with
   no Python behind them; :data:`SAMPLE_ENTRY_FILES` its entry files.
 - :data:`SAMPLE_LIVED` are the files of another project, which lived before the harness.
@@ -225,7 +229,7 @@ def commit_on(
     branch: str,
     files: Mapping[str, str | Recorded | None],
     *,
-    start: str = SAMPLE_BASE,
+    start: str | None = SAMPLE_BASE,
     message: str = "a change",
     tag: str | None = None,
     programs: Container[str] = (),
@@ -233,7 +237,7 @@ def commit_on(
     """One more commit on ``branch`` of the git directory ``repository``, which no checkout is on, as a push from another
     computer leaves it, with no hook run: ``files`` over the last one, a path with no text deleted, a :class:`Recorded` a
     submodule, the paths of ``programs`` executable; under ``tag`` too. A ``branch`` that is not there is cut from
-    ``start``. The commit.
+    ``start``, ``None`` for the first commit of the repository. The commit.
 
     One ``git fast-import``, where a clone, a commit and a push start some thirty processes.
     """
@@ -245,7 +249,8 @@ def commit_on(
 
     name, email = SAMPLE_IDENTITY
     stream = [f"commit refs/heads/{branch}\nmark :1\ncommitter {name} <{email}> now\n".encode(), data(message)]
-    stream.append(f"from refs/heads/{last}^0\n".encode())
+    if last is not None:
+        stream.append(f"from refs/heads/{last}^0\n".encode())
     for path, content in files.items():
         if content is None:
             stream.append(f"D {path}\n".encode())
@@ -291,6 +296,10 @@ _STATES: list[Path] = []
 _BUILT_IN = ".built-in"
 
 
+# The settings of git that keep a test's repository small: no sample hooks, no logs.
+SMALL = "[init]\n\ttemplateDir =\n[core]\n\tlogAllRefUpdates = false\n"
+
+
 def run_directory(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The directory of the run, shared by its xdist workers: the parent of each worker's base, else the base."""
     base = tmp_path_factory.getbasetemp()
@@ -302,6 +311,12 @@ def use_states(directory: Path) -> None:
     _STATES[:] = [directory]
 
 
+def states_directory() -> Path:
+    """The directory of the run, for what outlives a test: its own temporary directory is deleted when it passed."""
+    assert _STATES, "the conftest names the run's directory of the shared states"
+    return _STATES[0]
+
+
 @contextlib.contextmanager
 def _locked(path: Path) -> Iterator[None]:
     """An exclusive lock on ``path``, shared by the processes of the run; closing the file releases it."""
@@ -310,8 +325,9 @@ def _locked(path: Path) -> Iterator[None]:
         yield
 
 
-def _built(done: Path, build: Callable[[Path], None]) -> Path:
-    """``done``, built once per run: by ``build`` in a temporary sibling, renamed into place once complete.
+def _built(done: Path, build: Callable[[Path], None], *, pack: bool = True) -> Path:
+    """``done``, built once per run: by ``build`` in a temporary sibling, renamed into place once complete, the objects
+    of its repositories packed.
 
     A build that fails leaves nothing: the next test that needs it builds it again, and fails on the real error. Each
     test that takes it has read what its build read (``SPHarness/tests/_reads.py``).
@@ -327,12 +343,30 @@ def _built(done: Path, build: Callable[[Path], None]) -> Path:
                 try:
                     with _reads.kept(reads):
                         build(work)
+                    if pack:
+                        _packed(work)
                 except BaseException:
                     shutil.rmtree(work, ignore_errors=True)
                     raise
                 work.rename(done)
     _reads.give(reads)
     return done
+
+
+def _packed(root: Path) -> None:
+    """The objects of each repository under ``root`` in one pack, those that nothing refers to included, and its references
+    in one file: three files, where each had its own."""
+    found = []
+    for directory, dirs, files in os.walk(root):
+        if "objects" in dirs and "HEAD" in files:
+            dirs.remove("objects")
+            found.append(directory)
+    for repository in found:
+        for command in (
+            ["-c", "pack.writeReverseIndex=false", "repack", "-a", "-d", "-k", "-q"],
+            ["pack-refs", "--all"],
+        ):
+            subprocess.run(["git", "--git-dir", repository, *command], check=True, capture_output=True)
 
 
 def state_key(*parts: Any) -> str:
@@ -347,13 +381,12 @@ def built_state(name: str, build: Callable[[Path], None]) -> Path:
     isolated in its ``gitconfig``; the directory is recorded, for :func:`copy_state`. A test never writes into the
     state it gets: it takes a copy.
     """
-    assert _STATES, "the conftest names the run's directory of the shared states"
 
     def recorded(work: Path) -> None:
         build(work)
         (work / _BUILT_IN).write_text(str(work), encoding="utf-8")
 
-    return _built(_STATES[0] / "states" / name, recorded)
+    return _built(states_directory() / "states" / name, recorded)
 
 
 def _git_metadata(root: Path) -> Iterator[Path]:
@@ -379,12 +412,41 @@ def copy_state(state: Path, dst: Path, monkeypatch: pytest.MonkeyPatch) -> dict[
     path and as a ``file://`` address: ``git clone`` takes a path as it is written, and maps an address alone.
     Nothing runs on the state itself.
     """
-    built = (state / _BUILT_IN).read_text(encoding="utf-8").encode()
     dst = dst.resolve()
+    _copy(state, dst, dst)
+    return _isolate(dst, monkeypatch)
+
+
+def read_only_state(state: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, dict[str, str]]:
+    """The shared ``state`` for a test that only reads it: one copy for the run, which no test can write in, for its files
+    and its directories are read-only; its directory, and the process environment, whose git is isolated there.
+
+    ``git status``, which would refresh the index of the repository, goes on without.
+    """
+    done = states_directory() / "read-only" / state.name
+
+    def build(work: Path) -> None:
+        # Git's files name the directory where the copy will be.
+        copy = work / "state"
+        _copy(state, copy, done / "state")
+        for directory, dirs, files in os.walk(copy, topdown=False):
+            for name in (*files, *dirs):
+                path = Path(directory) / name
+                if not path.is_symlink():
+                    path.chmod(path.stat().st_mode & ~0o222)
+        copy.chmod(0o555)
+
+    root = _built(done, build, pack=False) / "state"
+    return root, _isolate(root, monkeypatch)
+
+
+def _copy(state: Path, dst: Path, final: Path) -> None:
+    """Copy ``state`` under ``dst``, re-pointed to ``final``, where the copy will be."""
+    built = (state / _BUILT_IN).read_text(encoding="utf-8").encode()
     shutil.copytree(
         state, dst, symlinks=True, dirs_exist_ok=True, ignore=lambda d, _: [_BUILT_IN] if d == str(state) else []
     )
-    here = str(dst).encode()
+    here = str(final).encode()
     for path in [*_git_metadata(dst), dst / "gitconfig"]:
         if path.is_file() and not path.is_symlink():
             data = path.read_bytes()
@@ -392,8 +454,7 @@ def copy_state(state: Path, dst: Path, monkeypatch: pytest.MonkeyPatch) -> dict[
                 path.write_bytes(data.replace(built, here))
     with (dst / "gitconfig").open("a", encoding="utf-8") as config:
         for scheme in ("", "file://"):
-            config.write(f'[url "{scheme}{dst}/"]\n\tinsteadOf = {scheme}{built.decode()}/\n')
-    return _isolate(dst, monkeypatch)
+            config.write(f'[url "{scheme}{final}/"]\n\tinsteadOf = {scheme}{built.decode()}/\n')
 
 
 def clear_git_variables(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -476,7 +537,7 @@ def _build_sample(root: Path, monkeypatch: pytest.MonkeyPatch, base: str, conten
         # No housekeeping: git would start it, two processes, after each commit, fetch, push and merge.
         "[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n"
         # A submodule from a local origin, which git refuses by default.
-        '[protocol "file"]\n\tallow = always\n',
+        '[protocol "file"]\n\tallow = always\n' + SMALL,
         encoding="utf-8",
     )
     env = _isolate(root, monkeypatch)

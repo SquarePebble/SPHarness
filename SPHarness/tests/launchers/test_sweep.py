@@ -41,8 +41,10 @@ def _sessions() -> Any:
 
 
 @pytest.fixture
-def main(sample: Sample) -> Path:
-    """The sample's main checkout, ``<tmp>/sample/repo``: its worktrees go to ``<tmp>/sample/repo-worktrees``."""
+def main(request: pytest.FixtureRequest) -> Path:
+    """The sample's main checkout, ``<sample>/repo``: its worktrees go to ``<sample>/repo-worktrees``. The one that the
+    tests share, or, for a test that ``writes``, a copy."""
+    sample: Sample = request.getfixturevalue("sample" if "writes" in request.fixturenames else "still_sample")
     return sample.main
 
 
@@ -108,6 +110,7 @@ def _ghost_case(case: str, main: Path, tmp_path: Path, monkeypatch: pytest.Monke
         ("own session after /clear", False),
     ],
 )
+@pytest.mark.usefixtures("writes")
 def test_only_a_pipeline_session_whose_worktree_is_gone_is_removed(
     main: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, case: str, ghost: bool
 ) -> None:
@@ -262,6 +265,7 @@ def test_the_model_of_a_recorded_led_session_outlives_its_job(main: Path, fake_c
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.usefixtures("writes")
 def test_the_conversations_of_the_removed_worktrees_are_archived(main: Path, fake_claude: FakeClaude) -> None:
     """Every one started in a task worktree that is gone, or beneath it, a ghost session removed or not: they leave
     the desktop app's list. Those of a worktree that is there, a sibling whose number extends a removed one's
@@ -325,7 +329,9 @@ def _record_ids(records: Path, *ids: str) -> None:
 
 
 @pytest.fixture
-def archived(main: Path, fake_claude: FakeClaude, _record_under_tmp: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def archived(
+    writes: None, main: Path, fake_claude: FakeClaude, _record_under_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> Path:
     """The implementation of the task 42 was archived while it ran, after its plan ended: its notice is left, beside
     the record, which this gives."""
     monkeypatch.setenv("SPH_SESSIONS_DIR", str(_record_under_tmp))
@@ -403,6 +409,7 @@ def test_a_notice_whose_record_cannot_be_used_stays(main: Path, archived: Path) 
     assert line.endswith(" --launch --led")
 
 
+@pytest.mark.usefixtures("writes")
 def test_a_notice_written_while_the_next_phase_runs_as_a_process_is_printed_once(
     main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
 ) -> None:
@@ -429,6 +436,7 @@ def test_a_notice_of_a_phase_that_is_over_is_printed_once(main: Path, archived: 
     assert sweep.sweep(main)["lines"] == []
 
 
+@pytest.mark.usefixtures("writes")
 def test_the_notice_of_a_led_phase_starts_it_again_led(
     main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
 ) -> None:
@@ -442,6 +450,7 @@ def test_the_notice_of_a_led_phase_starts_it_again_led(
     assert line.endswith(" --launch --led --model claude-x")
 
 
+@pytest.mark.usefixtures("writes")
 def test_a_notice_of_a_session_no_longer_recorded_has_no_command(main: Path, fake_claude: FakeClaude) -> None:
     """The record is gone (a finish with --keep-worktree)."""
     _worktree(main, 42).mkdir(parents=True)
@@ -563,6 +572,7 @@ def test_remove_session_detached_really_runs(fake_claude: FakeClaude, machine: M
     assert ["rm", "aaaa1111"] in fake_claude.calls()
 
 
+@pytest.mark.usefixtures("writes")
 def test_ghosts_in_the_known_worktrees_dirs(main: Path, tmp_path: Path, fake_claude: FakeClaude) -> None:
     """A gone <prefix>_<N> under the default directory or the one the settings give is a ghost; elsewhere it is not."""
     write_settings(main, {**SAMPLE_SETTINGS, "worktrees_dir": "../custom/{project}"})
@@ -586,6 +596,7 @@ def test_ghosts_in_the_known_worktrees_dirs(main: Path, tmp_path: Path, fake_cla
         "[" * 1_000_000 + "]" * 1_000_000,  # RecursionError in json.loads
     ],
 )
+@pytest.mark.usefixtures("writes")
 def test_unreadable_settings_keep_the_default_dir(main: Path, fake_claude: FakeClaude, content: str) -> None:
     """Settings that cannot be read leave the default directory; the sweep does not raise."""
     write_settings(main, content)
