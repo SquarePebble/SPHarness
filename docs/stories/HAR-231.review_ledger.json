@@ -1,0 +1,482 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "2daa5f6587c9be6adfd00b9f45312ae5ead2cef5",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-231.story.md:172",
+      "title": "[AC 1] [discuss] The Docker time is missed, and no decision of the user is recorded",
+      "note": "Decision to take: in Docker a run takes 58 s, for 49 s at most in AC-1 (36 s in the container, then 20 s for the 73 tests that run on macOS). The story's \"Before\" gives 44 s at rest, so on its own figures Docker did not get faster. Options: (a) accept 58 s, and the story records your answer with the reason; (b) keep the target, and the task goes on with the next files, as D1 says (\"one by one, in this task, until it is reached\").",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-231.story.md:172",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: The user's answer: \"A et C : on commit A et on continue à optimiser\" — the 23 tests of the worktree setup leave the macOS part of each commit, then other files are made lighter; the target of 49 s is kept."
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-231.story.md:167",
+      "title": "[AC 1] The GitHub median was not measured on the last commit that changes `SPHarness/`",
+      "note": "The git log has 2daa5f6 (\"three proofs put back, the measures, and what went\") after c9d2d18, the commit that the reviewer says was timed. The measures were written in that later commit, so they cannot be its own. Fix: after this review's fixes, take three attempts on the final commit, then correct \"Measures\", and `REFERENCE` (216) if the median changes. That the three attempts ran on c9d2d18 is the reviewer's reading of the CI: I could not open it.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-231.story.md:167",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_finish_task.py:566",
+      "title": "[AC 8] Three behaviours of the finish that the deleted tests asserted are no longer proven, outside the combinations of D6, and the story does not say so",
+      "note": "Raised to must-fix: AC-8 allows a lost proof for the combinations of D6 alone. All three are traced: `_assert_session_open` no longer looks at `fake_claude.calls()`; the two `records = False` left (lines 766 and 974) are about the gate before the merge; `test_keep_worktree_does_everything_else` does not look for \"stays listed\". Fix: put back one assertion for each.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_finish_task.py:568",
+      "reproduces_when": "a later change sweeps the sessions on an unfinished run, makes `_slipped` require a gate record, or drops `own is not None` at finish_task.py:1058: no test fails",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-231.story.md:145",
+      "title": "[AC 8] \"What went\" has no row for some tests that left the whole command",
+      "note": "Raised to must-fix: AC-8 asks for each test removed, and no row covers the command that closes the session, the gate with no record that names the submodule, or the advice on a conflict that names the base. The proofs exist in test_finish_steps.py and test_finish_task.py: only rows are to add.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-231.story.md:198",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/_sample.py:430",
+      "title": "`read_only_state` — unhandled: pytest cannot delete the read-only tree, so each raw `pytest` run that uses it leaves its whole directory behind for good",
+      "note": "Traced in pytest's code: for an empty directory, `on_rm_rf_error` changes that directory and not its read-only parent, so `refs/heads` cannot be removed, and the error is swallowed. Nothing is lost and `verify.py` runs are said not to be affected, but the disk fills at each debug run. Fix: give the write permission back at the end of the session.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_sample.py:432",
+      "reproduces_when": "a test that takes `still_sample`, `still_env`, `read_only_library` or `read_only_state` is run with raw `pytest`, as harness-tests.md says to debug; or run twice with the same `--basetemp`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_finish_task.py:86",
+      "title": "The stub of the main checkout's `verify.py` (`GATE_STUB`) keeps two branches that no test reaches any more",
+      "note": "Leftover: no file of SPHarness/tests creates `.gate-fails` or `.gate-silent` any more; the two tests that did are removed by this PR. Remove both branches, `FAILED_LINE`, and the end of the comment at lines 77-78.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_finish_task.py:86",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/_library.py:149",
+      "title": "`Library.head` takes a parameter `inside`, \"or in another folder\", that no caller gives",
+      "note": "Leftover: the five calls, all in test_other_submodules.py (lines 89, 106, 431, 449, 467), are `head()`. Remove the parameter `inside` and its words in the docstring.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_library.py:149",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_finish_steps.py:499",
+      "title": "`TAKE_THE_NEW` and `BACK_TO_THE_OLD` are typed a second time, word for word, and so are the session records `PLAN` and `IMPLEM`",
+      "note": "Duplicates: `TAKE_THE_NEW` and `BACK_TO_THE_OLD` (test_finish_task.py:2233-2238), `PLAN` and `IMPLEM` (test_finish_task.py:1907-1908) are the same, word for word, in test_finish_steps.py (lines 499-504 and 46-47). Keep each in one place that both modules import.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_finish_task.py:2233",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_finish_task.py:400",
+      "title": "`still_env` writes again how the shared state of the default world is named and built",
+      "note": "Duplicates: `make_world` (test_finish_task.py:178-181) already makes the same tuple of six arguments, the same key `finish-world-…` and the same call of `_build_world`. One function that returns the state for given arguments serves both.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_finish_task.py:178",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_light_tests.py:90",
+      "title": "`_read_only` builds a state of its own, `light-tests`, whose content is exactly that of the fixture `still_sample`",
+      "note": "Duplicates: `still_sample` (conftest.py:409-415) is the same bare `make_sample`, given read-only. Take that state in test_light_tests.py, for the second reading too: the test then proves the protection on the repository that the others really share.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/conftest.py:409",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_light_tests.py:66",
+      "title": "The limit and the deletion are proven by seven nested runs of pytest where one would do",
+      "note": "Cheaper: one nested run of one module that holds all the small tests, the outcome of each read from its line of the `-v` output, and the kept files checked in the same `--basetemp`.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_light_tests.py:99",
+      "title": "`test_nothing_can_be_written_in_the_repository_that_tests_share` — unhandled: the user is root, whom file permissions do not stop",
+      "note": "Raised to should-fix: the harness already plans for root, its other permission tests skip then (test_project_settings.py:204, test_setup_task.py:1992, test_cleanup_worktree.py:307). The same skip fits here. The harness's own container is not affected: its user is not root.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_light_tests.py:108",
+      "reproduces_when": "the harness's tests run on the machine as root, in a dev container with no Docker for one: the four cases fail",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/conftest.py:174",
+      "title": "`_few_files` — unhandled: more than 300 files directly in `tmp_path`, with no subdirectory",
+      "note": "Real but harmless: the test fails as it should, and the message still gives the count, the limit, the marker and `tmp_path`, which is where the files are. Only the sentence \"Most of them are in: .\" is empty.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/conftest.py:175",
+      "reproduces_when": "a test writes 301 files directly in its `tmp_path`, with no subdirectory",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
