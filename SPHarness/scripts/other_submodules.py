@@ -6,12 +6,13 @@ holds files that only this worktree has. So when a commit that the finish
 version, its place, its address, a new one, one that goes —, the finish stops before
 it does anything (:func:`changed`). It names the work that their folders hold
 (:func:`work_in`) and gives the commands that do it by hand (:func:`by_hand`), unless a
-version cannot be had. When the base also conflicts with the branch, or when it may not
+version cannot be had. None of them deletes: a folder that is to go is named, and the
+user deletes it. When the base also conflicts with the branch, or when it may not
 be the right one, it says what the base did (:func:`done_by`), and gives no command: who
 solves the conflict decides what the merge holds.
 
 Git also leaves the folder as it was after a merge by hand and in the main checkout:
-:func:`behind` tells it, and :func:`to_recorded` what to run.
+:func:`behind` tells it, and :func:`bring` what to run.
 
 They raise ``harness_submodule.GitError`` when git cannot answer.
 """
@@ -38,60 +39,51 @@ class Submodule(NamedTuple):
 
 
 class Lacking(NamedTuple):
-    """A version of ``submodule``, one of the project or of the submodule ``holder``, that its copy could not fetch from
-    ``asked``, the address that it has. ``address`` is the one that is recorded, as git reads it: another one when the
-    copy asks a former address."""
+    """A version of a submodule, in its folder ``inside``, that neither the address ``asked`` that its copy has nor the
+    recorded ``address``, as git reads it, could give."""
 
-    holder: Path
-    submodule: Submodule
+    inside: Path
+    commit: str
     asked: str
     address: str
 
 
 class Behind(NamedTuple):
-    """A submodule recorded at ``path`` whose files are not what is recorded: they are in ``folder``, another one when it
-    moved. ``itself``, or only one that it holds, is at another version. ``afresh``: the folder is a former place, or
-    the copy of another submodule, and nothing brings it in line but a new one. With no ``path``, the folder is the
-    former place of one that is gone, or that is filled elsewhere: nothing takes its place."""
+    """A submodule whose files are not what is recorded: its ``name``, the ``path`` where it is recorded and the
+    ``folder`` where its files are, another one when it moved. ``itself``, or only one that it holds, is at another
+    version. ``misled``: its repository, or the one of a submodule below, serves another folder. With no ``path``, the
+    folder is the former place of one that is gone, or that is filled elsewhere."""
 
+    name: str
     path: str | None
     folder: str
-    itself: bool
-    afresh: bool
+    itself: bool = True
+    misled: bool = False
 
 
 class Bring(NamedTuple):
-    """What :func:`to_recorded` gives: the ``commands``; whether they start with an ``rm``; whether one stops on an
-    ignored file that it would replace, ``guarded``, or git's update replaces it without a word, ``unguarded``; the
-    versions that are ``lacking``, and then no ``rm``: the commands are for once they can be had."""
+    """What brings submodules to what is recorded: the folders that the user deletes ``before``, for something else takes
+    their place, the ``commands``, and the folders that are left ``after`` them; whether a command stops on an ignored
+    file that it would replace, ``guarded``. Or the versions that are ``lacking``, and then nothing else: what they hold
+    cannot be read, and an update would fail."""
 
+    before: list[str]
     commands: list[str]
-    deletes: bool
+    after: list[str]
     guarded: bool
-    unguarded: bool
     lacking: list[Lacking]
 
 
 class _Way(NamedTuple):
-    """How a filled submodule gets to a version: whether git's own update does it, ``in_place``; the versions that are
-    ``lacking``; the folders of those that it holds and that the version has not there, ``gone``; the ``moves``, each
-    folder to check out at another commit, the outer ones first; whether its copy asks a ``former`` address."""
+    """How a filled submodule gets to a version: what is ``lacking``; the folders below to delete ``before`` and
+    ``after``; the ``moves``, each folder to check out at another commit, the outer ones first; whether an address is to
+    be ``corrected``, its own or one below."""
 
-    in_place: bool
     lacking: list[Lacking]
-    gone: list[Path]
+    before: list[Path] = []
+    after: list[Path] = []
     moves: list[tuple[Path, str]] = []
-    former: bool = False
-
-
-class ByHand(NamedTuple):
-    """What :func:`by_hand` gives: the commands to run ``first`` and ``last``; whether one of these stops on an ignored
-    file that it would replace, ``guarded``; the versions that are ``lacking``, and then no command."""
-
-    first: list[str]
-    last: list[str]
-    guarded: bool
-    lacking: list[Lacking]
+    corrected: bool = False
 
 
 def recorded(tree: Path, commit: str | None = None, *, harness: bool = False) -> dict[str, Submodule]:
@@ -226,7 +218,7 @@ def behind(tree: Path, *, gone: bool = False) -> list[Behind]:
     """The submodules of ``tree`` whose folder git left as it was when what its index records changed; without those in
     conflict, nor an empty one, which is the project's to fill. A setting may hide them from git's status, and ``git
     submodule status`` does not tell one whose name is new there. With ``gone``, the folders of those that are no longer
-    there too, at every depth, which are untracked files to git."""
+    there too, which are untracked files to git."""
     copies = _git_dir(tree) / "modules"
     conflicts, found = in_conflict(tree), []
     for name, each in recorded(tree).items():
@@ -234,24 +226,31 @@ def behind(tree: Path, *, gone: bool = False) -> list[Behind]:
         if each.path in conflicts:
             continue
         if (inside / ".git").exists():
-            itself, copy = _head(inside) != each.commit, _git_dir(inside)
-            another = itself and copy != copies / name and copy.is_relative_to(copies)
-            if itself or _left_behind(inside):
-                found.append(Behind(each.path, each.path, itself, another))
+            itself, misled = _head(inside) != each.commit, _misled(inside)
+            if itself or misled or _left_behind(inside):
+                found.append(Behind(name, each.path, each.path, itself, misled))
         elif (copies / name / "config").is_file():
             # The copy still says where its files are.
             said = git_in(tree, "config", "-f", str(copies / name / "config"), "--get", "core.worktree").stdout.strip()
             former = (copies / name / said).resolve()
             # Another submodule may be there since, filled.
             if said and _copy_of(former) == copies / name and former.is_relative_to(tree.resolve()):
-                found.append(Behind(each.path, str(former.relative_to(tree.resolve())), True, True))
+                found.append(Behind(name, each.path, str(former.relative_to(tree.resolve()))))
     if gone:
-        known = {each.folder for each in found}
-        afresh = [tree / each.folder for each in found if each.afresh]
-        holders = [tree, *(each for each in _every(tree) if each not in afresh)]
+        # Not below one at another version: what is left there is known once it is at the recorded one.
+        other = [tree / each.folder for each in found if each.itself]
+        holders = [tree, *(each for each in _every(tree) if not any(each.is_relative_to(one) for one in other))]
         folders = [str(each.relative_to(tree)) for holder in holders for each in _gone_from(holder)]
-        found += [Behind(None, each, True, True) for each in folders if each not in known]
+        found += [Behind("", None, each) for each in folders if each not in {one.folder for one in found}]
     return found
+
+
+def _misled(inside: Path) -> bool:
+    """Whether the repository of the submodule ``inside``, or of one below, serves another folder, as after a merge that
+    was filled in, then undone."""
+    if not project_settings.same_file(_serves(inside), inside):
+        return True
+    return any(_misled(inside / path) for path in filled(inside, harness=True).values())
 
 
 def _every(tree: Path) -> list[Path]:
@@ -289,79 +288,57 @@ def _git_dir(tree: Path) -> Path:
     return Path(answer(tree, "rev-parse", "--absolute-git-dir").strip()).resolve()
 
 
-def to_recorded(tree: Path, left: list[Behind]) -> Bring:
-    """What to run in ``tree`` to bring all the submodules ``left``, of :func:`behind`, to what its index records, at
-    once: one may take the place of another.
-
-    A copy goes on asking the address that it was made with: it is corrected first, and so for a submodule below, whose
-    holder says the address once it is updated. Git leaves the folder of one that is gone or moved: it is deleted first,
-    with its copy, but only when every version can be had.
-
-    Git's update replaces, without a word, an ignored file that the new version tracks: each folder is checked out first
-    by a command that refuses it and names the file."""
-    known = {each.path: each for each in recorded(tree).values()}
-    kept = [each for each in left if each.path is not None]
-    ways = {
-        each: _way(tree, each.folder, known[each.path], known[each.path], origin=_origin(tree), corrected=True)
-        for each in kept
-    }
-    lacking = [each for way in ways.values() for each in way.lacking]
-    old = [tree / each.folder for each in left if each.afresh]
-    old += [folder for each, way in ways.items() if not each.afresh for folder in way.gone]
-    commands = [] if lacking or not old else [_delete(tree, old), *_served_again(tree, old)]
-    deletes = bool(commands)
-    if not kept:
-        return Bring(commands, deletes, False, False, lacking)
-    moves = [move for each, way in ways.items() if not (lacking or each.afresh) for move in way.moves]
-    commands += _checkouts(tree, moves)
-    where = f"-- {shlex.join(str(each.path) for each in kept)}"
-    update = _update(tree, [str(each.path) for each in kept])
-    if lacking or any(each.afresh or way.former for each, way in ways.items()):
-        commands += [f"git submodule init {where}", f"git submodule sync {where}"]
-    if lacking or not all(each.afresh or way.in_place for each, way in ways.items()):
-        commands += [f"{update} {where}", f"git submodule sync --recursive {where}"]
-    commands.append(f"{update} --recursive {where}")
-    # A version that is not there yet cannot be checked out: git's update alone brings it, in the folders that stay.
-    unguarded = bool(lacking) and any(each.folder == each.path for each in kept)
-    return Bring(commands, deletes, bool(moves), unguarded, lacking)
+def _another(holder: Path, name: str, folder: Path) -> bool:
+    """Whether the filled ``folder`` has the repository of another submodule of ``holder`` than ``name``."""
+    copy, copies = _git_dir(folder), _git_dir(holder) / "modules"
+    return copy != copies / name and copy.is_relative_to(copies)
 
 
-def _checkouts(tree: Path, moves: list[tuple[Path, str]]) -> list[str]:
-    return [
-        f"git -C {shlex.quote(str(folder.relative_to(tree)))} checkout -q --detach --no-overwrite-ignore {commit}"
-        for folder, commit in moves
+def bring(tree: Path, left: list[Behind], commit: str | None = None) -> Bring:
+    """What to run in ``tree`` to bring all the submodules ``left``, at once, to what its index records, or its
+    ``commit`` once it is there.
+
+    A copy goes on asking the address that it was made with: it is corrected, and so for a submodule below, whose holder
+    says the address once it is updated. Git's update replaces, without a word, an ignored file that the new version
+    tracks: each folder is checked out first by a command that refuses it and names the file. Nothing is deleted: git
+    keeps the repository of a submodule outside its folder, and fills its new place from it."""
+    here, known = recorded(tree), recorded(tree, commit)
+    kept = [(each, known[each.name]) for each in left if each.path is not None]
+    places = {then.path for then in known.values()}
+    before = [each.folder for each, then in kept if each.folder == then.path and _taken(tree, each, then)]
+    ways = {each: _way(tree / each.folder, tree, then, _origin(tree), here.get(each.name)) for each, then in kept}
+    lacking = [one for way in ways.values() for one in way.lacking]
+    if lacking:
+        return Bring([], [], [], False, lacking)
+    if commit is not None:
+        gone = [each.folder for each in left if each.path is None and each.folder not in places]
+        before += [folder for folder in gone if _files_at(tree, commit, folder)]
+    after = [each.folder for each in left if each.folder != each.path and each.folder not in {*before, *places}]
+    # What is filled afresh has nothing below that is in the way.
+    stay = {each: way for each, way in ways.items() if each.folder == each.path and each.folder not in before}
+    before += [str(folder.relative_to(tree)) for way in stay.values() for folder in way.before]
+    after += [str(folder.relative_to(tree)) for way in stay.values() for folder in way.after]
+    moves = [move for way in stay.values() for move in way.moves]
+    commands = [
+        f"git -C {shlex.quote(str(folder.relative_to(tree)))} checkout -q --no-recurse-submodules --detach "
+        f"--no-overwrite-ignore {version}"
+        for folder, version in moves
     ]
+    if kept:
+        where = f"-- {shlex.join(str(each.path) for each, _ in kept)}"
+        held = any(_held_back(tree, each.name) for each, _ in kept)
+        # Only then: it also fills what such a setting leaves empty below.
+        update = "git submodule update --init" + (" --checkout" if held else "")
+        if len(stay) < len(ways) or any(way.corrected for way in ways.values()):
+            commands += [f"git submodule init {where}", f"git submodule sync {where}"]
+            commands += [f"{update} {where}", f"git submodule sync --recursive {where}"]
+        commands.append(f"{update} --recursive {where}")
+    return Bring(before, commands, after, bool(moves), [])
 
 
-def _served_again(tree: Path, old: list[Path]) -> list[str]:
-    """What gives its repository back to each filled submodule whose own serves one of the ``old`` folders, which are
-    deleted, or one below: git fails there until then. The outer ones first."""
-
-    def deleted(folder: Path) -> bool:
-        return any(folder.resolve().is_relative_to(each.resolve()) for each in old)
-
-    commands = []
-    for holder in [tree, *_every(tree)]:
-        for path in filled(holder, harness=holder != tree).values():
-            if not deleted(holder / path) and deleted(_serves(holder / path)):
-                inside = "" if holder == tree else f"-C {shlex.quote(str(holder.relative_to(tree)))} "
-                commands.append(f"git {inside}submodule update --init -- {shlex.quote(path)}")
-    return commands
-
-
-def _delete(tree: Path, folders: list[Path]) -> str:
-    """The command that deletes the ``folders`` of submodules below ``tree``, and the copies of their repositories, but
-    for one that a submodule filled elsewhere uses."""
-    used = {_git_dir(each) for each in _every(tree) if not any(each.is_relative_to(folder) for folder in folders)}
-    copies = [copy for copy in map(_git_dir, folders) if copy not in used]
-    return f"rm -rf {shlex.join(dict.fromkeys(map(str, [*(each.relative_to(tree) for each in folders), *copies])))}"
-
-
-def _update(tree: Path, paths: list[str]) -> str:
-    """Git's update of the submodules of ``tree`` at ``paths``, which a setting may keep from a checkout of the recorded
-    version: the command says it then, and only then, for it also fills what the setting leaves empty below."""
-    held = any(_held_back(tree, name) for name, each in recorded(tree).items() if each.path in paths)
-    return "git submodule update --init" + (" --checkout" if held else "")
+def _taken(tree: Path, each: Behind, then: Submodule) -> bool:
+    """Whether the folder of ``each`` is the one of another submodule, whose place it takes."""
+    return _another(tree, each.name, tree / each.folder) and _head(tree / each.folder) != then.commit
 
 
 def _held_back(holder: Path, name: str) -> bool:
@@ -381,77 +358,65 @@ def filled(tree: Path, *, harness: bool = False) -> dict[str, str]:
     return {name: each.path for name, each in known.items() if (tree / each.path / ".git").exists()}
 
 
-def by_hand(tree: Path, commit: str) -> ByHand:
-    """What to run in ``tree`` before it is brought to ``commit`` by hand, and after, for its filled submodules to be
-    what is recorded there.
-
-    One that only changes version is updated in place. Any other one, and one whose own submodules do more than that, is
-    made afresh: its folder and the copy of its repository that git keeps are deleted, for that copy goes on asking the
-    former address, and git leaves there the folder of a submodule that is gone. One version that cannot be had is enough
-    for no command at all: the update would fail once the base is merged, and what it holds cannot be read."""
-    here, there, before = recorded(tree), recorded(tree, commit), filled(tree)
-    ways = {
-        path: _way(tree, path, here[name], there.get(name), origin=_origin(tree))
-        for name, path in before.items()
+def by_hand(tree: Path, commit: str) -> Bring:
+    """What to run in ``tree`` once it is brought to ``commit`` by hand, for its filled submodules to be what is recorded
+    there; the folders to delete ``before`` are to go before that."""
+    here, there, folders = recorded(tree), recorded(tree, commit), filled(tree)
+    left = [
+        Behind(name, there[name].path if name in there else None, path)
+        for name, path in folders.items()
         if here[name] != there.get(name)
-    }
-    lacking = [each for way in ways.values() for each in way.lacking]
-    if lacking:
-        return ByHand([], [], False, lacking)
-    afresh = [path for path, way in ways.items() if not way.in_place]
-    places = set(before.values())
-    after = [
-        each.path for name, each in there.items() if here.get(name) != each and (name in before or each.path in places)
     ]
-    first, last = [], []
-    if afresh:
-        first.append(_delete(tree, [tree / path for path in afresh]))
-    moves = [move for way in ways.values() if way.in_place for move in way.moves]
-    last += _checkouts(tree, moves)
-    if after:
-        last += [f"git submodule sync -- {shlex.join(after)}"] if afresh else []
-        update = _update(tree, [path for path in ways if path in places])
-        last.append(f"{update} --recursive -- {shlex.join(after)}")
-    return ByHand(first, last, bool(moves), [])
+    # One that comes where another one is filled.
+    left += [
+        Behind(name, each.path, each.path)
+        for name, each in there.items()
+        if name not in folders and each.path in folders.values()
+    ]
+    return bring(tree, left, commit)
 
 
-def _way(
-    holder: Path, path: str, now: Submodule, then: Submodule | None, *, origin: str, corrected: bool = False
-) -> _Way:
-    """How the filled submodule at ``path`` of ``holder``, whose own address is ``origin``, gets from ``now`` to ``then``.
-    Git's own update does it when only its commit changes, and so for each one that it holds. Its origin is asked for
-    that commit only where the path and the address stay: any other one is cloned. ``corrected``: the recorded address
-    takes the place of the one that the copy has, when that one does not give all the versions."""
-    inside = holder / path
-    if then is None or now.path != then.path:
-        return _Way(False, [], [inside])
-    corrects = now.address != then.address
-    if corrects and not corrected:
-        return _Way(False, [], [])
+def _way(inside: Path, holder: Path, then: Submodule, origin: str, was: Submodule | None) -> _Way:
+    """How the filled submodule ``inside`` of ``holder``, whose own address is ``origin``, gets to ``then`` from ``was``.
+    The recorded address takes the place of the one that its copy has when it changes, or when that one does not give
+    all the versions."""
     # As the copy says it: `git remote get-url` would show what a setting puts in its place, such as a password.
     asked, address = _origin(inside), _as_git_reads(then.address, origin or str(holder))
+    changes = was is not None and was.address != then.address and address != asked
 
     def by(used: str) -> _Way:
         if not _has(inside, then.commit, "origin" if used == asked else used):
-            return _Way(True, [Lacking(holder, then, asked, address)], [], [], corrects or used != asked)
+            return _Way([Lacking(inside, then.commit, asked, address)], corrected=used != asked)
         here, there = recorded(inside, harness=True), recorded(inside, then.commit, harness=True)
-        below = [
-            _way(inside, each, here[name], there.get(name), origin=used, corrected=corrected)
-            for name, each in filled(inside, harness=True).items()
-        ]
+        before, after, below = [], [], []
+        for name, each in there.items():
+            folder = inside / each.path
+            if not (folder / ".git").exists():
+                continue
+            if _another(inside, name, folder):
+                before.append(folder)
+            else:
+                below.append(_way(folder, inside, each, used, here.get(name)))
+        places = {each.path for each in there.values()}
+        for path in (path for path in filled(inside, harness=True).values() if path not in places):
+            (before if _files_at(inside, then.commit, path) else after).append(inside / path)
         return _Way(
-            all(way.in_place and not way.former for way in below),
-            [each for way in below for each in way.lacking],
-            [each for way in below for each in way.gone],
+            [one for way in below for one in way.lacking],
+            [*before, *(one for way in below for one in way.before)],
+            [*after, *(one for way in below for one in way.after)],
             [
                 *([(inside, then.commit)] if _head(inside) != then.commit else []),
-                *(move for way in below for move in way.moves),
+                *(one for way in below for one in way.moves),
             ],
-            corrects or used != asked,
+            changes or used != asked or any(way.corrected for way in below),
         )
 
+    if address == asked:
+        return by(asked)
+    if changes:
+        return by(address)
     found = by(asked)
-    return by(address) if found.lacking and corrected and address != asked else found
+    return by(address) if found.lacking else found
 
 
 def _origin(inside: Path) -> str:
