@@ -58,7 +58,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 1
     },
     {
       "id": "F-002",
@@ -92,7 +93,8 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 1
     },
     {
       "id": "F-003",
@@ -102,7 +104,7 @@
       "severity": "must-fix",
       "where": "SPHarness/sph:23",
       "title": "[discuss] [Contract `SPHarness/sph`] \"links followed\" does not hold for a link made to the launcher file itself",
-      "note": "Graded must-fix because a contract is not met as written; the hooks are not affected, since they call the file by its real path. The contract says both \"links followed\" and \"no other program than that interpreter\", and plain sh cannot read a link to a file without another program, so the two disagree here. Only a Progress note states the limit. To decide: (a) narrow the contract and the header of the file to \"links of directories followed, not a link to this file\", with no code change; (b) follow a link to the file too, with a helper such as `readlink` used in that case only, and say that exception in the contract; (c) as (a), and the launcher also refuses a start through such a link with a line that says so, in place of the wrong \"environment is missing\" line, which needs no other program.",
+      "note": "(a) and (c): refuse, and say why — the contract and the header say that links of directories are followed, not a link to the file itself, and the launcher refuses a start through such a link, with one line that says to call the file by its real path",
       "verdict": "CONFIRMED",
       "evidence": "SPHarness/sph:28",
       "reproduces_when": "at the root of a project whose environment is built: `ln -s SPHarness/sph lnk; ./lnk t.py` looks for the environment in the parent of the project, says that it is missing and exits 127",
@@ -125,8 +127,27 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: (c) the contract and the header say that links of directories are followed, not a link to the file itself, and the launcher refuses a start through such a link, with one line that says to call the file by its real path — the user's order that the orchestrator answers the technical questions when it agrees with the phase: the hooks and the commands of the next task use the real path"
+        },
+        {
+          "round": 1,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened by the user; previous note: Graded must-fix because a contract is not met as written; the hooks are not affected, since they call the file by its real path. The contract says both \"links followed\" and \"no other program than that interpreter\", and plain sh cannot read a link to a file without another program, so the two disagree here. Only a Progress note states the limit. To decide: (a) narrow the contract and the header of the file to \"links of directories followed, not a link to this file\", with no code change; (b) follow a link to the file too, with a helper such as `readlink` used in that case only, and say that exception in the contract; (c) as (a), and the launcher also refuses a start through such a link with a line that says so, in place of the wrong \"environment is missing\" line, which needs no other program."
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) and (c): refuse, and say why — the contract and the header say that links of directories are followed, not a link to the file itself, and the launcher refuses a start through such a link, with one line that says to call the file by its real path"
         }
-      ]
+      ],
+      "question": {
+        "needs_user": true,
+        "grave_if_true": false,
+        "note": "Graded must-fix because a contract is not met as written; the hooks are not affected, since they call the file by its real path. The contract says both \"links followed\" and \"no other program than that interpreter\", and plain sh cannot read a link to a file without another program, so the two disagree here. Only a Progress note states the limit. To decide: (a) narrow the contract and the header of the file to \"links of directories followed, not a link to this file\", with no code change; (b) follow a link to the file too, with a helper such as `readlink` used in that case only, and say that exception in the contract; (c) as (a), and the launcher also refuses a start through such a link with a line that says so, in place of the wrong \"environment is missing\" line, which needs no other program.",
+        "verdict": "CONFIRMED"
+      },
+      "fixed_round": 1
     },
     {
       "id": "F-004",
