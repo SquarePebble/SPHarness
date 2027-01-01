@@ -1,4 +1,5 @@
-"""``SPHarness/scripts/processes.py``: the one function that starts a command, and the guard that git is started by it."""
+"""``SPHarness/scripts/processes.py``: the one function that starts a command, and the guards of
+how git and Python are started."""
 
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_SCRIPTS, harness_relative
+from SPHarness.tests._paths import HARNESS_SCRIPTS, WORKTREE_SETUP, harness_relative
 
 
 @pytest.fixture
@@ -185,3 +186,75 @@ def test_git_is_started_by_the_shared_launcher() -> None:
 def test_what_the_guard_sees(code: str, said: list[str]) -> None:
     found = list(_offences(code))
     assert len(found) == len(said) and all(text in line for text, line in zip(said, found, strict=True))
+
+
+# --------------------------------------------------------------------------- #
+# Python is started by harness_env.py
+# --------------------------------------------------------------------------- #
+
+# The names by which a program starts another one.
+STARTS = {"run", "run_group", "Popen", "execv", "check_output", "harness"}
+# What gives an interpreter with nothing that isolates it.
+INTERPRETERS = {"sys.executable", "harness_env.python", "harness_env.interpreter"}
+RUNNING = "harness_env.running"
+# The one use that starts nothing: the line that says how to run a test again in a copy of the harness.
+SHOWN = {"verify.py": ["harness_env.interpreter"]}
+
+
+def _python_named_in(source: str) -> list[str]:
+    """What in the script ``source`` may start Python otherwise than by ``harness_env.command``: an interpreter, wherever
+    it is named, since a variable may take it to a command; ``harness_env.running``, but in a list, where the options
+    follow it when it comes first; a name or a path of Python, written first in a command that is started."""
+    nodes = list(ast.walk(ast.parse(source)))
+    lists = [node.elts for node in nodes if isinstance(node, ast.List) and node.elts]
+    isolated = {
+        id(item.func)
+        for items in lists
+        for at, item in enumerate(items)
+        if isinstance(item, ast.Call)
+        and (at > 0 or [ast.unparse(each) for each in items[1:2]] == ["*harness_env.OPTIONS"])
+    }
+    found = []
+    for node in nodes:
+        named = ast.unparse(node) if isinstance(node, ast.Attribute) else ""
+        if named in INTERPRETERS or (named == RUNNING and id(node) not in isolated):
+            found.append(named)
+        if isinstance(node, ast.ImportFrom) and node.module == "harness_env":
+            found.append(ast.unparse(node))
+        if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.List) and node.args[0].elts:
+            first, name = node.args[0].elts[0], getattr(node.func, "attr", getattr(node.func, "id", ""))
+            written = first.value if isinstance(first, ast.Constant) else None
+            if name in STARTS and isinstance(written, str) and Path(written).name.startswith("python"):
+                found.append(ast.unparse(node))
+    return found
+
+
+def test_one_module_says_how_python_is_started() -> None:
+    """``harness_env.py``: every start is isolated from the project there. What ``tests_place.py`` runs in its container,
+    which holds nothing of the project but the tree under test, is a line of shell, and is not seen; a command that a
+    message shows is no start. The shell script of the worktrees is given its Python, and adds the options itself."""
+    scripts = [path for path in sorted(HARNESS_SCRIPTS.rglob("*.py")) if path.name != "harness_env.py"]
+    named = {path.name: _python_named_in(path.read_text(encoding="utf-8")) for path in scripts}
+    assert {name: found for name, found in named.items() if found} == SHOWN
+    shell = WORKTREE_SETUP.read_text(encoding="utf-8")
+    assert shell.count('"$PYTHON" ') == shell.count('"$PYTHON" -E -s "${SCRIPTS}/') == 3
+
+
+@pytest.mark.parametrize(
+    ("code", "seen"),
+    [
+        ("subprocess.run([sys.executable, 'x.py'])", 1),
+        ("python = harness_env.python(tree)\nrun([python, 'x.py'])", 1),
+        ("cmd = [str(harness_env.interpreter(tree)), 'x.py']", 1),
+        ("python = harness_env.running(main)\nrun([python, 'x.py'])", 1),
+        ("run([harness_env.running(main), 'x.py'])", 1),
+        ("from harness_env import python", 1),
+        ("run(['python3', 'x.py'])", 1),
+        ("processes.run_group(['/usr/bin/python', 'x.py'])", 1),
+        ("run([harness_env.running(main), *harness_env.OPTIONS, 'x.py'])", 0),
+        ("run(['bash', 'x.sh', harness_env.running(main)])", 0),
+        ("run(harness_env.command(tree, 'x.py'))", 0),
+    ],
+)
+def test_what_the_guard_of_python_sees(code: str, seen: int) -> None:
+    assert len(_python_named_in(code)) == seen

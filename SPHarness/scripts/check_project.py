@@ -415,7 +415,7 @@ ENVIRONMENT = "the harness's environment (.sph/venv)"
 
 
 def _environment(root: Path) -> Line:
-    if not os.access(harness_env.interpreter(root), os.X_OK):
+    if harness_env.missing(root) is not None:
         return Line(MISSING, ENVIRONMENT, f"run: {harness_env.SETUP}")
     for package in harness_env.PACKAGES:
         try:

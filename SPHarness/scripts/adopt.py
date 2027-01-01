@@ -1090,7 +1090,7 @@ def _project_check(root: Path) -> None:
     """What is still missing, by the script itself, on the harness's interpreter: the last thing that a run says."""
     print("\nWhat the project check says:", flush=True)
     script = root / NAME / "scripts" / "check_project.py"
-    code = subprocess.run([harness_env.python(root), str(script)], cwd=str(root), check=False).returncode
+    code = subprocess.run(harness_env.command(root, str(script)), cwd=str(root), check=False).returncode
     if code not in (0, 1):
         raise StepFailed(f"check_project.py stopped (exit {code})")
 

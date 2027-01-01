@@ -32,8 +32,9 @@ between the two leads, though ``start`` calls that move a rollback. So this vers
   Nothing is kept between two calls.
 - *When it fails*, exit 2 and nothing filed, set up or changed, ``{"status": "error", "message"}`` for ``start`` and
   ``{"error", "detail"}`` for the others: the origin or GitHub does not answer, the extraction fails, or that version
-  needs a newer Python than the one that runs, or than the one that the harness's environment was built with. This
-  version never leads in its place.
+  needs a newer Python than the one that would run it: the harness's interpreter of the main checkout, by which a move
+  starts every script, whatever runs this one; without that environment, the one that runs this script. This version
+  never leads in its place.
 
 **What each later version keeps**, for the older ones that call it (``test_what_an_older_version_calls_is_there``):
 
@@ -134,6 +135,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple, NoReturn
@@ -479,6 +481,12 @@ def _leader(argv: list[str]) -> tuple[Path, str] | None:
     return (inside, tags[tag]) if installed is not None and _older(inside, installed, tags[tag]) else None
 
 
+def _python(main: Path) -> list[str]:
+    """What starts each script of a move: the harness's interpreter of the main checkout, whichever version the script is
+    of, for that one may have no environment beside it; isolated from the project."""
+    return [harness_env.running(main), *harness_env.OPTIONS]
+
+
 def _pass_on(inside: Path, commit: str, argv: list[str]) -> int:
     """Run the call with the script of ``commit``, extracted from the harness ``inside`` for this call alone; its exit
     code. Stops, nothing run, when that version cannot be extracted or needs a newer Python."""
@@ -490,14 +498,13 @@ def _pass_on(inside: Path, commit: str, argv: list[str]) -> int:
             with tarfile.open(archive) as files:
                 files.extractall(harness, filter="data")
             wanted = harness / "scripts" / ".python-version"
-            # The environment's too: it runs the steps when this interpreter has no jinja2.
-            refusal = harness_env.too_old(wanted) or harness_env.built_too_old(inside.parent, wanted)
+            refusal = harness_env.running_too_old(inside.parent, wanted)
         except (OSError, tarfile.TarError, ValueError) as exc:
             raise Failed(_failure_of(argv[0], "the version to move to could not be prepared", str(exc)), 2) from exc
         if refusal is not None:
             raise Failed(_failure_of(argv[0], "the version to move to cannot run", refusal), 2)
         script = harness / "scripts" / Path(__file__).name
-        return subprocess.run([sys.executable, str(script), *argv], check=False).returncode
+        return subprocess.run([*_python(inside.parent), str(script), *argv], check=False).returncode
 
 
 def _failure_of(verb: str, error: str, detail: str) -> dict[str, Any]:
@@ -601,7 +608,7 @@ def _replace(main: Path, number: int, names: Any) -> None:
         _stop("error", f"#{number}: {exc}", 2)
     worktree = worktree_of_branch(branch, main)
     if worktree is not None and worktree.is_dir():
-        remove = [sys.executable, *_removal(main, worktree, closed_pr)]
+        remove = [*_python(main), *_removal(main, worktree, closed_pr)]
         ran = subprocess.run(remove, cwd=str(main), capture_output=True, text=True, check=False)
         try:
             done = json.loads(ran.stdout)
@@ -622,7 +629,7 @@ def _setup(main: Path, title: str, body: str, tag: str) -> dict[str, Any]:
     with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8", delete=False) as handle:
         handle.write(body)
     try:
-        command = [sys.executable, str(_in_place(main, "setup_task.py")), "--new", "--title", title]
+        command = [*_python(main), str(_in_place(main, "setup_task.py")), "--new", "--title", title]
         command += ["--body-file", handle.name, "--labels", ",".join(LABELS)]
         command += ["--short-name", _short_name(tag), "--next-cmd", PHASE]
         ran = subprocess.run(command, cwd=str(main), capture_output=True, text=True, check=False)
@@ -816,13 +823,12 @@ def _refusal(task: Task, target: str) -> str | None:
     return None
 
 
-def _steps(tree: Path) -> list[tuple[str, list[str]]]:
-    scripts = tree / NAME / "scripts"
-    return [
-        ("harness_env.py --setup", [sys.executable, str(scripts / "harness_env.py"), "--setup"]),
-        ("sync_project.py", [sys.executable, str(scripts / "sync_project.py")]),
-        ("check_project.py", [sys.executable, str(scripts / "check_project.py")]),
-    ]
+def _steps(task: Task) -> Iterator[tuple[str, list[str]]]:
+    """The steps of ``sync``, by their names: the scripts of the version moved to. Each command is made when its turn
+    comes: the first step builds the environment that the others run on."""
+    for step in (("harness_env.py", "--setup"), ("sync_project.py",), ("check_project.py",)):
+        script, *options = step
+        yield " ".join(step), [*_python(task.main), str(task.inside / "scripts" / script), *options]
 
 
 def own_rights() -> list[str]:
@@ -960,7 +966,7 @@ def sync(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         return {"refused": refused, "steps": [], "ok": False}, 1
     steps: list[dict[str, Any]] = []
     kept: list[str] = []
-    for name, command in _steps(task.tree):
+    for name, command in _steps(task):
         ran = subprocess.run(
             command, cwd=str(task.tree), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False
         )
