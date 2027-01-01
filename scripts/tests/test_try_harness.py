@@ -32,6 +32,7 @@ from _trial import (
     make_tree,
     wait_for,
 )
+from conftest import trap_python
 
 from SPHarness.tests._sample import SAMPLE_BRICKS, Sample, write_files
 
@@ -149,7 +150,8 @@ def test_a_passing_trial_leaves_nothing(tmp_path: Path, project: Sample, monkeyp
     """What a new demand of the harness asks of the project is a patch. And, on the way: a repository, whose main checkout
     may carry the harness's name, and a project whose checks refuse a path that holds it; two leftovers of killed runs, a
     copy that the temporary space lost, whose registration stays in the project, and a copy that an older trial made in
-    the tree's directory of ``.trial/work/``; a lock of the machine that cannot be had."""
+    the tree's directory of ``.trial/work/``; a lock of the machine that cannot be had; a ``PYTHONPATH`` of the terminal,
+    which nothing that the trial starts reads."""
     tree = make_tree(tmp_path / "SPHarness")
     ask_for_tests_section(tree)
     looks = 'case "$PWD" in *SPHarness*) echo "the harness is in $PWD"; exit 1 ;; esac\n'
@@ -168,6 +170,7 @@ def test_a_passing_trial_leaves_nothing(tmp_path: Path, project: Sample, monkeyp
     gh.write_text(f"{first}\necho \"$*\" >>'{calls}'\n{rest}", encoding="utf-8")
     monkeypatch.setenv("SPH_VERIFY_LOCK", "relative.lock")
     tree.list_projects(project.main)
+    log = trap_python(tmp_path, monkeypatch)
 
     trial = tree.run("--patch", str(patch))
 
@@ -178,6 +181,7 @@ def test_a_passing_trial_leaves_nothing(tmp_path: Path, project: Sample, monkeyp
     assert f"{NAME}: ok" in trial.lines
     assert trial.lines[-1] == f"trial: 1 of 1 projects passed — log: {tree.work / 'last.log'}"
     assert trial.code == 0, trial.out + trial.err
+    assert log.read_text(encoding="utf-8") == ""
     assert_left_nothing(tree, project, before)
     assert not older.exists()
     assert tree.copies.is_relative_to(tempfile.gettempdir()) and "SPHarness" not in str(tree.copies)

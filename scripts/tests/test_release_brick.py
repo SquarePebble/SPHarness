@@ -26,6 +26,7 @@ from _trial import (
     make_tree,
     wait_for,
 )
+from conftest import trap_python
 
 from SPHarness.tests._sample import Sample
 
@@ -78,8 +79,12 @@ def is_trial_line(line: str, tree: Tree) -> bool:
 # --------------------------------------------------------------------------- #
 
 
-def test_a_trial_that_passes_lets_the_version_out(tree: Tree, project: Sample) -> None:
+def test_a_trial_that_passes_lets_the_version_out(
+    tree: Tree, project: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """And no script that the step, its tests or its trial start reads the terminal's ``PYTHONPATH``."""
     tree.list_projects(project.main)
+    log = trap_python(tmp_path, monkeypatch)
 
     result = brick(tree, RELEASE, NEW)
 
@@ -89,6 +94,7 @@ def test_a_trial_that_passes_lets_the_version_out(tree: Tree, project: Sample) -
     [verdict, trial] = of_the_trial(result)
     assert verdict == f"{NAME}: ok"
     assert trial == f"trial: 1 of 1 projects passed — log: {tree.work / 'last.log'}"
+    assert log.read_text(encoding="utf-8") == ""
 
 
 def test_a_trial_that_fails_refuses_the_release(tree: Tree, project: Sample, tmp_path: Path) -> None:

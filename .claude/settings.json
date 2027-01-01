@@ -30,7 +30,7 @@
       "Bash(git reset --soft:*)",
       "Bash(claude agents)",
       "Bash(claude agents --json:*)",
-      "Bash(python scripts/tests_time.py:*)",
+      "Bash(SPHarness/sph scripts/tests_time.py:*)",
       "Bash(SPHarness/sph SPHarness/scripts/adoption.py:*)",
       "Bash(SPHarness/sph SPHarness/scripts/setup_task.py:*)",
       "Bash(SPHarness/sph SPHarness/scripts/fetch_issue.py:*)",

@@ -12,7 +12,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from conftest import ROOT, run
+from conftest import ROOT, run, trap_python
 
 BRICK = "scripts/project/verify.sh"
 IMPACTED = "scripts/impacted_tests.py"
@@ -141,6 +141,17 @@ def test_the_brick_runs_the_impacted_tests_or_says_that_none_is(using_tree: Path
     assert ("no test of scripts/tests to run: " in result.stdout) is not runs
 
 
+def test_the_scripts_it_starts_are_isolated(using_tree: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The terminal's ``PYTHONPATH`` reaches the project's own tool, pytest asked for its version, and no script."""
+    listing = using_tree / "changed-files"
+    listing.write_text("SPHarness/scripts/started.py\n", encoding="utf-8")
+    log = trap_python(tmp_path, monkeypatch)
+    result = run(using_tree, "bash", BRICK, "test-impacted", SPH_BASE="HEAD", SPH_CHANGED_FILES=str(listing))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "1 passed" in result.stdout
+    assert log.read_text(encoding="utf-8").splitlines() == ["-m pytest --version"]
+
+
 def test_an_unknown_verb_is_refused(tree: Path) -> None:
     result = run(tree, "bash", BRICK, "test-something")
     assert result.returncode == 2
@@ -155,5 +166,5 @@ def test_a_path_of_the_harness_is_refused(tree: Path, paths: tuple[str, ...]) ->
     result = run(tree, "bash", BRICK, "test", *paths)
     assert result.returncode == 2
     assert "passed" not in result.stdout and "the harness test ran" not in result.stdout
-    assert "verify.py --quick" in result.stderr
+    assert "run them with: SPHarness/sph SPHarness/scripts/verify.py --quick <paths>" in result.stderr
     assert paths[-1] in result.stderr

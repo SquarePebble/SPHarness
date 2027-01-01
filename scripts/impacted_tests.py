@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Say whether a change set calls for the tests of ``scripts/tests``, for ``scripts/project/verify.sh test-impacted``.
 
-    python scripts/impacted_tests.py <file>
+    SPHarness/sph scripts/impacted_tests.py <file>
 
 ``<file>`` lists the changed paths, one per line, relative to the root (``SPH_CHANGED_FILES``). The tests are called
 for when one of them is:

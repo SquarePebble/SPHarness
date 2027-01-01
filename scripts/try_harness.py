@@ -15,7 +15,7 @@ published with the harness. When to run it, and what to do with a failure:
 
 Usage::
 
-    python scripts/try_harness.py [--project PATH] [--patch FILE]
+    SPHarness/sph scripts/try_harness.py [--project PATH] [--patch FILE]
 
 The projects are listed in the key ``trial_projects`` of
 ``.sph/settings.local.json``, the machine's own settings, in this
@@ -76,6 +76,7 @@ import harness_env  # type: ignore[import-not-found]  # noqa: E402
 import harness_submodule  # type: ignore[import-not-found]  # noqa: E402
 import processes  # type: ignore[import-not-found]  # noqa: E402
 import project_settings  # type: ignore[import-not-found]  # noqa: E402
+import tests_place  # type: ignore[import-not-found]  # noqa: E402
 import verify  # type: ignore[import-not-found]  # noqa: E402
 import verify_lock  # type: ignore[import-not-found]  # noqa: E402
 
@@ -350,9 +351,9 @@ class Project:
         self.patched: list[str] = []
         self.failed = 0
 
-    @property
-    def python(self) -> str:
-        return str(self.copy / harness_env.VENV / "bin" / "python")
+    def python(self, *arguments: str, env: Mapping[str, str] | None = None) -> str:
+        """What the harness's Python of the copy says, started with ``arguments`` as the harness starts it."""
+        return self.runner.checked(harness_env.command(self.copy, *arguments), self.copy, env)
 
     def run(self) -> int:
         """Every step; the number of steps that failed. The copy is removed whatever happens."""
@@ -503,8 +504,8 @@ class Project:
         The files only: the copy's origin is the project's real one, whose GitHub a trial never changes.
         """
         script = "SPHarness/scripts/sync_project.py"
-        written = self.runner.checked([self.python, script, "--files-only"], self.copy)
-        self.runner.checked([self.python, script, "--check"], self.copy)
+        written = self.python(script, "--files-only")
+        self.python(script, "--check")
         notes = []
         for line in written.splitlines():
             done, sep, path = line.partition(": ")
@@ -513,13 +514,13 @@ class Project:
         return "", notes
 
     def check_project(self) -> str:
-        self.runner.checked([self.python, "SPHarness/scripts/check_project.py"], self.copy)
+        self.python("SPHarness/scripts/check_project.py")
         return ""
 
     def harness_checks(self) -> str:
         """The harness's tests that read the project, as the second run of ``verify.py --harness-tests`` starts them."""
         args = [*verify.checks_only(self.copy), *verify.HARNESS_SETTINGS, verify.HARNESS_CONFCUTDIR, "-n", "auto"]
-        self.runner.checked([self.python, "-m", "pytest", *args], self.copy)
+        self.python("-m", "pytest", *args, env=tests_place.environment())
         return ""
 
     def brick(self, name: str, *args: str) -> str:
