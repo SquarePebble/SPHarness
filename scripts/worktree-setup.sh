@@ -15,11 +15,12 @@
 # checked that it exists on origin, and has just fetched origin; the script only checks
 # that it is a branch name, and fetches <branch> alone, when it lacks its commits.
 #
-# <main_dir> is the main checkout and <python> the interpreter that runs setup_task.py,
-# both absolute paths. What the harness is in a tree, and where its environment goes, is
-# asked of the two modules beside this script, harness_submodule.py and harness_env.py,
-# which need no package. An answer that is none of their words, a crash included, stops
-# the setup.
+# <main_dir> is the main checkout and <python> its harness's interpreter (`running` of
+# SPHarness/scripts/harness_env.py), both absolute paths. What the harness is in a tree, and
+# where its environment goes, is asked of the two modules beside this script,
+# harness_submodule.py and harness_env.py, which need no package: with -E -s, which keep the
+# project's PYTHON* variables and the packages of the home directory out. An answer that is
+# none of their words, a crash included, stops the setup.
 #
 # When the setup succeeds, the worktree holds every commit that origin's <branch> has: a
 # branch that origin alone has is taken from there, one that is behind is moved forward, in
@@ -97,7 +98,7 @@ _sph_visible_content() {
 # never taken for one of the two.
 _sph_records_submodule() {
     local answer
-    if answer="$("$PYTHON" "${SCRIPTS}/harness_submodule.py" recorded "$@")"; then
+    if answer="$("$PYTHON" -E -s "${SCRIPTS}/harness_submodule.py" recorded "$@")"; then
         case "$answer" in
             yes | no)
                 echo "$answer"
@@ -105,7 +106,7 @@ _sph_records_submodule() {
                 ;;
         esac
     fi
-    echo "Error: whether SPHarness/ is a submodule in $1 could not be read (${PYTHON} ${SCRIPTS}/harness_submodule.py recorded): fix what is said above, then run the setup again" >&2
+    echo "Error: whether SPHarness/ is a submodule in $1 could not be read (${PYTHON} -E -s ${SCRIPTS}/harness_submodule.py recorded): fix what is said above, then run the setup again" >&2
     return 1
 }
 
@@ -147,7 +148,7 @@ _sph_refill_harness() {
         [ -e "${harness}/scripts" ] || _sph_fill_harness keep --force
         return 0
     fi
-    answer="$("$PYTHON" "${SCRIPTS}/harness_submodule.py" empty "$WORKTREE_DIR")" || answer="failed"
+    answer="$("$PYTHON" -E -s "${SCRIPTS}/harness_submodule.py" empty "$WORKTREE_DIR")" || answer="failed"
     case "$answer" in
         emptied) ;;
         held$'\n'*)
@@ -165,7 +166,7 @@ _sph_refill_harness() {
             exit 1
             ;;
         *)
-            echo "Error: what the plain directory left in ${harness} could not be removed (${PYTHON} ${SCRIPTS}/harness_submodule.py empty): fix what is said above, then run the setup again" >&2
+            echo "Error: what the plain directory left in ${harness} could not be removed (${PYTHON} -E -s ${SCRIPTS}/harness_submodule.py empty): fix what is said above, then run the setup again" >&2
             exit 1
             ;;
     esac
@@ -1213,9 +1214,9 @@ fi
 
 # One harness environment per repository, the main checkout's .sph/venv, which setup_task.py
 # builds before it calls this script. Linked before the project's step.
-if ! "$PYTHON" "${SCRIPTS}/harness_env.py" --link "$WORKTREE_DIR" >&2; then
+if ! "$PYTHON" -E -s "${SCRIPTS}/harness_env.py" --link "$WORKTREE_DIR" >&2; then
     _sph_drop_worktree
-    echo "Error: the harness's environment could not be linked in ${WORKTREE_DIR} (${PYTHON} ${SCRIPTS}/harness_env.py --link): fix what is said above, then run the setup again" >&2
+    echo "Error: the harness's environment could not be linked in ${WORKTREE_DIR} (${PYTHON} -E -s ${SCRIPTS}/harness_env.py --link): fix what is said above, then run the setup again" >&2
     exit 1
 fi
 

@@ -19,14 +19,15 @@ What each thing is for, and how to write it, is in
 It runs no test of the project, but it starts its ``verify.sh`` with a verb
 that does not exist, which must do nothing and exit 2.
 
-The issue forms and the agents need the harness's packages: started on an
+The issue forms and the agents need the harness's packages, which the launcher
+gives: with no environment, it says so and starts nothing. Started directly on an
 interpreter that lacks them, the script runs itself again on ``.sph/venv``
-(``harness_env.reach``). With no environment the list is whole all the same:
+(``harness_env.reach``); with no environment the list is then whole all the same:
 the environment is missing, and these two are skipped.
 
 Usage::
 
-    python SPHarness/scripts/check_project.py
+    SPHarness/sph SPHarness/scripts/check_project.py
 """
 
 from __future__ import annotations
@@ -415,7 +416,7 @@ ENVIRONMENT = "the harness's environment (.sph/venv)"
 
 
 def _environment(root: Path) -> Line:
-    if not os.access(harness_env.interpreter(root), os.X_OK):
+    if harness_env.missing(root) is not None:
         return Line(MISSING, ENVIRONMENT, f"run: {harness_env.SETUP}")
     for package in harness_env.PACKAGES:
         try:
@@ -557,6 +558,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     for needed in harness_env.PACKAGES:
         harness_env.reach(needed)
     sys.exit(main())

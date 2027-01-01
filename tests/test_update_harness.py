@@ -14,6 +14,7 @@ import contextlib
 import inspect
 import io
 import json
+import os
 import re
 import shlex
 import shutil
@@ -35,30 +36,22 @@ from SPHarness.tests._sample import (
     copy_state,
     refs_of,
 )
-from SPHarness.tests.conftest import FakeClaude, write_harness_python
+from SPHarness.tests.conftest import NO_CACHE, NO_PIP, FakeClaude, write_harness_python, write_own_python
 from SPHarness.tests.test_chain import FILED, LABELS, SESSION, Chain, _missing, installed_chain
 
 # The versions of the shared state: the base records FIRST, the open move goes to SECOND; OLDEST has a broken mover and
 # none of its rights. A test publishes the later ones.
-OLDEST, FIRST, SECOND, THIRD, FOURTH = "2025.12.01.0", "2026.01.05.0", "2026.02.10.0", "2026.03.15.1", "2026.04.20.0"
+OLDEST, FIRST, SECOND, THIRD = "2025.12.01.0", "2026.01.05.0", "2026.02.10.0", "2026.03.15.1"
 WHOLE = pytest.mark.many_files("the whole harness in two versions, in a project and in the worktree of its move")
 NOTE = "The project names its release step"
 NOTE_TEXT = "Every project writes `scripts/project/release.sh`.\n\n```bash\n## not a heading\n```"
 NOTES_PAGE = "# Upgrade notes\n\nWhat a version asks of the projects.\n"
-ADDED = "Bash(python SPHarness/scripts/newer.py:*)"
-REMOVED = "Bash(python **/SPHarness/scripts/sweep_sessions.py:*)"
+ADDED = "Bash(SPHarness/sph SPHarness/scripts/newer.py:*)"
+REMOVED = "Bash(SPHarness/sph SPHarness/scripts/sweep_sessions.py:*)"
 OWN_RIGHTS = [
-    "Bash(python SPHarness/scripts/abandon_task.py:*)",
-    "Bash(python **/SPHarness/scripts/abandon_task.py:*)",
-    "Bash(python SPHarness/scripts/update_harness.py:*)",
-    "Bash(python **/SPHarness/scripts/update_harness.py:*)",
+    "Bash(SPHarness/sph SPHarness/scripts/abandon_task.py:*)",
+    "Bash(SPHarness/sph SPHarness/scripts/update_harness.py:*)",
 ]
-
-# The harness's interpreter of the sample: this one, but pip, which installs nothing.
-_PYTHON = f"""#!/bin/sh
-if [ "$1" = "-m" ] && [ "$2" = "pip" ]; then echo "pip: nothing to install"; exit 0; fi
-exec "{sys.executable}" "$@"
-"""
 
 
 class Move:
@@ -71,6 +64,7 @@ class Move:
         self.harness: HarnessOrigin = chain.harness
         self.main = chain.sample.main
         self.script = self.main / "SPHarness" / "scripts" / "update_harness.py"
+        self.launcher = self.main / "SPHarness" / "sph"
 
     # -- GitHub ---------------------------------------------------------------
 
@@ -138,10 +132,10 @@ class Move:
     def call(self, work: Path, *args: str, code: int = 0, stdin: str = "", script: str | None = None) -> str:
         """What a verb prints, run in ``work`` from the main checkout's harness, as the move's agent runs it, or from
         ``script``."""
-        command = [sys.executable, script or str(self.script), *args]
-        result = self.chain.program.run(command, cwd=work, env=self.chain.env, input=stdin)
-        assert result.returncode == code, f"{args}:\n{result.stdout}\n{result.stderr}"
-        assert "Traceback" not in result.stderr, result.stderr
+        path = script or str(self.script)
+        result = self.chain.run(
+            [path.replace("scripts/update_harness.py", "sph"), path, *args], work, stdin=stdin, code=code
+        )
         return result.stdout or result.stderr
 
     def verb(self, work: Path, *args: str, code: int = 0, stdin: str = "", script: str | None = None) -> dict[str, Any]:
@@ -185,10 +179,8 @@ class Move:
     def run(self, command: str, code: int = 0) -> dict[str, Any]:
         """A command that a JSON gives, as the session runs it, on the main checkout."""
         argv = shlex.split(command)
-        assert argv[0] == "python" and "SPHarness/scripts/" in argv[1]
-        result = self.chain.program.run([sys.executable, *argv[1:]], cwd=self.main, env=self.chain.env)
-        assert result.returncode == code, f"{command}:\n{result.stdout}\n{result.stderr}"
-        return json.loads(result.stdout)
+        assert argv[0].endswith("SPHarness/sph") and "SPHarness/scripts/" in argv[1]
+        return json.loads(self.chain.run(argv, self.main, code=code).stdout)
 
     def worktree(self, issue: int) -> Path:
         return self.chain.sample.worktrees / SAMPLE_NAMES.branch(issue)
@@ -246,7 +238,7 @@ def _set_up(work: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_cl
     chain = installed_chain(tmp_path, monkeypatch, fake_claude, submodule=True, root=work)
     chain.env["PYTHONDONTWRITEBYTECODE"] = "1"  # a cache would hold the path of the build
     chain.program.put(_github(chain.sample))
-    write_harness_python(chain.sample.main, _PYTHON)
+    write_harness_python(chain.sample.main, first=f"{NO_PIP}\n{NO_CACHE}")
     move = Move(chain, monkeypatch)
     settings = "install/claude-settings.json"
     older = {
@@ -290,6 +282,8 @@ def move(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaud
     github.next_number = FILED + 1
     chain.program.put(github)
     move = Move(chain, monkeypatch)
+    write_harness_python(sample.main, first=NO_PIP)
+    write_own_python(sample.main)
     (move.worktree(FILED) / ".sph" / "venv").symlink_to(sample.main / ".sph" / "venv", target_is_directory=True)
     return move
 
@@ -444,7 +438,7 @@ def test_a_move_goes_from_its_steps_to_its_summary(move: Move, tmp_path: Path) -
 
     steps = move.call(work, "steps")
     assert OF_THE_SECOND in steps and "An edited step." not in steps
-    assert f"python {move.script} move" in steps
+    assert f"{move.launcher} {move.script} move" in steps
     probed = move.verb(work, "probe", "--an-option", "of its own", code=7, stdin="a line\n")
     assert probed["argv"] == ["probe", "--an-option", "of its own"]
     assert (probed["stdin"], Path(probed["cwd"]).resolve()) == ("a line\n", work.resolve())
@@ -479,8 +473,6 @@ def test_a_move_goes_from_its_steps_to_its_summary(move: Move, tmp_path: Path) -
     assert _missing(synced["steps"][-1]["output"]) == {}
     assert synced["rights"]["added"] == [ADDED]
     assert sorted(synced["rights"]["removed"]) == sorted([REMOVED, OWN_RIGHTS[0]])
-    # That version took a right of this script out: the ones kept are those of the harness that runs.
-    assert synced["kept_rights"] == []
     assert ".claude/settings.json" in synced["files"]
     assert not [path for path in synced["files"] if path == "SPHarness" or path.startswith("SPHarness/")]
     assert [note["title"] for note in synced["notes"]] == [NOTE]
@@ -488,6 +480,14 @@ def test_a_move_goes_from_its_steps_to_its_summary(move: Move, tmp_path: Path) -
         assert part in synced["summary"], part
     settings = (work / ".claude" / "settings.json").read_text(encoding="utf-8")
     assert ADDED in settings and REMOVED not in settings
+    # The hooks that it wrote go through the launcher of the version moved to, and run.
+    [guard] = json.loads(settings)["hooks"]["PreToolUse"][0]["hooks"]
+    assert '/SPHarness/sph" ' in guard["command"]
+    env = {**move.chain.env, "CLAUDE_PROJECT_DIR": str(work)}
+    ran = subprocess.run(
+        ["sh", "-c", guard["command"]], env=env, input="{}", capture_output=True, text=True, check=False
+    )
+    assert (ran.returncode, ran.stderr) == (0, "")
     # The caches of Python that it wrote in SPHarness/ are no change of the published files: a new sync runs.
     assert list((work / "SPHarness").rglob("__pycache__"))
     assert move.git("status", "--porcelain", cwd=work / "SPHarness") == ""
@@ -512,6 +512,24 @@ def test_a_move_goes_from_its_steps_to_its_summary(move: Move, tmp_path: Path) -
         del project["paths"]
         path.write_text(json.dumps(project), encoding="utf-8")
     assert OF_THE_SECOND in move.call(work, "steps")
+
+
+@WHOLE
+def test_a_move_in_a_hostile_project(move: Move, tmp_path: Path, hostile_project: Path) -> None:
+    """The main checkout's script and each one that the move starts are on the main checkout's harness environment,
+    isolated: the version moved to, which leads, then its steps."""
+    move.inside(move.worktree(FILED), "move")
+    log = tmp_path / "started"
+    write_harness_python(move.main, first=f'echo "$*" >>"{log}"\n{NO_PIP}')
+    move.chain.env["PYTHONPATH"] = str(hostile_project)
+    move.chain.env["PATH"] = os.pathsep.join([str(hostile_project / "bin"), move.chain.env["PATH"]])
+    synced = move.verb(move.worktree(FILED), "sync")
+    assert synced["ok"] is True, synced
+    started = [line.split() for line in log.read_text(encoding="utf-8").splitlines()]
+    assert all(words[:2] == ["-E", "-s"] for words in started), started
+    scripts = [Path(words[2]).name for words in started if words[2].endswith(".py")]
+    names = ["update_harness.py", "update_harness.py", "harness_env.py", "sync_project.py", "check_project.py"]
+    assert [name for name in scripts if name in names] == names
 
 
 @WHOLE
@@ -616,13 +634,14 @@ def test_a_version_in_place_with_no_abandon_removes_the_worktree_by_its_finish(m
     settings.write_text(json.dumps(data), encoding="utf-8")
     move.inside(work, "move")
     assert _local_rights(work) == [rule for rule in OWN_RIGHTS if "abandon_task" in rule]
+    assert (work / ".claude" / "settings.local.json").stat().st_mode & 0o777 == 0o600  # it may hold a token
 
     older = [str(scripts / "finish_task.py"), "--work-dir", str(work), "--discard-local-work"]
     head = move.remote_branch(FILED)
     assert head is not None
     move.closed_by_hand(work.name, head)
     finish = move.inside(work, "handoff", "--notes")["finish"]
-    assert shlex.split(finish) == ["python", *older, "--cleanup-closed-pr"]
+    assert shlex.split(finish) == [str(move.launcher), *older, "--cleanup-closed-pr"]
     with move.here(move.main) as update_harness:
         assert update_harness._removal(move.main, work, False) == older
         update_harness._replace(move.main, FILED, SAMPLE_NAMES)
@@ -694,23 +713,19 @@ def test_a_rollback_below_this_command_is_led_by_the_version_in_place(move: Move
     summary says the rights go, and the move's session can still be started again."""
     move.goes_to(OLDEST)
     work = move.worktree(FILED)
-    assert f"python {move.script} sync" in move.call(work, "steps")
+    assert f"{move.launcher} {move.script} sync" in move.call(work, "steps")
     assert move.verb(work, "move")["to"]["version"] == OLDEST
     # The same, once the worktree holds the broken one.
     assert (work / "SPHarness" / SCRIPT).read_text(encoding="utf-8") == BROKEN
     again = move.verb(work, "move")
     assert (again["moved"], again["to"]["version"]) == (False, OLDEST)
-    assert f"python {move.script} sync" in move.call(work, "steps")
+    assert f"{move.launcher} {move.script} sync" in move.call(work, "steps")
     synced = move.verb(work, "sync")
     assert synced["ok"] is True
     assert synced["rights"]["removed"] == OWN_RIGHTS
     assert "Rolls the harness back" in synced["summary"]
-    # The session runs this script again with no question: its rights, kept where git ignores them.
-    assert synced["kept_rights"] == OWN_RIGHTS
-    kept_in = work / ".claude" / "settings.local.json"
-    assert json.loads(kept_in.read_text(encoding="utf-8"))["permissions"]["allow"] == OWN_RIGHTS
-    assert kept_in.stat().st_mode & 0o777 == 0o600  # it may hold a token
-    assert ".claude/settings.local.json" not in synced["files"]
+    # Nothing is written back: the steps name the main checkout's scripts by their whole path, which no right covers.
+    assert _local_rights(work) == []
 
     # Picked up again: the hand-off of the main checkout renders the move's agent, which the worktree's version lacks.
     agent = work / ".claude" / "agents" / "sph-update-harness.md"
@@ -721,9 +736,45 @@ def test_a_rollback_below_this_command_is_led_by_the_version_in_place(move: Move
 
 
 @WHOLE
-def test_a_hand_over_that_fails_changes_nothing(move: Move) -> None:
+@pytest.mark.parametrize("exact", [False, True], ids=["newer", "exact"])
+def test_a_version_that_needs_a_newer_python_gets_it(
+    move: Move, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exact: bool
+) -> None:
+    """The environment is built again for it, with its requirements, by the version in place, which runs on the one that is
+    too old; then that version leads. The harness's own Python is there: no test downloads one."""
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    move.chain.env.pop("GITHUB_ACTIONS", None)
+    major, minor, patch = sys.version_info[:3]
+    wanted = f"{major}.{minor}.{patch}" if exact else f"{major}.{minor}"
+    older = f"{major}.{minor}.{patch - 1}" if exact else "3.9.6"
+    move.publish(THIRD, {**_leading(move), "scripts/.python-version": f"{wanted}\n"})
+    move.goes_to(THIRD)
+    # An environment that says an older version, and runs on this one all the same.
+    says = f"""case "$*" in *version_info*) echo {older}; echo /; exit 0 ;; esac"""
+    old = write_harness_python(move.main, first=f"{says}\n{NO_PIP}")
+    (old.parent / "the-former-one").touch()
+    log = tmp_path / "built"
+    make = f"""echo "$*" >>"{log}"
+case "$*" in *" -m venv "*) for venv; do :; done; mkdir -p "$venv/bin"; cp "$0" "$venv/bin/python"; exit 0 ;; esac"""
+    write_own_python(move.main, first=f"{make}\n{NO_PIP}")
+    work = move.worktree(FILED)
+
+    move.chain.env["PYTHONDONTWRITEBYTECODE"] = "1"
+    result = move.chain.program.run([str(old), str(move.script), "move"], cwd=work, env=move.chain.env)
+    assert result.returncode == 0, result.stderr
+    moved = json.loads(result.stdout)
+    assert (moved["led_by"], moved["to"]["version"]) == ("the second version", THIRD)
+    assert "building the harness's environment again" in result.stderr
+    assert not (old.parent / "the-former-one").exists()
+    built = log.read_text(encoding="utf-8").splitlines()
+    [requirements] = [line.split()[-1] for line in built if " pip install " in line]
+    assert requirements.endswith("/scripts/requirements.txt")
+    assert not Path(requirements).is_relative_to(move.main), "those of the version moved to"
+
+
+@WHOLE
+def test_a_hand_over_that_fails_changes_nothing(move: Move, monkeypatch: pytest.MonkeyPatch) -> None:
     """The version in place never leads in its stead."""
-    running = ".".join(str(part) for part in sys.version_info[:2])
     work = move.worktree(FILED)
     recorded = move.git("ls-files", "-s", "SPHarness", cwd=work)
 
@@ -734,16 +785,16 @@ def test_a_hand_over_that_fails_changes_nothing(move: Move) -> None:
         assert failed.get("status", "error") == "error"
         return failed["message" if verb == "start" else "detail"]
 
+    # It needs a newer Python, which cannot be had: no test downloads one.
     move.publish(THIRD, {"scripts/.python-version": "99.0\n"})
     move.goes_to(THIRD)
+    python = Path(move.main / ".sph" / "venv" / "bin" / "python")
+    before = python.read_bytes()
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     for where, verb in ((move.main, "start"), (work, "move")):
         why = refuses(where, verb)
-        assert "99.0" in why and running in why
-    # The harness's environment runs the steps: its Python counts too, when it is older than this one.
-    move.publish(FOURTH, {"scripts/.python-version": f"{running}\n"})
-    write_harness_python(move.main, "#!/bin/sh\necho 3.9\n")
-    why = refuses(move.main, "start")
-    assert all(part in why for part in ("3.9", running, ".sph/venv", "harness_env.py --setup"))
+        assert "the download of uv failed" in why and "again" in why
+        assert python.read_bytes() == before
     # GitHub, then the harness's origin, do not answer.
     move.refuse("issue view")
     refuses(work, "move")
@@ -775,7 +826,7 @@ def test_a_move_of_a_version_without_steps_is_picked_up(move: Move) -> None:
     assert "invalid choice: 'steps'" in move.call(work, "steps", code=2)
     own = "SPHarness/scripts/update_harness.py"
     steps = move.call(work, "steps", script=own)
-    calls = re.findall(r"python (\S*update_harness\.py) (\w+)", steps)
+    calls = re.findall(r"SPHarness/sph (\S*update_harness\.py) (\w+)", steps)
     assert {path for path, _ in calls} == {own}
     assert {"move", "sync", "handoff"} <= {verb for _, verb in calls}
     again = move.verb(work, "move", script=own)
@@ -802,6 +853,8 @@ def test_what_an_older_version_calls_is_there() -> None:
     # The places, the verbs, the options and the statuses.
     assert (HARNESS_SCRIPTS / "update_harness.py").is_file(), OLDER
     assert harness_env.minimum(HARNESS_SCRIPTS / ".python-version"), OLDER
+    for requirements in ("requirements.txt", "requirements-lint.txt"):
+        assert (HARNESS_SCRIPTS / requirements).is_file(), OLDER
     parser = update_harness._parser()
     given = ["start", "--tag", "release-v2026.01.05.0", "--rollback", "--replace-open", "7"]
     assert vars(parser.parse_args(given)) == {

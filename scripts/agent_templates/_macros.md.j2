@@ -11,7 +11,7 @@ you start.
 describes.
 [%- else -%]
 **Lane.** Not known when this prompt was rendered: read `lane` in the
-JSON of `python SPHarness/scripts/context.py`. For `bug-product`, read
+JSON of `SPHarness/sph SPHarness/scripts/context.py`. For `bug-product`, read
 `SPHarness/docs/lanes/bug-product.md`, which says what differs; any other
 lane follows the default flow, the one this prompt describes. An empty
 `lane` means the issue lacks its `kind:*` / `target:*` labels: tell the
@@ -50,7 +50,7 @@ any moment, not to start the session yet, run it without `--launch`: it
 renders the agents and pins the phase, and starts nothing. Give it a timeout of 300000 ms.
 
 ```bash
-python SPHarness/scripts/next_step.py \
+SPHarness/sph SPHarness/scripts/next_step.py \
     --next-cmd "[[ next_cmd ]]" \
     --work-dir "[[ task_worktree ]]" \
     --issue [[ task_issue ]] \
@@ -111,7 +111,7 @@ words, to abandon the task, never run the finish: read
 **The finish runs as a sub-agent.** On the yes, spawn `sph-finish-task`
 with the `Agent` tool and the prompt `Run the finish of this task: <command>`
 (its own "Run as a sub-agent" says the rest), `<command>` being
-`python SPHarness/scripts/finish_task.py --work-dir "[[ task_worktree ]]"` the
+`SPHarness/sph SPHarness/scripts/finish_task.py --work-dir "[[ task_worktree ]]"` the
 first time. It answers with one JSON object; act on its `status`:
 
 - **`done`** — print `message` as it is, outside any code fence.
@@ -132,10 +132,10 @@ first time. It answers with one JSON object; act on its `status`:
 When the `status` is [[ "`question`" if kind == "move" else "`blocked` or `question`" ]], read
 `SPHarness/docs/implement-cases.md`, "A finish that is blocked or asks".
 [% endmacro %]
-{#- The path of a script in a command, quoted only when it must be: the rights match the command as it is written
-unquoted. -#}
-[%- macro command_path(path) -%]
-[[ ('"' ~ path ~ '"') if " " in path else path ]]
+{#- The start of the command that runs the script `path`: the launcher of its tree, then the script. Each word is quoted
+only when it must be: the rights match a command as it is written unquoted. -#}
+[%- macro launched(path) -%]
+[% for word in launched_words(path) %][[ ('"' ~ word ~ '"') if " " in word else word ]][[ "" if loop.last else " " ]][% endfor %]
 [%- endmacro -%]
 {#- The reference map of every phase agent, rendered by `_base.md.j2`: the
     way to the on-demand table of `SPHarness/docs/rules.md`, which it never
@@ -230,7 +230,7 @@ waiting only on a question:
     the archive guard's (`SPHarness/install/claude-settings.json`). -#}
 [%- macro led_hooks() -%]
 [%- set command -%]
-[ -d "$CLAUDE_PROJECT_DIR" ] || exit 0; [ -f "$CLAUDE_PROJECT_DIR/SPHarness/scripts/led_phase.py" ] || { echo "SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/led_phase.py is missing — run: git submodule update --init SPHarness; when git says that the directory is not empty, move out what you want to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness" >&2; exit 1; }; if [ -x "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" ]; then exec "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" "$CLAUDE_PROJECT_DIR/SPHarness/scripts/led_phase.py" hook; fi; echo "the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup" >&2; exit 1
+[ -d "$CLAUDE_PROJECT_DIR" ] || exit 0; [ -f "$CLAUDE_PROJECT_DIR/SPHarness/scripts/led_phase.py" ] || { echo "SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/led_phase.py is missing — run: git submodule update --init SPHarness; when git says that the directory is not empty, move out what you want to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness" >&2; exit 1; }; [ -f "$CLAUDE_PROJECT_DIR/SPHarness/sph" ] || { echo "$CLAUDE_PROJECT_DIR/SPHarness/sph is missing: the settings are newer than the files of SPHarness/ — run: git submodule update --init SPHarness" >&2; exit 1; }; exec sh "$CLAUDE_PROJECT_DIR/SPHarness/sph" "$CLAUDE_PROJECT_DIR/SPHarness/scripts/led_phase.py" hook
 [%- endset -%]
 hooks:
   UserPromptSubmit:
@@ -272,7 +272,7 @@ start no reviewer yourself, and you are woken once, at the end:
    has ended — never a shell `&` nor `nohup`:
 
    ```bash
-   python SPHarness/scripts/run_reviewers.py --issue [[ task_issue ]] --round
+   SPHarness/sph SPHarness/scripts/run_reviewers.py --issue [[ task_issue ]] --round
    ```
 
    While it runs, for up to 45 minutes, change nothing in the worktree:
@@ -325,7 +325,7 @@ chooses. You start no reviewer yourself, and you are woken once, at the end:
    you when it has ended — never a shell `&` nor `nohup`:
 
    ```bash
-   python SPHarness/scripts/run_reviewers.py --issue [[ task_issue ]] --run <agent> <its prompt file> [--run <agent> <its prompt file> …]
+   SPHarness/sph SPHarness/scripts/run_reviewers.py --issue [[ task_issue ]] --run <agent> <its prompt file> [--run <agent> <its prompt file> …]
    ```
 
    While it runs, for up to 45 minutes, answer the user, or end your turn
@@ -624,7 +624,7 @@ and write no outcome in the story: the review ledger records it.
 Check a new line with
 
 ```bash
-python SPHarness/scripts/review_ledger.py followups --issue [[ task_issue ]]
+SPHarness/sph SPHarness/scripts/review_ledger.py followups --issue [[ task_issue ]]
 ```
 
 It must be listed in `candidates`, not in `malformed`. The end of the
@@ -656,7 +656,7 @@ applies the default decisions, and the user decides the rest.
 
 **The ledger.** `[[ task_ledger ]]` records
 every finding and decision of this review. Only
-`python SPHarness/scripts/review_ledger.py` writes it; every subcommand takes
+`SPHarness/sph SPHarness/scripts/review_ledger.py` writes it; every subcommand takes
 `--issue [[ task_issue ]]` and prints JSON. A `hint` in an answer is the next
 thing to do. Exit 1 is a refusal (`{"error": …}`): follow its `hint`;
 when it has none, it is an error (**Waiting for the user.**, point 4),
@@ -669,7 +669,7 @@ error, which its `detail` names: show it,
 **The loop.** When you come to the review, run `next-round`:
 
 ```bash
-python SPHarness/scripts/review_ledger.py next-round --issue [[ task_issue ]]
+SPHarness/sph SPHarness/scripts/review_ledger.py next-round --issue [[ task_issue ]]
 ```
 
 Do the action it names. The command that ends an action answers with the
@@ -687,7 +687,7 @@ commit, pushing what is not pushed yet.
 
 #### Action `triage`
 
-Run `python SPHarness/scripts/review_ledger.py triage --issue [[ task_issue ]]`.
+Run `SPHarness/sph SPHarness/scripts/review_ledger.py triage --issue [[ task_issue ]]`.
 It applies the default decisions (`applied`), lists in `settled` the
 fixes that settle a choice, and in `user` the findings that are the
 user's to decide. When `settled` is not empty, the round's message lists
@@ -727,14 +727,14 @@ and "keep it" the second, "follow-up" the third; a `'` in the note is
 written `'\''`:
 
 ```bash
-python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to accepted --note '<the option chosen>'
-python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user
-python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user --followup
+SPHarness/sph SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to accepted --note '<the option chosen>'
+SPHarness/sph SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user
+SPHarness/sph SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user --followup
 ```
 
 Then close the round, which commits the ledger, and do the `next` of its
 answer:
-`python SPHarness/scripts/review_ledger.py close-round --issue [[ task_issue ]]`.
+`SPHarness/sph SPHarness/scripts/review_ledger.py close-round --issue [[ task_issue ]]`.
 
 #### Action `fix-then-review`
 
@@ -758,7 +758,7 @@ out), message `[[ task_ref ]]: fix review round <round>`, then do the action
 turns out to need no change — would be asked for again: open that round with
 `--fixed-no-commit`.[% if not product %] Action `fix-then-finish` (a
 factory task's last fix): fix, commit — no commit, never `--fixed-no-commit`,
-when nothing changes — then `python SPHarness/scripts/review_ledger.py cap --issue [[ task_issue ]] --decision fixed --fixed <F-x,F-y>`,
+when nothing changes — then `SPHarness/sph SPHarness/scripts/review_ledger.py cap --issue [[ task_issue ]] --decision fixed --fixed <F-x,F-y>`,
 which names each finding of `findings`, once it is fixed; without `--fixed` when the list is empty.[% endif %]
 
 
@@ -778,12 +778,12 @@ The loop is over. What it leaves behind — should-fix findings found too
 late to be fixed, findings left unfixed when the user stopped the loop,
 findings the user left for a follow-up, the discoveries of the story —
 is offered as follow-up issues, which this lists:
-`python SPHarness/scripts/review_ledger.py followups --issue [[ task_issue ]]`.
+`SPHarness/sph SPHarness/scripts/review_ledger.py followups --issue [[ task_issue ]]`.
 When it lists `candidates` or `malformed` lines, read
 `SPHarness/docs/implement-cases.md`, "Offering the follow-ups", and
 offer them as it says.
 
-Then run `python SPHarness/scripts/review_ledger.py finish --issue [[ task_issue ]]`:
+Then run `SPHarness/sph SPHarness/scripts/review_ledger.py finish --issue [[ task_issue ]]`:
 it commits the ledger, pushes, and posts the PR comment that sums up
 the review. Then offer the finish (the section below).
 

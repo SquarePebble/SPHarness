@@ -3,11 +3,11 @@
 
 Usage::
 
-    python SPHarness/scripts/update_harness.py start [--tag release-vYYYY.MM.DD.N] [--rollback] [--replace-open N]
-    python <main checkout>/SPHarness/scripts/update_harness.py steps
-    python <main checkout>/SPHarness/scripts/update_harness.py move
-    python <main checkout>/SPHarness/scripts/update_harness.py sync
-    python <main checkout>/SPHarness/scripts/update_harness.py handoff (--notes | --failure-file <path>)
+    SPHarness/sph SPHarness/scripts/update_harness.py start [--tag release-vYYYY.MM.DD.N] [--rollback] [--replace-open N]
+    <main checkout>/SPHarness/sph <main checkout>/SPHarness/scripts/update_harness.py steps
+    <main checkout>/SPHarness/sph <main checkout>/SPHarness/scripts/update_harness.py move
+    <main checkout>/SPHarness/sph <main checkout>/SPHarness/scripts/update_harness.py sync
+    <main checkout>/SPHarness/sph <main checkout>/SPHarness/scripts/update_harness.py handoff (--notes | --failure-file <path>)
 
 Each verb acts on the tree it is run in, wherever the script lies: ``start`` on the main checkout, the four others in
 the worktree of the move's task. The session of that task runs them from the main checkout's harness: ``move`` changes
@@ -32,12 +32,16 @@ between the two leads, though ``start`` calls that move a rollback. So this vers
   Nothing is kept between two calls.
 - *When it fails*, exit 2 and nothing filed, set up or changed, ``{"status": "error", "message"}`` for ``start`` and
   ``{"error", "detail"}`` for the others: the origin or GitHub does not answer, the extraction fails, or that version
-  needs a newer Python than the one that runs, or than the one that the harness's environment was built with. This
-  version never leads in its place.
+  needs a newer Python and the environment for it cannot be built. This version never leads in its place.
+- *What it runs on*: the harness's interpreter of the main checkout, by which a move starts every script, whatever runs
+  this one; without that environment, the one that runs this script. When it is too old for that version, the
+  environment is built again first, for that version, on the harness's own Python (``harness_env.build``), which then serves the
+  version in place as well.
 
 **What each later version keeps**, for the older ones that call it (``test_what_an_older_version_calls_is_there``):
 
-- this script's place, ``scripts/update_harness.py``, and ``scripts/.python-version``;
+- this script's place, ``scripts/update_harness.py``, and the files from which the version in place builds the environment
+  for it: ``scripts/.python-version``, ``scripts/requirements.txt`` and ``scripts/requirements-lint.txt``;
 - ``start`` with ``--tag``, ``--rollback`` and ``--replace-open``, and its statuses, which the older command reads;
 - ``steps``, and the line ``Harness version:`` of the issue;
 - the steps rely, in the older prompt that runs them, only on the title **Waiting for the user.** and its point 4, on
@@ -93,8 +97,10 @@ a version with no ``steps`` started is picked up that way after ``move``.
 **move**, in the task's worktree: reads the tag from the issue, fetches it in ``SPHarness/``, checks it out and stages
 ``SPHarness``. JSON ``from``, ``to``, ``notes`` (the sections of the new ``docs/upgrade-notes.md`` whose title the old
 one lacks, each ``{"title", "text"}``) and ``moved`` (false when it was already there: a rerun changes nothing). It also
-writes the rights that ``kept_rights`` tells of, below, when the project's settings lack them. Exit
-0; 1 the issue holds no such line or the tag is gone; 2 git or ``gh`` failed.
+writes the rights of this script and of ``abandon_task.py`` in the worktree's ``.claude/settings.local.json``, which git
+ignores, when the project's settings lack them: the worktree's own script abandons the move when the version in place has
+none. They serve a script called from the worktree's root alone: no right covers the main checkout's, by its whole path,
+which auto mode judges and another mode asks for. Exit 0; 1 the issue holds no such line or the tag is gone; 2 git or ``gh`` failed.
 
 **sync**, in the task's worktree: when ``SPHarness/`` holds exactly the commit that the origin publishes under the
 issue's tag, with nothing that ``git status`` reports in it, runs ``harness_env.py --setup``, ``sync_project.py`` and
@@ -105,10 +111,7 @@ issue's tag, with nothing that ``git status`` reports in it, runs ``harness_env.
 ``permissions`` of ``.claude/settings.json``) and ``settings`` (its other keys that changed). Exit 0 every step
 passed; 1 a step failed, or ``refused`` (why ``SPHarness/`` is not the published tag untouched; no step run); 2 git
 failed. The summary comes out of this verb, not of one run after it: a rollback to a version without this script
-removes its right. Once ``sync_project.py`` has run, ``kept_rights`` lists the rights of this script, and of
-``abandon_task.py``, which the hand-off calls, that the version moved to took out: they are written in
-the worktree's ``.claude/settings.local.json``, which git ignores, so that the
-session runs this script again, a new ``sync`` or the hand-off, with no question that only a terminal answers.
+removes its right.
 
 **handoff**, in the task's worktree: files an issue of the project for the work the move cannot do, labelled
 ``kind:feature`` and ``target:factory``, titled as the move's with ``and adapt`` at the end, a sub-issue of the move's
@@ -134,6 +137,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple, NoReturn
@@ -479,9 +483,16 @@ def _leader(argv: list[str]) -> tuple[Path, str] | None:
     return (inside, tags[tag]) if installed is not None and _older(inside, installed, tags[tag]) else None
 
 
+def _python(main: Path) -> list[str]:
+    """What starts each script of a move: the harness's interpreter of the main checkout, whichever version the script is
+    of, for that one may have no environment beside it; isolated from the project."""
+    return [harness_env.running(main), *harness_env.OPTIONS]
+
+
 def _pass_on(inside: Path, commit: str, argv: list[str]) -> int:
     """Run the call with the script of ``commit``, extracted from the harness ``inside`` for this call alone; its exit
-    code. Stops, nothing run, when that version cannot be extracted or needs a newer Python."""
+    code. Builds the environment again first when that version needs a newer Python. Stops, nothing run, when that version
+    cannot be extracted or its environment cannot be built."""
     with tempfile.TemporaryDirectory(prefix="sph-move-") as directory:
         archive, harness = Path(directory) / "harness.tar", Path(directory) / NAME
         try:
@@ -489,15 +500,15 @@ def _pass_on(inside: Path, commit: str, argv: list[str]) -> int:
             answer(inside, "archive", "--format=tar", f"--output={archive}", commit, what=what)
             with tarfile.open(archive) as files:
                 files.extractall(harness, filter="data")
-            wanted = harness / "scripts" / ".python-version"
-            # The environment's too: it runs the steps when this interpreter has no jinja2.
-            refusal = harness_env.too_old(wanted) or harness_env.built_too_old(inside.parent, wanted)
+            too_old = harness_env.running_too_old(inside.parent, harness / "scripts" / ".python-version")
         except (OSError, tarfile.TarError, ValueError) as exc:
             raise Failed(_failure_of(argv[0], "the version to move to could not be prepared", str(exc)), 2) from exc
-        if refusal is not None:
-            raise Failed(_failure_of(argv[0], "the version to move to cannot run", refusal), 2)
+        problem = harness_env.build(inside.parent, harness=harness) if too_old else None
+        if problem is not None:
+            why = f"its environment could not be built: {problem}. Then run the move again"
+            raise Failed(_failure_of(argv[0], "the version to move to cannot run", why), 2)
         script = harness / "scripts" / Path(__file__).name
-        return subprocess.run([sys.executable, str(script), *argv], check=False).returncode
+        return subprocess.run([*_python(inside.parent), str(script), *argv], check=False).returncode
 
 
 def _failure_of(verb: str, error: str, detail: str) -> dict[str, Any]:
@@ -540,7 +551,9 @@ def _short_name(tag: str) -> str:
 
 def _setup_again(issue: int, tag: str) -> str:
     return shlex.join(
-        ["python", "SPHarness/scripts/setup_task.py", str(issue), "--short-name", _short_name(tag), "--next-cmd", PHASE]
+        harness_env.launched(
+            "SPHarness/scripts/setup_task.py", str(issue), "--short-name", _short_name(tag), "--next-cmd", PHASE
+        )
     )
 
 
@@ -550,8 +563,7 @@ def _answers(main: Path, move: dict[str, Any], names: Any, args: argparse.Namesp
     worktree = worktree_of_branch(names.branch(number), main)
     if worktree is not None and worktree.is_dir():
         pick = shlex.join(
-            [
-                "python",
+            harness_env.launched(
                 "SPHarness/scripts/next_step.py",
                 "--next-cmd",
                 PHASE,
@@ -562,11 +574,11 @@ def _answers(main: Path, move: dict[str, Any], names: Any, args: argparse.Namesp
                 "--title",
                 str(move["title"]),
                 "--launch",
-            ]
+            )
         )
     else:
         pick = _setup_again(number, tag_of(move["body"]) or "")
-    again = ["python", "SPHarness/scripts/update_harness.py", "start"]
+    again = harness_env.launched("SPHarness/scripts/update_harness.py", "start")
     again += [*(["--tag", args.tag] if args.tag else []), *(["--rollback"] if args.rollback else [])]
     again += ["--replace-open", str(number)]
     return [
@@ -601,7 +613,7 @@ def _replace(main: Path, number: int, names: Any) -> None:
         _stop("error", f"#{number}: {exc}", 2)
     worktree = worktree_of_branch(branch, main)
     if worktree is not None and worktree.is_dir():
-        remove = [sys.executable, *_removal(main, worktree, closed_pr)]
+        remove = [*_python(main), *_removal(main, worktree, closed_pr)]
         ran = subprocess.run(remove, cwd=str(main), capture_output=True, text=True, check=False)
         try:
             done = json.loads(ran.stdout)
@@ -622,7 +634,7 @@ def _setup(main: Path, title: str, body: str, tag: str) -> dict[str, Any]:
     with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8", delete=False) as handle:
         handle.write(body)
     try:
-        command = [sys.executable, str(_in_place(main, "setup_task.py")), "--new", "--title", title]
+        command = [*_python(main), str(_in_place(main, "setup_task.py")), "--new", "--title", title]
         command += ["--body-file", handle.name, "--labels", ",".join(LABELS)]
         command += ["--short-name", _short_name(tag), "--next-cmd", PHASE]
         ran = subprocess.run(command, cwd=str(main), capture_output=True, text=True, check=False)
@@ -816,13 +828,12 @@ def _refusal(task: Task, target: str) -> str | None:
     return None
 
 
-def _steps(tree: Path) -> list[tuple[str, list[str]]]:
-    scripts = tree / NAME / "scripts"
-    return [
-        ("harness_env.py --setup", [sys.executable, str(scripts / "harness_env.py"), "--setup"]),
-        ("sync_project.py", [sys.executable, str(scripts / "sync_project.py")]),
-        ("check_project.py", [sys.executable, str(scripts / "check_project.py")]),
-    ]
+def _steps(task: Task) -> Iterator[tuple[str, list[str]]]:
+    """The steps of ``sync``, by their names: the scripts of the version moved to. Each command is made when its turn
+    comes: the first step builds the environment that the others run on."""
+    for step in (("harness_env.py", "--setup"), ("sync_project.py",), ("check_project.py",)):
+        script, *options = step
+        yield " ".join(step), [*_python(task.main), str(task.inside / "scripts" / script), *options]
 
 
 def own_rights() -> list[str]:
@@ -833,16 +844,15 @@ def own_rights() -> list[str]:
     return [rule for rule in original["permissions"]["allow"] if any(script in rule for script in called)]
 
 
-def _keep_own_rights(tree: Path) -> list[str]:
+def _keep_own_rights(tree: Path) -> None:
     """Write in the worktree's ``.claude/settings.local.json``, which git ignores, the rights of :func:`own_rights` that
-    its ``.claude/settings.json`` lacks: the version left had none for ``abandon_task.py``, or the one moved to took them
-    out, a rollback below this command. The session then runs these scripts, to abandon the move, for a new ``sync`` or
-    the hand-off, with no question that only a terminal answers. Returns the rights written; the worktree goes with them
-    at the finish."""
+    its ``.claude/settings.json`` lacks: the version left had none for ``abandon_task.py``. They serve the worktree's own
+    scripts alone, called from its root: those of the main checkout, which the steps of a move call by their whole path,
+    have no right. The worktree goes with them at the finish."""
     _, allow = _allow(_settings(_read(tree / SETTINGS)))
     lacking = [rule for rule in own_rights() if rule not in allow]
     if not lacking:
-        return []
+        return
     path = tree / LOCAL_SETTINGS
     local = _settings(_read(path))
     there, kept = _allow(local)
@@ -850,7 +860,6 @@ def _keep_own_rights(tree: Path) -> list[str]:
     if added:
         local["permissions"] = {**there, "allow": [*kept, *added]}
         atomic_write(path, json.dumps(local, indent=2) + "\n", mode=private_mode(path))
-    return lacking
 
 
 def _allow(settings: dict[str, Any]) -> tuple[dict[str, Any], list[Any]]:
@@ -959,16 +968,13 @@ def sync(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     if refused is not None:
         return {"refused": refused, "steps": [], "ok": False}, 1
     steps: list[dict[str, Any]] = []
-    kept: list[str] = []
-    for name, command in _steps(task.tree):
+    for name, command in _steps(task):
         ran = subprocess.run(
             command, cwd=str(task.tree), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False
         )
         steps.append({"name": name, "exit": ran.returncode, "output": ran.stdout})
-        if name == "sync_project.py":
-            kept = _keep_own_rights(task.tree)
         if ran.returncode != 0:
-            return {"steps": steps, "ok": False, "kept_rights": kept}, 1
+            return {"steps": steps, "ok": False}, 1
     source = _base_commit(task)
     staged = harness_submodule.recorded(task.tree) or target
     notes = new_notes(task.inside, source, staged)
@@ -985,7 +991,6 @@ def sync(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         "files": files,
         "rights": rights,
         "settings": settings,
-        "kept_rights": kept,
     }, 0
 
 
@@ -1084,7 +1089,7 @@ def handoff(args: argparse.Namespace) -> dict[str, Any]:
         if closed.returncode != 0:
             _error("gh failed", f"#{task.issue} could not be closed: {last_line(closed)}", issue=new)
     # By its whole path: in the worktree, where the agent runs it, another one would be the version moved to's.
-    finish = ["python", *_removal(task.main, task.tree, closed_pr)]
+    finish = harness_env.launched(*_removal(task.main, task.tree, closed_pr))
     return {"issue": new, "url": filed.get("url", ""), "finish": shlex.join(finish)}
 
 
@@ -1142,4 +1147,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

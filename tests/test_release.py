@@ -23,7 +23,14 @@ from SPHarness.tests._sample import (
     Sample,
     make_submodule,
 )
-from SPHarness.tests.conftest import harness_missing, shared_sample, write_brick, write_harness_python, write_settings
+from SPHarness.tests.conftest import (
+    harness_missing,
+    not_isolated,
+    shared_sample,
+    write_brick,
+    write_harness_python,
+    write_settings,
+)
 
 _SHA = "a" * 40
 # The first line of a sample brick: it records its directory and its arguments in ``<log>``.
@@ -142,7 +149,11 @@ def _run(
     def run_render(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if cmd[0] != harness_env.python(tmp_path):
             return real_run(cmd, **kwargs)
-        assert cmd[1:] == [str(tmp_path / "SPHarness/scripts/render_agents.py"), "--work-dir", str(tmp_path)]
+        assert not_isolated(cmd)[1:] == [
+            str(tmp_path / "SPHarness/scripts/render_agents.py"),
+            "--work-dir",
+            str(tmp_path),
+        ]
         repo.calls.append(("render",))
         return subprocess.CompletedProcess(cmd, render[0], "", render[1])
 
@@ -176,7 +187,7 @@ def test_a_failed_render_warns_and_the_release_goes_on(
     assert _run(monkeypatch, tmp_path, FakeRepo(), ["--dry-run"], render=render) == 0
     captured = capsys.readouterr()
     assert captured.err == (
-        "warning: agent render failed (error: broken template); run python SPHarness/scripts/render_agents.py\n"
+        "warning: agent render failed (error: broken template); run SPHarness/sph SPHarness/scripts/render_agents.py\n"
     )
     assert json.loads(captured.out)["dry_run"] is True
 
@@ -340,7 +351,7 @@ def test_without_the_harness_environment_the_render_warns(
     monkeypatch.setattr(release, "get_main_worktree", lambda: tmp_path)
     release.render_agents_after_pull()
     assert capsys.readouterr().err == (
-        f"warning: agent render failed ({harness_missing(tmp_path)}); run python SPHarness/scripts/render_agents.py\n"
+        f"warning: agent render failed ({harness_missing(tmp_path)}); run SPHarness/sph SPHarness/scripts/render_agents.py\n"
     )
 
 

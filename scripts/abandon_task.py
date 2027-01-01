@@ -3,7 +3,7 @@
 
 Usage::
 
-    python SPHarness/scripts/abandon_task.py [--work-dir PATH | --issue N]
+    SPHarness/sph SPHarness/scripts/abandon_task.py [--work-dir PATH | --issue N]
         [--keep-issue | --close-issue] [--agreed | --yes SEEN]
 
 It merges nothing, whatever it is given: ``finish_task.py`` merges, and lends it the steps of the clean-up. The task is
@@ -59,6 +59,7 @@ from typing import Any
 
 import cleanup_worktree  # type: ignore[import-not-found]
 import finish_task  # type: ignore[import-not-found]
+import harness_env  # type: ignore[import-not-found]
 import harness_submodule  # type: ignore[import-not-found]
 import pr_ready  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
@@ -361,7 +362,7 @@ def read(task: Task) -> State:
 
 def _command(task: Task, args: argparse.Namespace, seen: str, *issue: str) -> str:
     which = ["--issue", str(task.issue)] if args.issue is not None else ["--work-dir", str(task.work_dir)]
-    return shlex.join(["python", args.script, *which, *issue, "--yes", seen])
+    return shlex.join(harness_env.launched(args.script, *which, *issue, "--yes", seen))
 
 
 def _every(commits: dict[str, str]) -> str:
@@ -597,4 +598,5 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

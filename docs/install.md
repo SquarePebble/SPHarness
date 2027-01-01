@@ -7,7 +7,8 @@ project, on its main checkout and on the branch where its work starts:
 git submodule add -b release https://github.com/SquarePebble/SPHarness.git SPHarness && python3 SPHarness/scripts/adopt.py
 ```
 
-It asks before it changes anything, then starts a session of Claude Code that leads you
+It downloads the harness's own Python into the project, in `.sph/python`, which git ignores, and asks before
+it changes anything else. Then it starts a session of Claude Code that leads you
 through the rest, from your phone too. What it does, asks and leaves: "The line that starts
 an adoption", below.
 
@@ -22,10 +23,10 @@ Claude Code and GitHub read some of its files in their own
 places, `.claude/` and `.github/`; the project writes the rest. Two
 commands do the link:
 
-- `python SPHarness/scripts/sync_project.py` puts in the project what the
+- `SPHarness/sph SPHarness/scripts/sync_project.py` puts in the project what the
   harness needs there, and nothing else, the label `scale:epic` on GitHub
   included;
-- `python SPHarness/scripts/check_project.py` says what the project lacks,
+- `SPHarness/sph SPHarness/scripts/check_project.py` says what the project lacks,
   with what to do for each thing. It changes nothing.
 
 A third one, `python3 SPHarness/scripts/adopt.py`, the second half of the line above, starts
@@ -48,21 +49,28 @@ The line adds the harness as a submodule, at the last published version, then ru
 `SPHarness/scripts/adopt.py`, which does the four steps of "Install", below, but for what only
 the project can write.
 
-**It checks first**, and changes nothing when it refuses. It needs the Python of
-`SPHarness/scripts/.python-version` or a newer one, `gh` logged in with a repository of the
+**It gets its Python first.** The harness runs on a Python of its own, whatever the machine has: the
+script downloads it into `.sph/python`, in the project, says so, and asks nothing
+([quality-gate.md](quality-gate.md), "The harness's environment"). Any `python3` from 3.9 on starts the line,
+the one of macOS included. Typed in a worktree or in a subdirectory, the line is refused before the
+download. The setup of the harness never asks for a password: when `pip` is set to a private index that wants
+one, save it where `pip` finds it before you type the line.
+
+**Then it checks**, and changes nothing else when it refuses. It needs `gh` logged in with a repository of the
 project on GitHub, a last commit that does not hold the harness, a clean tree, and no commit of your branch that
 GitHub lacks: commit or stash your own changes, and push, before you type the line. Each cause is one `error:` line, with what to correct and
 the command to go on.
 
-**Then it asks one question**, in the terminal: whether to give Claude Code the rights that the
+**It asks one question**, in the terminal: whether to give Claude Code the rights that the
 harness needs in this repository. It shows them, the broad ones with what they can do, and
 says what a yes starts. What they are: "2. What the harness gives", below. Any answer but `y`
-or `yes` is a no, and changes nothing. No option answers for you, and with no terminal it refuses.
+or `yes` is a no, and changes nothing: of the harness, only the line's submodule and `.sph/python` are there,
+which the commands that it prints remove. No option answers for you, and with no terminal it refuses.
 Stay until its last line: one command may remain to paste.
 
 **On a yes, it leaves**:
 
-- the environment of the harness, `.sph/venv`, which git ignores;
+- the environment of the harness, `.sph/venv`, and its Python, `.sph/python`, which git ignores;
 - the branch `sph-adoption`, cut from the commit that you were on;
 - one commit on it, `Add the harness`, which is not pushed: the submodule, the files that
   `sync_project.py` gives, and a **skeleton** of each file that the project must write and
@@ -125,7 +133,7 @@ git add -A
 git stash push -m "the adoption given up"
 git switch <the branch where you were>
 git branch -D sph-adoption
-rm -rf SPHarness .git/modules/SPHarness .sph/venv
+rm -rf SPHarness .git/modules/SPHarness .sph/venv .sph/python
 git config --remove-section submodule.SPHarness
 ```
 
@@ -169,12 +177,12 @@ brought for the harness is taken out by hand, in step 4.
 **3. Take back what later versions brought**, on a branch, before the adoption itself: the command
 that knows what a version brought goes with it. The harness goes back to the version of its adoption,
 and its own command removes what that version did not have. When it is still at that version, nothing
-is committed:
+is committed. Its command starts on the harness's own Python, for that version may have no launcher:
 
 ```bash
 git switch -c remove-the-harness
 git -C SPHarness checkout --quiet $(git rev-parse <last>:SPHarness)
-python SPHarness/scripts/sync_project.py --files-only
+.sph/venv/bin/python SPHarness/scripts/sync_project.py --files-only
 git add --all
 git diff --cached --quiet || git commit -m 'Take the harness back to the version of its adoption'
 ```
@@ -234,11 +242,12 @@ plain files. Run everything from the root of the repository, on the main checkou
 python3 SPHarness/scripts/harness_env.py --setup
 ```
 
-It builds `.sph/venv`, the harness's own Python environment
-([quality-gate.md](quality-gate.md), "The harness's environment"). It
-says so when the Python that runs it is too old: start it again with a
-newer one. The next commands need that Python too: when `python` is
-another one, write `.sph/venv/bin/python` in its place.
+It downloads the harness's own Python into `.sph/python`, without a question, and builds on it
+`.sph/venv`, the harness's environment
+([quality-gate.md](quality-gate.md), "The harness's environment"). Any
+`python3` from 3.9 on starts it. It is the one step that needs a `python3` on the machine: the
+next commands start with the launcher, `SPHarness/sph`, which runs them on
+that environment.
 
 ### 2. What the harness gives
 
@@ -259,7 +268,7 @@ end without a prompt:
   `git branch` can lose work that is not pushed.
 
 ```bash
-python SPHarness/scripts/sync_project.py
+SPHarness/sph SPHarness/scripts/sync_project.py
 git diff .claude/settings.json
 ```
 
@@ -282,7 +291,7 @@ rename the project's.
 ### 3. What the project writes
 
 ```bash
-python SPHarness/scripts/check_project.py
+SPHarness/sph SPHarness/scripts/check_project.py
 ```
 
 Do what each `missing:` line says and run it again, until it ends on
@@ -325,7 +334,7 @@ labels are skipped when `gh` cannot answer.
 ### 4. The agents
 
 ```bash
-python SPHarness/scripts/render_agents.py
+SPHarness/sph SPHarness/scripts/render_agents.py
 ```
 
 `check_project.py` tries this render and keeps nothing of it. The agents
@@ -426,8 +435,8 @@ submodule", below):
 
 ```bash
 python3 SPHarness/scripts/harness_env.py --setup
-python SPHarness/scripts/sync_project.py
-python SPHarness/scripts/check_project.py
+SPHarness/sph SPHarness/scripts/sync_project.py
+SPHarness/sph SPHarness/scripts/check_project.py
 ```
 
 Read the diff of `.claude/settings.json` again: a version can bring new
@@ -497,7 +506,10 @@ one. It may first ask, on a card:
 Then it sets a task of the project up, and that task's session,
 `sph-update-harness`, does the move in its worktree: the steps below,
 the three commands of "Update", the pre-commit run, a commit
-and a pull request. It writes no code of the project. It asks:
+and a pull request. It writes no code of the project. Its commands name the main
+checkout's script by its whole path, and no right allows such a command: auto
+mode judges each one, and in another mode Claude Code asks before each. The
+session itself asks:
 
 - **the new version's [upgrade notes](upgrade-notes.md) ask the project
   something**: file an issue of the project for that work and abandon the move, go
@@ -516,7 +528,8 @@ that session "abandon the move" to abandon it: it says what is lost, asks once,
 and merges nothing.
 
 The newer of the two versions, the one in place and the one asked for, leads the
-move. Why, and what happens when it cannot run: the docstring of
+move. When the version moved to needs a newer Python, the move downloads it and builds the environment again,
+by itself, before anything else. Why, and what happens when it cannot run: the docstring of
 `SPHarness/scripts/update_harness.py`.
 
 **By hand**, in a task of the project, the way without the command:
@@ -592,7 +605,7 @@ Each other checkout meets the same leftovers when it takes the move in:
 
   ```bash
   rm -rf SPHarness && git submodule update --init SPHarness
-  python SPHarness/scripts/render_agents.py
+  SPHarness/sph SPHarness/scripts/render_agents.py
   ```
 
   Until then each hook of Claude Code says it. For the worktree of a task,
@@ -628,9 +641,10 @@ could change the original of the permissions, run the command, and widen its own
 no question asked. `adopt.py` runs that same command. It also asks its own question, in the
 terminal, which an agent cannot answer.
 
-`/sph-update-harness` runs the first two with no question, through the verb `sync`
-of `update_harness.py`, and only on the files that the harness's
-maintainer published: `sync` refuses, and runs nothing, unless
+`/sph-update-harness` runs the first two through the verb `sync` of
+`update_harness.py`, which auto mode judges and another mode asks for ("Move to
+another version", above), and only on the files that the harness's maintainer
+published: `sync` refuses, and runs nothing, unless
 `SPHarness/` holds exactly the commit that the harness's origin publishes
 under the move's tag, with nothing that `git status` reports in it (an
 edited or added file, a commit made there; Python's caches, which the

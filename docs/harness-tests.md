@@ -28,8 +28,9 @@ command that builds it.
 
 - **Their runs** — `verify.py` makes every run of them, from
   the root of the tree or of a copy ("The two runs" below), on the tree's
-  harness interpreter, with the environment variables it received:
-  `<python> -m pytest <paths>
+  harness interpreter, with the environment variables it received but for the project's
+  `PYTHONPATH` and `PYTHONHOME`, which the workers and the scripts that the tests start would read:
+  `<python> -E -s -m pytest <paths>
   -c SPHarness/pytest.ini --rootdir=. --confcutdir=SPHarness/tests
   -n auto`. One worker per core, half of them on macOS (below): one that has no
   test left takes some from
@@ -132,13 +133,18 @@ command that builds it.
   script it starts opens, and what the build of a shared state that it takes
   opened, in the harness and in its copies. It does not see:
   - a shell or `git` that reads a file;
-  - a Python started without the test's `PYTHONPATH`, or without its site
-    (`-I`, `-S`, `-E`);
+  - a Python started without its site (`-S`), or without the test's `PYTHONPATH` (`-I`, `-E`) on
+    another interpreter than the stand-in below;
   - a test that only lists a directory, or checks that a file exists: such a
     module is listed by hand, as `test_models.py` is;
   - a test that copies a part of the harness out of a `SPHarness/` directory
     and reads the copy: its module is listed by hand too;
   - what module code reads, or a fixture wider than a function.
+
+  A script of the harness starts another one with `-E -s`, which ignore the `PYTHONPATH` of the test. So the stand-in
+  for the harness's interpreter that a test gives a tree (`write_harness_python` of the conftest) ends on
+  an environment made once for the run (`harness_python`), where each process records what it reads, those
+  options or not. A stand-in of your own ends on it too.
 
   A script loaded by a name built at run time, by `python -m`, or by another
   script through a whole command line in one string, is not
@@ -426,7 +432,7 @@ wait for the system to start their programs; the variable
 
 ## The harness's own checks
 
-`python SPHarness/scripts/verify.py --harness-checks` is all that checks the
+`SPHarness/sph SPHarness/scripts/verify.py --harness-checks` is all that checks the
 harness's own code, in its repository as in a project:
 
 1. ruff (lint), ruff (format, which changes nothing) and mypy, on
@@ -445,7 +451,7 @@ passed, 1 when something failed, 2 when it could not run.
 When the harness is a submodule, the project checks are its only tests here:
 the last line, after the verdict, says that the harness's own tests were not
 run, and gives the command that runs them there,
-`python SPHarness/scripts/verify.py --quick SPHarness/tests`.
+`SPHarness/sph SPHarness/scripts/verify.py --quick SPHarness/tests`.
 
 In the repository where the harness is developed, its release workflow runs
 it on the tree to publish, alone, before each publication: `SPHarness/` of the
@@ -461,14 +467,14 @@ project's traces in the pipeline's files, the terms of the setting
 `project_terms` and the prefix of the task names
 ([settings.md](settings.md)), a task's number `<prefix>-<digits>`
 included. Any trace fails: nothing tolerates one. The pipeline's files
-are five parts, found on disk, untracked files included:
+are six parts, found on disk, untracked files included:
 `SPHarness/**/*.py`, `SPHarness/**/*.j2`, `SPHarness/**/*.sh`,
-`SPHarness/**/*.md` and `SPHarness/install/**`, every file of it: the
+`SPHarness/**/*.md`, `SPHarness/sph`, the launcher, and `SPHarness/install/**`, every file of it: the
 originals of what the harness writes in a project. Below a part's
 directory, a name that starts with `.` is skipped. The
 project's pages, `docs/project/`, are outside them.
 
-`python SPHarness/scripts/project_traces.py` (`--json` for one object)
+`SPHarness/sph SPHarness/scripts/project_traces.py` (`--json` for one object)
 exits 0 when no file holds a trace, 1 when one does, each such file
 printed with its count and its lines. Exit 2 is a stop,
 `{"error", "detail"}`: settings or a `--root` that cannot be used, a

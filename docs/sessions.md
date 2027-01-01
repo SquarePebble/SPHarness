@@ -184,22 +184,28 @@ question leaves it to resume (`next_step.py --launch --resume <id>`). And it
 refuses to start on a record that cannot be used, which may name phases at work.
 
 **An agent closes a session with a script,** which checks that it is one of
-the task's, and which the project's settings allow without a prompt:
+the task's. Typed from the root of a tree, as the session that leads an epic
+does, the project's settings allow it without a prompt:
 
 ```bash
-python <main checkout>/SPHarness/scripts/close_session.py --issue <N> <id>
+SPHarness/sph SPHarness/scripts/close_session.py --issue <N> <id>
 ```
 
 It closes the session `<id>` when the task's record holds it, or when it is
 listed in the task's worktree or below it, there or gone, and refuses any
-other: nothing else is closed by a wrong id. It works from any directory, on the
-harness's own Python when the `python` found there is too old, and
-closes the session that it runs in too. It is the `close_session` of a finish and of an abandon,
-but when the main checkout, which could not be updated, does not have the script
-yet, or when the settings no longer give the task's worktree: then `claude rm <id>`,
-which asks. That command runs in the home directory: on a machine with no `python`
-at all there, it does not start, and the session stays listed until a later
-setup, hand-off or finish sweeps it. Nothing is lost.
+other: nothing else is closed by a wrong id. It closes the session that it runs
+in too, and works from any directory.
+
+It is the `close_session` of a finish and of an abandon, where the launcher and
+the script are the main checkout's, by their whole paths: the worktree is gone,
+and the session's shell with it. It needs no `python` there, but no right allows a
+command that names a script by its whole path ([harness-files.md](harness-files.md),
+"A command of the harness"): auto mode judges it, and another mode asks. When the main
+checkout, which could not be updated, lacks the script or the launcher, or when the
+settings no longer give the task's worktree, it is `claude rm <id>` in its place.
+A command that is refused loses nothing: the session stays listed until a later
+setup, hand-off or finish sweeps it.
+
 `claude rm <id>`, which the messages give, is for the user to type: it closes any session,
 and takes an option that drops unpushed work, so no rule allows it to an agent.
 
@@ -209,7 +215,7 @@ finish that ends `done`, the pipeline removes the background sessions
 it started whose worktree is gone, and says which ones. On demand:
 
 ```bash
-python SPHarness/scripts/sweep_sessions.py
+SPHarness/sph SPHarness/scripts/sweep_sessions.py
 ```
 
 A session is a ghost when, in `claude agents --json --all` (stopped
@@ -303,6 +309,10 @@ with no command. A record that cannot be used does not tell: the notice stays. L
   that git finds not empty, an error that blocks nothing: the hooks' command
   is in the project's `.claude/settings.json`, so it is there when the
   harness is not.
+- Without the launcher by which the hooks start, `SPHarness/sph`, the guard does
+  not run: the settings are newer than the files of `SPHarness/`, after a `git pull` that
+  did not update the submodule. Each hook says so, with the command that brings the
+  files, `git submodule update --init SPHarness`, an error that blocks nothing.
 - A session archived while idle runs no hook: it stays listed, idle,
   until it works again, its task is finished, or its worktree is gone.
   While its process runs, a new launch of its phase answers "already

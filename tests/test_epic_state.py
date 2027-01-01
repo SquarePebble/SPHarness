@@ -503,13 +503,13 @@ def test_each_phase_says_what_resuming_it_needs(
     assert (found["session", "open-full"]["set_aside"], found["session", "open-full"]["resume"]) == (True, None)
     assert found["session", "old-plan"]["resume"] is None and found["session", "old-plan"]["status"] == "stopped"
     assert found["session", "new-plan"]["resume"] == (
-        f"python SPHarness/scripts/next_step.py --next-cmd create-plan --work-dir {work} --issue 10 "
+        f"SPHarness/sph SPHarness/scripts/next_step.py --next-cmd create-plan --work-dir {work} --issue 10 "
         "--launch --led --resume neww0000"
     )
     assert found["session", "aside-plan"]["set_aside"] is True
     assert found["session", "aside-plan"]["resume"].endswith(" --launch --led --resume asid0000")
     assert found["process", "run-ended"]["resume"] == (
-        f"python SPHarness/scripts/run_phase.py --work-dir {work} --issue 10 --resume run-ended"
+        f"SPHarness/sph SPHarness/scripts/run_phase.py --work-dir {work} --issue 10 --resume run-ended"
     )
     assert found["process", "run-aside"]["set_aside"] is True and found["process", "run-aside"]["resume"]
     # No conversation kept: nothing to resume.

@@ -3,7 +3,7 @@
 
 Usage::
 
-    python SPHarness/scripts/tests_place.py [--tree] -- <arguments of pytest>
+    SPHarness/sph SPHarness/scripts/tests_place.py [--tree] -- <arguments of pytest>
 
 runs pytest from the root of its tree, where the tests run, and gives its exit
 code. ``verify.py`` starts it for the harness's tests; a project's
@@ -129,8 +129,10 @@ def place(main: Path | None, tree: Path = TREE, asked: str | None = None) -> str
 
 def environment() -> dict[str, str]:
     """The environment of a pytest run on this machine: this process's, with half the cores as the workers of ``-n auto``
-    on macOS, which starts programs too slowly to feed more, unless someone chose their number."""
-    env = dict(os.environ)
+    on macOS, which starts programs too slowly to feed more, unless someone chose their number. The project's
+    ``PYTHONPATH`` and ``PYTHONHOME`` stay out: pytest starts its workers, and the tests their scripts, without the
+    options that ignore them."""
+    env = {name: value for name, value in os.environ.items() if name not in ("PYTHONPATH", "PYTHONHOME")}
     if sys.platform == "darwin":
         env.setdefault(WORKERS, str(max(1, (os.cpu_count() or 1) // 2)))
     return env
@@ -181,7 +183,7 @@ def _delete(directory: Path) -> None:
 
 
 def _on_the_machine(arguments: list[str]) -> int:
-    cmd = [harness_env.python(TREE), "-m", "pytest", *arguments]
+    cmd = harness_env.command(TREE, "-m", "pytest", *arguments)
     env = environment()
 
     def run(option: str) -> int:
@@ -382,4 +384,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

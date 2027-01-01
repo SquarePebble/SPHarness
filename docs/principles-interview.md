@@ -169,7 +169,7 @@ on the user's yes, with the title in single quotes and the body in a temporary
 file:
 
 ```bash
-python SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "kind:<kind>,target:<target>"
+SPHarness/sph SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "kind:<kind>,target:<target>"
 ```
 
 **For a plan, also:**

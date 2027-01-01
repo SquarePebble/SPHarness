@@ -103,6 +103,7 @@ import traceback
 from collections.abc import Callable
 from typing import Any, NoReturn
 
+import harness_env  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
@@ -247,4 +248,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     raise SystemExit(main())

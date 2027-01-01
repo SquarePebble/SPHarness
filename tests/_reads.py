@@ -6,7 +6,8 @@ one that read a file which the list does not give it. This module only records:
 - :func:`install` makes this process record. The file :data:`VARIABLE` names receives one line per read, the path from
   the root of the harness's tree, ``SPHarness/docs/rules.md``; with no such variable, nothing is recorded.
 - :func:`for_children` puts a copy of this module in a directory, as ``sitecustomize.py``: every Python started with
-  that directory first on ``PYTHONPATH`` records too.
+  that directory first on ``PYTHONPATH`` records too, and every one of an environment whose packages are there, which
+  ``-E`` and ``-s`` do not stop.
 - :func:`kept` and :func:`give` are for a state that tests share: what its build reads is kept beside it, then given to
   each test that takes it, so that the verdict does not depend on the test that built it.
 

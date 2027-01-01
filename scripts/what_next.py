@@ -3,7 +3,7 @@
 
 Usage::
 
-    python SPHarness/scripts/what_next.py [--text]
+    SPHarness/sph SPHarness/scripts/what_next.py [--text]
 
 It lists every open issue worth starting, in two sections:
 
@@ -46,6 +46,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+import harness_env  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
@@ -284,4 +285,5 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

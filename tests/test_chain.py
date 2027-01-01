@@ -53,7 +53,7 @@ from SPHarness.tests._sample import (
     refs_of,
     write_files,
 )
-from SPHarness.tests.conftest import FakeClaude, write_harness_python
+from SPHarness.tests.conftest import NO_CACHE, FakeClaude, write_harness_python, write_step
 from SPHarness.tests.test_run_reviewers import answers, reports
 
 # Every test sets the whole harness up in a project, then runs a task there: scripts that have tests of their own.
@@ -133,6 +133,11 @@ class Chain:
             *("CI", "GITHUB_ACTIONS", "GITHUB_BASE_REF"),
         ):
             self.env.pop(name, None)
+        # The machine has no python: one that is started says it, and fails.
+        self._started = directory / "python.log"
+        for name in ("python", "python3"):
+            trap = f'#!/bin/sh\nprintf "%s\\n" "{name} $*" >> "{self._started}"\nexit 1\n'
+            write_step(directory, f"bin/{name}", trap)
 
     @property
     def github(self) -> FakeGitHub:
@@ -144,13 +149,20 @@ class Chain:
         self.log.unlink(missing_ok=True)
         return lines
 
-    def script(self, tree: Path, name: str, *args: str, stdin: str = "", code: int = 0) -> str:
-        """The stdout of ``<tree>/SPHarness/scripts/<name> <args>``, run from ``tree``; it must exit ``code``."""
-        command = [sys.executable, f"SPHarness/scripts/{name}", *args]
+    def run(
+        self, command: list[str], tree: Path, *, stdin: str = "", code: int = 0
+    ) -> subprocess.CompletedProcess[str]:
+        """``command``, run from ``tree``; it must exit ``code``, and start no ``python`` of the machine."""
         result = self.program.run(command, cwd=tree, env=self.env, input=stdin)
-        assert result.returncode == code, f"{name} {args}:\n{result.stdout}\n{result.stderr}"
+        assert result.returncode == code, f"{command}:\n{result.stdout}\n{result.stderr}"
         assert "Traceback" not in result.stderr, result.stderr
-        return result.stdout
+        assert not self._started.exists(), f"{command}:\n{self._started.read_text(encoding='utf-8')}"
+        return result
+
+    def script(self, tree: Path, name: str, *args: str, stdin: str = "", code: int = 0) -> str:
+        """The stdout of ``<tree>/SPHarness/scripts/<name> <args>``, run from ``tree`` by its launcher."""
+        command = ["SPHarness/sph", f"SPHarness/scripts/{name}", *args]
+        return self.run(command, tree, stdin=stdin, code=code).stdout
 
     def stage(self, tree: Path, agent: str) -> set[str]:
         """The staged paths of ``tree`` once the one ``git add`` line of its rendered ``agent`` has run."""
@@ -192,7 +204,8 @@ def _bare_chain(root: Path, fakes: Path, monkeypatch: pytest.MonkeyPatch) -> Cha
     harness = sample.main / "SPHarness"
     for directory in (HARNESS_SCRIPTS, HARNESS_DOCS, HARNESS_INSTALL):
         shutil.copytree(directory, harness / directory.name, ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy(HARNESS_DIR / ".gitignore", harness)
+    for name in (".gitignore", "sph"):
+        shutil.copy(HARNESS_DIR / name, harness)  # with its mode
     # Two other modules: a selection of half of them would be all of them.
     tests = {"test_h.py": _HARNESS_TEST, "test_i.py": _HARNESS_TEST, "test_p.py": _PROJECT_CHECK}
     write_files(harness, {"pytest.ini": _HARNESS_SETTINGS, **{f"tests/{name}": text for name, text in tests.items()}})
@@ -229,6 +242,7 @@ def installed_chain(
     state = built_state(f"installed-{'submodule' if submodule else 'directory'}", build)
     root = (root or tmp_path / "sample").resolve()
     sample = Sample.at(root, copy_state(state, root, monkeypatch))
+    write_harness_python(sample.main)
     fake_claude.background(SESSION)
     return Chain(sample, tmp_path, HarnessOrigin.at(root) if submodule else None, (*LABELS, EPIC_LABEL))
 
@@ -256,9 +270,11 @@ def _install(chain: Chain) -> None:
     labels = {f"label {name}" for name in LABELS}
     own = {".sph/settings.json", *SAMPLE_PAGES, *SAMPLE_ENTRY_FILES, "scripts/project/verify.sh", *labels}
     environment = "the harness's environment (.sph/venv)"
-    assert _missing(chain.script(main, "check_project.py", code=1)).keys() == own | given | {environment}
+    # Before there is an environment: a direct start, which the launcher would refuse.
+    bare = chain.run([sys.executable, "SPHarness/scripts/check_project.py"], main, code=1)
+    assert _missing(bare.stdout).keys() == own | given | {environment}
 
-    write_harness_python(main)
+    write_harness_python(main, first=NO_CACHE)
     written = chain.script(main, "sync_project.py").splitlines()
     assert sorted(written) == sorted([f"created: label {EPIC_LABEL}", *(f"written: {path}" for path in given)])
     asked = _missing(chain.script(main, "check_project.py", code=1))

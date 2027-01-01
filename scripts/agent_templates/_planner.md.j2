@@ -12,7 +12,7 @@
 [% set can_become_epic = plan and kind != "bug" %]
 [% set record = task_review_record %]
 [% set contract = "a `Contracts` entry" if plan else "the `Root cause`, the `Fix plan` or an `Acceptance` entry" %]
-[% set script = "python SPHarness/scripts/plan_review.py" %]
+[% set script = "SPHarness/sph SPHarness/scripts/plan_review.py" %]
 [% block body %]
 [% block intro %][% endblock %]
 
@@ -27,7 +27,7 @@ overwrite it at every change. It stays uncommitted until FINALIZE.
 ## Start
 
 ```bash
-python SPHarness/scripts/context.py
+SPHarness/sph SPHarness/scripts/context.py
 ```
 
 Take `story_exists`, `parent`, `parent_story`, `epic`, `links_state` and
@@ -102,7 +102,7 @@ lists).
 
 **Docs to maintain.** When the [[ "plan" if plan else "fix plan" ]] touches files under
 the product's paths ([[ "`" ~ product_paths | join("`, `") ~ "`" ]]), run
-`python SPHarness/scripts/check_doc_drift.py --paths <those files>`. Each
+`SPHarness/sph SPHarness/scripts/check_doc_drift.py --paths <those files>`. Each
 `stale:` line (with exit 1) names a doc under `docs/product/` that
 describes one of them. Decide for each doc, in the story — the quality
 gate fails the commit of such a file when its doc is neither changed
@@ -411,7 +411,7 @@ it (any other decision on how the product works). One that appears during
 the check, from an integrated answer, is marked and routed without a
 new question.
 The owner of that doc is `product` or `factory`: `product` when
-`python SPHarness/scripts/targets.py <doc path>` prints `product` in its first
+`SPHarness/sph SPHarness/scripts/targets.py <doc path>` prints `product` in its first
 column, `factory` for anything else (`neutral` and `unknown` included).
 `<doc path>` is repo-relative, as in the mark: an absolute path
 classifies `unknown`.
@@ -421,7 +421,7 @@ The owner is this task's target (`[[ target ]]`) → a task that updates
 that doc, and an acceptance criterion that the doc states the decision.
 [% else %]
 The owner is this task's target (the `target` of
-`python SPHarness/scripts/context.py`; ask the user when it has none, and use
+`SPHarness/sph SPHarness/scripts/context.py`; ask the user when it has none, and use
 the answer for the next phase too) → a task that updates that doc, and
 an acceptance criterion that the doc states the decision.
 [% endif %]

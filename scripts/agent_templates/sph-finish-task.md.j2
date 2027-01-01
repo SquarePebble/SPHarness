@@ -68,7 +68,7 @@ run the local gate, which can take an hour with its wait for another heavy
 run of the machine; it then waits up to three minutes for CI:
 
 ```bash
-python SPHarness/scripts/finish_task.py --work-dir "[[ task_worktree ]]"
+SPHarness/sph SPHarness/scripts/finish_task.py --work-dir "[[ task_worktree ]]"
 ```
 
 It prints one JSON object. Act on its `status`:

@@ -14,7 +14,7 @@ What a trace is:
   where it starts;
 - the prefix, case-sensitive, that no ASCII letter or digit touches.
 
-The pipeline's files are the five parts of :data:`PARTS`, found on disk
+The pipeline's files are the six parts of :data:`PARTS`, found on disk
 under the checked tree, untracked files included; below a part's
 directory, a name that starts with ``.`` is skipped. The settings are read
 from that tree (``--root``, by default the repository this script is in),
@@ -29,7 +29,7 @@ stderr.
 
 Usage::
 
-    python SPHarness/scripts/project_traces.py [--root DIR] [--json]
+    SPHarness/sph SPHarness/scripts/project_traces.py [--root DIR] [--json]
 
 Standard library only, with ``project_settings`` and ``task_names``.
 """
@@ -48,6 +48,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import harness_env  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
@@ -72,6 +73,8 @@ PARTS = (
     Part("SPHarness/**/*.j2", "SPHarness", "*.j2"),
     Part("SPHarness/**/*.sh", "SPHarness", "*.sh"),
     Part("SPHarness/**/*.md", "SPHarness", "*.md"),
+    # The launcher, a shell file with no suffix.
+    Part("SPHarness/sph", "SPHarness", "sph"),
     # What the harness writes in a project: every file, whatever its name.
     Part("SPHarness/install/**", "SPHarness/install", "*"),
 )
@@ -232,4 +235,5 @@ def _traced(path: str, result: FileTraces, labels: list[str]) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

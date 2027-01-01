@@ -247,7 +247,8 @@ def _fake_run_success(labels: list[str]):
 def test_render_import_error_fails_loudly(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
 ) -> None:
-    """A missing ``jinja2`` (function-local ImportError) → JSON error + exit 1."""
+    """A missing ``jinja2`` (function-local ImportError) → JSON error + exit 1, with the commands to paste, whatever the
+    path holds."""
     import sys
 
     import setup_task
@@ -255,7 +256,9 @@ def test_render_import_error_fails_loudly(
     import utils
 
     monkeypatch.setattr(utils, "run", _fake_run_success(["kind:feature", "target:factory"]))
-    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
+    main = tmp_path / "a project"
+    main.mkdir()
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: main)
     monkeypatch.setitem(sys.modules, "render_agents", None)  # import → ImportError
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--no-worktree", "--title", "T"])
 
@@ -264,8 +267,8 @@ def test_render_import_error_fails_loudly(
     assert exc.value.code == 1
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "agent render failed"
-    assert "render_agents.py --work-dir" in out["detail"]
-    assert out["detail"].endswith(f"next_step.py --next-cmd create-plan --work-dir {tmp_path} --issue 42")
+    assert f"SPHarness/sph SPHarness/scripts/render_agents.py --work-dir '{main}', then " in out["detail"]
+    assert out["detail"].endswith(f"next_step.py --next-cmd create-plan --work-dir '{main}' --issue 42")
 
 
 def test_render_render_error_fails_loudly(
@@ -443,7 +446,7 @@ def _run_setup(
 
 
 # The "set it up anyway" answer of a refused ``42 --no-worktree --title T``: the same call, despite the blockers.
-_ANYWAY = "python SPHarness/scripts/setup_task.py 42 --title T --no-worktree --despite-blockers"
+_ANYWAY = "SPHarness/sph SPHarness/scripts/setup_task.py 42 --title T --no-worktree --despite-blockers"
 
 
 @pytest.fixture
@@ -582,7 +585,7 @@ def test_open_blocker_stop_answers_every_way_forward(
     out = json.loads(capsys.readouterr().out)
     message = out["message"]
     anyway = (
-        "python SPHarness/scripts/setup_task.py 42 --title T --short-name 'two words' --next-cmd /create-plan "
+        "SPHarness/sph SPHarness/scripts/setup_task.py 42 --title T --short-name 'two words' --next-cmd /create-plan "
         "--base dev --no-worktree --no-launch --despite-blockers"
     )
     assert out["answers"] == [
@@ -1154,7 +1157,7 @@ def test_a_led_setup_on_the_credits_gives_the_command_to_run(
     )
     out = json.loads(capsys.readouterr().out)
     assert out["run"] == (
-        f"python SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
+        f"SPHarness/sph SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
         "--account credits --model claude-x"
     )
     assert out["launch_error"] is None
@@ -1169,7 +1172,7 @@ def test_a_led_setup_gives_the_command_to_run_when_the_phases_are_processes(
     work_dir = _launch_for_real(monkeypatch, tmp_path, github, _no_session, "--led")
     out = json.loads(capsys.readouterr().out)
     assert out["run"] == (
-        f"python SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
+        f"SPHarness/sph SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
         "--account subscription"
     )
     assert out["launch_error"] is None and out["run"] in out["message"]
@@ -2949,7 +2952,15 @@ def test_the_script_runs_without_the_harness_environment(
     _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     [(cmd, env)] = seen
     script = tmp_path / "SPHarness" / "scripts" / "worktree-setup.sh"
-    assert cmd == ["bash", str(script), "SMP_42", str(tmp_path), SAMPLE_BASE, str(tmp_path), sys.executable]
+    assert cmd == [
+        "bash",
+        str(script),
+        "SMP_42",
+        str(tmp_path),
+        SAMPLE_BASE,
+        str(tmp_path),
+        str(venv / "bin" / "python"),
+    ]
     assert "VIRTUAL_ENV" not in env
     assert str(venv / "bin") not in env["PATH"].split(os.pathsep)
 

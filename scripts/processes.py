@@ -76,6 +76,13 @@ def stoppable() -> Iterator[None]:
         yield
 
 
+@contextlib.contextmanager
+def unstoppable() -> Iterator[None]:
+    """While the block runs, the signals are ignored: for what must be given back whole, once :class:`Stopped` was raised."""
+    with _handling(signal.SIG_IGN):
+        yield
+
+
 def _group_ended(pid: int, within: float) -> bool:
     """Wait for the end of the group that ``pid`` led, for ``within`` seconds at most: whether it has ended."""
     end = time.monotonic() + within
@@ -100,11 +107,14 @@ def run_group(
     *,
     cwd: str | Path | None = None,
     env: Mapping[str, str] | None = None,
+    stdin: int | None = None,
     stdout: int | None = None,
     stderr: int | None = None,
     grace: float | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     """Run ``cmd`` as the leader of a group of its own, and return once it has ended, whatever its exit code.
+
+    ``stdin`` is the caller's by default, its terminal included, as in :func:`run`.
 
     A signal of :data:`SIGNALS` that this process receives meanwhile is passed on to the whole group: a shell alone
     would leave what it started running. The group has ``grace`` seconds to end, by default :data:`GRACE`, then it is
@@ -129,7 +139,9 @@ def run_group(
             timer.start()
 
     with _handling(pass_on):
-        process = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
+        process = subprocess.Popen(
+            cmd, cwd=cwd, env=env, stdin=stdin, stdout=stdout, stderr=stderr, start_new_session=True
+        )
         for signum in received[:1]:  # it came while the process started
             received.clear()
             pass_on(signum, None)

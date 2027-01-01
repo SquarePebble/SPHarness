@@ -219,7 +219,7 @@ def cmd_followup(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         out = {**record, "status": filed["status"], "labels": labels, "blocked": blocked}
         out["duplicates"], out["links"] = filed["duplicates"], filed["links"]
         if any(link["status"] == "failed" for link in filed["links"]):
-            retry = f"python SPHarness/scripts/issue_links.py add --issue {filed['issue']} --parent {ctx.issue}"
+            retry = f"SPHarness/sph SPHarness/scripts/issue_links.py add --issue {filed['issue']} --parent {ctx.issue}"
             out["hint"] = f"a link failed: run `{retry}{f' --blocked-by {ctx.issue}' if blocked else ''}` once"
     records.append(record)
     data["followups"] = records

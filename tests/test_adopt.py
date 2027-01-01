@@ -35,7 +35,7 @@ from SPHarness.tests._sample import (
     commit_on,
     write_files,
 )
-from SPHarness.tests.conftest import FakeClaude, write_harness_python
+from SPHarness.tests.conftest import NO_PIP, FakeClaude, write_harness_python, write_own_python
 
 COMMAND = "python3 SPHarness/scripts/adopt.py"
 MARK = "SPHarness skeleton:"
@@ -51,11 +51,6 @@ SKELETONS = {
 }
 UNDO = "To give up, and remove all that the line added:"
 GIVE_UP = 'To give the adoption up: SPHarness/docs/install.md, "Give an adoption up".'
-# The environment of a run in a process of its own: its interpreter is this one, and installs nothing.
-_PYTHON = f"""#!/bin/sh
-[ "$1 $2" = "-m pip" ] && exit 0
-exec "{sys.executable}" "$@"
-"""
 
 
 class Cut(Exception):
@@ -298,13 +293,14 @@ def test_an_adoption_started_on_its_branch(
     if rendered:
         bare.put(".claude/agents/sph-x.md", "An agent.\n")
         bare.put(".claude/settings.local.json", "{}\n")
+        bare.put(".sph/python/cpython/bin/python3", "the harness's own\n")
     bare.git("switch", "-q", SAMPLE_BASE)
     if again:
         bare.add()
     said = bare.refused()
     stashes = [line for line in said if "git stash" in line]
     assert len(stashes) == (rendered or not read)
-    assert not [line for line in stashes if "SPHarness" in line]
+    assert not [line for line in stashes if "SPHarness" in line or ".sph/python" in line]
     assert f"the branch {BRANCH} exists" in said[0]
     assert UNDO not in said
     [deletion] = [line for line in said if line.startswith("To start another one")]
@@ -490,7 +486,7 @@ def test_a_harness_that_is_no_submodule_is_refused(bare: Adoption) -> None:
 
 @pytest.mark.parametrize("place", ["subdirectory", "worktree"])
 def test_the_line_typed_at_another_place(bare: Adoption, monkeypatch: pytest.MonkeyPatch, place: str) -> None:
-    """It says where to type it, and the undo of what it did there works."""
+    """It says where to type it, with no Python downloaded there, and the undo of what it did there works."""
     where = bare.root / "src" if place == "subdirectory" else bare.sample.root / "wt"
     if place == "worktree":
         bare.git("worktree", "add", "-q", "-b", "feature", str(where))
@@ -498,7 +494,7 @@ def test_the_line_typed_at_another_place(bare: Adoption, monkeypatch: pytest.Mon
     bare.sample.git(*shlex.split(bare.line)[1:], cwd=where)
     monkeypatch.setattr(bare.script, "REPO_ROOT", where)
     said = bare.refused()
-    assert str(bare.root) in said[0]
+    assert str(bare.root) in said[0] and bare.gone_on == 0
     subprocess.run(["sh", "-ec", "\n".join(_commands(said))], cwd=where, check=True)
     assert bare.sample.git("status", "--porcelain", cwd=top).stdout == ""
     assert not (where / "SPHarness").exists()
@@ -1065,6 +1061,7 @@ def test_the_undo_works(make: Make, monkeypatch: pytest.MonkeyPatch, failed: boo
         return "pip failed (exit 1)"
 
     bare.add()
+    bare.put(".sph/python/cpython/bin/python3", "the harness's own, which a run got before its question\n")
     with monkeypatch.context() as patch:
         patch.setattr(harness_env, "build", fail)
         _, said = bare.run("y" if failed else "n", code=1 if failed else 2)
@@ -1095,7 +1092,7 @@ def _same_quotes(text: str) -> list[int]:
     return found
 
 
-@pytest.mark.parametrize("name", ["adopt.py", "harness_env.py", "processes.py"])
+@pytest.mark.parametrize("name", ["adopt.py", "harness_env.py", "processes.py", "project_settings.py"])
 def test_an_older_python_parses_what_refuses_it(name: str) -> None:
     text = (HARNESS_SCRIPTS / name).read_text(encoding="utf-8")
     ast.parse(text, feature_version=(3, 9))
@@ -1103,28 +1100,75 @@ def test_an_older_python_parses_what_refuses_it(name: str) -> None:
     assert _same_quotes("""x = f"{a['b']}"\ny = f"{a["b"]}"\n""") == [2]
 
 
-def test_an_old_python_is_refused(make: Make) -> None:
-    """It imports nothing of the harness but the two modules that it can parse."""
-    adoption = make("whole")
-    adoption.add()
+def _started_by(adoption: Adoption, version: str) -> list[str]:
+    """The command of the script, in the harness of the project, on a Python that says ``version``. It imports nothing of
+    the harness but the modules that an old one reads."""
+    script = adoption.root / "SPHarness" / "scripts" / "adopt.py"
     code = f"""
 import sys
-sys.path.insert(0, {str(adoption.root / "SPHarness" / "scripts")!r})
+sys.path.insert(0, {str(script.parent)!r})
+sys.argv = [{str(script)!r}]
 import harness_env
-harness_env._running = lambda: (3, 9)
+harness_env._running = lambda: {version}
 import adopt
-code = adopt.main([])
-assert "utils" not in sys.modules and "project_settings" not in sys.modules
-sys.exit(code)
+assert ("utils" in sys.modules) == ({version} > (3, 10))
+sys.exit(adopt.main([]))
 """
+    return [sys.executable, "-c", code]
+
+
+def test_an_old_python_is_refused(make: Make) -> None:
+    adoption = make("whole")
+    adoption.add()
     before = adoption.state()
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    result = subprocess.run(_started_by(adoption, "(3, 8, 2)"), capture_output=True, text=True, check=False)
     said = result.stderr.splitlines()
-    assert result.returncode == 2 and re.match(r"error: the harness needs Python \d+\.\d+ or newer", said[0]), said
+    assert result.returncode == 2 and "needs Python 3.9 or newer" in said[0], said
+    assert len(_of("error", said)) == 1
     assert "<a newer python> SPHarness/scripts/adopt.py" in said[1]
     assert adoption.state() == before
     adoption.shell("\n".join(_commands(said)))
     assert adoption.status() == []
+
+
+@pytest.mark.many_files("it runs the scripts of the whole harness")
+@pytest.mark.parametrize("version", ["(3, 9, 6)", "(99, 1, 0)"], ids=["old", "recent"])
+def test_it_goes_on_with_the_harness_own_python(make: Make, tmp_path: Path, version: str) -> None:
+    """Whatever Python starts it: once, isolated, up to its checks, and nothing is asked about it."""
+    adoption = make("whole")
+    adoption.add()
+    adoption.push()
+    log = tmp_path / "started"
+    write_own_python(adoption.root, first=f'echo "$*" >>"{log}"')
+    program = Program(tmp_path, FakeGitHub())
+    env = {**os.environ, "PATH": program.path, "PYTHONDONTWRITEBYTECODE": "1"}
+    result = program.run(_started_by(adoption, version), cwd=adoption.root, stdin=subprocess.DEVNULL, env=env)
+    script = adoption.root / "SPHarness" / "scripts" / "adopt.py"
+    assert [line for line in log.read_text().splitlines() if "adopt.py" in line] == [f"-E -s {script}"]
+    [error] = _of("error", result.stderr.splitlines())
+    assert result.returncode == 2 and error.startswith("the agents' rights need a yes typed in a terminal")
+
+
+def test_a_failed_download_is_refused_and_undone(bare: Adoption, monkeypatch: pytest.MonkeyPatch) -> None:
+    import harness_env  # type: ignore[import-not-found]
+
+    def fail(folder: Path, version: str) -> None:
+        write_files(folder, {".temp/half": "", ".lock": ""})
+        raise harness_env._Refused("the download of Python failed (exit 1)")
+
+    before = bare.state(), bare.status()
+    bare.add()
+    monkeypatch.setattr(harness_env, "go_on_own", bare.real_go_on_own)
+    monkeypatch.setattr(harness_env, "TREE", bare.root)
+    monkeypatch.setattr(harness_env, "_running", lambda: (3, 9, 6))
+    monkeypatch.setattr(harness_env, "_download", fail)
+    _, said = bare.run(code=2)
+    [error] = _of("error", said)
+    assert "the download of Python failed" in error and bare.asked == 0
+    assert any(COMMAND in line for line in said)
+    bare.shell("\n".join(_commands(said)))
+    assert (bare.state(), bare.status()) == before
+    assert not (bare.root / ".sph" / "python").exists()
 
 
 # --------------------------------------------------------------------------- #
@@ -1362,14 +1406,21 @@ def test_an_ignored_file(bare: Adoption) -> None:
 
 @pytest.mark.many_files("it runs the scripts of the whole harness")
 def test_the_line_in_a_terminal(make: Make, tmp_path: Path) -> None:
-    """The scripts of the submodule, run by the line in a terminal, which gives the answer."""
+    """The scripts of the submodule, run by the line in a terminal, which gives the answer and which no step of the setup
+    receives: one that leads a session, as they do, can take it from everyone on macOS."""
     bare = make("whole")
     program = Program(tmp_path, FakeGitHub())
-    write_harness_python(bare.root, _PYTHON)
+    no_terminal = (
+        """case " $* " in *" -m pip install "*) if [ -t 0 ]; then echo "pip: a terminal" >&2; exit 1; fi ;; esac"""
+    )
+    write_harness_python(bare.root, first=f"{no_terminal}\n{NO_PIP}")
+    write_own_python(bare.root)
     line = f"{bare.line} && {shlex.quote(sys.executable)} SPHarness/scripts/adopt.py"
     ours, theirs = pty.openpty()
     try:
         os.write(ours, b"y\n")
+        # The echo, read as a terminal window does: on macOS, the end of a session's leader may wait for it.
+        assert b"".join(os.read(ours, 1) for _ in range(3)) == b"y\r\n"
         env = {**os.environ, "PATH": program.path, "PYTHONDONTWRITEBYTECODE": "1"}
         result = program.run(["sh", "-c", line], cwd=bare.root, stdin=theirs, env=env)
     finally:

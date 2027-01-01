@@ -150,7 +150,7 @@ class TestClosure:
     def test_a_message_that_names_a_script_does_not_count(self, hs: Any, closure_tree: Path) -> None:
         """A script's string is an edge when it is a path and nothing else; a test module's, whatever it holds."""
         for name, text in {
-            "says": "print('rerun: python SPHarness/scripts/lonely.py --quick <paths>')\n",
+            "says": "print('rerun: SPHarness/sph SPHarness/scripts/lonely.py --quick <paths>')\n",
             "helps": "HELP = 'The checks (lonely.py --lint).'\nLINE = f'in lonely.py {HELP}'\n",
             "runs": "PATH = 'SPHarness/scripts/lonely.py'\n",
             "joins": "import sys\nPATH = f'{sys.argv[0]}/lonely.py'\n",
@@ -654,6 +654,7 @@ def test_the_guard_lists_name_the_modules_that_scan_the_files(hs: Any, harness_a
         "def test_only_a_main_stops",
         "def test_the_tree_names_no_base_branch",
         "def test_the_bricks_place_has_two_homes",
+        "def test_one_module_says_how_python_is_started",
         "def test_a_script_writes_its_files_with_atomic_write",
     ):
         assert scan in scripts, scan

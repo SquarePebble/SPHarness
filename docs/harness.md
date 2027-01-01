@@ -39,7 +39,7 @@ started — its resume, its record, its end — is in
 The hand-off runs
 
 ```bash
-python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> [--launch [--led] [--fresh | --resume <id>]]
+SPHarness/sph SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> [--launch [--led] [--fresh | --resume <id>]]
 ```
 
 A plan or an implementation phase that is not of the task's lane is refused

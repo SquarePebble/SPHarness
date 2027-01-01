@@ -381,7 +381,7 @@ def test_each_difference_and_each_error_of_the_sync_is_a_thing(project: Checked)
     project.put(".gitignore", "dist/\n")
     project.put(".github/workflows/sph-harness.yml", "name: ours\n")
     project.put(".claude/settings.json", "{")
-    run = "run: python SPHarness/scripts/sync_project.py"
+    run = "run: SPHarness/sph SPHarness/scripts/sync_project.py"
     missing = project.said()["missing"]
     assert missing[:3] == [
         f"{left_over} — the harness no longer gives it; {run}",
@@ -574,7 +574,7 @@ def test_a_missing_config_is_said_once(project: Checked, built: bool) -> None:
         (project.root / ".sph/venv/bin/python").unlink()
     said = project.said()
     assert [line for line in said["missing"] if FORMS in line] == [
-        f"{FORMS}/config.yml — run: python SPHarness/scripts/sync_project.py"
+        f"{FORMS}/config.yml — run: SPHarness/sph SPHarness/scripts/sync_project.py"
     ]
     assert [line for state in ("ok", "note", "skipped") for line in said[state] if "blank" in line] == []
 

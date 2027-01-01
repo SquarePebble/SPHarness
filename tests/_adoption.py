@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._fake_github import FakeGitHub
-from SPHarness.tests._paths import HARNESS_DOCS, HARNESS_INSTALL, HARNESS_SCRIPTS
+from SPHarness.tests._paths import HARNESS_DIR, HARNESS_DOCS, HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests._sample import (
     SAMPLE_LIVED,
     HarnessOrigin,
@@ -48,16 +48,22 @@ class Adoption:
         self.harness = HarnessOrigin.at(sample.root)
         self.github = FakeGitHub(labels=["bug"])
         self.asked = 0
+        self.gone_on = 0  # how many times the script asked for the harness's own Python
         self.unpushed = False
         self._check, self._session = check_project.main, adopt._session
+        self.real_go_on_own = harness_env.go_on_own
         self._patch = monkeypatch
         self._capfd = capfd
         for module in (adopt, check_project, sync_project):
             monkeypatch.setattr(module, "REPO_ROOT", self.root)
         monkeypatch.setattr(harness_env, "build", self._build)
+        monkeypatch.setattr(harness_env, "go_on_own", self._go_on_own)
 
     def _build(self, tree: Path) -> None:
         write_harness_python(tree)
+
+    def _go_on_own(self) -> None:
+        self.gone_on += 1
 
     @property
     def line(self) -> str:
@@ -169,6 +175,7 @@ def lived(work: Path, monkeypatch: pytest.MonkeyPatch, *, whole: bool = False) -
         shutil.rmtree(content / "scripts")
         for directory in (HARNESS_SCRIPTS, HARNESS_DOCS, HARNESS_INSTALL):
             shutil.copytree(directory, content / directory.name, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(HARNESS_DIR / "sph", content)
     # Its versions are made on its bare repository alone (``HarnessOrigin.publish``).
     shutil.rmtree(publish_harness(work, content).clone)
     return sample

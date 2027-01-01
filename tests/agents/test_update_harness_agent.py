@@ -33,8 +33,10 @@ def _verbs() -> set[str]:
 
 
 def _calls(text: str) -> list[tuple[str, str]]:
-    """Each call of ``update_harness.py`` that ``text`` gives: the script's path, and the verb."""
-    return re.findall(r"python (\S*SPHarness/scripts/update_harness\.py) (\w+)", text)
+    """Each call of ``update_harness.py`` that ``text`` gives, by the launcher of the script's tree: the script's path, and
+    the verb."""
+    found = re.findall(r"(\S*)SPHarness/sph (\S*)(SPHarness/scripts/update_harness\.py) (\w+)", text)
+    return [(tree + script, verb) for launcher, tree, script, verb in found if launcher.lstrip("`") == tree]
 
 
 def _main_script() -> str:
@@ -45,7 +47,7 @@ def test_the_prompt_gives_one_verb_the_steps() -> None:
     """From the main checkout's harness; then the worktree's, when that one is too old to know the verb."""
     assert _calls(_agent()) == [(_main_script(), "steps"), ("SPHarness/scripts/update_harness.py", "steps")]
     prompt = collapsed(_agent())
-    in_order(prompt, ["`invalid choice: 'steps'`", "`python SPHarness/scripts/update_harness.py steps`"])
+    in_order(prompt, ["`invalid choice: 'steps'`", "`SPHarness/sph SPHarness/scripts/update_harness.py steps`"])
     in_order(prompt, ["`not in a task's worktree`", "`/sph-update-harness`"])
 
 
@@ -104,15 +106,16 @@ def test_a_path_with_a_space_is_quoted(tmp_path: Path) -> None:
     context = {**render_agents.build_render_context(root, bound=False, fetch=False), "main_checkout": str(root)}
     render_agents.render_all(root, context=context, templates_dir=AGENT_TEMPLATES)
     text = (root / ".claude" / "agents" / f"{AGENT}.md").read_text(encoding="utf-8")
-    assert f'python "{root}/SPHarness/scripts/update_harness.py" steps' in text
+    launcher = f'"{root}/SPHarness/sph"'
+    assert f'{launcher} "{root}/SPHarness/scripts/update_harness.py" steps' in text
     script, abandoner = (f"{root}/SPHarness/scripts/{name}.py" for name in ("update_harness", "abandon_task"))
     steps = update_harness.render_steps(SAMPLE_NAMES, 42, root, script, abandoner)
-    assert f'python "{script}" move' in steps and f'python "{abandoner}" --work-dir "{root}"' in steps
+    assert f'{launcher} "{script}" move' in steps and f'{launcher} "{abandoner}" --work-dir "{root}"' in steps
 
 
 def test_the_command_asks_the_rollback_and_the_open_move() -> None:
     page = collapsed((HARNESS_INSTALL / "commands" / f"{AGENT}.md").read_text(encoding="utf-8"))
-    assert "python SPHarness/scripts/update_harness.py start" in page
+    assert "SPHarness/sph SPHarness/scripts/update_harness.py start" in page
     statuses = ("started", "current", "unknown", "rollback", "not-submodule", "open-move", "error", "wrong-place")
     source = (update_harness.HERE / "update_harness.py").read_text(encoding="utf-8")
     for status in statuses:

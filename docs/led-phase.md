@@ -201,7 +201,7 @@ recorded, then what was built on it, and say in your next message what changed:
 - an alignment answer in the review record: a new section, which names the
   question, the old answer and the new one. The script writes it, in an
   implement session too, which does nothing with the `next` that it answers:
-  `python SPHarness/scripts/plan_review.py note --issue <N> --title '<title>' <<'CORRECTED'`,
+  `SPHarness/sph SPHarness/scripts/plan_review.py note --issue <N> --title '<title>' <<'CORRECTED'`,
   then the text, then `CORRECTED` alone on its line;
 - a finding of the review: as [implement-cases.md](implement-cases.md),
   "Changing a settled finding", says.
@@ -230,7 +230,7 @@ or when an `[orchestrator]` message holds `The user takes over:` with
 their words:
 
 ```bash
-python SPHarness/scripts/led_phase.py lead --to user
+SPHarness/sph SPHarness/scripts/led_phase.py lead --to user
 ```
 
 Tell the orchestrator with `[phase: user leads]`, then ask on cards, as a
@@ -275,7 +275,7 @@ by telling the orchestrator, whose message then quotes them (`The user
 gives it back:`). In both cases:
 
 ```bash
-python SPHarness/scripts/led_phase.py lead --to orchestrator
+SPHarness/sph SPHarness/scripts/led_phase.py lead --to orchestrator
 ```
 
 Tell the orchestrator with `[phase: given back]`, sent alone, then end the turn

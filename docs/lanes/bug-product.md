@@ -48,7 +48,7 @@ Fixes the diagnosed bug in the product's paths
    for each command: it must fail for the diagnosed reason, not on an import
    or collection error. Record in the story's `Progress notes`, for each
    test, before the next run, which replaces the log:
-   - the command `python SPHarness/scripts/verify.py --quick <file>::<test>`;
+   - the command `SPHarness/sph SPHarness/scripts/verify.py --quick <file>::<test>`;
    - the line of the test runner's summary that names the failure
      (`FAILED …` or `ERROR …` with pytest), as printed;
    - only when that line is cut or does not say why the test failed, the
