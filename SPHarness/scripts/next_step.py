@@ -88,6 +88,7 @@ Exit shapes:
 from __future__ import annotations
 
 import argparse
+import shlex
 import sys
 from typing import NoReturn
 
@@ -210,9 +211,8 @@ def main() -> None:
     # failure must never break a handoff (the payload's
     # `phase_agent_pinned: false` is the second signal). The import is
     # function-local so a missing ``jinja2`` is caught here as ``ImportError``.
-    _render_warn = (
-        f"warning: agent render failed; run SPHarness/sph SPHarness/scripts/render_agents.py --work-dir {args.work_dir}"
-    )
+    render = harness_env.launched("SPHarness/scripts/render_agents.py", "--work-dir", args.work_dir)
+    _render_warn = f"warning: agent render failed; run {shlex.join(render)}"
     # The lane selects the planning orchestrators' model class, hence the
     # pinned effortLevel and ``phase_model``. Bound before the ``try``: when
     # the render raises, the handoff falls back to the no-lane row, and the

@@ -585,15 +585,17 @@ def _fail_render(
     (the user already agreed to the session), except for a setup that
     starts none: a branch-only one, or ``--no-launch``.
     """
-    phase = phase_name(next_cmd)
+    render = harness_env.launched("SPHarness/scripts/render_agents.py", "--work-dir", str(work_dir))
+    hand_off = harness_env.launched(
+        "SPHarness/scripts/next_step.py",
+        *("--next-cmd", phase_name(next_cmd), "--work-dir", str(work_dir), "--issue", str(issue)),
+        *(["--launch", *led] if launch else []),
+    )
     output_json(
         {
             "error": "agent render failed",
             "detail": _with_sessions(
-                f"{exc}. Remedy: SPHarness/sph SPHarness/scripts/render_agents.py --work-dir "
-                f"{work_dir}, then SPHarness/sph SPHarness/scripts/next_step.py --next-cmd "
-                f"{phase} --work-dir {work_dir} --issue {issue}"
-                + (" " + shlex.join(["--launch", *led]) if launch else "")
+                f"{exc}. Remedy: {shlex.join(render)}, then {shlex.join(hand_off)}"
                 + "".join(f". Warning: {line}" for line in warnings or []),
                 swept or [],
             ),

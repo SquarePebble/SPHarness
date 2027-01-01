@@ -15,7 +15,7 @@ import shlex
 import subprocess
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -119,10 +119,12 @@ def test_the_last_line_of_the_after_merge_step_is_reported(step: Step, body: str
 
 
 def test_a_failed_after_merge_step_is_a_warning_that_names_the_command(step: Step) -> None:
+    """It can be pasted, whatever the worktree's path holds."""
     step.with_harness("verify.py", "print('the seed did not start')\nraise SystemExit(1)\n")
-    step.module._after_merge(step.task, step.done)
+    task = replace(step.task, work_dir=step.task.work_dir.with_name("a b"))
+    step.module._after_merge(task, step.done)
     [warning] = step.warnings
-    assert f"SPHarness/sph SPHarness/scripts/verify.py --after-merge {step.task.work_dir}" in warning
+    assert f"SPHarness/sph SPHarness/scripts/verify.py --after-merge '{task.work_dir}'" in warning
     assert "the seed did not start" in warning
 
 

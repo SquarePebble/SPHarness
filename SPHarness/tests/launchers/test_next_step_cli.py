@@ -200,16 +200,20 @@ def test_an_unknown_or_empty_phase_is_a_bad_argument(
 def test_render_import_error_warns_and_still_emits_payload(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """A missing ``jinja2`` (ImportError) → stderr warning + normal payload."""
+    """A missing ``jinja2`` (ImportError) → stderr warning + normal payload; its command can be pasted, whatever the path
+    holds."""
     import next_step
 
     monkeypatch.setitem(sys.modules, "render_agents", None)  # import → ImportError
-    monkeypatch.setattr(sys, "argv", _handoff_argv(str(tmp_path)))
+    work = tmp_path / "a b"
+    work.mkdir()
+    monkeypatch.setattr(sys, "argv", _handoff_argv(str(work)))
     with pytest.raises(SystemExit) as exc:
         next_step.main()
     assert exc.value.code == 0
     cap = capsys.readouterr()
     assert "agent render failed" in cap.err
+    assert f"SPHarness/sph SPHarness/scripts/render_agents.py --work-dir '{work}'" in cap.err
     assert json.loads(cap.out)["agent"] == "sph-create-plan"
 
 

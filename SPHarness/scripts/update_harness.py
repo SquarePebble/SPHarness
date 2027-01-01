@@ -94,8 +94,10 @@ a version with no ``steps`` started is picked up that way after ``move``.
 **move**, in the task's worktree: reads the tag from the issue, fetches it in ``SPHarness/``, checks it out and stages
 ``SPHarness``. JSON ``from``, ``to``, ``notes`` (the sections of the new ``docs/upgrade-notes.md`` whose title the old
 one lacks, each ``{"title", "text"}``) and ``moved`` (false when it was already there: a rerun changes nothing). It also
-writes the rights that ``kept_rights`` tells of, below, when the project's settings lack them. Exit
-0; 1 the issue holds no such line or the tag is gone; 2 git or ``gh`` failed.
+writes the rights of this script and of ``abandon_task.py`` in the worktree's ``.claude/settings.local.json``, which git
+ignores, when the project's settings lack them: the worktree's own script abandons the move when the version in place has
+none. They serve a script called from the worktree's root alone: no right covers the main checkout's, by its whole path,
+which auto mode judges and another mode asks for. Exit 0; 1 the issue holds no such line or the tag is gone; 2 git or ``gh`` failed.
 
 **sync**, in the task's worktree: when ``SPHarness/`` holds exactly the commit that the origin publishes under the
 issue's tag, with nothing that ``git status`` reports in it, runs ``harness_env.py --setup``, ``sync_project.py`` and
@@ -106,10 +108,7 @@ issue's tag, with nothing that ``git status`` reports in it, runs ``harness_env.
 ``permissions`` of ``.claude/settings.json``) and ``settings`` (its other keys that changed). Exit 0 every step
 passed; 1 a step failed, or ``refused`` (why ``SPHarness/`` is not the published tag untouched; no step run); 2 git
 failed. The summary comes out of this verb, not of one run after it: a rollback to a version without this script
-removes its right. Once ``sync_project.py`` has run, ``kept_rights`` lists the rights of this script, and of
-``abandon_task.py``, which the hand-off calls, that the version moved to took out: they are written in
-the worktree's ``.claude/settings.local.json``, which git ignores. They serve the worktree's own script alone, called
-from its root: no right covers the main checkout's, by its whole path, which auto mode judges and another mode asks for.
+removes its right.
 
 **handoff**, in the task's worktree: files an issue of the project for the work the move cannot do, labelled
 ``kind:feature`` and ``target:factory``, titled as the move's with ``and adapt`` at the end, a sub-issue of the move's
@@ -840,16 +839,15 @@ def own_rights() -> list[str]:
     return [rule for rule in original["permissions"]["allow"] if any(script in rule for script in called)]
 
 
-def _keep_own_rights(tree: Path) -> list[str]:
+def _keep_own_rights(tree: Path) -> None:
     """Write in the worktree's ``.claude/settings.local.json``, which git ignores, the rights of :func:`own_rights` that
-    its ``.claude/settings.json`` lacks: the version left had none for ``abandon_task.py``, or the one moved to took them
-    out, a rollback below this command. They serve the worktree's own scripts alone, called from its root: those of the
-    main checkout, which the steps of a move call by their whole path, have no right. Returns the rights written; the
-    worktree goes with them at the finish."""
+    its ``.claude/settings.json`` lacks: the version left had none for ``abandon_task.py``. They serve the worktree's own
+    scripts alone, called from its root: those of the main checkout, which the steps of a move call by their whole path,
+    have no right. The worktree goes with them at the finish."""
     _, allow = _allow(_settings(_read(tree / SETTINGS)))
     lacking = [rule for rule in own_rights() if rule not in allow]
     if not lacking:
-        return []
+        return
     path = tree / LOCAL_SETTINGS
     local = _settings(_read(path))
     there, kept = _allow(local)
@@ -857,7 +855,6 @@ def _keep_own_rights(tree: Path) -> list[str]:
     if added:
         local["permissions"] = {**there, "allow": [*kept, *added]}
         atomic_write(path, json.dumps(local, indent=2) + "\n", mode=private_mode(path))
-    return lacking
 
 
 def _allow(settings: dict[str, Any]) -> tuple[dict[str, Any], list[Any]]:
@@ -966,16 +963,13 @@ def sync(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     if refused is not None:
         return {"refused": refused, "steps": [], "ok": False}, 1
     steps: list[dict[str, Any]] = []
-    kept: list[str] = []
     for name, command in _steps(task):
         ran = subprocess.run(
             command, cwd=str(task.tree), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False
         )
         steps.append({"name": name, "exit": ran.returncode, "output": ran.stdout})
-        if name == "sync_project.py":
-            kept = _keep_own_rights(task.tree)
         if ran.returncode != 0:
-            return {"steps": steps, "ok": False, "kept_rights": kept}, 1
+            return {"steps": steps, "ok": False}, 1
     source = _base_commit(task)
     staged = harness_submodule.recorded(task.tree) or target
     notes = new_notes(task.inside, source, staged)
@@ -992,7 +986,6 @@ def sync(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         "files": files,
         "rights": rights,
         "settings": settings,
-        "kept_rights": kept,
     }, 0
 
 

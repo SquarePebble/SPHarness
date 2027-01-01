@@ -472,8 +472,6 @@ def test_a_move_goes_from_its_steps_to_its_summary(move: Move, tmp_path: Path) -
     assert _missing(synced["steps"][-1]["output"]) == {}
     assert synced["rights"]["added"] == [ADDED]
     assert sorted(synced["rights"]["removed"]) == sorted([REMOVED, OWN_RIGHTS[0]])
-    # That version took a right of this script out: the ones kept are those of the harness that runs.
-    assert synced["kept_rights"] == []
     assert ".claude/settings.json" in synced["files"]
     assert not [path for path in synced["files"] if path == "SPHarness" or path.startswith("SPHarness/")]
     assert [note["title"] for note in synced["notes"]] == [NOTE]
@@ -635,6 +633,7 @@ def test_a_version_in_place_with_no_abandon_removes_the_worktree_by_its_finish(m
     settings.write_text(json.dumps(data), encoding="utf-8")
     move.inside(work, "move")
     assert _local_rights(work) == [rule for rule in OWN_RIGHTS if "abandon_task" in rule]
+    assert (work / ".claude" / "settings.local.json").stat().st_mode & 0o777 == 0o600  # it may hold a token
 
     older = [str(scripts / "finish_task.py"), "--work-dir", str(work), "--discard-local-work"]
     head = move.remote_branch(FILED)
@@ -724,12 +723,8 @@ def test_a_rollback_below_this_command_is_led_by_the_version_in_place(move: Move
     assert synced["ok"] is True
     assert synced["rights"]["removed"] == OWN_RIGHTS
     assert "Rolls the harness back" in synced["summary"]
-    # The worktree's own scripts keep their rights, where git ignores them.
-    assert synced["kept_rights"] == OWN_RIGHTS
-    kept_in = work / ".claude" / "settings.local.json"
-    assert json.loads(kept_in.read_text(encoding="utf-8"))["permissions"]["allow"] == OWN_RIGHTS
-    assert kept_in.stat().st_mode & 0o777 == 0o600  # it may hold a token
-    assert ".claude/settings.local.json" not in synced["files"]
+    # Nothing is written back: the steps name the main checkout's scripts by their whole path, which no right covers.
+    assert _local_rights(work) == []
 
     # Picked up again: the hand-off of the main checkout renders the move's agent, which the worktree's version lacks.
     agent = work / ".claude" / "agents" / "sph-update-harness.md"

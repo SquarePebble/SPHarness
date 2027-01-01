@@ -776,7 +776,7 @@ def _after_merge(task: Task, done: list[str]) -> None:
     step = harness_env.command(task.main_dir, str(script), "--after-merge", str(task.work_dir))
     result = run(step, check=False, cwd=str(task.main_dir))
     if result.returncode != 0:
-        command = f"SPHarness/sph SPHarness/scripts/verify.py --after-merge {task.work_dir}"
+        command = shlex.join(harness_env.launched("SPHarness/scripts/verify.py", "--after-merge", str(task.work_dir)))
         done.append(f"Warning: the after-merge step failed ({_last_line(result)}): {command}, in the main checkout.")
         return
     lines = [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]

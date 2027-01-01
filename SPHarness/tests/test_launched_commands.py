@@ -7,14 +7,12 @@ of the harness". The harness's own tests are left out: they hold the former form
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_DIR, HARNESS_TESTS
+from SPHarness.tests.test_no_past_task import harness_files
 
 ADOPTION = "python3 SPHarness/scripts/adopt.py"
 BUILD = "python3 SPHarness/scripts/harness_env.py"
@@ -70,18 +68,12 @@ def bare_commands(text: str) -> Iterator[str]:
         yield found[1]
 
 
-def _files() -> Iterator[Path]:
-    for directory, names, files in os.walk(HARNESS_DIR):
-        here = Path(directory)
-        names[:] = [name for name in names if name not in ("__pycache__", ".git") and here / name != HARNESS_TESTS]
-        yield from (here / name for name in files if not name.endswith(".pyc"))
-
-
 def test_no_bare_command_is_left() -> None:
     """The exceptions are all used: one that is gone leaves the list."""
     found = {}
-    for path in _files():
-        place, text = path.relative_to(HARNESS_DIR).as_posix(), path.read_text(encoding="utf-8")
+    for place, text in harness_files():
+        if place.startswith("tests/"):
+            continue
         if place == NOTES:
             sections = re.split(r"^## ", text, flags=re.MULTILINE)
             holding = {section.partition("\n")[0] for section in sections if set(bare_commands(section))}

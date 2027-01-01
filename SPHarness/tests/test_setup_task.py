@@ -247,7 +247,8 @@ def _fake_run_success(labels: list[str]):
 def test_render_import_error_fails_loudly(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
 ) -> None:
-    """A missing ``jinja2`` (function-local ImportError) → JSON error + exit 1."""
+    """A missing ``jinja2`` (function-local ImportError) → JSON error + exit 1, with the commands to paste, whatever the
+    path holds."""
     import sys
 
     import setup_task
@@ -255,7 +256,9 @@ def test_render_import_error_fails_loudly(
     import utils
 
     monkeypatch.setattr(utils, "run", _fake_run_success(["kind:feature", "target:factory"]))
-    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
+    main = tmp_path / "a project"
+    main.mkdir()
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: main)
     monkeypatch.setitem(sys.modules, "render_agents", None)  # import → ImportError
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--no-worktree", "--title", "T"])
 
@@ -264,8 +267,8 @@ def test_render_import_error_fails_loudly(
     assert exc.value.code == 1
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "agent render failed"
-    assert "render_agents.py --work-dir" in out["detail"]
-    assert out["detail"].endswith(f"next_step.py --next-cmd create-plan --work-dir {tmp_path} --issue 42")
+    assert f"SPHarness/sph SPHarness/scripts/render_agents.py --work-dir '{main}', then " in out["detail"]
+    assert out["detail"].endswith(f"next_step.py --next-cmd create-plan --work-dir '{main}' --issue 42")
 
 
 def test_render_render_error_fails_loudly(
