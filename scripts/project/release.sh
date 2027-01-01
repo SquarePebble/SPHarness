@@ -33,4 +33,5 @@ for tool in ruff mypy; do
     fi
 done
 # exec: a signal sent to the step reaches the script, which passes it to the trial and puts the version back.
-exec "$python" scripts/release_trial.py run "$1"
+# -E -s: the PYTHON* variables of the terminal and the packages of the home directory stay out of it.
+exec "$python" -E -s scripts/release_trial.py run "$1"

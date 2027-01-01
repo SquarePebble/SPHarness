@@ -7,7 +7,7 @@ row, or before touching a release.
 ## The trial
 
 - **Try the change on real projects, when there is a reason to.** In a throwaway
-  copy of each project's base, `python scripts/try_harness.py` does the upgrade,
+  copy of each project's base, `SPHarness/sph scripts/try_harness.py` does the upgrade,
   then runs `check_project.py`, the harness's project checks and the project's own
   checks and tests; its `--help` says more. The tool is this repository's, never
   published with the harness. A run takes the machine's lock of heavy runs, the one

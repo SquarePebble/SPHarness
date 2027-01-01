@@ -3,7 +3,7 @@
 
 Usage::
 
-    python scripts/tests_time.py --pr <N>
+    SPHarness/sph scripts/tests_time.py --pr <N>
 
 It runs nothing and waits for nothing: it reads the times of the runs that
 happened anyway. On GitHub, that of the step which runs the harness's tests, in
