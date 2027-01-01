@@ -83,7 +83,7 @@ A script of `SPHarness/scripts/` starts Python by `harness_env.command(<tree>, â
 `sys.executable` nor by a path of its own: on the harness's interpreter, isolated from the
 project ([quality-gate.md](quality-gate.md), "The harness's environment"). A script of another
 version, or of a tree that may have no environment yet, is started on `harness_env.running(<main checkout>)`,
-with `harness_env.OPTIONS`. `SPHarness/tests/test_harness_env.py` fails on any other way.
+with `harness_env.OPTIONS`. `SPHarness/tests/test_processes.py` fails on any other way.
 
 ## Reading an issue
 

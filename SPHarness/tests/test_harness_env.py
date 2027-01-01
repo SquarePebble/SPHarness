@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_SCRIPTS, WORKTREE_SETUP
+from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import Sample
 from SPHarness.tests.conftest import harness_missing, write_harness_python
 
@@ -113,50 +113,6 @@ def test_a_dangling_link_is_missing(he: Any, tmp_path: Path) -> None:
     venv.symlink_to(tmp_path / "gone")
     with pytest.raises(he.Missing):
         he.python(tmp_path)
-
-
-# The names by which a program starts another one, and those of ``harness_env`` that give an interpreter.
-STARTS = {"run", "run_group", "Popen", "execv", "check_output", "harness"}
-INTERPRETERS = {"python", "interpreter"}
-
-
-def _python_named_in(source: str) -> list[str]:
-    """What in the script ``source`` starts Python otherwise than by ``harness_env.command`` and ``harness_env.running``:
-    the running interpreter; the one that ``harness_env`` gives, put first in a command; a name or a path of Python,
-    written first in a command that is started."""
-    found = []
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Attribute) and ast.unparse(node) == "sys.executable":
-            found.append(ast.unparse(node))
-        if isinstance(node, ast.List) and node.elts:
-            called = [each.func for each in ast.walk(node.elts[0]) if isinstance(each, ast.Call)]
-            names = {each.attr for each in called if isinstance(each, ast.Attribute)}
-            found += [ast.unparse(node)] if names & INTERPRETERS else []
-        if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.List) and node.args[0].elts:
-            first, name = node.args[0].elts[0], getattr(node.func, "attr", getattr(node.func, "id", ""))
-            written = first.value if isinstance(first, ast.Constant) else None
-            if name in STARTS and isinstance(written, str) and Path(written).name.startswith("python"):
-                found.append(ast.unparse(node))
-    return found
-
-
-def test_one_module_says_how_python_is_started() -> None:
-    """``harness_env.py``: every start is isolated from the project there. What ``tests_place.py`` runs in its container,
-    which holds nothing of the project but the tree under test, is a line of shell, and is not seen; a command that a
-    message shows is no start. The shell script of the worktrees is given its Python, and adds the options itself."""
-    scripts = [path for path in sorted(HARNESS_SCRIPTS.rglob("*.py")) if path.name != "harness_env.py"]
-    named = {path.name: _python_named_in(path.read_text(encoding="utf-8")) for path in scripts}
-    assert {name: found for name, found in named.items() if found} == {}
-    shell = WORKTREE_SETUP.read_text(encoding="utf-8")
-    assert shell.count('"$PYTHON" ') == shell.count('"$PYTHON" -E -s "${SCRIPTS}/') == 3
-    for start in (
-        "subprocess.run([sys.executable, 'x.py'])",
-        "cmd = [harness_env.python(tree), 'x.py']",
-        "cmd = [str(harness_env.interpreter(tree)), 'x.py']",
-        "run(['python3', 'x.py'])",
-        "processes.run_group(['/usr/bin/python', 'x.py'])",
-    ):
-        assert len(_python_named_in(start)) == 1, start
 
 
 # --------------------------------------------------------------------------- #

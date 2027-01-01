@@ -78,7 +78,6 @@ _CITATION_TESTS = f"{HARNESS_TESTS}/test_no_past_task.py"
 SCRIPT_GUARD_TESTS = (
     f"{HARNESS_TESTS}/test_base_branch_guard.py",
     f"{HARNESS_TESTS}/test_bricks.py",
-    f"{HARNESS_TESTS}/test_harness_env.py",
     f"{HARNESS_TESTS}/test_processes.py",
     f"{HARNESS_TESTS}/test_state_files.py",
     f"{HARNESS_TESTS}/test_task_names.py",
