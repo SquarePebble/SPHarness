@@ -406,8 +406,11 @@
       "received": "2027-01-01T14:21:54Z",
       "tasks": [],
       "text": "At the end of the epic, once its version is published, offer the user to move the one project that has an older version, by hand (install.md, \"By hand\"), and to change the 5 lines of its own pages and tests that name the bare command. It had no open worktree, a clean main and a Python 3.14 environment on 1 January 2027.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "replaced by T-8",
+        "at": "2027-01-01T16:11:12Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -477,6 +480,1555 @@
       "why": "the user asked for the plans to start now and the tasks to run side by side (O-2)",
       "sent": "2027-01-01T14:27:14Z",
       "withdrawn": null
+    },
+    {
+      "id": "Q-6",
+      "kind": "question",
+      "received": "2027-01-01T14:31:06Z",
+      "tasks": [
+        238
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Should this repository's own tools (the trial on real projects, the release step and the check script) also shield the harness's scripts they start from the Python settings of the terminal? This touches principle 10, \"It is self-contained, and so is the project\".\n   A. Yes, shield these starts too — a trial or a release gives the same result whatever Python settings the terminal has. It adds small changes to three files of `scripts/` and a test, and the principle is kept.\n   B. No, leave these starts as they are — the task stays limited to the commands, pages and messages that its issue lists. A `PYTHONPATH` set in the maintainer's terminal can still make a trial fail, and so refuse a release. This breaks the principle, so the story would record your acceptance of it.\n   Why asked: the issue lists only the written commands, the messages and the workflows. A reviewer of the plan saw that three tools also start scripts of the harness. They use the right Python, but without the isolation that #235 adds elsewhere, and #235 leaves this repository's own tools to this task. I tried it: with a trapped `PYTHONPATH`, the check of a project that the trial runs (`check_project.py`) crashes, and with the isolation it passes. The principle's exception covers this repository's own scripts, not the harness's scripts that they start.\n   Recommended: A — no other task of the epic covers these starts, and the change is small.\n   Whose: the user's — B breaks a principle, and A adds to what the issue lists.\n   Always the user's: principle\n\nNot clear? Answer \"explain\".\n\n```text\n[TRIAGE] story · changed since last review: no · last review: round 1 · open criticals: 0\n```",
+      "repeats": [],
+      "explanation": {
+        "task": "#238, Les commandes propres à ce dépôt, pour que ses outils passent aussi par le lanceur",
+        "question": "Quand les outils de ce dépôt (l'essai sur de vrais projets, la publication) démarrent un script du harness, faut-il l'isoler aussi des réglages Python de ton terminal ?",
+        "why": "La tâche ne parlait que des commandes écrites. Sa relecture a vu que trois outils démarrent aussi des scripts du harness, sur le bon Python mais sans l'isolation. Le plan l'a essayé : avec un PYTHONPATH piégé dans le terminal, l'essai d'un projet plante. Comme cela touche au principe 10, la réponse te revient.",
+        "options": [
+          {
+            "label": "Oui, isoler aussi",
+            "does": "Un essai ou une publication donne le même résultat, quels que soient les réglages de ton terminal. Cela ajoute de petits changements dans trois fichiers, et un test."
+          },
+          {
+            "label": "Non, laisser comme ça",
+            "does": "La tâche reste plus petite. Mais un réglage de ton terminal peut encore faire échouer un essai, donc bloquer une publication, et tu acceptes une entorse au principe."
+          }
+        ],
+        "example": null,
+        "settled": null,
+        "links": [
+          "[La tâche #238](https://github.com/SquarePebble/SPHarness/issues/238)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "c'est petit, aucune autre tâche ne le fera, et ça évite une entorse au principe que tu viens d'écrire ; comme le plan"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": null,
+      "always_user": "principle",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Yes, shield these starts too",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T14:36:05Z"
+      },
+      "sent": "2027-01-01T14:36:05Z",
+      "withdrawn": null,
+      "history": [],
+      "context": null,
+      "message": "msg_011CibrhraFcp84PvuY6Xab6"
+    },
+    {
+      "id": "Q-7",
+      "kind": "question",
+      "received": "2027-01-01T14:35:37Z",
+      "tasks": [
+        237
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "On a machine with no recent Python, such as a Mac as it is sold, the installation asks once whether to get one. What should a yes put on the machine?\n   A. Only a Python, in a folder of the harness's own, `~/.local/share/sph/python` — about 70 MB, once for all the projects of the machine. `uv`, the tool that brings it, is fetched for a few seconds, then deleted, even when the machine has its own. The terminal and the projects keep the Python they had.\n   B. The same Python, in the folder where `uv` keeps its own — someone who uses `uv` sees it in `uv`'s list and can update it there. But a project that uses `uv` may start to run on this Python without being asked.\n   C. A Python inside each project, in its `.sph/` folder — nothing in the home folder, and deleting `.sph/` removes it. But each project on the machine downloads and keeps its own 70 MB.\n   Why asked: the issue says to use a tool such as `uv`, without administrator rights, but not what stays on the machine afterwards.\n   Recommended: A — it is the only one that is stored once and changes nothing for the projects. It worked on this Mac with macOS's own Python 3.9.6.\n   Whose: the user's — it decides what is installed in their home folder\n   Always the user's: surface",
+      "repeats": [],
+      "explanation": {
+        "task": "#237, L'installation fournit Python 3.14 quand la machine n'en a pas, comme un Mac neuf",
+        "question": "Quand tu acceptes que l'installation ajoute un Python, où doit-elle le mettre ?",
+        "why": "Le harness a besoin de Python 3.14, et un Mac n'a que le 3.9. L'installation te demande une fois si elle peut en télécharger un. Il reste à décider ce qui demeure sur ta machine ensuite, et si tes projets risquent de s'en servir sans le vouloir.",
+        "options": [
+          {
+            "label": "Un dossier à part, pour le harness",
+            "does": "Environ 70 Mo, une fois pour toute la machine, dans « ~/.local/share/sph/python ». L'outil de téléchargement, uv, est effacé juste après. Ton terminal et tes projets ne voient rien changer."
+          },
+          {
+            "label": "Le dossier partagé de uv",
+            "does": "Ceux qui utilisent uv le voient dans sa liste et le mettent à jour là. Mais un projet qui utilise uv peut se mettre à tourner sur ce Python sans qu'on le lui demande."
+          },
+          {
+            "label": "Dans chaque projet",
+            "does": "Rien dans ton dossier personnel, et effacer « .sph/ » l'enlève. Mais chaque projet télécharge et garde ses 70 Mo."
+          }
+        ],
+        "example": "Le plan a essayé B : un projet de test qui utilise uv est passé tout seul sur le nouveau Python. Avec A, il garde le sien.",
+        "settled": "Rien n'est téléchargé sans un oui. Si la machine a déjà un Python assez récent, il est utilisé, et rien n'est ajouté. Aucun droit administrateur n'est demandé.",
+        "links": [
+          "[La tâche #237](https://github.com/SquarePebble/SPHarness/issues/237)"
+        ],
+        "view": {
+          "answer": "A, en demandant au plan d'écrire dans la page d'installation comment mettre à jour ce Python et comment le supprimer",
+          "why": "c'est exactement ton principe, le projet ne voit rien du harness ; son seul défaut est que personne ne met ce Python à jour tout seul, d'où la précision"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": null,
+      "always_user": "surface",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A Python inside each project, in its `.sph/` folder",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T14:37:41Z"
+      },
+      "sent": "2027-01-01T14:37:41Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The first review of the plan is done: 12 findings, 10 corrected, none rejected, 2 left for the user below. The plan is [docs/stories/HAR-237.story.md](docs/stories/HAR-237.story.md). What changed:\n- **Where the Python goes:** it now has a folder of the harness's own. I tried the folder that `uv` shares between projects, and a test project that uses `uv` then switched to that Python.\n- **A move of the harness that needs a newer Python:** the refusal now always gives commands that work on the machine.\n\n```text\n[TRIAGE] story · changed since last review: no · last review: round 1 · open criticals: 0\n```",
+      "message": "msg_011Cibs3VrcmkQGnhHS9T13a"
+    },
+    {
+      "id": "Q-8",
+      "kind": "question",
+      "received": "2027-01-01T14:35:37Z",
+      "tasks": [
+        237
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "The principle \"Everything can be followed and decided from a phone\" forbids a step that needs the computer's screen. The question \"Get it? [y/N]\" appears in the computer's terminal. Do you accept this exception?\n   A. Yes, ask in the terminal — the person has just typed the installation line there, and it happens once per machine. When a session of Claude Code runs the command, no one can answer there: it prints the command to run, which can be approved from the phone.\n   B. No, never ask in the terminal — the installation always stops and prints the command. It is the same everywhere, but everyone has one more command to paste, then the installation to start again.\n   Why asked: a reviewer saw that the plan goes against this principle, and only the user can accept that. They already accepted it for the other question of the installation, the one about the rights given to Claude Code.\n   Recommended: A — the person is already at the terminal, and stopping there would only add a step.\n   Whose: the user's — it is an exception to a principle\n   Always the user's: principle\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "explanation": {
+        "task": "#237, L'installation fournit Python 3.14 quand la machine n'en a pas, comme un Mac neuf",
+        "question": "Acceptes-tu que l'installation pose sa question dans le terminal de l'ordinateur, alors que le principe 7 demande que tout puisse se décider depuis un téléphone ?",
+        "why": "La question « installer Python ? » s'affiche dans le terminal où l'on vient de taper la ligne d'installation. Elle ne peut donc pas être répondue d'un téléphone. Toi seul peux accepter une entorse à un principe ; tu l'as déjà fait pour l'autre question de l'installation, sur les droits donnés à Claude Code.",
+        "options": [
+          {
+            "label": "Oui, demander dans le terminal",
+            "does": "On répond oui là où l'on est déjà, une fois par machine. Si c'est une session Claude Code qui lance la commande, rien n'est demandé : elle affiche la commande à lancer, que tu peux approuver du téléphone."
+          },
+          {
+            "label": "Non, ne jamais demander",
+            "does": "L'installation s'arrête toujours et affiche une commande. Le principe est respecté partout, mais il faut coller cette commande, puis relancer l'installation."
+          }
+        ],
+        "example": null,
+        "settled": null,
+        "links": [
+          "[La tâche #237](https://github.com/SquarePebble/SPHarness/issues/237)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "la ligne d'installation se tape forcément sur l'ordinateur, donc la personne y est déjà, et depuis un téléphone le chemin reste ouvert ; comme le plan"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": null,
+      "always_user": "principle",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "No question: when the machine has no Python recent enough, it is downloaded by itself, with a message that says so",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T14:39:14Z"
+      },
+      "sent": "2027-01-01T14:39:19Z",
+      "withdrawn": null,
+      "history": [
+        {
+          "answer": {
+            "by": "user",
+            "text": "Yes, ask in the terminal",
+            "rests_on": null,
+            "only_answer": false,
+            "why": null,
+            "at": "2027-01-01T14:38:13Z"
+          },
+          "sent": "2027-01-01T14:38:13Z",
+          "withdrawn": null,
+          "reason": "the user saw no reason for a question: the Python stays in .sph/ of the project, and they have just started the installation",
+          "at": "2027-01-01T14:39:14Z"
+        }
+      ],
+      "context": "The first review of the plan is done: 12 findings, 10 corrected, none rejected, 2 left for the user below. The plan is [docs/stories/HAR-237.story.md](docs/stories/HAR-237.story.md). What changed:\n- **Where the Python goes:** it now has a folder of the harness's own. I tried the folder that `uv` shares between projects, and a test project that uses `uv` then switched to that Python.\n- **A move of the harness that needs a newer Python:** the refusal now always gives commands that work on the machine.\n\n```text\n[TRIAGE] story · changed since last review: no · last review: round 1 · open criticals: 0\n```",
+      "message": "msg_011Cibs3VrcmkQGnhHS9T13a"
+    },
+    {
+      "id": "Q-9",
+      "kind": "question",
+      "received": "2027-01-01T14:37:35Z",
+      "tasks": [
+        238
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 2. How are this repository's own commands written from now on, in its pages, its usage lines, its one right, and the release workflow? This is what you, the agents and the workflow will type. Five smaller calls that I made come with it, and you may reopen any of them:\n   - D3 (the usage line of the script that publishes a release): it keeps `python`, since only a job with no harness environment runs it.\n   - D5 (the right of `tests_time.py`): the old form is replaced, not kept beside the new one. A session already open is at worst asked for an approval.\n   - D6 (no new test against a bare `python`): one search command checks it, in this task.\n   - D8 (how the tools start the scripts that they now shield): directly, on the harness's Python with its isolation options, and not through the launcher.\n   - D9 (the starts of ruff, mypy and pytest by this repository's check and release scripts): unchanged, which is question 2.\n   A. By the path of the harness's Python, `.sph/venv/bin/python scripts/…` — nothing new to learn, but the command is longer, and the terminal's Python settings still reach the scripts.\n   B. Everything by the launcher, the publishing job of the release included — one form with no exception, but that job would have to build the environment, so install packages beside the token that can push.\n   C. By the launcher, `SPHarness/sph scripts/…`, but for what builds the environment and for the publishing job (plan's choice) — it works with any `python` or none, and two kinds of places keep `python`.\n   Why asked: this is the last look at the plan before the code is written. The commands change for everyone who works on this repository.\n   Story's choice: C\n   Whose: the orchestrator's — the epic's decisions 2, 4 and 5, the launcher's name settled in #235 and the exceptions in the issue already give this answer.",
+      "repeats": [],
+      "explanation": null,
+      "whose": "orchestrator",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "By the launcher, but for what builds the environment and for the publishing job; the five smaller calls stand",
+        "rests_on": "Q-5",
+        "only_answer": false,
+        "why": "the user chose the name of the launcher; decisions 2, 4 and 5 of the epic give the rest",
+        "at": "2027-01-01T14:38:33Z"
+      },
+      "sent": "2027-01-01T14:38:33Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The plan, to read before answering: https://github.com/SquarePebble/SPHarness/blob/dd0c32f252b4854ae20aed1f60f8b7b39267a10d/docs/stories/HAR-238.story.md",
+      "message": "msg_011CibsBtQAdwvPvzsXo5tPJ"
+    },
+    {
+      "id": "Q-10",
+      "kind": "question",
+      "received": "2027-01-01T14:37:35Z",
+      "tasks": [
+        238
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 2. Should ruff, mypy and pytest, when this repository's check and release scripts start them, be shielded from the terminal's Python settings too? It decides whether a `PYTHONPATH` set in a terminal can still turn a check red.\n   A. No, only the scripts are shielded (plan's choice) — the change stays small, and these tools run as in any project. A `PYTHONPATH` that holds a clashing module can still make a check fail, for a reason that has nothing to do with the change.\n   B. Yes, these tools too — the checks no longer depend on the terminal. More starts change in the three shell scripts, and so do the stand-ins of their tests.\n   Why asked: you chose to shield the harness's scripts that these tools start. Ruff, mypy and pytest are not such scripts: here they are this project's own checks, which the principle leaves to the project. So it is a limit that the plan keeps, not a breach.\n   Story's choice: A\n   Whose: the orchestrator's — a technical choice, which the user's order O-2 leaves to the orchestrator when it agrees with the phase.\n\nNot clear? Answer \"explain\".\n\n```text\n[FINALIZE] story · changed since last review: no · last review: round 1 · open criticals: 0\n```",
+      "repeats": [],
+      "explanation": null,
+      "whose": "orchestrator",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "No, only the scripts are shielded",
+        "rests_on": "O-2",
+        "only_answer": false,
+        "why": "a technical choice: these tools are the own checks of this project, which the principle leaves to it",
+        "at": "2027-01-01T14:38:33Z"
+      },
+      "sent": "2027-01-01T14:38:34Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The plan, to read before answering: https://github.com/SquarePebble/SPHarness/blob/dd0c32f252b4854ae20aed1f60f8b7b39267a10d/docs/stories/HAR-238.story.md",
+      "message": "msg_011CibsBtQAdwvPvzsXo5tPJ"
+    },
+    {
+      "id": "R-4",
+      "kind": "report",
+      "received": "2027-01-01T14:39:03Z",
+      "tasks": [
+        238
+      ],
+      "phase": "create-plan",
+      "message": "msg_011CibsK4mSxaYkWEGoBD76j",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "its implementation is held until #235 is merged; the page of the epic that it calls out of date was corrected meanwhile",
+        "at": "2027-01-01T14:46:55Z"
+      }
+    },
+    {
+      "id": "Q-11",
+      "kind": "question",
+      "received": "2027-01-01T14:40:10Z",
+      "tasks": [
+        236
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "A few commands of the harness name a script by its full path on the machine: the one that closes a task's session once its worktree is gone, and each step of a move to another version. Should they have a right to run without a question?\n   A. No right (the plan) — same as today in practice. In auto mode, Claude Code judges them by itself. In any other mode, it asks before each one. Nothing new is opened.\n   B. A right that accepts any path — no question in the other modes. But that rule also lets any other Python file run through the launcher with no question, in auto mode too.\n   C. A right with the exact path of this machine, written in each worktree's local settings — no question for the move, in any mode. It adds code to the setup, and the close of a session may still ask, because the worktree and its settings are gone by then.\n   Why asked: each script has two rights today, one by its path from the project's root and one by any path. I tried them with the real Claude Code (2.1.358), and the second has never worked: outside auto mode the command is refused, and auto mode ignores the rule. I also tried the repaired form, and it let an unrelated file run with no question. So the plan keeps only the first right.\n   Recommended: A — it opens nothing, the phases run in auto mode, and nobody loses a right that worked.\n   Whose: the user's — it decides what runs without their approval, and when they are asked.\n   Blocks: pull-request\n   Always the user's: surface",
+      "repeats": [],
+      "explanation": {
+        "task": "#236, Toutes les commandes du harness passent par le lanceur",
+        "question": "Quelques commandes du harness donnent le chemin complet d'un script sur ta machine : faut-il les autoriser d'avance ?",
+        "why": "Il s'agit de la commande qui ferme la session d'une tâche finie, et de celles d'une mise à jour du harness. Le plan a essayé avec le vrai Claude Code : l'autorisation écrite aujourd'hui pour elles n'a jamais marché. Il faut donc choisir entre l'enlever et la réparer, ce qui change ce qui peut tourner sans ton accord.",
+        "options": [
+          {
+            "label": "Aucune autorisation",
+            "does": "Comme aujourd'hui dans les faits. En mode auto, celui des tâches, Claude Code juge seul. Dans les autres modes, il te demande avant chacune. Rien de nouveau n'est permis."
+          },
+          {
+            "label": "Autoriser tous les chemins",
+            "does": "Plus aucune question. Mais n'importe quel fichier Python pourrait alors tourner par le lanceur sans te demander, même en mode auto."
+          },
+          {
+            "label": "Autoriser le chemin exact",
+            "does": "Aucune question pendant une mise à jour. Cela ajoute du code à la création de chaque tâche, et la fermeture d'une session peut encore demander."
+          }
+        ],
+        "example": "Tu mets un projet à jour en mode auto : avec A, rien ne change pour toi. Hors du mode auto, tu approuves chaque étape.",
+        "settled": null,
+        "links": [
+          "[La tâche #236](https://github.com/SquarePebble/SPHarness/issues/236)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "on ne perd rien, puisque cette autorisation n'a jamais marché, et B ouvrirait une vraie porte ; comme le plan"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": "pull-request",
+      "always_user": "surface",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "No right",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T14:51:43Z"
+      },
+      "sent": "2027-01-01T14:52:37Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "From the user: nothing.\n\nThe plan is written and has had its first review by three reviewers. Of their 15 findings, 13 are corrected in the story, including the only critical one. The other two are choices for the user.",
+      "message": "msg_011CibsPSeCmH3jfjUo91oVY"
+    },
+    {
+      "id": "Q-12",
+      "kind": "question",
+      "received": "2027-01-01T14:40:10Z",
+      "tasks": [
+        236
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Principle 10, \"It is self-contained, and so is the project\", forbids starting a script of the harness on the terminal's Python, except in sessions opened before the change. Do you accept that such a start gives a warning and goes on, for everyone and with no end date?\n   A. Yes, a warning for good — a forgotten `python SPHarness/scripts/…` in a project's page still runs, on the wrong Python, and shows the right command. This is a lasting breach of the principle, recorded in the story as accepted.\n   B. A warning now, a refusal later — the same breach, accepted only until a small follow-up task turns the warning into a refusal, once the open sessions have ended. A forgotten command then fails clearly. It costs one more task, filed with the user's yes.\n   C. A refusal now — the principle is respected at once, but the sessions open at the merge, including those of #237 and #238, are stopped. The epic ruled this out.\n   Why asked: the user decided in the epic (decision 7) that such a script warns and goes on, because a refusal would stop the open sessions. The principle they accepted the same day allows this only for those sessions. The plan allows it for everyone, and only the user can accept a breach of a principle.\n   Recommended: A — it follows decision 7 as it is written and adds no task. The refusal can still be added later.\n   Whose: the user's — it is a breach of a principle.\n   Blocks: pull-request\n   Always the user's: principle\n\nNot clear? Answer \"explain\".\n\n```text\n[TRIAGE] story · changed since last review: no · last review: round 1 · open criticals: 0\n```",
+      "repeats": [],
+      "explanation": {
+        "task": "#236, Toutes les commandes du harness passent par le lanceur",
+        "question": "Un script du harness lancé à l'ancienne, hors du lanceur, doit-il seulement avertir, pour toujours et pour tout le monde ?",
+        "why": "Tu as choisi l'avertissement plutôt que le refus en créant l'epic. Mais le principe 10 ne le permet que pour les sessions déjà ouvertes. Pour tous les autres, c'est une entorse au principe, et toi seul peux l'accepter.",
+        "options": [
+          {
+            "label": "Avertir, pour de bon",
+            "does": "Une ancienne commande oubliée tourne encore, sur le mauvais Python, et affiche la bonne commande. L'entorse est notée comme acceptée."
+          },
+          {
+            "label": "Avertir, puis refuser plus tard",
+            "does": "Pareil pour l'instant. Une petite tâche de plus change ensuite l'avertissement en refus, et le principe est alors pleinement respecté."
+          },
+          {
+            "label": "Refuser maintenant",
+            "does": "Le principe est respecté tout de suite, mais les sessions ouvertes, dont celles des tâches #237 et #238, sont arrêtées en plein travail."
+          }
+        ],
+        "example": "Quelqu'un copie une vieille commande « python SPHarness/… » d'une page de son projet. Avec A, elle marche et affiche la nouvelle. Avec B, une fois la tâche faite, elle s'arrête en affichant la nouvelle.",
+        "settled": null,
+        "links": [
+          "[La tâche #236](https://github.com/SquarePebble/SPHarness/issues/236)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "c'est ce que tu avais décidé, ça n'ajoute pas de tâche à un epic que tu veux rapide, et le refus reste possible plus tard ; comme le plan"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": "pull-request",
+      "always_user": "principle",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Yes, a warning for good",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T14:52:37Z"
+      },
+      "sent": "2027-01-01T14:53:23Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "From the user: nothing.\n\nThe plan is written and has had its first review by three reviewers. Of their 15 findings, 13 are corrected in the story, including the only critical one. The other two are choices for the user.",
+      "message": "msg_011CibsPSeCmH3jfjUo91oVY"
+    },
+    {
+      "id": "T-4",
+      "kind": "todo",
+      "received": "2027-01-01T14:46:56Z",
+      "tasks": [],
+      "text": "HAND-OVER\n- The user writes in French, short and informal (\"tu\"). Plain words, no jargon; they often ask what a word means. They want this epic to go fast.\n- Order O-2: show a card at once, with no notice before it; answer technical questions alone and say so in the next message.\n- They were told: each merge waits for their yes; the merge of #235 is the one that frees #236, #237 and #238, which then run side by side.\n- #238: plan over, its implementation (implement-setup-task) held until #235 is merged. Its worktree and agent are ready.\n- #236: Q-11 and Q-12 are explained and not shown yet.\n- #237: the user chose a Python in .sph/ of each project, then no question at all: it downloads by itself, with a message (Q-8 corrected).\n- On 1 January at 15:42 the user's `sudo port migrate` removed Python and gh for a few minutes; both are back (3.14.11), .sph/venv works. #235 and #237 were paused, then told to go on. If a check of #235 failed around then, suspect that first.\n- The tasks send SendMessage by the session's name. Address of this session: \"Self encapsulated Harness\".\n- Quiet moment to offer at the end: T-3. Files of this session, no longer needed: the bodies of the issues, in the scratchpad.",
+      "state": "done",
+      "done": {
+        "note": "replaced by T-7",
+        "at": "2027-01-01T15:18:35Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-13",
+      "kind": "question",
+      "received": "2027-01-01T14:47:23Z",
+      "tasks": [
+        235
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "The launcher is the small file `SPHarness/sph` that starts the harness's scripts on the harness's own Python. What should it do when someone starts it through a shortcut (a symbolic link) made to that file, for example one placed in their own `bin` folder? Today it looks for the harness next to the shortcut, finds nothing, and wrongly says that the harness's environment is missing and must be built. F-003 (the launcher doesn't work through a shortcut made to its own file) asks to settle this.\n   A. Refuse, and say why (recommended) — it stops with one line saying to call the file by its real path. The promise is narrowed to match: linked folders work, a link to the file doesn't.\n   B. Make the shortcut work — the launcher finds the real file behind it, using one more system program (`readlink`) in that case only. The rule that it uses no other program gets that exception.\n   C. Change only the text — the promise is narrowed, but the misleading message stays.\n   Why asked: the plan promises both that links are followed and that the launcher uses no program but the harness's Python. A plain shell file can't read a link to itself without another program, so one of the two has to give.\n   Recommended: A — the hooks and the commands planned in #236 use the real path, so nobody needs the shortcut. A small check replaces a message that would send someone to rebuild an environment that is fine.\n   Whose: the user's — it changes a promise of the plan they approved, and no earlier decision of theirs settles it.\n   Blocks: merge\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "explanation": {
+        "task": "#235, Le lanceur isolé, pour que le harness tourne sur son propre Python sans rien prendre au projet",
+        "question": "Que fait le lanceur si quelqu'un le démarre par un raccourci, un lien vers son fichier placé ailleurs ?",
+        "why": "La relecture a trouvé ce cas : par un raccourci, le lanceur cherche le harness au mauvais endroit, puis dit à tort que son environnement manque et qu'il faut le construire. Le corriger demande de choisir entre deux promesses du plan. La réponse bloque le merge de la 235, qui débloque les trois autres tâches.",
+        "options": [
+          {
+            "label": "Refuser, et dire pourquoi",
+            "does": "Une ligne dit d'appeler le fichier par son vrai chemin. Un dossier lié marche toujours ; seul un lien vers le fichier est refusé."
+          },
+          {
+            "label": "Faire marcher le raccourci",
+            "does": "Le lanceur retrouve le vrai fichier, avec un programme système de plus dans ce seul cas."
+          },
+          {
+            "label": "Changer seulement le texte",
+            "does": "La documentation dit que ce n'est pas prévu, mais le message trompeur reste."
+          }
+        ],
+        "example": "Tu crées un lien « ~/bin/sph » vers le lanceur d'un projet. Avec A, il te dit d'utiliser le vrai chemin ; avec B, il marche ; avec C, il te fait reconstruire un environnement qui va très bien.",
+        "settled": "Deux autres remarques de la relecture sont acceptées et corrigées sans te demander, une dernière, mineure, est laissée de côté.",
+        "links": [
+          "[La pull request](https://github.com/SquarePebble/SPHarness/pull/240)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "aucune commande du harness n'utilise de raccourci, et un message clair suffit ; comme la phase"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [
+        {
+          "text": "The withdrawn answer is no longer acted on. I had started on it, but only in files not yet committed, and I've taken that out: the launcher, its test, its page and the story say what they said before.\n\nOne trace is left. The review ledger, in a local commit not yet pushed (`b1723c5`), still lists [F-003](SPHarness/sph#L23) (the launcher doesn't work through a shortcut made to its own file) as accepted on the orchestrator's answer. The ledger can't reopen a finding, so the user's answer will replace that note. Until then I push nothing and start no review round.\n\n[F-001](SPHarness/scripts/harness_select.py#L81) (a slow test module ran on every script change because of one test) and [F-002](SPHarness/tests/test_processes.py) (the test that checks how Python is started missed one way of writing it) are both fixed. The gate passed and they are committed locally.",
+          "at": "2027-01-01T14:50:04Z"
+        }
+      ],
+      "answer": {
+        "by": "user",
+        "text": "Refuse, and say why",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T14:51:08Z"
+      },
+      "sent": "2027-01-01T14:51:42Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The pause cost nothing: the first review round had already finished with every report recorded, so nothing needs running again. It found four things. Two are accepted and I'll fix them, and one minor test-cost remark is skipped by default. The last one needs the answer below.\n\n- [F-001](SPHarness/scripts/harness_select.py#L81) (a slow test module runs on every script change because of one test in it): settled without asking. I move that one test to a module that always runs anyway, and what it proves doesn't change. The user can change this until the merge.\n- [F-002](SPHarness/tests/test_harness_env.py) (the test that checks how Python is started misses one way of writing it): accepted, and I'll fix it.\n- [F-003](SPHarness/sph#L23) (the launcher doesn't work through a shortcut made to its own file): must-fix, confirmed. This is the question.",
+      "message": "msg_011Cibt9rVP7ukLWd1JsKPLv"
+    },
+    {
+      "id": "Q-14",
+      "kind": "question",
+      "received": "2027-01-01T14:48:21Z",
+      "tasks": [
+        237
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 3. On a Mac with no recent Python, when should the installation download one? Its other question, about the rights given to Claude Code, still needs the user's yes.\n   A. After the yes on the rights — a no leaves nothing at all on the disk. But the checks that come before that question, and the question itself, must be rewritten to run on macOS's old Python, and kept that way for good.\n   B. Right after the line is typed, before the question on the rights (plan's choice) — the installation itself changes little. But someone who then answers no has already downloaded about 70 MB into the project's `.sph/` folder. Git does not show it, and the undo commands that are printed remove it.\n   Why asked: the user decided that the download needs no question. They have not been told that it happens before the one question that remains. The installation page promises today that nothing changes before the yes, and the plan corrects that sentence.\n   Choices that I made myself, and that the user may reopen: D4, the Python comes through a temporary `uv`, even when the machine has its own; D5, a Python that only the user's own `uv` holds is not used; D6, an environment built on a Python that is too old is rebuilt by itself, and the former one is put back if that fails; D8, the script that reads the project's settings must stay readable by Python 3.9; D10, a Python older than 3.9 is refused.\n   Story's choice: B\n   Whose: the user's — it is what the installation does on their machine before their yes\n   Always the user's: surface",
+      "repeats": [],
+      "explanation": {
+        "task": "#237, L'installation fournit Python 3.14 quand il manque, comme sur un Mac neuf",
+        "question": "Dernière vérification avant l'implémentation, question 1 sur 3 : à quel moment l'installation télécharge-t-elle Python ?",
+        "why": "Tu as décidé que ce téléchargement ne demande rien. Mais l'installation pose encore une autre question, sur les droits donnés à Claude Code. Il faut choisir s'il passe avant ou après elle, donc si quelqu'un qui répond non aura déjà téléchargé quelque chose.",
+        "options": [
+          {
+            "label": "Après le oui sur les droits",
+            "does": "Un non ne laisse rien sur le disque. Mais une bonne partie de l'installation doit être réécrite pour tourner sur le vieux Python de macOS, et le rester pour toujours."
+          },
+          {
+            "label": "Dès le début",
+            "does": "L'installation change peu. Quelqu'un qui répond non ensuite aura 70 Mo dans le dossier « .sph/ » du projet, invisibles pour git, et la commande pour annuler, affichée, les enlève."
+          }
+        ],
+        "example": null,
+        "settled": "Le plan a aussi choisi seul : l'outil uv est temporaire, même si tu as le tien ; un environnement construit sur un Python trop vieux est refait tout seul, et l'ancien revient si ça échoue ; un Python plus vieux que le 3.9 est refusé.",
+        "links": [
+          "[Le plan](https://github.com/SquarePebble/SPHarness/blob/0eabdedfd6542bb0ef5484703929524775aac23a/docs/stories/HAR-237.story.md)"
+        ],
+        "view": {
+          "answer": "B",
+          "why": "répondre non après avoir tapé la ligne d'installation est rare, et garder du code lisible par un vieux Python est justement ce que tu veux éviter ; comme le plan"
+        },
+        "my_option": "B",
+        "phase_option": "B"
+      },
+      "whose": "user",
+      "blocks": null,
+      "always_user": "surface",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Right after the line is typed, before the question on the rights",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T14:53:23Z"
+      },
+      "sent": "2027-01-01T14:53:47Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The plan to read before answering: https://github.com/SquarePebble/SPHarness/blob/0eabdedfd6542bb0ef5484703929524775aac23a/docs/stories/HAR-237.story.md\n\nI have the user's correction: no question about Python, it is downloaded by itself with a message. The second review found nothing critical: 15 findings, 14 settled. The last one, [R2-9](docs/stories/HAR-237.plan-review.md#L67) (a move that prepares its environment by itself), is question 2.\n\n```text\n[FINALIZE] story · changed since last review: no · last review: round 2 · open criticals: 0\n```",
+      "message": "msg_011Cibt1XXPQqYP7dCShFj5P"
+    },
+    {
+      "id": "Q-15",
+      "kind": "question",
+      "received": "2027-01-01T14:48:21Z",
+      "tasks": [
+        237
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 3. One day, a new version of the harness will need a newer Python than the one a project has. What should `/sph-update-harness`, the command that moves a project to that version, do then?\n   A. Prepare it by itself, then go on (plan's choice) — it finds or downloads the newer Python and rebuilds the harness's environment, with a message, from the phone too. The environment is rebuilt as soon as the command starts, so it stays on the newer Python even if the move is then given up; the version in place works on it too.\n   B. Refuse, as today — nothing changes by itself, but the user has commands to run by hand before the move. This task is smaller, and the automatic way can be a task of its own, to be done before that day.\n   Why asked: the issue speaks of the installation, not clearly of moves. Two reviewers noted that I extended the user's \"no question\" to them on my own.\n   Story's choice: A\n   Whose: the user's — it sets the size of the task and what a move does by itself\n   Always the user's: surface",
+      "repeats": [],
+      "explanation": {
+        "task": "#237, L'installation fournit Python 3.14 quand il manque, comme sur un Mac neuf",
+        "question": "Dernière vérification avant l'implémentation, question 2 sur 3 : quand une future version du harness demandera un Python plus récent, la mise à jour le prépare-t-elle toute seule ?",
+        "why": "Un jour, le harness passera à Python 3.15 ou plus. La tâche parlait de l'installation, pas des mises à jour. Le plan a étendu ton « sans question » aux mises à jour, et demande si c'est bien ce que tu veux.",
+        "options": [
+          {
+            "label": "Toute seule",
+            "does": "« /sph-update-harness » trouve ou télécharge le Python, refait l'environnement avec un message, et continue, même depuis le téléphone. Si tu abandonnes la mise à jour ensuite, le nouveau Python reste, et l'ancienne version marche avec."
+          },
+          {
+            "label": "Refuser, comme aujourd'hui",
+            "does": "La tâche est plus petite. Mais ce jour-là, tu as des commandes à lancer à la main, sur l'ordinateur, avant la mise à jour."
+          }
+        ],
+        "example": "Le harness passe à Python 3.15, et Quiet Solar a le 3.14. Avec A, la mise à jour s'en occupe. Avec B, elle s'arrête et te donne les commandes.",
+        "settled": null,
+        "links": [
+          "[Le plan](https://github.com/SquarePebble/SPHarness/blob/0eabdedfd6542bb0ef5484703929524775aac23a/docs/stories/HAR-237.story.md)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "c'est cohérent avec ta réponse sur l'installation, et ça reste faisable depuis un téléphone ; comme le plan"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": null,
+      "always_user": "surface",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Prepare it by itself, then go on",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T14:53:47Z"
+      },
+      "sent": "2027-01-01T14:54:46Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The plan to read before answering: https://github.com/SquarePebble/SPHarness/blob/0eabdedfd6542bb0ef5484703929524775aac23a/docs/stories/HAR-237.story.md\n\nI have the user's correction: no question about Python, it is downloaded by itself with a message. The second review found nothing critical: 15 findings, 14 settled. The last one, [R2-9](docs/stories/HAR-237.plan-review.md#L67) (a move that prepares its environment by itself), is question 2.\n\n```text\n[FINALIZE] story · changed since last review: no · last review: round 2 · open criticals: 0\n```",
+      "message": "msg_011Cibt1XXPQqYP7dCShFj5P"
+    },
+    {
+      "id": "Q-16",
+      "kind": "question",
+      "received": "2027-01-01T14:48:21Z",
+      "tasks": [
+        237
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 3. When the machine already has a recent Python, from MacPorts or Homebrew for example, which one should the harness use?\n   A. Always its own, downloaded into the project's `.sph/` folder — what the user does to the machine's Python no longer touches the harness. But each project takes about 70 MB and needs the network, even on a machine that has what is needed.\n   B. The one of the machine, and a download only when there is none (plan's choice) — nothing to download on most developers' machines. But when that Python is removed or replaced, the harness stops in every project built on it, until it is back or the setup is run again.\n   Why asked: the issue says to look on the machine first. But today's MacPorts migration removed the Python under this repository's harness, and the tasks had to pause until it was back: this case is real.\n   Story's choice: B\n   Whose: the user's — the issue, which they approved, says to look on the machine first\n   Always the user's: surface\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "explanation": {
+        "task": "#237, L'installation fournit Python 3.14 quand il manque, comme sur un Mac neuf",
+        "question": "Dernière vérification avant l'implémentation, question 3 sur 3 : si la machine a déjà un Python récent, le harness prend-il celui-là, ou toujours le sien ?",
+        "why": "La tâche disait de chercher d'abord sur la machine. Mais aujourd'hui, ta migration MacPorts a retiré ce Python, et le harness s'est arrêté avec toutes les tâches. Le cas est donc bien réel.",
+        "options": [
+          {
+            "label": "Toujours le sien",
+            "does": "Chaque projet a son Python dans « .sph/ ». Ce que tu fais à celui de la machine ne touche plus le harness. Le coût : 70 Mo par projet et un téléchargement, même quand la machine a ce qu'il faut."
+          },
+          {
+            "label": "Celui de la machine d'abord",
+            "does": "Rien à télécharger chez la plupart des développeurs. Mais si ce Python est retiré ou remplacé, le harness s'arrête dans tous les projets, comme aujourd'hui."
+          }
+        ],
+        "example": "Ta migration de cet après-midi : avec A, les tâches auraient gardé leur Python. Avec B, même arrêt que tout à l'heure.",
+        "settled": null,
+        "links": [
+          "[Le plan](https://github.com/SquarePebble/SPHarness/blob/0eabdedfd6542bb0ef5484703929524775aac23a/docs/stories/HAR-237.story.md)"
+        ],
+        "view": {
+          "answer": "A, sauf pour la CI de GitHub et les tests dans Docker, qui installent déjà le bon Python",
+          "why": "c'est la seule réponse vraiment autonome, et tu viens de vivre la panne que B laisse possible ; je m'écarte du plan, qui suivait le texte de la tâche"
+        },
+        "my_option": "A",
+        "phase_option": "B"
+      },
+      "whose": "user",
+      "blocks": null,
+      "always_user": "surface",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Always its own, downloaded into the project's .sph/ folder, except on the CI of GitHub and for the tests in Docker, which already install the right Python",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T14:54:46Z"
+      },
+      "sent": "2027-01-01T14:54:46Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The plan to read before answering: https://github.com/SquarePebble/SPHarness/blob/0eabdedfd6542bb0ef5484703929524775aac23a/docs/stories/HAR-237.story.md\n\nI have the user's correction: no question about Python, it is downloaded by itself with a message. The second review found nothing critical: 15 findings, 14 settled. The last one, [R2-9](docs/stories/HAR-237.plan-review.md#L67) (a move that prepares its environment by itself), is question 2.\n\n```text\n[FINALIZE] story · changed since last review: no · last review: round 2 · open criticals: 0\n```",
+      "message": "msg_011Cibt1XXPQqYP7dCShFj5P"
+    },
+    {
+      "id": "Q-17",
+      "kind": "question",
+      "received": "2027-01-01T14:54:01Z",
+      "tasks": [
+        236
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 3. The plan changes every command of the harness in a single pull request: about 370 lines in 87 files. After it, they all read `SPHarness/sph SPHarness/scripts/…`, and a test refuses any new one that starts with a bare `python`. This matters because a command changed without its right would stop a phase that nobody is watching. Does this approach suit you?\n   These calls were made by the planner, and you can reopen any of them in a free answer:\n   - D7 (what counts as \"outside the harness's environment\"): the Python that runs the script, not the place of the script. A move between versions so gives no false warning.\n   - D9 (the scripts that start themselves again on the harness's Python): they keep doing so, for the sessions already open.\n   - D10 (debugging a single test): the direct command, `.sph/venv/bin/python -m pytest`, stays. It already uses the harness's Python.\n   - D13 (what the new test does not read): the harness's own tests and the two new upgrade notes, which have to quote the old form.\n   - D14 (who gives no warning): what builds the environment, the lane check of the CI, and the guard that runs before each shell command.\n   - D15 (removing the harness from a project): one command there uses the harness's Python directly, because the version that it has just put back may have no launcher.\n   A. What the agents run first — the prompts, the slash commands and the rights now; the pages and the messages of the scripts in a later task. The pull request is smaller, but the messages would meanwhile give commands that no longer have a right.\n   B. Everything at once (plan's choice) — no moment when a command and its right differ. The pull request is long to read, though most of its lines are the same replacement.\n   Why asked: the issue asks for a single pull request, and this is the last moment to change that before some 90 files are touched.\n   Story's choice: B\n   Whose: the user's — it is the approach of the whole task, at the last check.\n   Blocks: pull-request",
+      "repeats": [],
+      "explanation": null,
+      "whose": "user",
+      "blocks": "pull-request",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "Everything at once; the calls of the planner stand",
+        "rests_on": "O-2",
+        "only_answer": false,
+        "why": "technical, and I agree: the issue asks for one pull request, so that a command and its right never differ",
+        "at": "2027-01-01T14:55:04Z"
+      },
+      "sent": "2027-01-01T14:55:49Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "From the user: nothing.\n\nThe story to read before deciding: https://github.com/SquarePebble/SPHarness/blob/a39b52537520bf140676ddd10243df96c77e3e90/docs/stories/HAR-236.story.md\n\nIt had one full review round, then a check of the corrections, which found nothing. Nothing is left open. The user's two answers are in it: no right for a command that names a script by its full path, and a warning for good.",
+      "message": "msg_011CibtSP46rRUgYL74npEzk"
+    },
+    {
+      "id": "Q-18",
+      "kind": "question",
+      "received": "2027-01-01T14:54:01Z",
+      "tasks": [
+        236
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 3. When this task is merged, other sessions are at work in this repository, such as those of #237 and #238. Their instructions still hold the old commands, and once they take in `main`, the rights of those commands are gone. What should let them finish? This matters because a phase with nobody to answer stops on the first refused command.\n   A. Keep the old rights for one version — nothing can stop these sessions. But every project would receive these rights too, and a later task would have to take them out.\n   B. Stop these sessions and start them again with their new instructions — they then use the new commands. Each one is interrupted once, and someone has to do it at the right moment.\n   C. Add nothing (plan's choice) — the old commands still work, with a warning that shows the new one. These sessions run in auto mode, where Claude Code ran such a command with no right when I tried it. A phase that runs in another mode would be refused, and would ask you.\n   Why asked: the issue says that the projects do not keep the old rights, and leaves the plan to say how the sessions open here end their work.\n   Story's choice: C\n   Whose: the user's — it can interrupt or stop work that is under way.\n   Blocks: pull-request",
+      "repeats": [],
+      "explanation": null,
+      "whose": "user",
+      "blocks": "pull-request",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "Add nothing",
+        "rests_on": "O-2",
+        "only_answer": false,
+        "why": "technical, and I agree: the orchestrator leads these sessions, they run in auto mode, and the old commands still work with a warning",
+        "at": "2027-01-01T14:55:04Z"
+      },
+      "sent": "2027-01-01T14:55:49Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "From the user: nothing.\n\nThe story to read before deciding: https://github.com/SquarePebble/SPHarness/blob/a39b52537520bf140676ddd10243df96c77e3e90/docs/stories/HAR-236.story.md\n\nIt had one full review round, then a check of the corrections, which found nothing. Nothing is left open. The user's two answers are in it: no right for a command that names a script by its full path, and a warning for good.",
+      "message": "msg_011CibtSP46rRUgYL74npEzk"
+    },
+    {
+      "id": "Q-19",
+      "kind": "question",
+      "received": "2027-01-01T14:54:01Z",
+      "tasks": [
+        236
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 3. What should this version ask of the projects that use the harness? Each demand is a note that they read when they move to it. Take a project whose own page tells the agents to run `python SPHarness/scripts/verify.py --commit`: that command still works, with a warning, but no longer has a right.\n   A. The move by hand only — one note: end the open tasks, then move by hand, once. The page above stays as it is. Outside auto mode, its command asks a question each time.\n   B. The move by hand, and its own commands to correct (plan's choice) — a second note asks the project to replace the old form in its own pages, scripts and workflows, and gives the search that shows when it is done.\n   C. The same, and a check that fails — the project's CI refuses an old command left in its pages. Nothing is forgotten, but a project cannot finish its move before it has corrected everything.\n   Why asked: you decided on the move by hand. The second note is a new demand on every project, and in this repository such a demand needs your agreement before the code is written.\n   Story's choice: B\n   Whose: the user's — it asks work of every project.\n   Blocks: pull-request\n\nNot clear? Answer \"explain\".\n\n```text\n[FINALIZE] story · changed since last review: no · last review: check after round 1 · open criticals: 0\n```",
+      "repeats": [],
+      "explanation": {
+        "task": "#236, Toutes les commandes du harness passent par le lanceur",
+        "question": "Dernière vérification avant l'implémentation, question 3 sur 3 : que demande cette version aux projets qui utilisent le harness ?",
+        "why": "Les projets ont parfois l'ancienne commande dans leurs propres pages. Elle marchera encore, avec un avertissement, mais Claude Code ne l'aura plus en liste d'autorisations. Demander quelque chose à tous les projets exige ton accord avant d'écrire le code.",
+        "options": [
+          {
+            "label": "Le passage à la main seulement",
+            "does": "Une seule note : finir les tâches ouvertes, puis passer à la main, une fois. Les vieilles commandes des projets restent, et demandent ton accord à chaque fois hors du mode auto."
+          },
+          {
+            "label": "Et corriger ses propres commandes",
+            "does": "Une seconde note demande au projet de remplacer l'ancienne forme dans ses fichiers, et donne la recherche qui les trouve tous. Rien ne bloque s'il l'oublie."
+          },
+          {
+            "label": "Et un contrôle qui bloque",
+            "does": "La CI du projet refuse toute ancienne commande. Rien n'est oublié, mais le passage ne se termine pas tant que tout n'est pas corrigé."
+          }
+        ],
+        "example": "Dans Quiet Solar, c'est 5 lignes à corriger, celles que je t'ai listées.",
+        "settled": null,
+        "links": [
+          "[Le plan](https://github.com/SquarePebble/SPHarness/blob/a39b52537520bf140676ddd10243df96c77e3e90/docs/stories/HAR-236.story.md)"
+        ],
+        "view": {
+          "answer": "B",
+          "why": "c'est ce qu'on a déjà prévu pour Quiet Solar, et un oubli ne casse rien, donc un contrôle qui bloque serait trop ; comme le plan"
+        },
+        "my_option": "B",
+        "phase_option": "B"
+      },
+      "whose": "user",
+      "blocks": "pull-request",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "The move by hand, and its own commands to correct",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T14:55:49Z"
+      },
+      "sent": "2027-01-01T14:55:49Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "From the user: nothing.\n\nThe story to read before deciding: https://github.com/SquarePebble/SPHarness/blob/a39b52537520bf140676ddd10243df96c77e3e90/docs/stories/HAR-236.story.md\n\nIt had one full review round, then a check of the corrections, which found nothing. Nothing is left open. The user's two answers are in it: no right for a command that names a script by its full path, and a warning for good.",
+      "message": "msg_011CibtSP46rRUgYL74npEzk"
+    },
+    {
+      "id": "R-5",
+      "kind": "report",
+      "received": "2027-01-01T14:56:23Z",
+      "tasks": [
+        236
+      ],
+      "phase": "create-plan",
+      "message": "msg_011CibtdWXN9YtbapS11oMDL",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "its implementation is held until #235 is merged",
+        "at": "2027-01-01T14:57:13Z"
+      }
+    },
+    {
+      "id": "Q-20",
+      "kind": "question",
+      "received": "2027-01-01T14:56:50Z",
+      "tasks": [
+        235
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It brings the branch up to its base if that moved, runs the local gate if this content has not passed it (up to an hour), and merges the PR as soon as CI is green.\n\n   Time of the harness's tests\n\n   - GitHub: 3 min 04 s, not that of the last push; before, 2 min 27 s (#239); reference, 2 min 43 s.\n   - This machine, in Docker: 43 s, 01 January at 15:52; before, 38 s (#232); reference, 40 s.\n\n   A time alone proves nothing: with the same tests, it grows by half and more when the machine is loaded.\n\n   The tests have grown heavy (GitHub): the median of the last 5 tasks is 3 min 33 s, 31% above the reference. You can ask for a clean-up.\n\n   The tests have grown heavy (This machine, in Docker): the median of the last 5 tasks is 1 min 01 s, 52% above the reference. You can ask for a clean-up.\n\n   How a test stays light: https://github.com/SquarePebble/SPHarness/blob/main/SPHarness/docs/harness-tests.md#a-light-test\n\n   A. Finish it — the PR is merged once CI is green, then the worktree and the branch are removed.\n   B. Not now — nothing is merged; \"finish the task\" runs it later, and `/sph-abandon-task` abandons the task.\n   Why asked: the work is done and reviewed, and nothing is ever merged without the user's yes.\n   Recommended: A — the gate is green, the review has nothing left to fix, and #236 builds on this launcher.\n   Whose: the user's — it is a merge.\n   Blocks: merge\n   Always the user's: merge",
+      "repeats": [],
+      "explanation": {
+        "task": "#235, Le lanceur isolé, pour que le harness tourne sur son propre Python sans rien prendre au projet",
+        "question": "Je fusionne la pull request du lanceur ?",
+        "why": "Le travail est fini et relu, et un merge demande toujours ton accord. C'est lui qui débloque les trois autres tâches : deux sont prêtes à se coder dès qu'il est fait.",
+        "options": [
+          {
+            "label": "Fusionner",
+            "does": "La pull request est fusionnée dès que les contrôles de GitHub sont verts, puis je lance l'implémentation des tâches #236 et #238. Les sessions déjà ouvertes continuent de marcher."
+          },
+          {
+            "label": "Pas maintenant",
+            "does": "Rien n'est fusionné, et les trois autres tâches attendent."
+          }
+        ],
+        "example": null,
+        "settled": "Deux tours de relecture : 5 remarques, 3 corrigées, 2 mineures laissées de côté. L'une dit qu'un retour en arrière pourrait échouer avec un environnement construit pour une autre machine, un cas jugé théorique.",
+        "links": [
+          "[La pull request](https://github.com/SquarePebble/SPHarness/pull/240)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "je l'ai essayé sans aucun « python » et avec un PYTHONPATH piégé, et les trois scripts testés démarrent ; deux contrôles de GitHub tournent encore, et la fusion les attend"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": "merge",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Fusionner",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T14:57:38Z"
+      },
+      "sent": "2027-01-01T14:57:41Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "✅ Implementation complete — quality gate passed.\n✅ Review loop finished (recorded in the review ledger and on the PR).\n✅ PR #240: https://github.com/SquarePebble/SPHarness/pull/240\n\n**The review:** two rounds. The first one's three accepted findings are fixed, and the second round confirmed each fix. Two minor remarks were skipped by default:\n- F-004 (a test copies more files than it needs).\n- [F-005](SPHarness/scripts/harness_env.py#L146) (a rollback could fail on an environment built for another machine): the verifier judged this hypothetical.\n\nNo follow-up is left to file.\n\n**Settled without asking, can be changed until the merge:** [F-001](SPHarness/scripts/harness_select.py#L81) (a slow test module ran on every script change because of one test). I moved that test to a module that always runs anyway. The other option was to leave it where it was.\n\n**To know before merging:** commands that agents and people type, `python SPHarness/scripts/…`, still start on the terminal's Python until #236. Sessions that are already open keep working: I ran the former hooks in this tree and they pass.\n\n**CI on the last push:** the lane check passes; the two test jobs are still running. The finish waits for them.",
+      "message": "msg_011CibtfPuZBtrT1XWJSNB34"
+    },
+    {
+      "id": "R-6",
+      "kind": "report",
+      "received": "2027-01-01T15:01:06Z",
+      "tasks": [
+        235
+      ],
+      "phase": "implement-task",
+      "message": "msg_011Cibtz865eh1tjP7rSHv8M",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "merged, its session closed; #236 and #238 implemented now",
+        "at": "2027-01-01T15:05:00Z"
+      }
+    },
+    {
+      "id": "Q-21",
+      "kind": "question",
+      "received": "2027-01-01T15:01:24Z",
+      "tasks": [
+        237
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 1. Python regularly publishes fixes, security ones included, for example from 3.14.11 to 3.14.12. Now that each project has its own Python, MacPorts or Homebrew no longer update the one that the harness uses. Who updates it?\n   A. Each move to a new version of the harness, in a task of its own — every project gets the fixes when `/sph-update-harness` runs, with nothing to think about. But such a move then downloads a Python again and rebuilds the environment that all the tasks at work share. A yes files a new issue for it, and this task does not grow.\n   B. The user, by hand, when they want to (plan's choice) — they delete the folder `.sph/python` and run the setup again, as a page of the harness explains. Nothing happens behind their back. But a project that nobody thinks about keeps the Python of its first day, until a version of the harness needs a newer one.\n   Why asked: this follows from the user's choice of a Python of the harness's own. A reviewer noticed that the plan said it only in its list of what is left out, where the user would probably not see it.\n   Story's choice: B\n   Whose: the user's — it decides whether their projects receive Python's security fixes by themselves\n   Always the user's: issue\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "explanation": {
+        "task": "#237, Le Python du harness dans chaque projet, pour qu'il ne dépende plus de celui de la machine",
+        "question": "Dernière vérification avant l'implémentation, question 1 sur 1 : qui met à jour le Python du harness quand une correction sort ?",
+        "why": "Python publie souvent des corrections, parfois de sécurité, par exemple de 3.14.11 à 3.14.12. Comme chaque projet aura son propre Python, MacPorts ne le mettra plus à jour. Ta réponse lance aussi l'implémentation.",
+        "options": [
+          {
+            "label": "Chaque mise à jour du harness",
+            "does": "Tous les projets reçoivent les corrections sans y penser. Mais chaque mise à jour télécharge un Python, même inutilement, et il faut une tâche de plus."
+          },
+          {
+            "label": "Toi, à la main",
+            "does": "Tu effaces un dossier et relances l'installation, comme une page l'explique. Un projet qu'on oublie garde son Python du premier jour."
+          },
+          {
+            "label": "Seulement quand le harness l'exige",
+            "does": "Le harness peut demander une version exacte, comme 3.14.12. Publier cette exigence suffit : chaque projet la reçoit tout seul à sa mise à jour suivante. Un petit ajout à cette tâche, pas de tâche de plus."
+          }
+        ],
+        "example": "Une faille est corrigée dans Python 3.14.12. Avec C, tu changes un numéro dans le harness et tu publies ; chaque projet se met à jour avec « /sph-update-harness ». Avec B, tu le fais à la main dans chaque projet.",
+        "settled": "Un environnement déjà construit sur le Python de la machine continue de marcher, et passe au sien à la prochaine installation. Pour ce dépôt, ce sera après le merge, quand aucune tâche ne tourne.",
+        "links": [
+          "[Le plan](https://github.com/SquarePebble/SPHarness/blob/5368878606b805b23c6b093120d50aaf96107d49/docs/stories/HAR-237.story.md)"
+        ],
+        "view": {
+          "answer": "C, avec la mise à jour à la main de B qui reste possible",
+          "why": "aucune des deux options du plan n'est bonne : A télécharge pour rien, B oublie des projets ; or la mise à jour sait déjà préparer un Python plus récent, il manque seulement de comparer aussi le dernier numéro"
+        },
+        "my_option": "C",
+        "phase_option": "B"
+      },
+      "whose": "user",
+      "blocks": null,
+      "always_user": "issue",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Only when the harness requires it: .python-version may name an exact version, such as 3.14.12, and each project gets it by itself at its next move. By hand stays possible.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T15:06:50Z"
+      },
+      "sent": "2027-01-01T15:06:55Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The user's three answers are in the plan, and it has been reviewed once more: https://github.com/SquarePebble/SPHarness/blob/5368878606b805b23c6b093120d50aaf96107d49/docs/stories/HAR-237.story.md\n\nNothing critical came out: 13 findings, 12 settled and none rejected. The last one, [R3-10](docs/stories/HAR-237.plan-review.md#L103) (the harness's own Python never receives a fix by itself), is the question below and the only thing still open.\n\nOne of my own choices that the user may reopen is [D8](docs/stories/HAR-237.story.md#L31), when existing installations change over. An environment already built on the machine's Python keeps working as it is, and the next setup rebuilds it on the harness's own Python. For this repository, the setup is run by hand after the merge, at a moment when no task is working.\n\n```text\n[FINALIZE] story · changed since last review: no · last review: round 3 · open criticals: 0\n```",
+      "message": "msg_011Cibu1jhVUK4Z2qXSfUWt7"
+    },
+    {
+      "id": "I-6",
+      "kind": "instruction",
+      "received": "2027-01-01T15:05:21Z",
+      "tasks": [
+        236
+      ],
+      "phase": "implement-task",
+      "text": "Merge main before writing; the two tasks share .claude/settings.json alone: the second one to merge keeps both changes and runs sync_project.py again.",
+      "rests_on": null,
+      "why": "the two implementations run side by side, as the user asked (O-2)",
+      "sent": "2027-01-01T15:05:21Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-7",
+      "kind": "instruction",
+      "received": "2027-01-01T15:05:21Z",
+      "tasks": [
+        238
+      ],
+      "phase": "implement-setup-task",
+      "text": "Merge main before writing; the two tasks share .claude/settings.json alone: the second one to merge keeps both changes and runs sync_project.py again.",
+      "rests_on": null,
+      "why": "the two implementations run side by side, as the user asked (O-2)",
+      "sent": "2027-01-01T15:05:21Z",
+      "withdrawn": null
+    },
+    {
+      "id": "R-7",
+      "kind": "report",
+      "received": "2027-01-01T15:08:51Z",
+      "tasks": [
+        237
+      ],
+      "phase": "create-plan",
+      "message": "msg_011CibuaZksGWEVgDRMKMwXn",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "implementation started beside that of #236",
+        "at": "2027-01-01T15:11:00Z"
+      }
+    },
+    {
+      "id": "Q-22",
+      "kind": "question",
+      "received": "2027-01-01T15:10:43Z",
+      "tasks": [
+        238
+      ],
+      "phase": "implement-setup-task",
+      "number": 1,
+      "original": "Finish the task? It brings the branch up to its base if that moved, runs the local gate if this content has not passed it (up to an hour), and merges the PR as soon as CI is green.\n\n   ✅ Implementation complete — quality gate passed.\n   ✅ Review loop finished (recorded in the review ledger and on the PR): one round, no finding, no follow-up.\n   ✅ PR #241: https://github.com/SquarePebble/SPHarness/pull/241\n\n   Time of the harness's tests\n\n   - GitHub: no time yet for this task; before, 3 min 34 s (#240); reference, 2 min 43 s.\n   - This machine, in Docker: no time yet for this task; before, 43 s (#240); reference, 40 s.\n\n   A time alone proves nothing: with the same tests, it grows by half and more when the machine is loaded.\n\n   How a test stays light: https://github.com/SquarePebble/SPHarness/blob/main/SPHarness/docs/harness-tests.md#a-light-test\n\n   A. Finish it — the finish starts at once, and merges the PR once CI is green.\n   B. Not now — nothing is merged; \"finish the task\" runs it later, and `/sph-abandon-task` abandons the task, and merges nothing.\n   Why asked: the work is done and reviewed, and a merge is never made without the user's yes. #236 changes the same file, `.claude/settings.json`: whichever of the two merges second takes in main, keeps both changes, then runs `sync_project.py` again.\n   Recommended: A — the gate is green, the review found nothing, and nothing in this task waits for #236.\n   Whose: the user's — a merge is always theirs.\n   Blocks: merge\n   Always the user's: merge",
+      "repeats": [],
+      "explanation": {
+        "task": "#238, Les commandes propres à ce dépôt, pour que ses outils passent aussi par le lanceur",
+        "question": "Je fusionne la pull request des commandes de ce dépôt ?",
+        "why": "Le travail est fini et relu, et un merge demande toujours ton accord. Elle ne bloque personne, mais fusionner la plus petite maintenant évite de la mettre à jour après les deux autres.",
+        "options": [
+          {
+            "label": "Fusionner",
+            "does": "La pull request est fusionnée dès que les contrôles de GitHub sont verts. Il ne reste alors que les tâches #236 et #237."
+          },
+          {
+            "label": "Pas maintenant",
+            "does": "Rien n'est fusionné. Les deux autres tâches continuent."
+          }
+        ],
+        "example": null,
+        "settled": "Un tour de relecture, aucune remarque.",
+        "links": [
+          "[La pull request](https://github.com/SquarePebble/SPHarness/pull/241)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "le changement est petit et sans remarque, et j'ai vérifié que ses commandes démarrent sans « python » sur la machine ; deux contrôles de GitHub tournent encore, et la fusion les attend"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": "merge",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Fusionner",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T15:12:32Z"
+      },
+      "sent": "2027-01-01T15:12:35Z",
+      "withdrawn": null,
+      "history": [],
+      "context": null,
+      "message": "msg_011Cibuj1FGTvKFLEuhKxm4a"
+    },
+    {
+      "id": "T-5",
+      "kind": "todo",
+      "received": "2027-01-01T15:11:00Z",
+      "tasks": [
+        237
+      ],
+      "text": "Publish nothing between the merge of #237 and that of #236: a new Mac would pass the installation, then meet commands that start with python.",
+      "state": "done",
+      "done": {
+        "note": "both are merged",
+        "at": "2027-01-01T16:32:03Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "T-6",
+      "kind": "todo",
+      "received": "2027-01-01T15:11:00Z",
+      "tasks": [
+        237
+      ],
+      "text": "Once #237 is merged and no task is at work: ask the user, then run python3 SPHarness/scripts/harness_env.py --setup --lint on the main checkout, so that this repository moves to the own Python of the harness.",
+      "state": "done",
+      "done": {
+        "note": "done on the yes of the user: .sph/venv is built on .sph/python, 3.14.11",
+        "at": "2027-01-01T16:44:51Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "R-8",
+      "kind": "report",
+      "received": "2027-01-01T15:13:58Z",
+      "tasks": [
+        238
+      ],
+      "phase": "implement-setup-task",
+      "message": "msg_011Cibuyco4ypxL3WgWAddqM",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "merged, its session closed; #236 told to take main in",
+        "at": "2027-01-01T15:18:33Z"
+      }
+    },
+    {
+      "id": "I-8",
+      "kind": "instruction",
+      "received": "2027-01-01T15:18:33Z",
+      "tasks": [
+        236
+      ],
+      "phase": "implement-task",
+      "text": "#238 is merged: take main in, keep its right of tests_time.py in .claude/settings.json, then run sync_project.py again.",
+      "rests_on": null,
+      "why": "the second one to merge keeps both changes",
+      "sent": "2027-01-01T15:18:34Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-7",
+      "kind": "todo",
+      "received": "2027-01-01T15:18:35Z",
+      "tasks": [],
+      "text": "HAND-OVER\n- The user writes in French, short and informal (\"tu\"). Plain words, no jargon; they often ask what a word means. They want this epic to go fast.\n- Order O-2: show a card at once, with no notice before it; answer technical questions alone and say so in the next message. Settle in the ledger BEFORE sending: it refused an answer of mine on a question that blocks a merge, already sent, which I had to take back.\n- Merged: #233, #235, #238. At work: #236 and #237, both implemented side by side; the second one to merge takes in the first (harness_env.py, adopt.py, install.md). Each merge waits for the user's yes.\n- They were told: no publication before both are merged (T-5); this repository moves to its own Python after #237, when no task is at work, and I ask first (T-6); then the move by hand of the project that has an older version (T-3).\n- A `sudo port migrate` of the user removed Python and gh for a few minutes on 1 January at 15:42. All is back. They may still have dead links of cython and pygments in /opt/local/bin: optional, commands given.\n- `harness_env` and the tests: the harness's tests were said heavy by the finish of #235 (31 % above the reference on GitHub); not proposed to the user yet.\n- Address of this session: \"Self encapsulated Harness\".",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-23",
+      "kind": "question",
+      "received": "2027-01-01T15:23:55Z",
+      "tasks": [
+        237
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "May I change one sentence in the README at the root of the repository, so that it says the harness first downloads its own Python?\n   A. Yes — the sentence becomes \"downloads the harness's own Python into the project, in `.sph/python`, and asks before it changes anything else\". The README inside the harness already says so.\n   B. No — the root README keeps saying that the line \"asks before it changes anything\", which is no longer exact.\n   Why asked: the plan's Design names this README, but the file is outside the folders that this phase may edit, and no row of the plan's decisions opens it. I wrote the change, then took it back before the commit.\n   Recommended: A — it is the same promise as in the harness's own README, and the plan already lists it.\n   Whose: the orchestrator's — only one answer is sensible: the approved plan names this exact change, and a no leaves a false sentence.\n   Blocks: merge",
+      "repeats": [],
+      "explanation": null,
+      "whose": "orchestrator",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "Yes",
+        "rests_on": null,
+        "only_answer": true,
+        "why": "the approved plan names this exact change, and a no leaves a false sentence on the page that GitHub shows",
+        "at": "2027-01-01T15:24:09Z"
+      },
+      "sent": "2027-01-01T15:24:18Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "PR #243 is open (https://github.com/SquarePebble/SPHarness/pull/243). The local gate is green, and the check on a real Mac with an empty home passed. The first review round is running and doesn't wait for this answer.",
+      "message": "msg_011CibvjY3o6XWrD11bnYzsV"
+    },
+    {
+      "id": "Q-24",
+      "kind": "question",
+      "received": "2027-01-01T15:25:48Z",
+      "tasks": [
+        236
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "When a project goes back to an older version of the harness, the move writes two permissions in the worktree's local settings and lists them in its output. They let the move's session run its scripts without a question. They no longer serve: the move calls its scripts by their whole path, which no permission covers any more, by the user's decision. Do we remove this leftover (finding F-003, the rights that `sync` keeps for nothing)?\n   A. Remove it — `sync` no longer writes these permissions nor lists them (the field `kept_rights` goes), and its explanation and its test follow. I correct the story, which said that this code stays and that no script's output changes. The same writing in the first step of a move stays, because it still serves to abandon a move.\n   B. Keep it as the story planned — nothing breaks: git ignores the file, and it goes with the worktree. The code keeps a step with no use, and its removal is left to a follow-up issue.\n   Why asked: the review found that this task made the step useless, but the story's contract keeps the script's output as it is, so removing it changes the plan.\n   Recommended: A — this task is what made the step useless, no prompt reads the field, and a permission that is written for nothing misleads its reader.\n   Whose: the user's — it changes a contract of the story, and no decision of theirs settles it by itself; it is a technical question, which the user's order on this epic lets the orchestrator answer.\n   Blocks: merge",
+      "repeats": [],
+      "explanation": {
+        "task": "#236, Toutes les commandes du harness passent par le lanceur",
+        "question": "On enlève un bout de code que cette tâche vient de rendre inutile ?",
+        "why": "Quand un projet revient à une version plus ancienne du harness, le code écrit deux autorisations temporaires. Depuis ta réponse « aucune autorisation », elles ne servent plus à rien. La relecture propose de les enlever, mais le plan disait de ne pas toucher à cette partie. La réponse bloque le merge.",
+        "options": [
+          {
+            "label": "L'enlever",
+            "does": "Le code est plus simple, et plus rien n'écrit une autorisation pour rien. Le plan, l'explication et le test sont corrigés avec."
+          },
+          {
+            "label": "Le garder",
+            "does": "Rien ne casse. Un reste inutile demeure, à enlever dans une tâche plus tard."
+          }
+        ],
+        "example": null,
+        "settled": "Deux autres remarques de la relecture sont corrigées sans te demander : un test qui s'arrêtait sur un fichier du Finder, et trois messages qui donnaient une mauvaise commande quand un chemin contient une espace.",
+        "links": [
+          "[La pull request](https://github.com/SquarePebble/SPHarness/pull/242)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "c'est cette tâche qui l'a rendu inutile, donc autant finir proprement ; la question est technique, mais elle bloque le merge, et seul toi peux y répondre"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [
+        {
+          "text": "The user says that the piece of code was not explained: explain what it does, when, and with what file.",
+          "at": "2027-01-01T15:47:35Z"
+        }
+      ],
+      "answer": {
+        "by": "user",
+        "text": "Remove it",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T15:48:35Z"
+      },
+      "sent": "2027-01-01T15:48:58Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Pull request #242 is open: https://github.com/SquarePebble/SPHarness/pull/242. `main` is merged in, #238 included, and the pre-commit run and the trial on the listed project pass. The first review round is over, with all four reviewers reporting, on the subscription.\n\n- Two findings are accepted by default, and I fix them in the next step:\n  - [F-001](SPHarness/tests/test_launched_commands.py#L73-L85) (the new test of the commands stops on a file that is not text, such as the `.DS_Store` of the Finder).\n  - [F-002](SPHarness/scripts/finish_task.py#L779) (three messages build their command by hand, and a path with a space would break it).\n- One finding needs a decision: [F-003](SPHarness/scripts/update_harness.py#L976) (after a move back to an older version, `sync` still writes and reports rights that no command uses any more). It is should-fix, in the bucket \"Discuss\", and the verifier confirmed it. It is the question below.",
+      "message": "msg_011CibvsSYNpQ1tbsXoE56Pz"
+    },
+    {
+      "id": "Q-25",
+      "kind": "question",
+      "received": "2027-01-01T15:30:41Z",
+      "tasks": [
+        237
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "The install page, for someone installing by hand: should it tell them to always run the next commands on the harness's own Python?\n   A. Fix it here — the page says to start them with `.sph/venv/bin/python`, whatever `python` is on the machine. #236 (which rewrites the commands themselves) still does its part.\n   B. Keep it: the principle is knowingly broken here — a recent `python` of the machine starts these commands until #236 is merged.\n   Why asked: I rewrote this passage, and it still says that a recent `python` of the machine will do. That goes against principle 10, \"It is self-contained, and so is the project\". The plan leaves these commands to #236, but the user never accepted the breach.\n   Recommended: A — it changes one sentence, and the page then follows the principle at once.\n   Whose: the user's — it is a breach of a principle.\n   Blocks: merge\n   Always the user's: principle",
+      "repeats": [],
+      "explanation": {
+        "task": "#237, Le Python du harness dans chaque projet, pour qu'il ne dépende plus de celui de la machine",
+        "question": "La page d'installation doit-elle dire tout de suite d'utiliser le Python du harness pour les commandes qu'on tape à la main ?",
+        "why": "La page « install.md » explique aussi comment installer le harness à la main, étape par étape. La première étape construit l'environnement du harness. Les suivantes sont des commandes « python SPHarness/scripts/… », et la page dit encore qu'un Python récent de la machine convient. C'est contraire au principe 10. La tâche #236, qui réécrit toutes ces commandes avec le lanceur, le corrigera de toute façon ; la question est de savoir si on l'écrit déjà juste ici, au cas où celle-ci serait fusionnée avant.",
+        "options": [
+          {
+            "label": "Corriger la phrase ici",
+            "does": "La page dit d'utiliser « .sph/venv/bin/python », le Python du harness. Une phrase à changer, et la page respecte le principe dans tous les cas."
+          },
+          {
+            "label": "Laisser à la tâche #236",
+            "does": "Rien à faire ici, mais tu acceptes une entorse au principe jusqu'à ce que la #236 soit fusionnée."
+          }
+        ],
+        "example": "Quelqu'un suit la page à la main avec un vieux Python : avec A, la commande donnée marche ; avec B, elle plante si son « python » est trop vieux.",
+        "settled": "Cinq autres remarques de la relecture sont corrigées sans te demander, dont un vrai risque : une installation coupée en route pouvait ne pas remettre l'ancien environnement.",
+        "links": [
+          "[La pull request](https://github.com/SquarePebble/SPHarness/pull/243)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "une seule phrase évite une entorse, même courte ; comme la relecture"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": "principle",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Fix it here",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T16:01:43Z"
+      },
+      "sent": "2027-01-01T16:02:29Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The first review round is over: 11 findings, and the reviewers ran on the subscription.\n\n- **Accepted by default, to be fixed:** five findings, all in `harness_env.py`. One is a broken contract: an interrupted download doesn't say which step failed. One is a real risk: an interrupted build could fail to put the former environment back. The other three are simplifications.\n- **Skipped by default, as nice-to-have:** two findings. One wanted a sentence in the docs about renaming the project's folder, the other wanted lighter tests.\n- **The root README:** recorded as accepted, with your answer.\n\nThree findings are left to decide:\n\n- [F-003](SPHarness/docs/install.md#L247) (the install page still starts the next scripts on the terminal's Python) · must-fix, confirmed\n- [F-004](SPHarness/scripts/harness_env.py#L526) (nothing stops two setups from rebuilding the same environment at once) · should-fix, confirmed\n- [F-006](SPHarness/docs/quality-gate.md#L254) (a project on an older version cannot move straight to an exact minimum) · should-fix, confirmed\n\nTo take every recommended option, answer A to all three.",
+      "message": "msg_011CibwFB73yXSdHMdA7Urwa"
+    },
+    {
+      "id": "Q-26",
+      "kind": "question",
+      "received": "2027-01-01T15:30:41Z",
+      "tasks": [
+        237
+      ],
+      "phase": "implement-task",
+      "number": 2,
+      "original": "When two setups run at the same moment in one project, should the second wait for the first?\n   A. Fix it: the second setup waits — for example, two tasks each update the harness's environment, and the second starts once the first has finished.\n   B. Leave it for a follow-up — the second can delete what the first is building. Every task of the project then loses its harness until a setup is run again. The plan's Risks would say so.\n   Why asked: a setup that finds a former environment set aside takes it for what a killed run left. A rebuild in progress looks exactly the same.\n   Recommended: A — several tasks often run side by side here, and the fix is a small lock.\n   Whose: the user's — the plan did not foresee this, and no decision settles it.\n   Blocks: merge",
+      "repeats": [],
+      "explanation": {
+        "task": "#237, Le Python du harness dans chaque projet, pour qu'il ne dépende plus de celui de la machine",
+        "question": "Si deux installations du harness tournent en même temps dans le même projet, la seconde doit-elle attendre la première ?",
+        "why": "Toutes les tâches d'un projet partagent un seul environnement, le dossier « .sph/venv ». L'installation le reconstruit ainsi : elle met l'ancien de côté, construit le nouveau, puis efface l'ancien. Si une seconde installation démarre au milieu, elle prend ce chantier pour le reste d'une installation plantée, et peut effacer ce que la première construit.",
+        "options": [
+          {
+            "label": "La seconde attend",
+            "does": "Un petit verrou est ajouté : la seconde installation attend que la première ait fini, puis continue."
+          },
+          {
+            "label": "Laisser pour plus tard",
+            "does": "Le risque est seulement écrit dans le plan. S'il arrive, toutes les tâches du projet perdent leur harness jusqu'à ce qu'on relance l'installation."
+          }
+        ],
+        "example": "Deux tâches tournent en parallèle, comme aujourd'hui, et chacune met à jour l'environnement. Avec A, la seconde attend un peu. Avec B, tout peut s'arrêter, comme pendant ta migration MacPorts.",
+        "settled": null,
+        "links": [
+          "[La pull request](https://github.com/SquarePebble/SPHarness/pull/243)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "tu fais tourner plusieurs tâches à la fois, et la correction est petite ; comme la relecture"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Fix it: the second setup waits",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T16:02:29Z"
+      },
+      "sent": "2027-01-01T16:03:12Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The first review round is over: 11 findings, and the reviewers ran on the subscription.\n\n- **Accepted by default, to be fixed:** five findings, all in `harness_env.py`. One is a broken contract: an interrupted download doesn't say which step failed. One is a real risk: an interrupted build could fail to put the former environment back. The other three are simplifications.\n- **Skipped by default, as nice-to-have:** two findings. One wanted a sentence in the docs about renaming the project's folder, the other wanted lighter tests.\n- **The root README:** recorded as accepted, with your answer.\n\nThree findings are left to decide:\n\n- [F-003](SPHarness/docs/install.md#L247) (the install page still starts the next scripts on the terminal's Python) · must-fix, confirmed\n- [F-004](SPHarness/scripts/harness_env.py#L526) (nothing stops two setups from rebuilding the same environment at once) · should-fix, confirmed\n- [F-006](SPHarness/docs/quality-gate.md#L254) (a project on an older version cannot move straight to an exact minimum) · should-fix, confirmed\n\nTo take every recommended option, answer A to all three.",
+      "message": "msg_011CibwFB73yXSdHMdA7Urwa"
+    },
+    {
+      "id": "Q-27",
+      "kind": "question",
+      "received": "2027-01-01T15:30:41Z",
+      "tasks": [
+        237
+      ],
+      "phase": "implement-task",
+      "number": 3,
+      "original": "What should the docs say about a harness that one day requires an exact Python, such as 3.14.12, for projects still on a version older than this one?\n   A. The page says that such a project moves in two steps — first to a version whose minimum has two numbers, such as 3.14, then to the one with the exact number.\n   B. The page tells the harness's maintainers to write no exact number until every project has passed this version — no project needs two steps, but fixes of Python wait for the slowest one.\n   Why asked: the older version leads its own move and compares only two numbers, so it refuses an exact minimum every time. The user's decision D13 (a fix of Python reaches each project at its next move) is therefore not true for these projects. Nothing breaks while the value stays 3.14.\n   Recommended: A — fixes of Python stay available at once, and a project needs the extra step only once.\n   Whose: the user's — it limits their decision D13.\n   Blocks: merge\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "explanation": {
+        "task": "#237, Le Python du harness dans chaque projet, pour qu'il ne dépende plus de celui de la machine",
+        "question": "Faut-il prévoir le cas d'un projet resté sur une version d'avant l'epic, le jour où le harness exigera un Python exact comme 3.14.12 ?",
+        "why": "Tu as choisi que le harness puisse exiger une version exacte de Python. Mais pendant une mise à jour automatique, c'est l'ancienne version qui vérifie le Python, et celles d'avant l'epic ne comparent que « 3.14 », pas le dernier numéro. Elles refuseraient donc toujours. Or tu as aussi décidé que ces versions ne sont plus gérées, et que leurs projets passent à la main, une fois. La relecture ne semble pas avoir fait le lien.",
+        "options": [
+          {
+            "label": "Écrire : en deux étapes",
+            "does": "La page explique de passer d'abord par une version qui demande « 3.14 », puis par celle qui demande le numéro exact."
+          },
+          {
+            "label": "Écrire : pas de numéro exact",
+            "does": "Le harness n'exige aucun numéro exact tant que tous les projets n'ont pas passé cette version. Les corrections de Python attendent le plus lent."
+          },
+          {
+            "label": "Rien à prévoir",
+            "does": "Une phrase rappelle que ces versions passent à la main. À la main, c'est la nouvelle version qui vérifie le Python, donc le problème n'existe pas."
+          }
+        ],
+        "example": "Quiet Solar est le seul projet concerné. Une fois passé à la main à la fin de l'epic, il reçoit les numéros exacts comme les autres.",
+        "settled": null,
+        "links": [
+          "[La pull request](https://github.com/SquarePebble/SPHarness/pull/243)"
+        ],
+        "view": {
+          "answer": "C, à condition de ne publier aucune version entre les deux dernières tâches, ce qui est déjà prévu",
+          "why": "ta décision sur les anciennes versions règle déjà le cas, et A ajouterait à la page une procédure que personne ne suivra"
+        },
+        "my_option": "C",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Nothing to plan for: one sentence recalls that the versions before the epic move by hand, where the new version checks the Python",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T16:03:12Z"
+      },
+      "sent": "2027-01-01T16:03:12Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The first review round is over: 11 findings, and the reviewers ran on the subscription.\n\n- **Accepted by default, to be fixed:** five findings, all in `harness_env.py`. One is a broken contract: an interrupted download doesn't say which step failed. One is a real risk: an interrupted build could fail to put the former environment back. The other three are simplifications.\n- **Skipped by default, as nice-to-have:** two findings. One wanted a sentence in the docs about renaming the project's folder, the other wanted lighter tests.\n- **The root README:** recorded as accepted, with your answer.\n\nThree findings are left to decide:\n\n- [F-003](SPHarness/docs/install.md#L247) (the install page still starts the next scripts on the terminal's Python) · must-fix, confirmed\n- [F-004](SPHarness/scripts/harness_env.py#L526) (nothing stops two setups from rebuilding the same environment at once) · should-fix, confirmed\n- [F-006](SPHarness/docs/quality-gate.md#L254) (a project on an older version cannot move straight to an exact minimum) · should-fix, confirmed\n\nTo take every recommended option, answer A to all three.",
+      "message": "msg_011CibwFB73yXSdHMdA7Urwa"
+    },
+    {
+      "id": "Q-28",
+      "kind": "question",
+      "received": "2027-01-01T15:55:14Z",
+      "tasks": [
+        236
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It brings the branch up to its base if that moved, runs the local gate if this content has not passed it (up to an hour), and merges the PR as soon as CI is green.\n   Time of the harness's tests\n\n   - GitHub: 2 min 38 s, not that of the last push; before, 2 min 24 s (#241); reference, 2 min 43 s.\n   - This machine, in Docker: 43 s, 01 January at 16:50; before, 43 s (#240); reference, 40 s.\n\n   A time alone proves nothing: with the same tests, it grows by half and more when the machine is loaded.\n\n   How a test stays light: https://github.com/SquarePebble/SPHarness/blob/main/SPHarness/docs/harness-tests.md#a-light-test\n   A. Finish it — PR #242 is merged once CI is green, then the worktree and the branch are removed.\n   B. Not now — nothing is merged; \"finish the task\" runs it later, and `/sph-abandon-task` abandons the task and merges nothing.\n   Why asked: the review is over, and only the user may authorize the merge.\n   Recommended: A — the gate is green, every finding to fix is fixed, and nothing waits.\n   Whose: the user's\n   Blocks: merge\n   Always the user's: merge",
+      "repeats": [],
+      "explanation": {
+        "task": "#236, Toutes les commandes du harness passent par le lanceur",
+        "question": "Je fusionne la pull request qui fait passer toutes les commandes par le lanceur ?",
+        "why": "Le travail est fini et relu, et un merge demande toujours ton accord. C'est la plus grosse tâche de l'epic : toutes les commandes des agents, des pages et des autorisations s'écrivent maintenant « SPHarness/sph SPHarness/scripts/… ». La dernière tâche, la #237, devra reprendre ces changements avant d'être fusionnée à son tour.",
+        "options": [
+          {
+            "label": "Fusionner",
+            "does": "La pull request est fusionnée. Les sessions déjà ouvertes continuent avec les anciennes commandes, qui affichent un avertissement. Il ne reste alors que la #237."
+          },
+          {
+            "label": "Pas maintenant",
+            "does": "Rien n'est fusionné. La #237 continue de son côté."
+          }
+        ],
+        "example": "Un script lancé à l'ancienne affiche : « warning: … runs on /opt/local/bin/python3.14, outside the harness's environment — use: SPHarness/sph … », puis fait son travail.",
+        "settled": "Deux tours de relecture : 4 remarques, 3 corrigées. La dernière, mineure, est laissée : la page sur le retrait du harness ne dit pas quoi faire si l'environnement n'a jamais été construit. L'essai sur Quiet Solar est passé, mais avant les toutes dernières corrections ; il sera refait avant la publication.",
+        "links": [
+          "[La pull request](https://github.com/SquarePebble/SPHarness/pull/242)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "les contrôles de GitHub sont verts, et j'ai vérifié qu'il ne reste d'ancienne commande que dans les exceptions prévues, que l'avertissement s'affiche et que le lanceur marche sans aucun « python »"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": "merge",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Fusionner",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T16:03:41Z"
+      },
+      "sent": "2027-01-01T16:03:44Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "✅ Implementation complete — quality gate passed.\n✅ Review loop finished (recorded in the review ledger and on the PR).\n✅ PR #242: https://github.com/SquarePebble/SPHarness/pull/242\n\n- **Review:** two rounds. The three findings of the first are fixed, and the second confirmed them. The second found one minor thing, skipped by default: [F-004](SPHarness/docs/install.md#L177) (the page that explains how to remove the harness does not say what to do on a checkout whose environment was never built; the command then fails visibly).\n- **Follow-ups:** nothing to file.\n- **Trial:** it passed on the listed project, with its own commands corrected. It ran before the merge of `main` with #238 and before the review fixes, and I did not run it again.\n- **After the merge:**\n  - The sessions already open go on with the former commands, which now print a warning.\n  - Each project moves to this version by hand, once, and then corrects its own commands. The two upgrade notes say how.",
+      "message": "msg_011Ciby8LokBQyFvtm4CPkp1"
+    },
+    {
+      "id": "R-9",
+      "kind": "report",
+      "received": "2027-01-01T16:04:53Z",
+      "tasks": [
+        236
+      ],
+      "phase": "implement-task",
+      "message": "msg_011CibyrZa81yeBpnKp3Esab",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "merged, its session closed; #237 told to take main in",
+        "at": "2027-01-01T16:09:18Z"
+      }
+    },
+    {
+      "id": "I-9",
+      "kind": "instruction",
+      "received": "2027-01-01T16:09:18Z",
+      "tasks": [
+        237
+      ],
+      "phase": "implement-task",
+      "text": "#236 is merged: take main in, and write the commands by the launcher.",
+      "rests_on": null,
+      "why": "the second one to merge takes in the first",
+      "sent": "2027-01-01T16:09:19Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-8",
+      "kind": "todo",
+      "received": "2027-01-01T16:11:12Z",
+      "tasks": [],
+      "text": "The move of the one project that has an older version is prepared, at the word of the user (\"prepare tout ce qu il faut proprement\"): .trial/quiet-solar-passage.md, with the patch of its own commands in .trial/patches/, both ignored by git. Once #237 is merged, read its steps again against the final code; once the version is published, offer to do it, with a pull request there and the merge on their yes.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "O-3",
+      "kind": "order",
+      "received": "2027-01-01T16:22:28Z",
+      "tasks": [],
+      "words": "\"on attends la 237 ... et tu feras tout ce qu'il faut pour quiet solar, tu me demanderas si j'ai des choses a faire\": once #237 is merged and the version published, the orchestrator does the whole move of that project (branch, commands, checks, commit, pull request) without asking before it starts, and asks only for what the user alone can do. The release and each merge still wait for their yes.",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "Q-29",
+      "kind": "question",
+      "received": "2027-01-01T16:23:56Z",
+      "tasks": [
+        237
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It brings the branch up to its base if that moved, runs the local gate if this content has not passed it (up to an hour), and merges the PR as soon as CI is green.\n   Time of the harness's tests\n   - GitHub: 2 min 47 s; before, 2 min 38 s (#242); reference, 2 min 43 s.\n   - This machine, in Docker: 47 s, 01 January at 17:17; before, 43 s (#242); reference, 40 s.\n   A time alone proves nothing: with the same tests, it grows by half and more when the machine is loaded.\n   How a test stays light: https://github.com/SquarePebble/SPHarness/blob/main/SPHarness/docs/harness-tests.md#a-light-test\n   A. Finish it — the PR is merged once everything is green, then the worktree and the branch are removed.\n   B. Not now — nothing is merged; \"finish the task\" runs it later, and `/sph-abandon-task` abandons the task without merging anything.\n   Why asked: the work and its review are over, and only the user's yes allows the merge.\n   Recommended: A — CI is green and no finding is left open.\n   Whose: the user's — it is a merge.\n   Blocks: merge\n   Always the user's: merge",
+      "repeats": [],
+      "explanation": {
+        "task": "#237, Le Python du harness dans chaque projet, pour qu'il ne dépende plus de celui de la machine",
+        "question": "Je fusionne la pull request qui donne au harness son propre Python ? C'est la dernière de l'epic.",
+        "why": "Le travail est fini et relu, et un merge demande toujours ton accord. Ensuite, toutes les tâches de l'epic sont faites, et on peut passer à la publication, puis à Quiet Solar.",
+        "options": [
+          {
+            "label": "Fusionner",
+            "does": "La pull request est fusionnée. Ce dépôt continue sur le Python de MacPorts jusqu'à ce qu'on relance son installation, ce que je te proposerai juste après."
+          },
+          {
+            "label": "Pas maintenant",
+            "does": "Rien n'est fusionné, et la publication et Quiet Solar attendent."
+          }
+        ],
+        "example": "Essai sur le code final, comme sur un Mac neuf : avec le seul Python 3.9 d'Apple, l'installation de l'environnement a pris 10 secondes et mis 71 Mo de Python dans « .sph/python ». Le harness a démarré aussitôt.",
+        "settled": "Trois tours de relecture : 16 remarques, 12 corrigées, 4 mineures laissées de côté, et rien au dernier tour. Les conflits avec la #236 sont réglés.",
+        "links": [
+          "[La pull request](https://github.com/SquarePebble/SPHarness/pull/243)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "tous les contrôles de GitHub sont verts, et mon essai est passé ; la ligne d'installation complète, avec sa question sur les droits, a été essayée par la session avant les dernières corrections seulement"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": "merge",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Fusionner",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T16:25:02Z"
+      },
+      "sent": "2027-01-01T16:25:05Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "✅ Implementation complete: the local gate passed, and CI is green on the last commit.\n✅ Review loop finished after 3 rounds: 12 findings fixed and 4 nice-to-haves skipped. The last round found nothing. The record is in the review ledger and on the PR, and there is nothing to file as a follow-up.\n✅ PR #243: https://github.com/SquarePebble/SPHarness/pull/243\n\nGood to know before the merge:\n\n- **Checked on this Mac:** with an empty home and macOS's Python 3.9 alone, the install line goes all the way to the commit `Add the harness`, with one question, the rights. This was before the review's fixes and the merge of #236. After the round 1 fixes I tried the setup again, not the whole line: an interrupted build, two setups at once and an interrupted download all ended well.\n- **Checked on GitHub's CI:** nothing is downloaded there.\n- **After the merge, by hand:** this repository's own environment still runs on the MacPorts Python. At a moment when no task runs, type `python3 SPHarness/scripts/harness_env.py --setup --lint` on the main checkout. Until then it works as today.\n- **Publication:** #236 (every command through the launcher) is merged, so nothing holds a publication between the two tasks any more.",
+      "message": "msg_011Cic1JmaGwjpwuBH4nbaVn"
+    },
+    {
+      "id": "Q-30",
+      "kind": "question",
+      "received": "2027-01-01T16:25:28Z",
+      "tasks": [
+        237
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "How should the merge that auto mode blocked be allowed?\n   A. The user types \"finish the task\" in this session, `HAR_237` — I then start the finish again, with their approval given here. It can be done from the phone.\n   B. Leave it for now — PR #243 stays open and ready, and the worktree stays in place.\n   Why asked: auto mode refused the action, and only the user can approve it. Another session cannot do it in their place.\n   Recommended: A — the user already said yes to this merge, and only their approval in this session is missing.\n   Whose: the user's — it is a merge, and a permission that only they can give.\n   Blocks: merge\n   Always the user's: merge",
+      "repeats": [],
+      "explanation": null,
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": "merge",
+      "state": "withdrawn",
+      "notes": [
+        {
+          "text": "Told the user to type \"finish the task\" in the session of #237: auto mode refused the merge, and only they can allow it there. Withdraw it once the task is merged.",
+          "at": "2027-01-01T16:25:45Z"
+        }
+      ],
+      "answer": null,
+      "sent": null,
+      "withdrawn": {
+        "why": "the user typed \"finish the task\" in the session of the task, and it is merged",
+        "at": "2027-01-01T16:32:03Z"
+      },
+      "history": [],
+      "context": "The merge has not started: PR #243 is open, CI is green, and nothing was removed. I had recorded the user's \"Fusionner\" as the yes to the merge. But Claude Code's auto mode blocked the start of the finish, with the reason \"Destructive or Unwanted Actions\" and no more detail. My guess is that the yes reached me through another session, not from the user in this one. I have not tried another way.\n\nWhat was blocked is starting the agent `sph-finish-task`, which runs this command:\n\n`SPHarness/sph SPHarness/scripts/finish_task.py --work-dir \"/Users/tmenguy/Developer/Worktrees/SPHarness/HAR_237\"`\n\nIt merges PR #243 into `main` once CI is green, then removes the worktree `/Users/tmenguy/Developer/Worktrees/SPHarness/HAR_237`, the branch `HAR_237` on this Mac and on GitHub, and the task's sessions. The work itself is all on the PR.",
+      "message": "msg_011Cic1RmoMxazFwupwFj46v"
+    },
+    {
+      "id": "R-10",
+      "kind": "report",
+      "received": "2027-01-01T16:27:39Z",
+      "tasks": [
+        237
+      ],
+      "phase": "implement-task",
+      "message": "msg_011Cic1bURNbDngxkxwrXsg8",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "merged, its sessions closed",
+        "at": "2027-01-01T16:32:03Z"
+      }
     }
   ],
   "words": {
