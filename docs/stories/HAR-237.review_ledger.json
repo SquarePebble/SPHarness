@@ -30,6 +30,38 @@
         "F-010": "new",
         "F-011": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "cac865bd6b9accd807c8c9d48cf21d4dc88025da",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved"
+      }
     }
   ],
   "findings": [
@@ -49,7 +81,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -64,6 +96,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: open the scope for that one sentence — only one answer holds: the approved plan names this exact change, and a no leaves a false sentence on the page that GitHub shows"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: README.md:12"
         }
       ]
     },
@@ -83,7 +121,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -98,6 +136,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/harness_env.py:452"
         }
       ]
     },
@@ -117,7 +161,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -132,6 +176,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix here: the page tells the person to start the next commands on .sph/venv/bin/python, whatever python is on the machine"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/install.md:247"
         }
       ]
     },
@@ -151,7 +201,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -166,6 +216,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: the second setup waits for the first, by an exclusive lock held for the whole build, the download included"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/harness_env.py:537"
         }
       ]
     },
@@ -185,7 +241,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -200,6 +256,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/harness_env.py:450"
         }
       ]
     },
@@ -219,7 +281,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -234,6 +296,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: the user chose a third way: nothing to plan for. One sentence of the page recalls that the versions before the epic of the self-contained harness move by hand, once; by hand, it is the new version that checks the Python (decision 6 of the epic #234)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/quality-gate.md:259"
         }
       ]
     },
@@ -253,7 +321,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -268,6 +336,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/harness_env.py:293"
         }
       ]
     },
@@ -287,7 +361,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -302,6 +376,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/harness_env.py:214"
         }
       ]
     },
@@ -321,7 +401,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -336,6 +416,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/harness_env.py:479"
         }
       ]
     },
@@ -401,6 +487,176 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/harness_env.py:492",
+      "title": "A second stop signal while the former environment is being put back leaves the repository with no usable harness environment",
+      "note": "Raised to must-fix: AC-4 and the Contracts promise that an interrupted build puts the former environment back, and a double Ctrl-C is an ordinary interruption. Traced: the handler of `run_group` (processes.py:120) never ignores the later signals, and `_handling` gives them back to `stop`, still live, before `_recover` deletes then renames. It comes with the fix of F-005, which did land. Fix: ignore the signals during the whole restore, the first build included (line 519). Renaming the half-built environment away before deleting it also covers a deletion that fails. The test should send a second signal during the restore.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_env.py:497",
+      "reproduces_when": "--setup rebuilds an environment, pip is running, and Ctrl-C is pressed twice: the second signal arrives while the half-built .sph/venv is being deleted, so the rename that puts .sph/venv.former back never runs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_env.py:345",
+      "title": "`_found` takes a minor-version link in `.sph/python` that leads out of this project",
+      "note": "`_found` prefers the link without checking where it goes, while `_why_again` (line 479) refuses a base outside this project: each setup of the copy builds the environment again, and the copy depends on the original's Python. That the link of uv is absolute comes from the reviewer's run with a real uv. Graded should-fix because the story says nothing of a copied project. Fix: `_found` skips a Python for which `_is_own` is false.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_env.py:352",
+      "reproduces_when": "a project is copied with its .sph/ (cp -R, or a duplicate in the Finder) and --setup is run in the copy while the original is still there: the copied absolute link of uv still goes to the original's Python",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_env.py:266",
+      "title": "The lock file shows up as an untracked file of the project when a first download fails",
+      "note": "Until a download succeeds, git status shows .sph/python/ in the main checkout: a `git add -A` commits the lock, and a release refuses the tree as not clean (release.py:252). Graded should-fix because it needs a failed download, and the next successful setup hides the folder. Possible fix: write a .gitignore that holds `*` in the folder when the lock is made, as uv does, and keep the folder the one that the undo removes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_env.py:268",
+      "reproduces_when": "a project whose main checkout still has the former .gitignore runs the new --setup, and the network is cut while uv is fetched: .sph/python/.setup.lock is there, and uv has not written its own .gitignore yet",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/harness_env.py:536",
+      "title": "Two setups at once in the same worktree that has no link yet: the second fails with \"File exists\"",
+      "note": "Harmless: the environment and the link are right, nothing is lost, and the same command run again succeeds. Only the error line is wrong. Fix if taken: call `_check_link` once the lock is held.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_env.py:438",
+      "reproduces_when": "two --setup are run at once in the same worktree, which has no .sph/venv link yet: both decide to make the link before the lock, and the second finds it already made",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/harness_env.py:263",
+      "title": "A setup killed by SIGKILL frees the lock while its orphaned `pip` still writes in `.sph/venv`",
+      "note": "Hypothetical: the lock is indeed freed while the orphan goes on, but it takes a `kill -9` sent by hand to that one process, then a new setup within seconds. Ctrl-C, a closed terminal and a SIGTERM all reach the whole group, which is killed after 8 seconds at most (processes.py:120). The proposed fix would also make the next setup wait for an orphan that hangs.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_env.py:268",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
