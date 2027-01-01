@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "14c27ecdaa77114d028220c7df218148015edb2b",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_select.py:81",
+      "title": "The whole module `test_harness_env.py` becomes a guard that every changed script selects, for one static test",
+      "note": "Cheaper: `select` adds every module of SCRIPT_GUARD_TESTS for any changed script (harness_select.py:264-265), so one static test now brings in all of test_harness_env.py, with its real venv and pip builds (test_harness_env.py:450, 525, 600, 634). The added time was not measured. Choice: move `_python_named_in`, its constants and `test_one_module_says_how_python_is_started` to SPHarness/tests/test_processes.py, which is already in that list and holds the twin guard for git, then remove line 81. Update the places that name the test: harness-files.md \"Running Python\", the `Verified by` of AC-5 and the last Progress note. Set aside: keeping the whole module in the list. What is proven does not change.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_select.py:81",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_harness_env.py (_python_named_in)",
+      "title": "[AC 5] The guard test misses an interpreter that is first put in a variable",
+      "note": "Today's scripts respect AC-5, so this is not a must-fix. But the guard does not see the form that this story removed from verify.py, utils.py and finish_task.py, while harness-files.md:86 says that it fails on any other way. Fix: flag every call of `harness_env.python` or `harness_env.interpreter` outside harness_env.py, but for the two uses that start nothing (check_project.py:418 and the rerun hint at verify.py:890), and add the variable form to the samples of the test. A `harness_env.running(...)` put first in a command without OPTIONS is not seen either. If the test moves to test_processes.py (C-1), make this fix there.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_harness_env.py:131",
+      "reproduces_when": "a script of SPHarness/scripts/ that holds `python = harness_env.python(main)`, then `run([python, str(script)])`: the first element of the list is a name, not a call, so the guard returns nothing and the start without -E -s passes",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/sph:23",
+      "title": "[discuss] [Contract `SPHarness/sph`] \"links followed\" does not hold for a link made to the launcher file itself",
+      "note": "Graded must-fix because a contract is not met as written; the hooks are not affected, since they call the file by its real path. The contract says both \"links followed\" and \"no other program than that interpreter\", and plain sh cannot read a link to a file without another program, so the two disagree here. Only a Progress note states the limit. To decide: (a) narrow the contract and the header of the file to \"links of directories followed, not a link to this file\", with no code change; (b) follow a link to the file too, with a helper such as `readlink` used in that case only, and say that exception in the contract; (c) as (a), and the launcher also refuses a start through such a link with a line that says so, in place of the wrong \"environment is missing\" line, which needs no other program.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/sph:28",
+      "reproduces_when": "at the root of a project whose environment is built: `ln -s SPHarness/sph lnk; ./lnk t.py` looks for the environment in the parent of the project, says that it is missing and exits 127",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: (c) the contract and the header say that links of directories are followed, not a link to the file itself, and the launcher refuses a start through such a link, with one line that says to call the file by its real path — the user's order that the orchestrator answers the technical questions when it agrees with the phase: the hooks and the commands of the next task use the real path"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_sph.py:44",
+      "title": "`_with_the_scripts` copies all of `SPHarness/scripts/` into the tree of each test that calls it",
+      "note": "Cheaper: give the launcher of the small tree the path of the real script, `HARNESS_SCRIPTS / script`, in place of copying all of SPHarness/scripts/ three times to run `--help`. This is a cost of the tests only, and was not verified.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
