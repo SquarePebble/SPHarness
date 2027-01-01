@@ -116,7 +116,7 @@ What three of the sections hold:
 The next phase is `[[ next_phase ]]`: the task's target is `[[ target ]]`.
 [% else %]
 The next phase follows the task's declared target, which was not known
-when this prompt was rendered. Run `python SPHarness/scripts/context.py` again
+when this prompt was rendered. Run `SPHarness/sph SPHarness/scripts/context.py` again
 and take `target`: `factory` → `NEXT_PHASE` is `[[ implement_phases["factory"] ]]`,
 `product` → `[[ implement_phases["product"] ]]`. An empty `target` — no `target:*` label,
 two of them, or one whose value is neither — is not yours to settle:

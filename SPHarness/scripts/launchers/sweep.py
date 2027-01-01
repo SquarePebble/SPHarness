@@ -15,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import harness_env  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import claude_cli, sessions, transcripts  # type: ignore[import-not-found]
@@ -127,10 +128,10 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, An
     )
     if not ids or ids[-1] != notice["id"] or went_on:
         return line, False
-    command = [
-        "python", "SPHarness/scripts/next_step.py", "--next-cmd", notice["phase"], "--work-dir", notice["worktree"],
+    command = harness_env.launched(
+        "SPHarness/scripts/next_step.py", "--next-cmd", notice["phase"], "--work-dir", notice["worktree"],
         "--issue", str(notice["issue"]), "--launch",
-    ]  # fmt: skip
+    )  # fmt: skip
     if led is not None:
         command += ["--led", *([] if led["model"] is None else ["--model", led["model"]])]
         line += f' It was led, started by the session "{led["leader"]}": the one that leads now resumes it or starts it again.'

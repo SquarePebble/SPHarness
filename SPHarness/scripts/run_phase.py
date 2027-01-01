@@ -10,10 +10,10 @@ mode"). The phase is prepared first, by the launch of a led one, ``setup_task.py
 
 Usage, from the main checkout or any checkout of the repository::
 
-    python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --start <phase> [--model <id>] [--account <account>]
-    python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --resume <session id> [--allow <rule>]… [--account <account>]
-    python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --wait <session id>
-    python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --take-over <session id>
+    SPHarness/sph SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --start <phase> [--model <id>] [--account <account>]
+    SPHarness/sph SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --resume <session id> [--allow <rule>]… [--account <account>]
+    SPHarness/sph SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --wait <session id>
+    SPHarness/sph SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --take-over <session id>
 
 - ``--start`` runs the phase's agent (``<phase>`` bare or with its ``/``) in
   the worktree as ``claude -p``, its message ``[orchestrator]``, a blank
@@ -134,6 +134,7 @@ from pathlib import Path
 from typing import Any, BinaryIO, NoReturn
 
 import api_mode  # type: ignore[import-not-found]
+import harness_env  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import processes  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
@@ -969,4 +970,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

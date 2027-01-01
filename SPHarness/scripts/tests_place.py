@@ -3,7 +3,7 @@
 
 Usage::
 
-    python SPHarness/scripts/tests_place.py [--tree] -- <arguments of pytest>
+    SPHarness/sph SPHarness/scripts/tests_place.py [--tree] -- <arguments of pytest>
 
 runs pytest from the root of its tree, where the tests run, and gives its exit
 code. ``verify.py`` starts it for the harness's tests; a project's
@@ -384,4 +384,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

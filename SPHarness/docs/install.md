@@ -22,10 +22,10 @@ Claude Code and GitHub read some of its files in their own
 places, `.claude/` and `.github/`; the project writes the rest. Two
 commands do the link:
 
-- `python SPHarness/scripts/sync_project.py` puts in the project what the
+- `SPHarness/sph SPHarness/scripts/sync_project.py` puts in the project what the
   harness needs there, and nothing else, the label `scale:epic` on GitHub
   included;
-- `python SPHarness/scripts/check_project.py` says what the project lacks,
+- `SPHarness/sph SPHarness/scripts/check_project.py` says what the project lacks,
   with what to do for each thing. It changes nothing.
 
 A third one, `python3 SPHarness/scripts/adopt.py`, the second half of the line above, starts
@@ -169,12 +169,12 @@ brought for the harness is taken out by hand, in step 4.
 **3. Take back what later versions brought**, on a branch, before the adoption itself: the command
 that knows what a version brought goes with it. The harness goes back to the version of its adoption,
 and its own command removes what that version did not have. When it is still at that version, nothing
-is committed:
+is committed. Its command starts on the harness's own Python, for that version may have no launcher:
 
 ```bash
 git switch -c remove-the-harness
 git -C SPHarness checkout --quiet $(git rev-parse <last>:SPHarness)
-python SPHarness/scripts/sync_project.py --files-only
+.sph/venv/bin/python SPHarness/scripts/sync_project.py --files-only
 git add --all
 git diff --cached --quiet || git commit -m 'Take the harness back to the version of its adoption'
 ```
@@ -237,8 +237,9 @@ python3 SPHarness/scripts/harness_env.py --setup
 It builds `.sph/venv`, the harness's own Python environment
 ([quality-gate.md](quality-gate.md), "The harness's environment"). It
 says so when the Python that runs it is too old: start it again with a
-newer one. The next commands need that Python too: when `python` is
-another one, write `.sph/venv/bin/python` in its place.
+newer one. It is the one step that needs a `python3` on the machine: the
+next commands start with the launcher, `SPHarness/sph`, which runs them on
+that environment.
 
 ### 2. What the harness gives
 
@@ -259,7 +260,7 @@ end without a prompt:
   `git branch` can lose work that is not pushed.
 
 ```bash
-python SPHarness/scripts/sync_project.py
+SPHarness/sph SPHarness/scripts/sync_project.py
 git diff .claude/settings.json
 ```
 
@@ -282,7 +283,7 @@ rename the project's.
 ### 3. What the project writes
 
 ```bash
-python SPHarness/scripts/check_project.py
+SPHarness/sph SPHarness/scripts/check_project.py
 ```
 
 Do what each `missing:` line says and run it again, until it ends on
@@ -325,7 +326,7 @@ labels are skipped when `gh` cannot answer.
 ### 4. The agents
 
 ```bash
-python SPHarness/scripts/render_agents.py
+SPHarness/sph SPHarness/scripts/render_agents.py
 ```
 
 `check_project.py` tries this render and keeps nothing of it. The agents
@@ -426,8 +427,8 @@ submodule", below):
 
 ```bash
 python3 SPHarness/scripts/harness_env.py --setup
-python SPHarness/scripts/sync_project.py
-python SPHarness/scripts/check_project.py
+SPHarness/sph SPHarness/scripts/sync_project.py
+SPHarness/sph SPHarness/scripts/check_project.py
 ```
 
 Read the diff of `.claude/settings.json` again: a version can bring new
@@ -497,7 +498,10 @@ one. It may first ask, on a card:
 Then it sets a task of the project up, and that task's session,
 `sph-update-harness`, does the move in its worktree: the steps below,
 the three commands of "Update", the pre-commit run, a commit
-and a pull request. It writes no code of the project. It asks:
+and a pull request. It writes no code of the project. Its commands name the main
+checkout's script by its whole path, and no right allows such a command: auto
+mode judges each one, and in another mode Claude Code asks before each. The
+session itself asks:
 
 - **the new version's [upgrade notes](upgrade-notes.md) ask the project
   something**: file an issue of the project for that work and abandon the move, go
@@ -592,7 +596,7 @@ Each other checkout meets the same leftovers when it takes the move in:
 
   ```bash
   rm -rf SPHarness && git submodule update --init SPHarness
-  python SPHarness/scripts/render_agents.py
+  SPHarness/sph SPHarness/scripts/render_agents.py
   ```
 
   Until then each hook of Claude Code says it. For the worktree of a task,
@@ -628,9 +632,10 @@ could change the original of the permissions, run the command, and widen its own
 no question asked. `adopt.py` runs that same command. It also asks its own question, in the
 terminal, which an agent cannot answer.
 
-`/sph-update-harness` runs the first two with no question, through the verb `sync`
-of `update_harness.py`, and only on the files that the harness's
-maintainer published: `sync` refuses, and runs nothing, unless
+`/sph-update-harness` runs the first two through the verb `sync` of
+`update_harness.py`, which auto mode judges and another mode asks for ("Move to
+another version", above), and only on the files that the harness's maintainer
+published: `sync` refuses, and runs nothing, unless
 `SPHarness/` holds exactly the commit that the harness's origin publishes
 under the move's tag, with nothing that `git status` reports in it (an
 edited or added file, a commit made there; Python's caches, which the

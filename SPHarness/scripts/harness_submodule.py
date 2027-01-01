@@ -27,8 +27,8 @@ The project's other submodules are ``other_submodules.py``'s, which takes
 
 As a command, for ``worktree-setup.sh``, which reads its first line::
 
-    python SPHarness/scripts/harness_submodule.py recorded <tree> [<commit>]
-    python SPHarness/scripts/harness_submodule.py empty <tree>
+    SPHarness/sph SPHarness/scripts/harness_submodule.py recorded <tree> [<commit>]
+    SPHarness/sph SPHarness/scripts/harness_submodule.py empty <tree>
 
 ``recorded`` answers ``yes`` when ``SPHarness`` is a submodule in the index of
 ``tree``, or in its ``commit``, else ``no``. ``empty`` removes what Python alone
@@ -50,6 +50,8 @@ import sys
 from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import NamedTuple
+
+import harness_env  # type: ignore[import-not-found]
 
 from utils import git_in, last_line  # type: ignore[import-not-found]
 
@@ -342,4 +344,5 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

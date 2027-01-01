@@ -2,7 +2,7 @@
 """Fetch an existing GitHub issue's details.
 
 Usage:
-    python SPHarness/scripts/fetch_issue.py --issue 42
+    SPHarness/sph SPHarness/scripts/fetch_issue.py --issue 42
 
 Output: JSON with issue number, title, labels, state, the parsed
 lane axes (``kind``/``target``/``lane``) and ``declaration_complete``.
@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+import harness_env
 import targets
 import task_names
 
@@ -56,4 +57,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     main()

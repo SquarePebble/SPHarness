@@ -85,6 +85,46 @@ project ([quality-gate.md](quality-gate.md), "The harness's environment"). A scr
 version, or of a tree that may have no environment yet, is started on `harness_env.running(<main checkout>)`,
 with `harness_env.OPTIONS`. `SPHarness/tests/test_processes.py` fails on any other way.
 
+## A command of the harness
+
+Every command that a file of the harness writes, shows or allows starts with the
+launcher, `SPHarness/sph` ([quality-gate.md](quality-gate.md), "The harness's
+environment"), then the script, by its path in full:
+
+```text
+SPHarness/sph SPHarness/scripts/<name>.py …
+```
+
+It needs no `python` on the machine, and it is the form that the rights know. A
+script that builds a command takes its words from `harness_env.launched(<script>, …)`, which
+also gives the launcher of a script named by its whole path; a template takes them
+from the macro `launched(<path>)`. A new script that can be started calls
+`harness_env.warn_outside()` first, under its `__main__`.
+
+**Its right** is one line of `SPHarness/install/claude-settings.json`, for that
+script alone, by its path from the root:
+`Bash(SPHarness/sph SPHarness/scripts/<name>.py:*)`. **No right holds a `*` before its
+end**: one for any path, `SPHarness/sph **/SPHarness/scripts/<name>.py *`, would also let
+any other script run that is given before that path, those that have no right on purpose
+included. So a command that must name its script by its whole path, such as those of a
+move to another version, or the one that closes a session once its worktree is gone, has no right: auto mode judges
+it, and another mode asks.
+
+**The exceptions** keep a Python of their own:
+
+- `python3`, for what builds the environment, `harness_env.py` and `adopt.py`;
+- the workflow's `python`, for the same setup, and for the lane check, which
+  installs nothing on purpose;
+- `.sph/venv/bin/python`, for the sync of a removal of the harness, run by a version that may
+  have no launcher;
+- the upgrade notes that were written for an older version, and those that have the former command
+  replaced.
+
+`SPHarness/tests/test_launched_commands.py` reads every file of the harness but its
+tests, and fails on a bare command that is not one of these, which it lists. It sees `python`, `python3`, or a path to
+one, before a script of `SPHarness/scripts/`; it does not see a name that a variable
+holds. `SPHarness/tests/agents/test_claude_settings.py` holds the rights.
+
 ## Reading an issue
 
 What is read of an issue decides how a script of `SPHarness/scripts/` reads it:

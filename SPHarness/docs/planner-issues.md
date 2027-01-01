@@ -16,7 +16,7 @@ the body in a temporary file, so that the shell expands neither
 backticks, `$` nor quotes:
 
 ```bash
-python SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "<labels>" --parent <N> --blocked-by <M>
+SPHarness/sph SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "<labels>" --parent <N> --blocked-by <M>
 ```
 
 `--parent <N>` makes it a sub-issue of the task. Drop `--blocked-by <M>`
@@ -27,7 +27,7 @@ its exit code alone:
   entry.
 - **3** — the issue exists (`issue_number`) but a link failed. Retry
   once with
-  `python SPHarness/scripts/issue_links.py add --issue <X> --parent <N>` (plus
+  `SPHarness/sph SPHarness/scripts/issue_links.py add --issue <X> --parent <N>` (plus
   `--blocked-by <M>`), and tell the user what is still missing.
 - **1** — nothing was filed: say so, and keep the entry without a
   number.
@@ -95,7 +95,7 @@ words, to finalize without a review. Then, in this order:
    check is open:
 
    ```bash
-   python SPHarness/scripts/plan_review.py note --issue <N> --review-skipped <<'SKIPPED'
+   SPHarness/sph SPHarness/scripts/plan_review.py note --issue <N> --review-skipped <<'SKIPPED'
    <what the user said>
    SKIPPED
    ```

@@ -3,7 +3,7 @@
 
 Usage::
 
-    python SPHarness/scripts/finish_task.py [--work-dir PATH]
+    SPHarness/sph SPHarness/scripts/finish_task.py [--work-dir PATH]
         [--merge-anyway] [--discard-local-work] [--delete-pushed COMMIT] [--keep-worktree]
         [--merged-pr task|earlier]
 
@@ -348,7 +348,7 @@ def _command(
     pushed = delete_pushed or args.delete_pushed
     flags += [] if pushed is None else ["--delete-pushed", pushed]
     script = typed("finish_task.py", task.work_dir)
-    return shlex.join(["python", script, "--work-dir", str(task.work_dir), *flags])
+    return shlex.join(harness_env.launched(script, "--work-dir", str(task.work_dir), *flags))
 
 
 # --------------------------------------------------------------------------- #
@@ -670,7 +670,7 @@ def _update_main(task: Task, base: str, done: list[str]) -> bool:
     elif harness is not None:
         skipped = (
             " — the agents were not rendered and the project's after-merge step did not run: once "
-            f"{harness_submodule.NAME}/ is filled, run python SPHarness/scripts/render_agents.py there."
+            f"{harness_submodule.NAME}/ is filled, run SPHarness/sph SPHarness/scripts/render_agents.py there."
         )
         done.append(f"Warning: {harness.text}{'' if _main_script(task, 'render_agents.py') else skipped}")
     return True
@@ -762,7 +762,7 @@ def _render_main(task: Task, done: list[str]) -> None:
     else:
         done.append(
             f"Warning: the agents could not be rendered on main ({why}); "
-            "run python SPHarness/scripts/render_agents.py there."
+            "run SPHarness/sph SPHarness/scripts/render_agents.py there."
         )
 
 
@@ -776,7 +776,7 @@ def _after_merge(task: Task, done: list[str]) -> None:
     step = harness_env.command(task.main_dir, str(script), "--after-merge", str(task.work_dir))
     result = run(step, check=False, cwd=str(task.main_dir))
     if result.returncode != 0:
-        command = f"python SPHarness/scripts/verify.py --after-merge {task.work_dir}"
+        command = shlex.join(harness_env.launched("SPHarness/scripts/verify.py", "--after-merge", str(task.work_dir)))
         done.append(f"Warning: the after-merge step failed ({_last_line(result)}): {command}, in the main checkout.")
         return
     lines = [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
@@ -896,9 +896,9 @@ def _to_act_on(done: Sequence[str]) -> bool:
 
 def _close_command(task: Task, own: str | None) -> str | None:
     """The command that closes ``own``, the session of this run, once the run has removed the worktree; ``None`` when
-    there is none. Made before that removal, after which nothing of the project is read. The script is
-    the main checkout's, by its whole path: the session's shell is in no directory of the project any more. A main
-    checkout that could not be updated may not have it; and once the record is deleted, the script knows the session by
+    there is none. Made before that removal, after which nothing of the project is read. The script and
+    its launcher are the main checkout's, by their whole paths: the session's shell is in no directory of the project any
+    more. A main checkout that could not be updated may lack one of them; and once the record is deleted, the script knows the session by
     the worktree, which the settings, as this task or another left them, may no longer give: then ``claude rm``.
     """
     if own is None:
@@ -908,9 +908,10 @@ def _close_command(task: Task, own: str | None) -> str | None:
         known = sweep.in_worktree_of(task.main_dir, task.issue, {"cwd": str(task.work_dir)})
     except project_settings.SettingsError:
         known = False
-    if not (known and script.is_file()):
+    command = harness_env.launched(script, "--issue", str(task.issue), own)
+    if not (known and script.is_file() and Path(command[0]).is_file()):
         return _remove_command(own)
-    return shlex.join(["python", str(script), "--issue", str(task.issue), own])
+    return shlex.join(command)
 
 
 # --------------------------------------------------------------------------- #
@@ -932,7 +933,7 @@ def nothing_to_merge(task: Task, pr: dict[str, Any] | None, note: str = "") -> d
     what = f"{task.branch} has no PR." if pr is None else f"PR #{pr['number']} was closed without being merged."
     opened = "open its PR" if pr is None else f"open a PR again (gh pr reopen {pr['number']}, or a new one)"
     script = typed("abandon_task.py", task.work_dir)
-    command = shlex.join(["python", script, "--work-dir", str(task.work_dir)])
+    command = shlex.join(harness_env.launched(script, "--work-dir", str(task.work_dir)))
     lines = [
         f"{what}{f' {note}' if note else ''} There is nothing to merge, and nothing was changed.",
         f"- To merge its work: {opened} from the implement session, then run finish-task again.",
@@ -1637,7 +1638,7 @@ def _by_hand(task: Task, merge: str, commit: str) -> list[str]:
         return [*facts, *_missing(tree, found.lacking), _NOTHING_ELSE]
     harness = [harness_submodule.COMMAND] if harness_submodule.recorded(tree, commit) else []
     commands = " && ".join(["git fetch origin", merge, *harness, *found.commands])
-    then = "python SPHarness/scripts/verify.py --commit; then commit and push."
+    then = "SPHarness/sph SPHarness/scripts/verify.py --commit; then commit and push."
     if found.facts:
         return [
             *facts,
@@ -1980,7 +1981,7 @@ def _slipped(task: Task, pr: dict[str, Any], head: str, updated: bool) -> list[s
     before = git_in(task.work_dir, "rev-parse", f"{merge}^1").stdout.strip()
     what = f"Reached {base} between its last reading and the merge, unseen by the local gate with this task: {slipped}."
     options = ("--branch", task.branch)
-    command = f"GITHUB_BASE_REF={before} python SPHarness/scripts/verify.py --commit {shlex.join(options)}"
+    command = f"GITHUB_BASE_REF={before} SPHarness/sph SPHarness/scripts/verify.py --commit {shlex.join(options)}"
     again = f"in the main checkout, on {base} and up to date"
     if not updated or git_in(task.main_dir, "merge-base", "--is-ancestor", merge, "HEAD").returncode != 0:
         why = "the main checkout is not there"
@@ -2222,4 +2223,5 @@ def answer(
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

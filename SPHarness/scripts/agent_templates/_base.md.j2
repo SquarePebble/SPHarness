@@ -12,7 +12,7 @@ effort: [[ effort ]]
 No task bound (branch `[[ branch or "unknown" ]]` is not `[[ branch_form ]]`). Below,
 `<N>`, `[[ branch_form ]]`, `<worktree>` and `docs/stories/[[ ref_form ]].story.md` stand
 for the task's issue number, branch, worktree and story file: run
-`python SPHarness/scripts/context.py` from a task worktree to get them.
+`SPHarness/sph SPHarness/scripts/context.py` from a task worktree to get them.
 [% else %]
 - Issue: #[[ task_issue ]][% if facts_state == "bound" %] — [[ title ]] (the title can change when the task becomes an epic)[% endif %]
 
@@ -25,11 +25,11 @@ for the task's issue number, branch, worktree and story file: run
 - Lane: none (the issue's `kind:*` / `target:*` labels are incomplete[[ " — see the Lane paragraph below" if lane_aware else "" ]])
 [% endif %]
 [% else %]
-- Lane: unknown — the issue lookup failed at render time; `python SPHarness/scripts/context.py` gives it.
+- Lane: unknown — the issue lookup failed at render time; `SPHarness/sph SPHarness/scripts/context.py` gives it.
 [% endif %]
 
 These values are fixed for the task and are already written into the
-commands below. `python SPHarness/scripts/context.py` is for what changes during
+commands below. `SPHarness/sph SPHarness/scripts/context.py` is for what changes during
 the task: the PR, whether the story exists, the issue links.
 [% endif %]
 

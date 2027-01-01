@@ -21,7 +21,7 @@ from .findings import (
 )
 from .store import _Ctx, load
 
-_SCRIPT = "python SPHarness/scripts/review_ledger.py"
+_SCRIPT = "SPHarness/sph SPHarness/scripts/review_ledger.py"
 
 
 def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, code: bool = False) -> dict[str, Any]:

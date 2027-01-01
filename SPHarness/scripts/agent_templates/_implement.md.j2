@@ -14,7 +14,7 @@ then run the adversarial review loop on that PR in this same session.
 ## Where the task stands
 
 ```bash
-python SPHarness/scripts/context.py
+SPHarness/sph SPHarness/scripts/context.py
 ```
 
 Its JSON gives `pr_number`, `pr_url` and the issue's current `title`:
@@ -69,7 +69,7 @@ the least code that makes it pass, then refactor with the tests green.
 Run the tests you are working on with
 
 ```bash
-python SPHarness/scripts/verify.py --quick <test files, directories or node ids>
+SPHarness/sph SPHarness/scripts/verify.py --quick <test files, directories or node ids>
 ```
 
 It answers in a few lines: one per part that passed, the end of what
@@ -134,7 +134,7 @@ Tell the user in a few lines what you changed, the design decisions you
 took and the risks you see. Do not wait for an answer: run the gate.
 
 ```bash
-python SPHarness/scripts/verify.py --commit
+SPHarness/sph SPHarness/scripts/verify.py --commit
 ```
 
 Run it in the foreground with a time limit of 3600000 ms: it may first
@@ -167,7 +167,7 @@ run, and the title may be someone else's.
 ```bash
 git add [[ (product_staged | join(" ")) ~ " docs/stories/" if product else (factory_staged | join(" ")) ~ " docs/" ]] ':(exclude)docs/stories/*.review_ledger.json'
 git commit -m '[[ task_ref ]]: <short summary>'
-python SPHarness/scripts/create_pr.py \
+SPHarness/sph SPHarness/scripts/create_pr.py \
     --title '[[ task_ref ]]: {{title}}' \
     --summary '<1-3 bullets>' \
     --issue [[ task_issue ]]

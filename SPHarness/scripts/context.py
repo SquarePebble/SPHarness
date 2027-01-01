@@ -7,7 +7,7 @@ and worktree path.
 
 Usage::
 
-    python SPHarness/scripts/context.py            # JSON to stdout
+    SPHarness/sph SPHarness/scripts/context.py            # JSON to stdout
 
 Source of truth:
 
@@ -61,6 +61,7 @@ from pathlib import Path
 from typing import Any
 
 import epic_docs  # type: ignore[import-not-found]
+import harness_env  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
@@ -293,4 +294,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     main()

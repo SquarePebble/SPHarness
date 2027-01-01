@@ -3,7 +3,7 @@
 
 Usage::
 
-    python SPHarness/scripts/epic_ledger.py <command> --issue <E> [options]
+    SPHarness/sph SPHarness/scripts/epic_ledger.py <command> --issue <E> [options]
 
 Run it from any checkout. It is the one writer of ``docs/epics/<prefix>-<E>/ledger.json``,
 ``{"version": 1, "epic": <E>, "entries": [...]}``, with ``words`` once they are recorded, and prints one JSON object. The page
@@ -162,6 +162,7 @@ from pathlib import Path
 from typing import Any
 
 import epic_docs  # type: ignore[import-not-found]
+import harness_env  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
@@ -1219,4 +1220,5 @@ def main(argv: Sequence[str] | None = None) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

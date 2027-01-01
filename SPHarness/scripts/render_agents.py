@@ -19,7 +19,7 @@ Public API:
   returns the list of files written.
 - :func:`render_text` — render one template with the variables given, and
   return its text.
-- :func:`main` — the ``python SPHarness/scripts/render_agents.py`` CLI.
+- :func:`main` — the ``SPHarness/sph SPHarness/scripts/render_agents.py`` CLI.
 
 Custom Jinja delimiters (``[[ ]]`` for variables, ``[% %]`` for blocks)
 keep the runtime placeholders of the agent prose (``{{pr_number}}``,
@@ -79,6 +79,7 @@ from utils import atomic_write, run_git  # type: ignore[import-not-found]
 # Run as a script on an interpreter without jinja2, re-run on the tree's harness interpreter, before the
 # import. Imported as a module, the caller handles the ImportError.
 if __name__ == "__main__":
+    harness_env.warn_outside()
     harness_env.require("jinja2")
 
 import jinja2  # noqa: E402 - after the re-run above, which must come first
@@ -329,7 +330,7 @@ def build_render_context(
 
 
 def _make_env(templates_dir: Path) -> jinja2.Environment:
-    return jinja2.Environment(
+    env = jinja2.Environment(
         loader=jinja2.FileSystemLoader(str(templates_dir)),
         undefined=jinja2.StrictUndefined,
         trim_blocks=True,
@@ -341,6 +342,9 @@ def _make_env(templates_dir: Path) -> jinja2.Environment:
         block_start_string="[%",
         block_end_string="%]",
     )
+    # The words of the command that starts a script, for the macro `launched`.
+    env.globals["launched_words"] = harness_env.launched
+    return env
 
 
 def _discover_stems(templates_dir: Path) -> list[str]:

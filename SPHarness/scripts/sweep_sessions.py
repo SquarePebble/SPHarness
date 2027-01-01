@@ -3,7 +3,7 @@
 
 Usage::
 
-    python SPHarness/scripts/sweep_sessions.py
+    SPHarness/sph SPHarness/scripts/sweep_sessions.py
 
 No argument: it sweeps the repository of the current directory, whose
 main checkout is the parent of its git common dir. A ghost is a
@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 import os
 
+import harness_env  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import sweep  # type: ignore[import-not-found]
 
@@ -57,4 +58,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     main()

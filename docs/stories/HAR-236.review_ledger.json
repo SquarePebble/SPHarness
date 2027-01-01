@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "0d36c1d30bccac541e69963f29a5c03a66735f9b",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "bf0c2ccd2490cdd7ed26e7a4fcf1835c9d0fa058",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_launched_commands.py:73-85",
+      "title": "`_files` / `test_no_bare_command_is_left` stops on a file under `SPHarness/` that is not UTF-8 text",
+      "note": "The walk filters only `__pycache__`, `.git`, the tests and `*.pyc`, then decodes every file with no guard. An ignored `.DS_Store` turns the gate red with a decoding error. Fix: skip dot-directories and what cannot be decoded, as `harness_files()` of test_no_past_task.py:154-163 does, or reuse that function. Not must-fix: it needs a stray file that git ignores.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_launched_commands.py:84",
+      "reproduces_when": "on macOS, the Finder has left a binary `.DS_Store` in `SPHarness/`, `SPHarness/docs/` or `SPHarness/scripts/`, and the gate runs the tests on the machine (`tests_in` is `machine` in this repository's `.sph/settings.json`)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_launched_commands.py:74"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:779",
+      "title": "The after-merge warning builds its command by hand, with the worktree's path unquoted, instead of using `launched()`",
+      "note": "Rule: SPHarness/docs/harness-files.md:98-100, \"A script that builds a command takes its words from `harness_env.launched(<script>, …)`\". The line is an f-string with `{task.work_dir}` unquoted. Same fault, with a path at risk, at setup_task.py:593-595 and next_step.py:214. Fix: `shlex.join(harness_env.launched(…))` at these three places. The other hand-built commands (finish_task.py:1984, plan_review.py:620, run_reviewers.py:728, review_loop/followups.py:222, epic_docs.py:514) break the same rule, but hold no path and print a correct command today.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:779",
+      "reproduces_when": "the worktrees directory has a space in its path and the project's after-merge step fails: the command pasted from the warning splits the path",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:779"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:976",
+      "title": "After a rollback, `sync` still writes and reports `own_rights()` that no command can use any more",
+      "note": "Leftover: the rights that `sync` keeps after a rollback have no user left. The steps of a rollback call the main checkout's scripts by their whole path, which no right covers now, and no prompt reads `kept_rights`. The call in `move` (line 796) keeps a use: the worktree's own `abandon_task.py`, when the version in place has none. To decide, because a fix changes what `sync` prints, while the story's `Contracts` say that no script changes its stdout but for the commands, and its `Design` keeps this code: (a) remove the call in `sync` and the field `kept_rights`, with its docstring and test, and amend the contract; (b) keep it as planned, a harmless write in a file that git ignores and that goes with the worktree, and leave the removal to a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:976",
+      "reproduces_when": "a rollback to a version from before this task: `sync` writes the two `SPHarness/sph SPHarness/scripts/…` rights in the worktree's local settings and lists them in `kept_rights`, while every command of the move's steps names the main checkout's script by its whole path",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Remove it: sync no longer writes these rights nor lists them in kept_rights; its docstring, its test and the story follow; the call in move stays"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:966"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/install.md:177",
+      "title": "\"Remove the harness\", step 3: a checkout with no `.sph/venv` is not handled",
+      "note": "Kept as nice-to-have: the page does not cover a checkout whose environment was never built, which is not its normal use. \"A new machine\" (install.md:336-341) asks for the environment first on any clone. Without it the command of step 3 fails visibly, and can be run again once the environment is built. The former `python` line also failed there on a machine with no recent Python. Possible improvement: one sentence in step 3 that says to run `python3 SPHarness/scripts/harness_env.py --setup` before the checkout of the older version when `.sph/venv` is missing.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

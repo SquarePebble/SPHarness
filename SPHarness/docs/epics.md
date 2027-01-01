@@ -32,7 +32,7 @@ It is in two places, and each fact is in one of them only:
   and says in one line what each of them holds.
 - `ledger.json` is the ledger, what is under way between the user and the
   session that leads the epic ([lead-epic.md](lead-epic.md), "The ledger"). It
-  is written only by `python SPHarness/scripts/epic_ledger.py`, and read through it.
+  is written only by `SPHarness/sph SPHarness/scripts/epic_ledger.py`, and read through it.
 - An epic made before the ledger has an `answers.md`, and may have a
   hand-written `questions.md`, and no `ledger.json`: it is read with them
   until its orchestrator moves what is still in force into the ledger, once
@@ -53,7 +53,7 @@ or `{"url", "head", "ledger_only"}`.
    issue is the brief: say so. What the ledger holds for the task is read with
    its script, never from its file on the base,
    which may be older:
-   - `python SPHarness/scripts/epic_ledger.py summary --issue <issue> --task <N>`:
+   - `SPHarness/sph SPHarness/scripts/epic_ledger.py summary --issue <issue> --task <N>`:
      what waits for it, and the orders in force, those that hold for every task
      included;
    - the same, with `show --issue <issue> --task <N>`: all that was asked and answered on it;

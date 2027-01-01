@@ -15,7 +15,7 @@ import shlex
 import subprocess
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -119,10 +119,12 @@ def test_the_last_line_of_the_after_merge_step_is_reported(step: Step, body: str
 
 
 def test_a_failed_after_merge_step_is_a_warning_that_names_the_command(step: Step) -> None:
+    """It can be pasted, whatever the worktree's path holds."""
     step.with_harness("verify.py", "print('the seed did not start')\nraise SystemExit(1)\n")
-    step.module._after_merge(step.task, step.done)
+    task = replace(step.task, work_dir=step.task.work_dir.with_name("a b"))
+    step.module._after_merge(task, step.done)
     [warning] = step.warnings
-    assert f"python SPHarness/scripts/verify.py --after-merge {step.task.work_dir}" in warning
+    assert f"SPHarness/sph SPHarness/scripts/verify.py --after-merge '{task.work_dir}'" in warning
     assert "the seed did not start" in warning
 
 
@@ -430,14 +432,16 @@ def test_what_the_sweep_alone_finds_does_not_keep_the_session(
 
 def test_a_finished_session_is_closed_by_the_script_that_checks_it(step: Step, monkeypatch: pytest.MonkeyPatch) -> None:
     """The main checkout's, by its whole path: the session's shell is in no directory of the project any more. Without the
-    script, or once the settings no longer give the worktree, which the script would take for no task's, ``claude rm``."""
+    script or its launcher, or once the settings no longer give the worktree, which the script would take for no task's, ``claude rm``."""
     module, main = step.module, step.task.main_dir
     write_settings(main, SAMPLE_SETTINGS)
     assert module._close_command(step.task, None) is None
     assert module._close_command(step.task, "bbbb2222") == "claude rm bbbb2222"
     step.with_harness("close_session.py")
-    script = main / "SPHarness" / "scripts" / "close_session.py"
-    assert module._close_command(step.task, "bbbb2222") == f"python {script} --issue 42 bbbb2222"
+    assert module._close_command(step.task, "bbbb2222") == "claude rm bbbb2222"
+    launcher, script = main / "SPHarness" / "sph", main / "SPHarness" / "scripts" / "close_session.py"
+    launcher.touch()
+    assert module._close_command(step.task, "bbbb2222") == f"{launcher} {script} --issue 42 bbbb2222"
     monkeypatch.setattr(module.sweep, "_worktrees_dirs", lambda main_dir: {"/elsewhere"})
     assert module._close_command(step.task, "bbbb2222") == "claude rm bbbb2222"
 
@@ -475,7 +479,7 @@ def test_a_long_wait_becomes_a_question(step: Step, wait: Callable[..., dict[str
     assert [run["status"] for run in runs] == [
         *("waiting", "waiting", "waiting", "question", "waiting", "waiting", "question")
     ]
-    command = f"python SPHarness/scripts/finish_task.py --work-dir {step.task.work_dir}"
+    command = f"SPHarness/sph SPHarness/scripts/finish_task.py --work-dir {step.task.work_dir}"
     assert runs[0]["run"] == command
     assert runs[-1]["answers"] == [
         {"answer": "keep waiting", "run": command},
@@ -608,7 +612,7 @@ def test_the_commands_of_a_merge_by_hand_are_given_whole(
     update = "git submodule update --init SPHarness && " if harness else ""
     assert (
         f"{IN_THE_SESSION}git fetch origin && git merge origin/trunk && {update}first && second, then "
-        "python SPHarness/scripts/verify.py --commit; then commit and push."
+        "SPHarness/sph SPHarness/scripts/verify.py --commit; then commit and push."
     ) in message.splitlines()
     assert (GUARDED in message) is guarded
     assert message.index(f"Work to save first: {LIBRARY} holds 1 file(s).") < message.index(IN_THE_SESSION)
@@ -754,7 +758,7 @@ def test_the_advice_on_a_conflict_names_the_base(
     assert "- base-changed: the ways out" in message.splitlines() and "- conflict:" not in message
 
 
-COMMAND = "GITHUB_BASE_REF=before python SPHarness/scripts/verify.py --commit --branch SMP_42"
+COMMAND = "GITHUB_BASE_REF=before SPHarness/sph SPHarness/scripts/verify.py --commit --branch SMP_42"
 
 
 def _kept(step: Step) -> str | None:

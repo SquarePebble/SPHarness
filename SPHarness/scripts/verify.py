@@ -12,14 +12,14 @@ stop before the tests, the harness's own tests and the verdict.
 
 Usage::
 
-    python SPHarness/scripts/verify.py --quick PATH [PATH ...] [--tests-in docker|machine]
-    python SPHarness/scripts/verify.py --commit [--branch B] [--tests-in docker|machine]
-    python SPHarness/scripts/verify.py --full
-    python SPHarness/scripts/verify.py --after-merge WORKTREE
-    python SPHarness/scripts/verify.py --lane-check [--branch B]
-    python SPHarness/scripts/verify.py --doc-drift [--branch B]
-    python SPHarness/scripts/verify.py --harness-tests
-    python SPHarness/scripts/verify.py --harness-checks
+    SPHarness/sph SPHarness/scripts/verify.py --quick PATH [PATH ...] [--tests-in docker|machine]
+    SPHarness/sph SPHarness/scripts/verify.py --commit [--branch B] [--tests-in docker|machine]
+    SPHarness/sph SPHarness/scripts/verify.py --full
+    SPHarness/sph SPHarness/scripts/verify.py --after-merge WORKTREE
+    SPHarness/sph SPHarness/scripts/verify.py --lane-check [--branch B]
+    SPHarness/sph SPHarness/scripts/verify.py --doc-drift [--branch B]
+    SPHarness/sph SPHarness/scripts/verify.py --harness-tests
+    SPHarness/sph SPHarness/scripts/verify.py --harness-checks
 
 Modes, exactly one per call:
 
@@ -246,7 +246,7 @@ HARNESS_LINT = {
 HARNESS_TOOLS = ("ruff", "mypy")
 TESTS_NOT_RUN = (
     f"the harness's own tests were not run ({harness_submodule.NAME}/ is a submodule); run them here: "
-    f"python SPHarness/scripts/verify.py --quick {HARNESS_TESTS}"
+    f"SPHarness/sph SPHarness/scripts/verify.py --quick {HARNESS_TESTS}"
 )
 _CENTS = Decimal("0.01")
 _FLOOR_SHAPE = re.compile(r"\d{1,3}\.\d{2}")
@@ -254,7 +254,7 @@ _FLOOR_SHAPE = re.compile(r"\d{1,3}\.\d{2}")
 # The verbs of ``verify.sh`` that run tests.
 PROJECT_TESTS = ("test", "test-impacted", "test-all")
 # How to rerun a project's failing tests: through this script, which an agent may run without a prompt.
-PROJECT_RERUN = "rerun the failing tests: python SPHarness/scripts/verify.py --quick <paths>"
+PROJECT_RERUN = "rerun the failing tests: SPHarness/sph SPHarness/scripts/verify.py --quick <paths>"
 
 # The files that hold the whole output of the last run of each mode, in the checked tree.
 LOGS = ".sph/verify"
@@ -1101,4 +1101,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # The lane check runs in the CI before anything is installed, on purpose: no better command to give.
+    if "--lane-check" not in sys.argv:
+        harness_env.warn_outside()
     sys.exit(main())

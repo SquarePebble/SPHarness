@@ -2,10 +2,10 @@
 the agent `sph-update-harness`, whose prompt an older version may have written, follows them. What they may take from
 that prompt, and from the older version, is in the docstring of `update_harness.py`. -#}
 [% import "_macros.md.j2" as m with context %]
-[% set script = m.command_path(mover) %]
+[% set command = m.launched(mover) %]
 # The steps of the move
 
-**Where you are.** Run `python SPHarness/scripts/context.py`. When `issue` is
+**Where you are.** Run `SPHarness/sph SPHarness/scripts/context.py`. When `issue` is
 null, you are not in a task's worktree: say that a move starts with
 `/sph-update-harness` on the main checkout, and stop. When `pr_number` is
 not null, the move is committed and its PR is open: go straight to step 4,
@@ -18,7 +18,7 @@ never "no PR", but an error (point 4), `Try again` running the script again.
 and from no other copy of the harness:
 
 ```bash
-python [[ script ]] <verb>
+[[ command ]] <verb>
 ```
 
 The newer of the two versions, the one in place and the one moved to,
@@ -38,7 +38,7 @@ moment and in any words, to abandon the move, run this yourself, in this
 session, with a timeout of 300000 ms:
 
 ```bash
-python [[ m.command_path(abandoner) ]] --work-dir "[[ task_worktree ]]"
+[[ m.launched(abandoner) ]] --work-dir "[[ task_worktree ]]"
 ```
 
 It merges nothing, and changes nothing before its question has its yes. When
@@ -59,7 +59,7 @@ its `status`:
 ## 1. Move
 
 ```bash
-python [[ script ]] move
+[[ command ]] move
 ```
 
 It checks out the version in `SPHarness/` and stages it, and prints `from`,
@@ -79,8 +79,8 @@ new version asks this of the project. What now?"**, with the options:
 ## 2. Sync and check
 
 ```bash
-python [[ script ]] sync
-python SPHarness/scripts/verify.py --commit
+[[ command ]] sync
+SPHarness/sph SPHarness/scripts/verify.py --commit
 ```
 
 Run them in that order, the second only when the first passed. Render no
@@ -115,7 +115,7 @@ script the failed step's output (its whole `output`, or the output of the
 run) on its standard input, which writes no file:
 
 ```bash
-python [[ script ]] handoff --failure-file - <<'MOVE_FAILURE'
+[[ command ]] handoff --failure-file - <<'MOVE_FAILURE'
 <the output>
 MOVE_FAILURE
 ```
@@ -124,10 +124,10 @@ When `verify.py --commit` failed and its output shows the part that did not
 pass — a line `[verify] <part>: FAILED, …` or
 `[verify] <part>: could not run, …` —, give its file instead, since the
 finish removes it with the worktree:
-`python [[ script ]] handoff --failure-file .sph/verify/commit.log`. Any
+`[[ command ]] handoff --failure-file .sph/verify/commit.log`. Any
 other failure, such as a lock given up, is not in that file.
 
-Or, from step 1's card, `python [[ script ]] handoff --notes`. It files the
+Or, from step 1's card, `[[ command ]] handoff --notes`. It files the
 issue, closes the move's PR when there is one and the move's issue, and
 prints `issue`, `url` and `finish`. Exit 2 is an error (point 4): a new run
 files nothing twice. Then run the finish, as step 4 runs it, with the
@@ -145,7 +145,7 @@ as it is:
 ```bash
 git add -A
 git commit -m '[[ task_ref ]]: move the harness to <the version of `to`>'
-python SPHarness/scripts/create_pr.py \
+SPHarness/sph SPHarness/scripts/create_pr.py \
     --title 'Move the harness to <the version of `to`>' \
     --summary '<summary>' \
     --issue [[ task_issue ]]

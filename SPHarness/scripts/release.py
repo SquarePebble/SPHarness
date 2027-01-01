@@ -3,10 +3,10 @@
 
 Usage::
 
-    python SPHarness/scripts/release.py --dry-run
-    python SPHarness/scripts/release.py --tag <tag> --head <sha>
-    python SPHarness/scripts/release.py --state <tag>
-    python SPHarness/scripts/release.py --wait <tag>
+    SPHarness/sph SPHarness/scripts/release.py --dry-run
+    SPHarness/sph SPHarness/scripts/release.py --tag <tag> --head <sha>
+    SPHarness/sph SPHarness/scripts/release.py --state <tag>
+    SPHarness/sph SPHarness/scripts/release.py --wait <tag>
 
 Both runs first read, from the main checkout, the project's base (the
 setting ``base_branch`` of ``.sph/settings.json``) and its release step, the
@@ -229,7 +229,10 @@ def render_agents_after_pull() -> None:
     """Re-render the main checkout's agents; warn on failure, never stop the release."""
     why = render_agents(get_main_worktree())
     if why is not None:
-        print(f"warning: agent render failed ({why}); run python SPHarness/scripts/render_agents.py", file=sys.stderr)
+        print(
+            f"warning: agent render failed ({why}); run SPHarness/sph SPHarness/scripts/render_agents.py",
+            file=sys.stderr,
+        )
 
 
 def _require_base(base: str) -> None:
@@ -624,4 +627,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

@@ -72,9 +72,11 @@ _CALLER_GUARD_TESTS = f"{HARNESS_TESTS}/test_verify_project.py"
 _WORDING_TESTS = f"{HARNESS_TESTS}/test_no_copied_wording.py"
 # The check that no file of the harness cites a past task: it reads every file as text.
 _CITATION_TESTS = f"{HARNESS_TESTS}/test_no_past_task.py"
+# The check that every command of the harness starts with its launcher: it reads every file but the tests as text.
+_COMMAND_TESTS = f"{HARNESS_TESTS}/test_launched_commands.py"
 # The modules that read every script as text: the base guard, the bricks' place, how Python and git are started, the way a
-# file is written, the reads of the prefix and the main guard (`test_only_a_main_stops`), the caller guard and the check of the
-# citations.
+# file is written, the reads of the prefix and the main guard (`test_only_a_main_stops`), the caller guard, the check of the
+# citations and the one of the commands.
 SCRIPT_GUARD_TESTS = (
     f"{HARNESS_TESTS}/test_base_branch_guard.py",
     f"{HARNESS_TESTS}/test_bricks.py",
@@ -83,6 +85,7 @@ SCRIPT_GUARD_TESTS = (
     f"{HARNESS_TESTS}/test_task_names.py",
     _CALLER_GUARD_TESTS,
     _CITATION_TESTS,
+    _COMMAND_TESTS,
 )
 # The modules that read every harness test module as text: the project-check guard, the caller guard, the check of the
 # citations and the check of the copied wording.
@@ -114,7 +117,7 @@ def _modules(*names: str) -> tuple[str, ...]:
 
 
 # The checks that read every file of the harness.
-_EVERY = ("test_no_past_task", "test_project_traces_project")
+_EVERY = ("test_launched_commands", "test_no_past_task", "test_project_traces_project")
 _LINKS = ("docs/test_doc_links_resolve",)
 # The modules that install the harness in a sample, or check an installation.
 _INSTALLERS = (
@@ -158,6 +161,7 @@ READERS: dict[str, tuple[str, ...]] = {
     "SPHarness/install/claude-settings.json": _modules("agents/test_claude_settings"),
     "SPHarness/install/commands/": _modules(
         *_LINKS,
+        "agents/test_claude_settings",
         "agents/test_prompts_match_code",
         "agents/test_shell_quotes",
         "agents/test_slash_commands",

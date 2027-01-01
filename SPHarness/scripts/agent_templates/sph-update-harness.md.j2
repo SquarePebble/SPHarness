@@ -13,7 +13,7 @@ tools: Bash, Read, Agent, AskUserQuestion
 model: [[ model ]]
 [% endblock %]
 [% block body %]
-[% set script = m.command_path(main_checkout ~ "/SPHarness/scripts/update_harness.py") %]
+[% set command = m.launched(main_checkout ~ "/SPHarness/scripts/update_harness.py") %]
 # sph-update-harness — move the project to a published version of the harness
 
 The task `[[ task_branch ]]` moves this project's harness, a submodule, to the
@@ -29,7 +29,7 @@ the project, on the user's yes, through the normal pipeline.
 place and the one moved to, and a script prints them:
 
 ```bash
-python [[ script ]] steps
+[[ command ]] steps
 ```
 
 Its output is your instructions: follow it from its start, in order.
@@ -40,7 +40,7 @@ already answered asked again. Only when you cannot tell where you were,
 start from the top.
 
 - A usage error (`invalid choice: 'steps'`): the version in place predates
-  this command. Run `python SPHarness/scripts/update_harness.py steps`, the
+  this command. Run `SPHarness/sph SPHarness/scripts/update_harness.py steps`, the
   worktree's, in its place, each time.
 - The error `not in a task's worktree`: say that a move starts with
   `/sph-update-harness` on the main checkout, and stop.

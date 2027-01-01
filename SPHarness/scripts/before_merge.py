@@ -3,7 +3,7 @@
 
 Usage::
 
-    python SPHarness/scripts/before_merge.py --issue <T>
+    SPHarness/sph SPHarness/scripts/before_merge.py --issue <T>
 
 Run it from any checkout, for a task of an epic or alone. It fetches the pull
 request's base, and changes nothing else. The merge stays the user's: this says
@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import Any
 
 import epic_docs  # type: ignore[import-not-found]
+import harness_env  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import pr_ready  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
@@ -157,4 +158,5 @@ def main(argv: Sequence[str] | None = None) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())
