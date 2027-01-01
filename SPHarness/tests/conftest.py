@@ -23,10 +23,13 @@ import os
 import re
 import select
 import shutil
+import site
 import subprocess
 import sys
+import sysconfig
 import tarfile
 import tempfile
+import venv
 from collections import Counter
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -114,7 +117,8 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
 @pytest.fixture(scope="session")
 def _recorder(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
     """This process and every Python that a test starts record the files of the harness that they read
-    (``SPHarness/tests/_reads.py``); the directory of the records."""
+    (``SPHarness/tests/_reads.py``); the directory of the records. By ``PYTHONPATH``, but for a process that ignores it,
+    started on :func:`harness_python`."""
     directory = tmp_path_factory.mktemp("recorder")
     _reads.for_children(directory)
     _reads.install()
@@ -376,8 +380,10 @@ def small_harness(tmp_path: Path) -> Path:
 def run_small_harness(root: Path) -> subprocess.CompletedProcess[str]:
     """Run the tests of the small harness ``root`` as ``verify.py`` does, in one process and by their order."""
     import gate_helpers  # type: ignore[import-not-found]
+    import harness_env  # type: ignore[import-not-found]
 
-    command = [sys.executable, "-m", "pytest", *gate_helpers.HARNESS_SETTINGS, gate_helpers.HARNESS_CONFCUTDIR, "-v"]
+    command = [sys.executable, *harness_env.OPTIONS, "-m", "pytest"]
+    command += [*gate_helpers.HARNESS_SETTINGS, gate_helpers.HARNESS_CONFCUTDIR, "-v"]
     return subprocess.run(
         [*command, "-p", "no:cacheprovider", gate_helpers.HARNESS_TESTS],
         cwd=root,
@@ -840,14 +846,66 @@ def write_brick(tree: Path, name: str, body: str) -> Path:
 # ---------------------------------------------------------------------------
 
 
-def write_harness_python(tree: Path, body: str | None = None) -> Path:
-    """Write ``<tree>/.sph/venv/bin/python``, executable: ``body``, by default a wrapper of this interpreter, which
-    has the harness's packages; return its path."""
+def harness_python() -> Path:
+    """The interpreter that stands for the harness's own, made once for the run: this one, in an environment of its own
+    that has the harness's packages, where every process records what it reads (``SPHarness/tests/_reads.py``), one
+    started with ``-E`` included."""
+    return built_state("harness-python", _build_harness_python) / "venv" / "bin" / "python"
+
+
+def _build_harness_python(work: Path) -> None:
+    environment = work / "venv"
+    venv.EnvBuilder(symlinks=True).create(environment)
+    own = Path(sysconfig.get_path("purelib", "venv", {"base": str(environment), "platbase": str(environment)}))
+    _reads.for_children(own)
+    # Not the plain paths: the `.pth` files there would not be read, by one of which coverage starts in each process.
+    there = f"import site; [site.addsitedir(each) for each in {site.getsitepackages()!r}]\n"
+    (own / "packages.pth").write_text(there, encoding="utf-8")
+
+
+def write_harness_python(tree: Path, body: str | None = None, *, first: str = "") -> Path:
+    """Write ``<tree>/.sph/venv/bin/python``, executable: ``body``, by default a wrapper of :func:`harness_python`, which
+    does ``first`` before it, in ``sh``; return its path. A shared state holds no link, hence a wrapper."""
     python = tree / ".sph" / "venv" / "bin" / "python"
     python.parent.mkdir(parents=True, exist_ok=True)
-    python.write_text(body if body is not None else f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+    if body is None:
+        body = f'#!/bin/sh\n{first}\nexec "{harness_python()}" "$@"\n'
+    python.write_text(body, encoding="utf-8")
     python.chmod(0o755)
     return python
+
+
+# For ``first`` of :func:`write_harness_python`: its pip installs nothing; it writes no cache, which would hold the path
+# where a shared state was built.
+NO_PIP = """case " $* " in *" -m pip "*) echo "pip: nothing to install"; exit 0 ;; esac"""
+NO_CACHE = 'set -- -B "$@"'
+
+
+@pytest.fixture
+def hostile_project(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The environment is one of a project that breaks a harness which is not isolated from it: the ``python`` and the
+    ``python3`` of ``PATH`` fail as an old one does, and the packages of its ``PYTHONPATH``, this directory, which have the
+    names of the harness's, stop the process."""
+    where = tmp_path_factory.mktemp("hostile")
+    for name in ("python", "python3"):
+        write_step(
+            where, f"bin/{name}", "#!/bin/sh\necho 'SyntaxError: invalid syntax, says an old Python' >&2\nexit 1\n"
+        )
+    for name in ("yaml", "jinja2"):
+        (where / f"{name}.py").write_text(f"raise SystemExit('the {name} of the project was read')\n", encoding="utf-8")
+    monkeypatch.setenv("PATH", str(where / "bin"), prepend=os.pathsep)
+    monkeypatch.setenv("PYTHONPATH", str(where), prepend=os.pathsep)
+    return where
+
+
+def not_isolated(command: list[str]) -> list[str]:
+    """``command``, a start of the harness's Python, without the options that isolate it, which it must have."""
+    # Written here, not read from the code: what the contract says.
+    options = ["-E", "-s", *(["-P"] if command[3:5] == ["-P", "-m"] else [])]
+    assert command[1 : 1 + len(options)] == options, command
+    rest = command[1 + len(options) :]
+    assert (len(options) == 3) is (rest[:1] == ["-m"] and rest[1] != "pytest"), command
+    return [command[0], *rest]
 
 
 def harness_missing(tree: Path) -> str:

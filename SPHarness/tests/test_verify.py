@@ -41,6 +41,7 @@ from SPHarness.tests.conftest import (
     FakeDocker,
     LockHolder,
     harness_missing,
+    not_isolated,
     write_brick,
     write_harness_python,
     write_settings,
@@ -135,9 +136,11 @@ class _Pytest:
         self.real = subprocess.run
 
     def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[0] != _python(self.tree):
+            return self.real(cmd, **kwargs)
         # The temporary directory of a run has another name each time.
         self.temporary += [Path(word.partition("=")[2]) for word in cmd if word.startswith("--basetemp=")]
-        cmd = [word for word in cmd if not word.startswith("--basetemp=")]
+        given, cmd = cmd, not_isolated([word for word in cmd if not word.startswith("--basetemp=")])
         if cmd[1:3] == ["-m", "coverage"]:
             self.calls.append((cmd, kwargs))
             return subprocess.CompletedProcess(cmd, self.total_code, stdout=self.total, stderr="no data")
@@ -162,7 +165,7 @@ class _Pytest:
             self.tree.record(verb=name)
             os.write(kwargs.get("stdout") or 1, self.says.encode())
             return subprocess.CompletedProcess(cmd, 2 if name in self.red else 0)
-        return self.real(cmd, **kwargs)
+        return self.real(given, **kwargs)
 
     def cmds(self) -> list[list[str]]:
         return [cmd for cmd, _ in self.calls]
@@ -441,7 +444,9 @@ def test_the_file_holds_the_whole_output_of_the_run_alone(
     assert vf.main(["--commit"]) == 0
     _says(tree, ("check", "echo one; echo two >&2; echo three"), ("test-impacted", "echo four; exit 1"))
     assert vf.main(["--commit"]) == 1
-    pytest_cmd = f"{_python(tree)} -m pytest SPHarness/tests {' '.join(SETTINGS)} --confcutdir=SPHarness/tests -n auto"
+    pytest_cmd = (
+        f"{_python(tree)} -E -s -m pytest SPHarness/tests {' '.join(SETTINGS)} --confcutdir=SPHarness/tests -n auto"
+    )
     assert re.sub(r" --basetemp=\S+", "", _log(tree, "commit")).splitlines() == [
         f"$ bash {brick} check",
         *("one", "two", "three"),
@@ -551,7 +556,7 @@ def test_in_ci_everything_is_shown_and_no_file_is_written(
     assert out.count("pytest says") == 2
     commands = [cmd for cmd in fake_pytest.cmds() if cmd[2] == "pytest"]
     shown = [re.sub(r" --basetemp=\S+", "", line) for line in out.splitlines() if " $ " in line]
-    assert shown == [f"[harness] $ {' '.join(cmd)}" for cmd in commands]
+    assert shown == [f"[harness] $ {' '.join([cmd[0], '-E', '-s', *cmd[1:]])}" for cmd in commands]
     assert "--no-cov-on-fail" not in commands[0]
     assert err.splitlines() == ["oops", RERUN, "[verify] FAIL (test-all)"]
     assert not (tree.root / ".sph" / "verify").exists()
@@ -1083,6 +1088,14 @@ def test_doc_drift_fails_closed_when_git_cannot_give_the_change_set(
     assert "[doc-drift] FAIL (the change set could not be computed: git failure)" in capsys.readouterr().out
 
 
+def test_doc_drift_runs_in_a_hostile_project(
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], hostile_project: Path
+) -> None:
+    monkeypatch.setattr(vf.change_set, "paths", lambda: ["README.md"])
+    assert vf.main(["--doc-drift"]) == 0, capfd.readouterr().err
+    assert capfd.readouterr().out.splitlines()[-1] == "[doc-drift] PASS"
+
+
 def test_doc_drift_without_the_harness_environment_exits_2(
     vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1225,8 +1238,9 @@ def test_a_red_measured_run_keeps_its_code_and_checks_no_floor(
         "--cov-config=SPHarness/scripts/coverage.ini",
         "--no-cov-on-fail",
     ]
-    # The environment this process received, nothing of the project's added.
-    assert {**kwargs["env"], WORKERS: None, LOCK: None} == {**os.environ, WORKERS: None, LOCK: None}
+    # The environment this process received, nothing of the project's added, and no place of its modules.
+    given = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
+    assert {**kwargs["env"], WORKERS: None, LOCK: None} == {**given, WORKERS: None, LOCK: None}
     out = capsys.readouterr().out
     assert _copy_rerun(tree, kwargs["cwd"]) in out.splitlines()
     assert Path(kwargs["cwd"], FLOOR_FILE).is_file()  # kept, to rerun a test there
@@ -1488,7 +1502,7 @@ def test_the_pre_commit_run_holds_the_lock_through_both_test_parts(
     busy: list[bool] = []
 
     def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[1:3] == ["-m", "pytest"]:
+        if "pytest" in cmd:
             busy.append(_busy(path))
         return fake_pytest(cmd, **kwargs)
 
@@ -1609,7 +1623,7 @@ def test_the_limit_never_stops_tests_already_started(
     _release_when_waiting(lock, tree, lock_holder(), monkeypatch)
 
     def slow(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[1:3] == ["-m", "pytest"]:
+        if "pytest" in cmd:
             time.sleep(0.5)
         return fake_pytest(cmd, **kwargs)
 
@@ -1758,7 +1772,8 @@ def test_the_time_of_the_harness_tests_is_kept(
     monkeypatch.setattr(vf, "monotonic", lambda: clock() + later[0])
 
     def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        later[0] += {"tests_place.py": 100, "pytest": 20}.get(Path(cmd[1]).name if len(cmd[1]) > 2 else cmd[2], 0)
+        names = [Path(word).name for word in cmd[:5]]
+        later[0] += 100 if "tests_place.py" in names else 20 if "pytest" in names else 0
         return fake_pytest(cmd, **kwargs)
 
     _fake(vf, monkeypatch, run)
@@ -1875,7 +1890,7 @@ def test_a_run_that_is_stopped_leaves_no_temporary_file(
     copies: list[Path] = []
 
     def run(cmd: list[str], **kwargs: Any) -> Any:
-        if cmd[1:3] != ["-m", "pytest"]:
+        if "pytest" not in cmd:
             return fake_pytest(cmd, **kwargs)
         fake_pytest(cmd, **kwargs)
         copies.append(Path(kwargs["cwd"]))

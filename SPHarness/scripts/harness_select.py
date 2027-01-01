@@ -72,8 +72,8 @@ _CALLER_GUARD_TESTS = f"{HARNESS_TESTS}/test_verify_project.py"
 _WORDING_TESTS = f"{HARNESS_TESTS}/test_no_copied_wording.py"
 # The check that no file of the harness cites a past task: it reads every file as text.
 _CITATION_TESTS = f"{HARNESS_TESTS}/test_no_past_task.py"
-# The modules that read every script as text: the base guard, the bricks' place, how git is started, the way a file is
-# written, the reads of the prefix and the main guard (`test_only_a_main_stops`), the caller guard and the check of the
+# The modules that read every script as text: the base guard, the bricks' place, how Python and git are started, the way a
+# file is written, the reads of the prefix and the main guard (`test_only_a_main_stops`), the caller guard and the check of the
 # citations.
 SCRIPT_GUARD_TESTS = (
     f"{HARNESS_TESTS}/test_base_branch_guard.py",

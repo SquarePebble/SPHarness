@@ -9,12 +9,13 @@ from __future__ import annotations
 import fnmatch
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_INSTALL, HARNESS_SCRIPTS
+from SPHarness.tests._paths import HARNESS_DIR, HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests.agents._rendered import agents_dir
 from SPHarness.tests.agents.test_prompts_match_code import agent_prompts
 from SPHarness.tests.conftest import write_harness_python, write_step
@@ -173,13 +174,17 @@ EMPTY = (
     " — run: git submodule update --init SPHarness; when git says that the directory is not empty, move out what you want"
     " to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness"  # wording: a message of the hooks
 )
+OLDER = (
+    "$CLAUDE_PROJECT_DIR/SPHarness/sph is missing: the settings are newer than the files of SPHarness/"
+    " — run: git submodule update --init SPHarness"  # wording: a message of the hooks
+)
 GUARD = (
     '[ -d "$CLAUDE_PROJECT_DIR" ] || exit 0; '
     '[ -f "$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py" ] || { '
     f'echo "{EMPTY}" >&2; exit 1; }}; '
-    'if [ -x "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" ]; then exec "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" '
-    '"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py"; fi; '
-    f'echo "{MISSING}" >&2; exit 1'  # wording: the command of the hooks, which the agents hold too
+    f'[ -f "$CLAUDE_PROJECT_DIR/SPHarness/sph" ] || {{ echo "{OLDER}" >&2; exit 1; }}; '
+    'exec sh "$CLAUDE_PROJECT_DIR/SPHarness/sph" '
+    '"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py"'  # wording: the command of the hooks, which the agents hold too
 )
 
 
@@ -215,15 +220,51 @@ def _hook_commands() -> list[str]:
     return [hook["command"] for groups in _settings()["hooks"].values() for group in groups for hook in group["hooks"]]
 
 
+def with_launcher(project: Path) -> Path:
+    """``project``, which holds the launcher of the harness."""
+    (project / "SPHarness").mkdir(parents=True, exist_ok=True)
+    shutil.copy(HARNESS_DIR / "sph", project / "SPHarness")
+    return project
+
+
+# What a guard does, its refusal included: it needs a package of the harness, and reads what Claude Code says to a hook.
+REFUSES = "import sys, yaml\nsys.stderr.write(' '.join([sys.stdin.read(), *sys.argv[1:]]))\nsys.exit(2)\n"
+
+
+def run_hook(project: Path, command: str, **given: str) -> tuple[int, str, str]:
+    """A hook as Claude Code runs it, in the environment of the test: its exit code, its output and its errors."""
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(project), **given}
+    result = subprocess.run(["sh", "-c", command], env=env, input="said", capture_output=True, text=True, check=False)
+    return result.returncode, result.stdout, result.stderr
+
+
+def test_a_hook_runs_the_guard_in_a_hostile_project(tmp_path: Path, hostile_project: Path) -> None:
+    """Its exit 2, which blocks the command, is the hook's."""
+    project = with_launcher(tmp_path / "a project")
+    write_step(project, "SPHarness/scripts/session_guard.py", REFUSES)
+    write_harness_python(project)
+    for command in _hook_commands():
+        assert run_hook(project, command) == (2, "", "said")
+
+
+def test_a_hook_without_the_launcher_says_it_and_blocks_nothing(tmp_path: Path) -> None:
+    """After a ``git pull`` that did not update the submodule, the settings are ahead of the files."""
+    write_step(tmp_path, "SPHarness/scripts/session_guard.py", "")
+    write_harness_python(tmp_path)
+    for command in _hook_commands():
+        said = OLDER.replace("$CLAUDE_PROJECT_DIR", str(tmp_path))
+        assert run_hook(tmp_path, command) == (1, "", said + "\n")
+
+
 @pytest.mark.parametrize("built", [True, False], ids=["built", "missing"])
 def test_each_hook_runs_the_guard_on_the_harness_environment_or_says_it_is_missing(tmp_path: Path, built: bool) -> None:
-    """The guard on ``.sph/venv``'s interpreter, no ``venv`` needed; without it, the message on
-    stderr and exit 1, a non-blocking hook error."""
+    """The guard on ``.sph/venv``'s interpreter, no ``venv`` needed; without it, the message of the launcher on
+    stderr and its exit 127, a non-blocking hook error."""
     project = tmp_path / "project"
     (project / "venv" / "bin").mkdir(parents=True)  # the project's venv is never run
     (project / "venv" / "bin" / "python").write_text("#!/bin/sh\necho venv >&2\nexit 7\n")
     (project / "venv" / "bin" / "python").chmod(0o755)
-    write_step(project, "SPHarness/scripts/session_guard.py", "")
+    write_step(with_launcher(project), "SPHarness/scripts/session_guard.py", "")
     log = tmp_path / "calls"
     if built:
         write_harness_python(project, f'#!/bin/sh\necho "$@" >> "{log}"\nexit 0\n')
@@ -235,10 +276,10 @@ def test_each_hook_runs_the_guard_on_the_harness_environment_or_says_it_is_missi
         if built:
             assert (result.returncode, result.stderr) == (0, "")
         else:
-            assert result.returncode == 1
+            assert result.returncode == 127
             assert result.stderr == MISSING.replace("$CLAUDE_PROJECT_DIR", str(project)) + "\n"
     calls = log.read_text().splitlines() if built else []
-    assert calls == ([str(project / "SPHarness" / "scripts" / "session_guard.py")] * 3 if built else [])
+    assert calls == ([f"-E -s {project / 'SPHarness' / 'scripts' / 'session_guard.py'}"] * 3 if built else [])
 
 
 @pytest.mark.parametrize("built", [True, False], ids=["built", "missing"])
