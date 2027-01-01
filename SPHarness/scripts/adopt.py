@@ -12,7 +12,9 @@ says last what ``check_project.py`` still finds missing, then what becomes of th
 ``/sph-adopt``, started in the background with Remote Control: a run starts it when it asked its question or made the
 commit. Any other run, and one whose session Claude Code refuses to start, gives the command to type.
 
-**Before any change**, everything is checked, then the rights are shown and a yes is asked, in the terminal. No option
+**Before any change**, everything is checked, then the rights are shown and a yes is asked, in the terminal. One thing comes
+before: the harness's own Python, downloaded into ``.sph/python``, on which the rest of the script runs
+(``harness_env.go_on_own``). Only the place where the line was typed is checked before it. No option
 answers in the person's place. A refusal says what to correct and how to go on. It also gives the commands that undo the
 line, but only while they can harm nothing: the index holds the harness, the last commit does not, and the branch is not
 cut (:func:`_give_up`).
@@ -23,15 +25,15 @@ lanes; the skeletons and the lines of the entry files; the commit; the project c
 done yet, so that a run that stopped is finished by the next one. Once the last commit holds the harness, the script
 commits nothing more: what a person is writing is never committed.
 
-Exit 0: done, also when things are still missing, or when the session did not start. Exit 2: refused, or the answer was no: nothing was changed; one
-``error:`` line on stderr for each cause. Exit 1: a step failed; what was done stays, and the script, run again, goes on
+Exit 0: done, also when things are still missing, or when the session did not start. Exit 2: refused, or the answer was no: nothing was
+changed but ``.sph/python``; one ``error:`` line on stderr for each cause. Exit 1: a step failed; what was done stays, and the script, run again, goes on
 from there.
 
 No permission of the harness names this script, which writes the agents' rights (``SPHarness/docs/install.md``, "Why no
 right for these three commands").
 
-Any ``python3`` parses this file: an older one reaches the check of its version. So nothing but ``harness_env`` and
-``processes`` is imported before that check, and no syntax here is newer than theirs.
+macOS's ``python3``, 3.9, starts this file, then an older one reads its refusal. So nothing but ``harness_env``,
+``processes`` and ``project_settings`` is imported on a Python too old for the harness, and no syntax here is newer than theirs.
 """
 
 from __future__ import annotations
@@ -47,11 +49,11 @@ from typing import NamedTuple
 
 import harness_env  # type: ignore[import-not-found]
 import processes  # type: ignore[import-not-found]
+import project_settings  # type: ignore[import-not-found]
 
 if harness_env.too_old() is None:
     import check_project  # type: ignore[import-not-found]
     import harness_submodule  # type: ignore[import-not-found]
-    import project_settings  # type: ignore[import-not-found]
     import skeletons  # type: ignore[import-not-found]
     import sync_project  # type: ignore[import-not-found]
     import targets  # type: ignore[import-not-found]
@@ -69,9 +71,12 @@ ORDER = "/sph-adopt"
 MODULES = ".gitmodules"
 ORIGINAL = "SPHarness/install/claude-settings.json"
 PAGE = "SPHarness/docs/install.md"
+PYTHONS = harness_env.PYTHONS.as_posix()
 # No answer: the end of the input, or an interruption. Named here, for the formatter writes a list of exceptions as an older
 # Python cannot read it.
 _NO_ANSWER = (EOFError, KeyboardInterrupt)
+# What git is asked without: the environment and the Python of the harness, which the script never counts.
+_NOT_MADE = tuple(f":(exclude){path.as_posix()}" for path in harness_env.MADE)
 # The paths that a message names, at most.
 _NAMED = 10
 # When a hook runs, in a person's words.
@@ -118,10 +123,11 @@ def _said(result: subprocess.CompletedProcess[str]) -> str:
 
 
 def _top(root: Path) -> Path | None:
-    """The top of the repository that holds ``root``; ``None`` when there is none. Asked of git here, for an older Python
-    cannot read ``project_settings.py``."""
-    result = _git(root, "rev-parse", "--show-toplevel")
-    return Path(os.path.realpath(result.stdout.rstrip("\n"))) if result.returncode == 0 else None
+    """The top of the repository that holds ``root``; ``None`` when there is none."""
+    try:
+        return Path(os.path.realpath(project_settings.toplevel_of(root)))
+    except subprocess.CalledProcessError:
+        return None
 
 
 def _committed(top: Path, path: str = NAME, commit: str = "HEAD") -> bool:
@@ -171,8 +177,9 @@ def _undo(top: Path, path: str, root: Path) -> list[str]:
             commands.append(shlex.join(["rm", "-rf", os.path.relpath(os.path.realpath(kept), str(top))]))
     if not _committed(top, MODULES) and set(_sections(top)) <= {path}:
         commands.append(shlex.join(["git", "rm", "--quiet", "--force", "--", MODULES]))
-    if os.path.lexists(str(root / harness_env.VENV)):
-        commands.append(shlex.join(["rm", "-rf", os.path.relpath(str(root / harness_env.VENV), str(top))]))
+    made = [root / path for path in harness_env.MADE if os.path.lexists(str(root / path))]
+    if made:
+        commands.append(shlex.join(["rm", "-rf", *(os.path.relpath(str(path), str(top)) for path in made)]))
     return commands
 
 
@@ -249,8 +256,8 @@ def _another_adoption(root: Path) -> Refused:
 
 def _hidden_there(root: Path) -> list[str]:
     """The untracked files that git shows on this branch, and that the harness's part of ``.gitignore`` hides on the
-    branch of the adoption; the environment aside, which the script never counts."""
-    ours = [".", f":(exclude){harness_env.VENV.as_posix()}"]
+    branch of the adoption; the environment and its Python aside (:data:`_NOT_MADE`)."""
+    ours = [".", *_NOT_MADE]
     patterns = f"--exclude-from={sync_project.INSTALL / 'gitignore'}"
     listed = _git(root, "ls-files", "-z", "--others", "--ignored", patterns, "--", *ours)
     if listed.returncode != 0:
@@ -259,14 +266,12 @@ def _hidden_there(root: Path) -> list[str]:
     return [path for path in _changed(root, *ours) if path in hidden]
 
 
-def _check_place(root: Path) -> None:
-    """The repository is one in which an adoption can start, or go on."""
-    try:
-        top = Path(os.path.realpath(project_settings.toplevel_of(root)))
-    except subprocess.CalledProcessError:
-        raise Refused(
-            [f"no git repository holds {root}"], ["Type the line at the root of the project's repository."]
-        ) from None
+def _check_typed(root: Path) -> None:
+    """The line was typed at the root of a repository, on its main checkout: read on any Python, before the download of the
+    harness's own, which would go to another place."""
+    top = _top(root)
+    if top is None:
+        raise Refused([f"no git repository holds {root}"], ["Type the line at the root of the project's repository."])
     here = Path(os.path.realpath(str(root)))
     if top != here:
         line = _line(top, os.path.relpath(str(here / NAME), str(top)))
@@ -280,16 +285,20 @@ def _check_place(root: Path) -> None:
             [f"{here} is a worktree: an adoption starts on the main checkout, {main}"],
             [f"Give this up with the commands below, then type the line in {main}:", f"  {_line(top)}"],
         )
+
+
+def _check_place(root: Path) -> None:
+    """The repository is one in which an adoption can start, or go on."""
     if _git(root, "rev-parse", "--verify", "--quiet", "HEAD").returncode != 0:
         raise Refused(
             ["the repository has no commit, and the branch of the adoption is cut from one"],
             [
                 "Undo the line with the commands below, make a first commit, then type the line again:",
-                f"  {_line(top)}",
+                f"  {_line(root)}",
             ],
         )
     adopting = _branch(root) == BRANCH
-    if _committed(top) and not adopting:
+    if _committed(root) and not adopting:
         raise Refused(
             ["the last commit already holds the harness: there is no adoption to start"],
             [
@@ -351,7 +360,7 @@ def _own_paths() -> list[str]:
 def _foreign(root: Path) -> list[str]:
     """The changes in the tree that are not the script's own."""
     own = {NAME, MODULES, *(_own_paths() if _branch(root) == BRANCH else [])}
-    return [path for path in _changed(root, ".", f":(exclude){harness_env.VENV.as_posix()}") if path not in own]
+    return [path for path in _changed(root, ".", *_NOT_MADE) if path not in own]
 
 
 def _in_git(root: Path) -> dict[str, set[str]]:
@@ -772,7 +781,7 @@ def _once_together(root: Path, correction: str, renames: list[str], foreign: lis
 
 
 def _check(root: Path) -> Ready:
-    """Everything that can stop the adoption, before any change; raises :class:`Refused`."""
+    """Everything else that can stop the adoption, before any change; raises :class:`Refused`."""
     _check_place(root)
     adopting, committed = _branch(root) == BRANCH, _committed(root)
     causes: list[str] = []
@@ -1139,18 +1148,25 @@ def _tell(lines: list[str]) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="adopt.py",
-        description="Start the adoption of the harness, just added to this project as a submodule. It asks before it "
-        "changes anything.",
+        description="Start the adoption of the harness, just added to this project as a submodule. It downloads the "
+        "harness's own Python into .sph/python, then asks before it changes anything else.",
     )
     parser.parse_args(argv)
     root = REPO_ROOT
-    old = harness_env.too_old()
     try:
+        old = harness_env.older_than_all()
         if old is not None:
             raise Refused([old], ["Then run: <a newer python> SPHarness/scripts/adopt.py"])
+        _check_typed(root)
+        problem = harness_env.go_on_own()
+        if problem is not None:
+            raise Refused([problem], [f"Then run: {COMMAND}"])
         ready = _check(root)
         if ready.rights and not _agreed(root, ready.repository):
-            raise Refused(["the rights were not given: nothing was changed"], [f"To start after all: {COMMAND}"])
+            raise Refused(
+                [f"the rights were not given: nothing was changed, but for the harness's own Python, in {PYTHONS}"],
+                [f"To start after all: {COMMAND}"],
+            )
     except Refused as refused:
         _tell(
             [

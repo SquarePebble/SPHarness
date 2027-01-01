@@ -36,12 +36,12 @@ from SPHarness.tests._sample import (
     copy_state,
     refs_of,
 )
-from SPHarness.tests.conftest import NO_CACHE, NO_PIP, FakeClaude, write_harness_python
+from SPHarness.tests.conftest import NO_CACHE, NO_PIP, FakeClaude, write_harness_python, write_own_python
 from SPHarness.tests.test_chain import FILED, LABELS, SESSION, Chain, _missing, installed_chain
 
 # The versions of the shared state: the base records FIRST, the open move goes to SECOND; OLDEST has a broken mover and
 # none of its rights. A test publishes the later ones.
-OLDEST, FIRST, SECOND, THIRD, FOURTH = "2025.12.01.0", "2026.01.05.0", "2026.02.10.0", "2026.03.15.1", "2026.04.20.0"
+OLDEST, FIRST, SECOND, THIRD = "2025.12.01.0", "2026.01.05.0", "2026.02.10.0", "2026.03.15.1"
 WHOLE = pytest.mark.many_files("the whole harness in two versions, in a project and in the worktree of its move")
 NOTE = "The project names its release step"
 NOTE_TEXT = "Every project writes `scripts/project/release.sh`.\n\n```bash\n## not a heading\n```"
@@ -283,6 +283,7 @@ def move(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaud
     chain.program.put(github)
     move = Move(chain, monkeypatch)
     write_harness_python(sample.main, first=NO_PIP)
+    write_own_python(sample.main)
     (move.worktree(FILED) / ".sph" / "venv").symlink_to(sample.main / ".sph" / "venv", target_is_directory=True)
     return move
 
@@ -735,9 +736,45 @@ def test_a_rollback_below_this_command_is_led_by_the_version_in_place(move: Move
 
 
 @WHOLE
-def test_a_hand_over_that_fails_changes_nothing(move: Move) -> None:
+@pytest.mark.parametrize("exact", [False, True], ids=["newer", "exact"])
+def test_a_version_that_needs_a_newer_python_gets_it(
+    move: Move, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exact: bool
+) -> None:
+    """The environment is built again for it, with its requirements, by the version in place, which runs on the one that is
+    too old; then that version leads. The harness's own Python is there: no test downloads one."""
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    move.chain.env.pop("GITHUB_ACTIONS", None)
+    major, minor, patch = sys.version_info[:3]
+    wanted = f"{major}.{minor}.{patch}" if exact else f"{major}.{minor}"
+    older = f"{major}.{minor}.{patch - 1}" if exact else "3.9.6"
+    move.publish(THIRD, {**_leading(move), "scripts/.python-version": f"{wanted}\n"})
+    move.goes_to(THIRD)
+    # An environment that says an older version, and runs on this one all the same.
+    says = f"""case "$*" in *version_info*) echo {older}; echo /; exit 0 ;; esac"""
+    old = write_harness_python(move.main, first=f"{says}\n{NO_PIP}")
+    (old.parent / "the-former-one").touch()
+    log = tmp_path / "built"
+    make = f"""echo "$*" >>"{log}"
+case "$*" in *" -m venv "*) for venv; do :; done; mkdir -p "$venv/bin"; cp "$0" "$venv/bin/python"; exit 0 ;; esac"""
+    write_own_python(move.main, first=f"{make}\n{NO_PIP}")
+    work = move.worktree(FILED)
+
+    move.chain.env["PYTHONDONTWRITEBYTECODE"] = "1"
+    result = move.chain.program.run([str(old), str(move.script), "move"], cwd=work, env=move.chain.env)
+    assert result.returncode == 0, result.stderr
+    moved = json.loads(result.stdout)
+    assert (moved["led_by"], moved["to"]["version"]) == ("the second version", THIRD)
+    assert "building the harness's environment again" in result.stderr
+    assert not (old.parent / "the-former-one").exists()
+    built = log.read_text(encoding="utf-8").splitlines()
+    [requirements] = [line.split()[-1] for line in built if " pip install " in line]
+    assert requirements.endswith("/scripts/requirements.txt")
+    assert not Path(requirements).is_relative_to(move.main), "those of the version moved to"
+
+
+@WHOLE
+def test_a_hand_over_that_fails_changes_nothing(move: Move, monkeypatch: pytest.MonkeyPatch) -> None:
     """The version in place never leads in its stead."""
-    running = ".".join(str(part) for part in sys.version_info[:2])
     work = move.worktree(FILED)
     recorded = move.git("ls-files", "-s", "SPHarness", cwd=work)
 
@@ -748,16 +785,16 @@ def test_a_hand_over_that_fails_changes_nothing(move: Move) -> None:
         assert failed.get("status", "error") == "error"
         return failed["message" if verb == "start" else "detail"]
 
+    # It needs a newer Python, which cannot be had: no test downloads one.
     move.publish(THIRD, {"scripts/.python-version": "99.0\n"})
     move.goes_to(THIRD)
+    python = Path(move.main / ".sph" / "venv" / "bin" / "python")
+    before = python.read_bytes()
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     for where, verb in ((move.main, "start"), (work, "move")):
         why = refuses(where, verb)
-        assert "99.0" in why and running in why
-    # The harness's environment runs the steps: its Python counts too, when it is older than this one.
-    move.publish(FOURTH, {"scripts/.python-version": f"{running}\n"})
-    write_harness_python(move.main, "#!/bin/sh\necho 3.9\n")
-    why = refuses(move.main, "start")
-    assert all(part in why for part in ("3.9", running, ".sph/venv", "harness_env.py --setup"))
+        assert "the download of uv failed" in why and "again" in why
+        assert python.read_bytes() == before
     # GitHub, then the harness's origin, do not answer.
     move.refuse("issue view")
     refuses(work, "move")
@@ -816,6 +853,8 @@ def test_what_an_older_version_calls_is_there() -> None:
     # The places, the verbs, the options and the statuses.
     assert (HARNESS_SCRIPTS / "update_harness.py").is_file(), OLDER
     assert harness_env.minimum(HARNESS_SCRIPTS / ".python-version"), OLDER
+    for requirements in ("requirements.txt", "requirements-lint.txt"):
+        assert (HARNESS_SCRIPTS / requirements).is_file(), OLDER
     parser = update_harness._parser()
     given = ["start", "--tag", "release-v2026.01.05.0", "--rollback", "--replace-open", "7"]
     assert vars(parser.parse_args(given)) == {

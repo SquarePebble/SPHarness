@@ -2,7 +2,7 @@
 
 The rule: the harness's interpreter of a tree is ``<tree>/.sph/venv/bin/python``.
 ``--setup`` builds the main checkout's ``.sph/venv`` and, in a worktree, links
-the worktree's to it; here ``venv`` and ``pip`` are fakes, but for one real
+the worktree's to it; here ``venv``, ``pip`` and ``uv`` are fakes, but for one real
 build. The re-run helper puts a script that needs a package on that
 interpreter.
 """
@@ -10,13 +10,17 @@ interpreter.
 from __future__ import annotations
 
 import ast
+import fcntl
 import json
 import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
+import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -127,37 +131,94 @@ ISOLATED = ["-E", "-s"]
 MODULE = [*ISOLATED, "-P"]
 
 
+def _fake_python(path: Path, version: str, base: Path | None = None, *, pip: bool = True) -> Path:
+    """An interpreter that tells ``version`` and ``base``, where it was built, by default there, and that has its ``pip``,
+    or not."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    answer = f'case "$*" in *pip*) exit {0 if pip else 1} ;; esac\necho {version}\necho "{base or path.parent}"'
+    path.write_text(f"#!/bin/sh\n{answer}\n", encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+def _own(main: Path, version: str) -> Path:
+    """The harness's own Python ``version``, as ``uv`` leaves it: the link of its two first numbers goes to it."""
+    pythons = main / ".sph" / "python"
+    _fake_python(pythons / f"cpython-{version}-sample" / "bin" / "python3", version)
+    link = pythons / f"cpython-{version.rpartition('.')[0]}-sample"
+    link.unlink(missing_ok=True)
+    link.symlink_to(f"cpython-{version}-sample")
+    return link / "bin" / "python3"
+
+
+def _environment(main: Path, version: str, base: Path, *, pip: bool = True, lint: bool = False) -> Path:
+    """The environment of ``main``, built on the interpreter ``base``."""
+    venv = main / ".sph" / "venv"
+    _fake_python(venv / "bin" / "python", version, base.parent, pip=pip)
+    if lint:
+        (venv / "bin" / "ruff").touch()
+    return venv
+
+
 class Fakes:
-    """``venv`` and ``pip``: each records its call, without the options of :data:`MODULE`, which it must have; ``venv``
-    makes the interpreter, ``fail`` names the one that fails."""
+    """``venv``, ``pip`` and ``uv``, which download nothing: each step records its kind, its interpreter and its last
+    argument, in order. ``fail`` names the step that fails, ``stop`` the one in which the run is asked to end."""
 
     def __init__(self, he: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.calls: list[list[str]] = []
+        self.calls: list[tuple[str, str, str]] = []
+        self.commands: list[list[str]] = []
         self.fail: str | None = None
-        self.pip = True  # whether an environment that is there has its pip
-        self.starts = True  # whether the interpreter that is there can be started
-        real = subprocess.run
+        self.stop: str | None = None
+        self.newest = "3.14.9"  # what uv knows
+        self.running = (3, 14, 1)
+        import processes  # type: ignore[import-not-found]
 
-        def run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
-            if cmd[0] == "git":
-                return real(cmd, *args, **kwargs)
-            assert cmd[1:4] == MODULE, cmd
-            del cmd[1:4]
-            if cmd[1:] == ["-m", "pip", "--version"]:
-                if not self.starts:
-                    raise OSError(8, "Exec format error", cmd[0])
-                return subprocess.CompletedProcess(cmd, 0 if self.pip else 1)
-            self.calls.append([str(part) for part in cmd])
-            kind = "venv" if cmd[1:3] == ["-m", "venv"] else "pip" if cmd[1:3] == ["-m", "pip"] else None
-            assert kind is not None, cmd
-            if kind == self.fail:
-                return subprocess.CompletedProcess(cmd, 1)
-            if kind == "venv":
-                write_harness_python(Path(cmd[-1]).parents[1], "#!/bin/sh\nexit 0\n")
-            return subprocess.CompletedProcess(cmd, 0)
+        self._stopped = processes.Stopped
+        monkeypatch.setattr(processes, "run_group", self._run)
+        monkeypatch.setattr(he, "_running", lambda: self.running)
+        monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
 
-        monkeypatch.setattr(he.subprocess, "run", run)
-        monkeypatch.setattr(he, "_running", lambda: (3, 14))
+    def _run(self, cmd: list[str], **_: Any) -> subprocess.CompletedProcess[bytes]:
+        assert os.access(cmd[0], os.X_OK), f"{cmd[0]} is not there any more"
+        kind = self._kind(cmd)
+        self.calls.append((kind, cmd[0], cmd[-1]))
+        self.commands.append(cmd)
+        if kind == self.stop:
+            raise self._stopped(signal.SIGTERM)
+        if kind == self.fail:
+            return subprocess.CompletedProcess(cmd, 1)
+        if kind == "uv-venv":
+            for tool in ("python", "uv"):
+                _fake_python(Path(cmd[-1]) / "bin" / tool, "3.14.0")
+        elif kind == "uv":
+            main = Path(cmd[cmd.index("--install-dir") + 1]).parents[1]
+            _own(main, cmd[-1] if cmd[-1].count(".") == 2 else self.newest)
+        elif kind == "venv":
+            told = subprocess.run([cmd[0]], capture_output=True, text=True, check=True).stdout
+            _environment(Path(cmd[-1]).parents[1], told.splitlines()[0], Path(cmd[0]))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    @staticmethod
+    def _kind(cmd: list[str]) -> str:
+        if Path(cmd[0]).name == "uv":
+            return "uv"
+        # An older Python has no -P: -I says the same.
+        for options, prefix in ((["-I"], "uv-"), (MODULE, "")):
+            if cmd[1 : 1 + len(options)] == options:
+                [module, name] = cmd[1 + len(options) :][:2]
+                assert module == "-m" and name in ("venv", "pip"), cmd
+                return prefix + name
+        raise AssertionError(cmd)
+
+    def steps(self) -> list[str]:
+        """The kinds of the steps since the last call."""
+        kinds = [kind for kind, _, _ in self.calls]
+        self.calls.clear()
+        self.commands.clear()
+        return kinds
+
+
+DOWNLOAD = ["uv-venv", "uv-pip", "uv"]
 
 
 @pytest.fixture
@@ -165,25 +226,260 @@ def fakes(he: Any, monkeypatch: pytest.MonkeyPatch) -> Fakes:
     return Fakes(he, monkeypatch)
 
 
-def _requirements_file(tree: Path) -> Path:
+def _requirements_file(tree: Path, minimum: str = "3.14") -> Path:
+    """What a setup reads of the harness of ``tree``; its requirements."""
     path = tree / "SPHarness" / "scripts" / "requirements.txt"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("jinja2==3.1.6\n", encoding="utf-8")
+    path.with_name(".python-version").write_text(f"{minimum}\n", encoding="utf-8")
     return path
 
 
-def test_the_setup_builds_the_main_checkouts_environment(
-    he: Any, fakes: Fakes, sample: Sample, capsys: pytest.CaptureFixture[str]
+def _errors(capsys: pytest.CaptureFixture[str]) -> list[str]:
+    return [line for line in capsys.readouterr().err.splitlines() if line.startswith("error: ")]
+
+
+def _in_sph(main: Path) -> set[str]:
+    return {path.name for path in (main / ".sph").iterdir()} - {"settings.json"}
+
+
+@pytest.mark.parametrize("running", [(3, 9, 6), (3, 15, 0)], ids=["old", "recent"])
+def test_the_environment_is_built_on_the_harness_own_python(
+    he: Any, fakes: Fakes, sample: Sample, running: tuple[int, ...], capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Whatever Python runs the setup. Run again, it downloads and builds nothing."""
     requirements = _requirements_file(sample.main)
+    fakes.running = running
     assert he.setup(sample.main) == 0
     venv = sample.main / ".sph" / "venv"
-    assert fakes.calls == [
-        [sys.executable, "-m", "venv", str(venv)],
-        [str(venv / "bin" / "python"), "-m", "pip", "install", "--disable-pip-version-check", "-r", str(requirements)],
-    ]
+    own = sample.main / ".sph" / "python" / "cpython-3.14-sample" / "bin" / "python3"
+    assert fakes.calls[-2:] == [("venv", str(own), str(venv)), ("pip", str(venv / "bin" / "python"), str(requirements))]
     assert not venv.is_symlink()
     assert f"the harness's environment is ready: {venv / 'bin' / 'python'}" in capsys.readouterr().out
+    assert fakes.steps() == [*DOWNLOAD, "venv", "pip"]
+    assert he.setup(sample.main) == 0
+    assert fakes.steps() == ["pip"]
+    assert _in_sph(sample.main) == {"python", "venv"}
+
+
+def test_the_harness_own_python_is_downloaded_once(
+    he: Any, fakes: Fakes, sample: Sample, sample_worktree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Into the main checkout, from a worktree too, by the running Python, and said before; the oldest that suffices is
+    taken, and one that does not start is no Python."""
+    _requirements_file(sample_worktree)
+    pythons = sample.main / ".sph" / "python"
+    _own(sample.main, "3.13.2")
+    broken = pythons / "cpython-3.14.3-sample" / "bin" / "python3"
+    broken.parent.mkdir(parents=True)
+    broken.write_bytes(b"\0")
+    broken.chmod(0o755)
+
+    assert he.setup(sample_worktree) == 0
+    assert fakes.calls[0][:2] == ("uv-venv", sys.executable)
+    command = fakes.commands[2]
+    assert command[command.index("--install-dir") + 1 :] == [str(pythons), "3.14"]
+    assert "--reinstall" in command, "without it, uv takes a copy that is broken for one that is there"
+    said = [line for line in capsys.readouterr().err.splitlines() if "downloading" in line]
+    assert len(said) == 1 and all(part in said[0] for part in ("3.14", "uv", str(pythons)))
+    assert fakes.steps() == [*DOWNLOAD, "venv", "pip"]
+
+    _own(sample.main, "3.15.0")
+    shutil.rmtree(sample.main / ".sph" / "venv")
+    assert he.setup(sample_worktree) == 0
+    [(_, base, _), _] = fakes.calls
+    # By the link of uv, which follows the patches.
+    assert base == str(pythons / "cpython-3.14-sample" / "bin" / "python3")
+
+
+@pytest.mark.parametrize(
+    ("step", "named"), zip(DOWNLOAD, ["venv", "the download of uv", "the download of Python"], strict=True)
+)
+@pytest.mark.parametrize("stopped", [False, True], ids=["fails", "interrupted"])
+def test_a_failed_download_is_said(
+    he: Any, fakes: Fakes, sample: Sample, step: str, named: str, stopped: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The line says which step."""
+    _requirements_file(sample.main)
+    setattr(fakes, "stop" if stopped else "fail", step)
+    assert he.setup(sample.main) == 1
+    [line] = _errors(capsys)
+    assert f"{named} {'was interrupted' if stopped else 'failed'}" in line and "can be run again" in line
+    assert fakes.steps() == DOWNLOAD[: DOWNLOAD.index(step) + 1]
+    assert not (sample.main / ".sph" / "venv").exists()
+    assert ".sph/python" not in sample.git("status", "--porcelain", "--untracked-files=all").stdout
+
+
+def test_a_copied_project_uses_its_own_python(he: Any, fakes: Fakes, sample: Sample) -> None:
+    """The link of ``uv``, an absolute one, still goes to the Python of the first project."""
+    _requirements_file(sample.main)
+    link = _own(sample.main, "3.14.3").parents[1]
+    first = _own(sample.root / "first", "3.14.3").parents[1].resolve()
+    link.unlink()
+    link.symlink_to(first)
+    _environment(sample.main, "3.14.3", first / "bin" / "python3")
+    assert he.setup(sample.main) == 0
+    assert fakes.calls[0][:2] == ("venv", str(link.with_name(first.name) / "bin" / "python3"))
+    assert fakes.steps() == ["venv", "pip"]
+    assert he.setup(sample.main) == 0
+    assert fakes.steps() == ["pip"]
+
+
+def _gone(main: Path, elsewhere: Path) -> None:
+    (main / ".sph" / "venv" / "bin" / "python").unlink()
+    (main / ".sph" / "venv" / "bin" / "python").symlink_to(elsewhere / "gone")
+
+
+def _not_started(main: Path, elsewhere: Path) -> None:
+    (main / ".sph" / "venv" / "bin" / "python").write_bytes(b"\0")
+
+
+def _killed(main: Path, elsewhere: Path) -> None:
+    """A build was killed: the former environment is aside, and the new one has its pip, and no package."""
+    (main / ".sph" / "venv").rename(main / ".sph" / "venv.former")
+    _environment(main, "3.14.9", _own(main, "3.14.9"))
+
+
+@pytest.mark.parametrize(
+    ("version", "own", "pip", "change"),
+    [
+        ("3.14.3", False, True, None),
+        ("3.13.2", True, True, None),
+        ("3.14.3", True, False, None),
+        ("3.14.3", False, True, _gone),
+        ("3.14.3", True, True, _not_started),
+        ("3.14.3", False, True, _killed),
+    ],
+    ids=["the-machines", "too-old", "cut-before-its-pip", "gone", "does-not-start", "killed-build"],
+)
+def test_an_environment_on_another_python_is_built_again(
+    he: Any,
+    fakes: Fakes,
+    sample: Sample,
+    monkeypatch: pytest.MonkeyPatch,
+    version: str,
+    own: bool,
+    pip: bool,
+    change: Callable[[Path, Path], None] | None,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """On the harness's own, with a line that says why and the tools that it had; also when it is the environment that
+    runs the setup, which needs its Python no more once it is set aside."""
+    _requirements_file(sample.main)
+    base = _own(sample.main, version) if own else _fake_python(sample.root / "machine" / "python3", version)
+    venv = _environment(sample.main, version, base, pip=pip, lint=True)
+    if change is None:
+        monkeypatch.setattr(sys, "executable", str(venv / "bin" / "python"))
+    else:
+        change(sample.main, sample.root)
+    assert he.setup(sample.main) == 0
+    assert [line for line in capsys.readouterr().err.splitlines() if line.startswith("building")]
+    assert any(part.endswith("requirements-lint.txt") for part in fakes.commands[-1])
+    assert fakes.steps()[-2:] == ["venv", "pip"]
+    assert he.setup(sample.main) == 0
+    assert fakes.steps() == ["pip"]
+    assert _in_sph(sample.main) == {"python", "venv"}
+
+
+@pytest.mark.parametrize("step", ["uv", "venv", "pip"])
+@pytest.mark.parametrize("stopped", [False, True], ids=["fails", "interrupted"])
+@pytest.mark.parametrize("killed", [False, True], ids=["in-place", "set-aside-by-a-killed-run"])
+def test_a_failed_build_puts_the_former_one_back(
+    he: Any,
+    fakes: Fakes,
+    sample: Sample,
+    step: str,
+    stopped: bool,
+    killed: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Also when a second signal comes while it is put back."""
+    _requirements_file(sample.main)
+    venv = _environment(sample.main, "3.13.2", _fake_python(sample.root / "machine" / "python3", "3.13.2"))
+    (venv / "mine").touch()
+    if killed:
+        venv.rename(venv.with_name("venv.former"))
+        _fake_python(venv / "bin" / "python", "3.14.9")
+    setattr(fakes, "stop" if stopped else "fail", step)
+    remove = he._remove
+
+    def signalled(path: Path) -> None:
+        if stopped and path.exists() and fakes.stop is not None and fakes.calls:
+            os.kill(os.getpid(), signal.SIGINT)
+        remove(path)
+
+    monkeypatch.setattr(he, "_remove", signalled)
+    assert he.setup(sample.main) == 1
+    assert len(_errors(capsys)) == 1
+    assert (venv / "mine").exists() and he._told_by(Path(he.python(sample.main))).version == (3, 13, 2)
+    assert _in_sph(sample.main) <= {"python", "venv"}
+    fakes.fail = fakes.stop = None
+    assert he.setup(sample.main) == 0
+    assert not (venv / "mine").exists() and _in_sph(sample.main) == {"python", "venv"}
+
+
+def test_the_ci_builds_on_the_running_python(
+    he: Any, fakes: Fakes, sample: Sample, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its workflow has just installed the right one. The environment is kept by the next run."""
+    _requirements_file(sample.main)
+    running = _fake_python(sample.root / "ci" / "python3", "3.14.3")
+    monkeypatch.setattr(sys, "executable", str(running))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert he.setup(sample.main) == 0
+    assert fakes.calls[0] == ("venv", str(running), str(sample.main / ".sph" / "venv"))
+    assert fakes.steps() == ["venv", "pip"]
+    assert he.setup(sample.main) == 0
+    assert fakes.steps() == ["pip"]
+
+
+def test_a_second_setup_waits_for_the_first(
+    he: Any, fakes: Fakes, sample: Sample, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """What the first one set aside is not taken for what a killed one left."""
+    _requirements_file(sample.main)
+    venv = _environment(sample.main, "3.13.2", _fake_python(sample.root / "machine" / "python3", "3.13.2"))
+    path = sample.main / ".sph" / "python" / ".setup.lock"
+    path.parent.mkdir()
+    with open(path, "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        venv.rename(venv.with_name("venv.former"))
+
+        def end() -> None:
+            venv.with_name("venv.former").rename(venv)
+            fakes.calls.append(("the first ends", "", ""))
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+        first = threading.Timer(0.3, end)
+        first.start()
+        assert he.setup(sample.main) == 0
+        first.join()
+    assert fakes.steps() == ["the first ends", *DOWNLOAD, "venv", "pip"]
+    assert any("waiting" in line for line in capsys.readouterr().err.splitlines())
+
+
+def test_an_exact_minimum_is_compared_on_its_three_numbers(he: Any, fakes: Fakes, sample: Sample) -> None:
+    """A fix of Python reaches the projects: the version named is downloaded. The environment, on the link that now goes to
+    it, is kept."""
+    main = sample.main
+    _requirements_file(main)
+    fakes.newest = "3.14.3"
+    assert he.setup(main) == 0
+    fakes.steps()
+    exact = _requirements_file(main, "3.14.12").with_name(".python-version")
+    assert he.running_too_old(main, exact)
+    # On the link of uv, as the real one: it answers what the link goes to.
+    python = main / ".sph" / "venv" / "bin" / "python"
+    python.unlink()
+    python.symlink_to(main / ".sph" / "python" / "cpython-3.14-sample" / "bin" / "python3")
+    assert he.setup(main) == 0
+    assert fakes.commands[2][-1] == "3.14.12"
+    assert fakes.steps() == [*DOWNLOAD, "pip"]
+    assert not he.running_too_old(main, exact)
+    _requirements_file(main, "3.14.10")
+    assert he.setup(main) == 0
+    assert fakes.steps() == ["pip"]
 
 
 def test_in_a_worktree_the_setup_links_the_main_checkouts(
@@ -193,14 +489,13 @@ def test_in_a_worktree_the_setup_links_the_main_checkouts(
     requirements = _requirements_file(sample_worktree)
     assert he.setup(sample_worktree) == 0
     main_venv = sample.main / ".sph" / "venv"
-    assert fakes.calls[0] == [sys.executable, "-m", "venv", str(main_venv)]
-    assert fakes.calls[1][-1] == str(requirements)
+    assert [last for _, _, last in fakes.calls[-2:]] == [str(main_venv), str(requirements)]
     link = sample_worktree / ".sph" / "venv"
     assert link.is_symlink() and link.resolve() == main_venv.resolve()
     assert he.python(sample_worktree) == str(link / "bin" / "python")
     fakes.calls.clear()
     assert he.setup(sample_worktree) == 0, "a link already there is the setup's own"
-    assert [call[1:3] for call in fakes.calls] == [["-m", "pip"]]
+    assert fakes.steps() == ["pip"]
 
 
 @pytest.mark.parametrize("foreign", ["directory", "other-link"])
@@ -225,34 +520,6 @@ def test_a_foreign_environment_in_the_worktree_is_refused(
     assert str(venv) in line and str(sample.main / ".sph" / "venv") in line
 
 
-def test_an_environment_without_its_interpreter_is_built_again(he: Any, fakes: Fakes, sample: Sample) -> None:
-    """Its base Python gone, ``bin/python`` dangles; ``venv`` over it would keep the dangling link."""
-    _requirements_file(sample.main)
-    venv = sample.main / ".sph" / "venv"
-    (venv / "bin").mkdir(parents=True)
-    (venv / "bin" / "python").symlink_to(sample.root / "gone-python")
-    assert he.setup(sample.main) == 0
-    assert fakes.calls[0] == [sys.executable, "-m", "venv", "--clear", str(venv)]
-
-
-def test_an_environment_cut_before_its_pip_is_built_again(he: Any, fakes: Fakes, sample: Sample) -> None:
-    """``venv`` makes the interpreter first: every later run would else find it, and fail on ``pip``."""
-    _requirements_file(sample.main)
-    write_harness_python(sample.main)
-    fakes.pip = False
-    assert he.setup(sample.main) == 0
-    assert fakes.calls[0] == [sys.executable, "-m", "venv", "--clear", str(sample.main / ".sph" / "venv")]
-
-
-def test_an_interpreter_that_cannot_start_is_built_again(he: Any, fakes: Fakes, sample: Sample) -> None:
-    """Made for another machine, say: it is an executable file, and the system does not start it."""
-    _requirements_file(sample.main)
-    write_harness_python(sample.main)
-    fakes.starts = False
-    assert he.setup(sample.main) == 0
-    assert fakes.calls[0] == [sys.executable, "-m", "venv", "--clear", str(sample.main / ".sph" / "venv")]
-
-
 def test_the_build_says_its_steps_on_stderr_only(
     he: Any, fakes: Fakes, sample: Sample, sample_worktree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -266,41 +533,50 @@ def test_the_build_says_its_steps_on_stderr_only(
 
 @pytest.mark.real_harness_build
 def test_ensure_builds_only_a_missing_environment(he: Any, fakes: Fakes, sample: Sample, sample_worktree: Path) -> None:
-    """The setup builds the environment it needs, once."""
+    """The setup builds the environment it needs, once; a failed build leaves none, which would pass for one."""
     _requirements_file(sample_worktree)
+    fakes.fail = "pip"
+    problem = he.ensure(sample_worktree)
+    assert problem is not None and problem.startswith("pip failed (exit 1)")
+    fakes.fail = None
+    fakes.steps()
     assert he.ensure(sample_worktree) is None
-    assert [call[1:3] for call in fakes.calls] == [["-m", "venv"], ["-m", "pip"]]
-    fakes.calls.clear()
+    assert fakes.steps() == ["venv", "pip"]
     assert he.ensure(sample_worktree) is None
     assert fakes.calls == []
 
 
-@pytest.mark.real_harness_build
-def test_ensure_returns_the_cause_of_a_failed_build(he: Any, fakes: Fakes, sample: Sample) -> None:
-    _requirements_file(sample.main)
-    fakes.fail = "pip"
-    problem = he.ensure(sample.main)
-    assert problem is not None and problem.startswith("pip failed (exit 1)")
-
-
+@pytest.mark.parametrize(("running", "on_ci", "needed"), [((3, 8, 2), False, "3.9"), ((3, 12, 1), True, "3.14")])
 def test_an_older_interpreter_is_refused(
-    he: Any, fakes: Fakes, sample: Sample, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    he: Any,
+    fakes: Fakes,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    running: tuple[int, ...],
+    on_ci: bool,
+    needed: str,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _requirements_file(sample.main)
-    monkeypatch.setattr(he, "_running", lambda: (3, 12))
-    assert he.setup(sample.main) == 1
+    """Before the main checkout is asked for, which this directory has not."""
+    _requirements_file(tmp_path)
+    fakes.running = running
+    if on_ci:
+        monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert he.setup(tmp_path) == 1
     assert fakes.calls == []
     [line] = capsys.readouterr().err.splitlines()
-    assert "3.14" in line and "3.12" in line
+    assert line.startswith("error: ") and f"Python {needed} or newer" in line
+    assert he._dotted(running) in line
 
 
 def test_lint_adds_the_second_file(he: Any, fakes: Fakes, sample: Sample) -> None:
     """In the same environment, in one install; the setup alone never installs it."""
     requirements = _requirements_file(sample.main)
     assert he.setup(sample.main, lint=True) == 0
-    assert fakes.calls[-1][-4:] == ["-r", str(requirements), "-r", str(requirements.with_name("requirements-lint.txt"))]
+    lint = requirements.with_name("requirements-lint.txt")
+    assert fakes.commands[-1][-4:] == ["-r", str(requirements), "-r", str(lint)]
     assert he.setup(sample.main) == 0
-    assert not any("requirements-lint" in part for part in fakes.calls[-1])
+    assert str(lint) not in fakes.commands[-1]
 
 
 def test_the_harness_alone_gets_its_environment_beside_it(
@@ -311,7 +587,7 @@ def test_the_harness_alone_gets_its_environment_beside_it(
     _requirements_file(alone)
     sample.git("init", "-q", str(alone / "SPHarness"))
     assert he.setup(alone) == 0
-    assert fakes.calls[0] == [sys.executable, "-m", "venv", str(alone / ".sph" / "venv")]
+    assert _in_sph(alone) == {"python", "venv"}
     assert he.python(alone) == str(alone / ".sph" / "venv" / "bin" / "python")
     assert not (alone / ".sph" / "venv").is_symlink()
 
@@ -339,14 +615,6 @@ def test_an_unknown_main_checkout_is_refused(
     assert fakes.calls == []
     [line] = capsys.readouterr().err.splitlines()
     assert "main checkout" in line and str(tmp_path) in line
-
-
-def test_a_failed_step_is_refused(he: Any, fakes: Fakes, sample: Sample, capsys: pytest.CaptureFixture[str]) -> None:
-    _requirements_file(sample.main)
-    fakes.fail = "venv"
-    assert he.setup(sample.main) == 1
-    [line] = capsys.readouterr().err.splitlines()
-    assert line.startswith("error: ") and "venv" in line
 
 
 def test_the_cli_sets_up_the_tree_it_belongs_to(he: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -406,8 +674,8 @@ def test_the_cli_needs_a_mode(he: Any) -> None:
 
 @pytest.mark.many_files("a real environment, which venv fills")
 def test_a_module_of_the_project_is_not_run(he: Any, sample: Sample, hostile_project: Path) -> None:
-    """The real ``venv`` and ``pip``, offline: the main checkout's own copy of the module, an empty requirements
-    file. The build is run from the root of a project that has modules of these names, where ``python -m`` looks first."""
+    """The real ``venv`` and ``pip``, offline, on the running Python, as the CI does: the main checkout's own copy of the
+    module, an empty requirements file. The build is run from the root of a project that has modules of these names, where ``python -m`` looks first."""
     scripts = sample.main / "SPHarness" / "scripts"
     scripts.mkdir(parents=True)
     for name in ("harness_env.py", ".python-version", "project_settings.py", "processes.py"):
@@ -418,6 +686,7 @@ def test_a_module_of_the_project_is_not_run(he: Any, sample: Sample, hostile_pro
     result = subprocess.run(
         [sys.executable, str(scripts / "harness_env.py"), "--setup"],
         cwd=str(sample.main),
+        env={**os.environ, "GITHUB_ACTIONS": "true"},
         capture_output=True,
         text=True,
         check=False,

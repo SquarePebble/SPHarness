@@ -343,6 +343,13 @@ def _no_harness_build(
         monkeypatch.setattr(harness_env, "ensure", lambda tree=None: None)
 
 
+@pytest.fixture(autouse=True)
+def _no_download(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No process of a test downloads a package, nor a Python, whose tool comes from ``pip``: a setup that would do it
+    fails."""
+    monkeypatch.setenv("PIP_NO_INDEX", "1")
+
+
 @pytest.fixture(scope="session")
 def harness_alone(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A temporary directory that holds a copy of ``SPHarness/`` and nothing else: the root for a test of the harness's
@@ -866,12 +873,27 @@ def _build_harness_python(work: Path) -> None:
 
 def write_harness_python(tree: Path, body: str | None = None, *, first: str = "") -> Path:
     """Write ``<tree>/.sph/venv/bin/python``, executable: ``body``, by default a wrapper of :func:`harness_python`, which
-    does ``first`` before it, in ``sh``; return its path. A shared state holds no link, hence a wrapper."""
+    does ``first`` before it, in ``sh``, and says that it is built on the harness's own Python of ``tree``, so that a setup
+    keeps it; return its path. A shared state holds no link, hence a wrapper."""
     python = tree / ".sph" / "venv" / "bin" / "python"
     python.parent.mkdir(parents=True, exist_ok=True)
     if body is None:
-        body = f'#!/bin/sh\n{first}\nexec "{harness_python()}" "$@"\n'
+        version = ".".join(str(part) for part in sys.version_info[:3])
+        own = (
+            f"""case "$*" in *sys.base_prefix*) echo {version}; echo "${{0%/venv/bin/python}}/python"; exit 0 ;; esac"""
+        )
+        body = f'#!/bin/sh\n{first}\n{own}\nexec "{harness_python()}" "$@"\n'
     python.write_text(body, encoding="utf-8")
+    python.chmod(0o755)
+    return python
+
+
+def write_own_python(tree: Path, *, first: str = "") -> Path:
+    """Write the harness's own Python of the main checkout ``tree``, a wrapper as :func:`write_harness_python` makes: a real
+    setup downloads none; return its path."""
+    python = tree / ".sph" / "python" / "cpython-sample" / "bin" / "python3"
+    python.parent.mkdir(parents=True, exist_ok=True)
+    python.write_text(f'#!/bin/sh\n{first}\nexec "{harness_python()}" "$@"\n', encoding="utf-8")
     python.chmod(0o755)
     return python
 

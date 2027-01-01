@@ -9,9 +9,10 @@ request, with each project's own checks behind one interface.
   git submodule add -b release https://github.com/SquarePebble/SPHarness.git SPHarness && python3 SPHarness/scripts/adopt.py
   ```
 
-  It takes the branch `release`, which holds the harness alone, asks before it changes
-  anything, then starts a session of Claude Code that leads you through the rest, from
-  your phone too, to the merged pull request: `/sph-adopt`. More in the harness's
+  It takes the branch `release`, which holds the harness alone, downloads the harness's own
+  Python into the project, in `.sph/python`, and asks before it changes anything else. Then it
+  starts a session of Claude Code that leads you through the rest, from your phone too, to the
+  merged pull request: `/sph-adopt`. More in the harness's
   [README](SPHarness/README.md) and on its install page,
   [SPHarness/docs/install.md](SPHarness/docs/install.md).
 - **This branch, `main`, is where it is developed**, with itself: the harness is in

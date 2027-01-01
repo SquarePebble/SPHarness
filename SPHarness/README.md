@@ -18,7 +18,8 @@ Type this in a terminal, at the root of the project:
 git submodule add -b release https://github.com/SquarePebble/SPHarness.git SPHarness && python3 SPHarness/scripts/adopt.py
 ```
 
-It asks before it changes anything, then leaves a branch, `sph-adoption`, that holds the
+It downloads the harness's own Python into the project, in `.sph/python`, and asks before it changes
+anything else. Then it leaves a branch, `sph-adoption`, that holds the
 harness and a skeleton of each file that the project must write, and starts a session of
 Claude Code that leads you through the rest, from your phone too, to the merged pull
 request. `/sph-adopt` goes on with it in any session of the project.
@@ -35,7 +36,7 @@ request. `/sph-adopt` goes on with it in any session of the project.
 
 Its scripts name `SPHarness/` as a directory of the tree. Clone it under that
 name, in a directory that is no git repository, and run the commands from
-that directory, with the Python of `scripts/.python-version` or a newer one:
+that directory, with any `python3` from 3.9 on:
 
 ```bash
 git clone -b release <this repository's URL> SPHarness
@@ -43,7 +44,8 @@ python3 SPHarness/scripts/harness_env.py --setup --lint
 SPHarness/sph SPHarness/scripts/verify.py --harness-checks
 ```
 
-The first command after the clone builds `.sph/venv/`, beside `SPHarness/`. The
+The first command after the clone downloads the harness's own Python and builds `.sph/venv/`
+on it, in `.sph/`, beside `SPHarness/`. The
 second one runs ruff and mypy with the settings that are here (`ruff.toml`,
 `mypy.ini`), then all the tests. In the harness's own repository, its release
 workflow runs the same two on the tree to publish, alone, before each
