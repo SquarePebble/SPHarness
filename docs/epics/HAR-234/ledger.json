@@ -1551,8 +1551,11 @@
       "received": "2027-01-01T15:18:35Z",
       "tasks": [],
       "text": "HAND-OVER\n- The user writes in French, short and informal (\"tu\"). Plain words, no jargon; they often ask what a word means. They want this epic to go fast.\n- Order O-2: show a card at once, with no notice before it; answer technical questions alone and say so in the next message. Settle in the ledger BEFORE sending: it refused an answer of mine on a question that blocks a merge, already sent, which I had to take back.\n- Merged: #233, #235, #238. At work: #236 and #237, both implemented side by side; the second one to merge takes in the first (harness_env.py, adopt.py, install.md). Each merge waits for the user's yes.\n- They were told: no publication before both are merged (T-5); this repository moves to its own Python after #237, when no task is at work, and I ask first (T-6); then the move by hand of the project that has an older version (T-3).\n- A `sudo port migrate` of the user removed Python and gh for a few minutes on 1 January at 15:42. All is back. They may still have dead links of cython and pygments in /opt/local/bin: optional, commands given.\n- `harness_env` and the tests: the harness's tests were said heavy by the finish of #235 (31 % above the reference on GitHub); not proposed to the user yet.\n- Address of this session: \"Self encapsulated Harness\".",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "every task is merged, released, and the project moved",
+        "at": "2027-01-01T23:40:50Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -1912,8 +1915,11 @@
       "received": "2027-01-01T16:11:12Z",
       "tasks": [],
       "text": "The move of the one project that has an older version is prepared, at the word of the user (\"prepare tout ce qu il faut proprement\"): .trial/quiet-solar-passage.md, with the patch of its own commands in .trial/patches/, both ignored by git. Once #237 is merged, read its steps again against the final code; once the version is published, offer to do it, with a pull request there and the merge on their yes.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "done: version 2027.01.02.0 published, the project moved and merged with every check green",
+        "at": "2027-01-01T23:40:50Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -2028,6 +2034,280 @@
       "done": {
         "note": "merged, its sessions closed",
         "at": "2027-01-01T16:32:03Z"
+      }
+    },
+    {
+      "id": "O-4",
+      "kind": "order",
+      "received": "2027-01-01T22:41:41Z",
+      "tasks": [],
+      "words": "\"je veux que QUiet solar soit a jour et fonctionnel en mon absence\", then, on the card, \"Oui, fusionne si tout est vert\": the orchestrator merges the pull request of the move of that project when every check is green, when it holds the move alone: the submodule, the generated files and the 5 lines. Otherwise it does not merge, and says so.",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "T-9",
+      "kind": "todo",
+      "received": "2027-01-01T22:45:02Z",
+      "tasks": [],
+      "text": "The release v2027.01.01.0 (head e961f5a) was refused on 1 January by its own tests, with nothing written. One test of 5050 fails, on macOS alone: test_adopt.py::test_the_line_in_a_terminal hangs for ever. Cause, proved: #237 starts the steps of the setup by processes.run_group (harness_env.py:485), whose new session inherits the terminal as its standard input; on macOS the child then cannot end until someone reads that terminal. It passes on 977de03, 5a18bca, acf2128 and 89a36e1, and hangs on fdf752c. With stdin=subprocess.DEVNULL in the Popen of run_group it passes in 3.6 s (tried in a copy). Needs: a bug task, its merge, then a new release, each on the yes of the user; the move of the project waits for it.",
+      "state": "done",
+      "done": {
+        "note": "filed as #244, its diagnosis started",
+        "at": "2027-01-01T22:46:00Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "O-5",
+      "kind": "order",
+      "received": "2027-01-01T22:45:34Z",
+      "tasks": [],
+      "words": "On the card after the refused release: \"Oui, va jusqu'au bout\": file the bug of the setup that hangs in a terminal, fix it by a reviewed pull request, merge it when every check is green, publish a new version that holds the approved commit (e961f5a) plus this fix alone and the documents of the epic, then make the move of the project. Stop, and say so, when a check fails or when the fix goes beyond this bug.",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "Q-31",
+      "kind": "question",
+      "received": "2027-01-01T22:57:13Z",
+      "tasks": [
+        244
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 3. Which commands should lose access to the terminal? This decides how far the fix reaches beyond the setup. My own calls in the story: D1 (only the setup's steps lose the terminal) and D3 (the test is changed, not only made to pass). Not clear? Answer \"explain\".\n   A. None, correct the test alone — the release is unblocked, but a step of the setup can still read what the person types.\n   B. The steps of the setup alone (plan's choice) — two small changes in the code; the quality gate and the finish work as today.\n   C. Everything started the same way, the quality gate and the finish included — one rule for all, but it goes beyond this bug, and a project's check that reads the terminal would stop working.\n   Why asked: the function that starts the setup's steps also starts the quality gate, so the fix can be made for one or for all.\n   Story's choice: B\n   Whose: the orchestrator's — the issue says \"A step of the setup never receives the terminal. Nothing else changes\", and the user's order O-5 stops a fix that goes beyond this bug.",
+      "repeats": [],
+      "explanation": null,
+      "whose": "orchestrator",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "The steps of the setup alone",
+        "rests_on": "O-5",
+        "only_answer": false,
+        "why": "the user allowed a fix of this bug alone",
+        "at": "2027-01-01T22:57:49Z"
+      },
+      "sent": null,
+      "withdrawn": null,
+      "history": [],
+      "context": "The diagnosis is written, reviewed and pushed: [the story at that commit](https://github.com/SquarePebble/SPHarness/blob/002c86025be4a69a18f118251a30bfb33c6ff69b/docs/stories/HAR-244.story.md). The review had one round, then a check of its corrections, and no finding is left open.\n\n- **The cause:** each step of the setup leads a session of its own, and still has the terminal as its input. A step that is a shell then takes over a terminal that no session owns. When it ends, macOS waits until the terminal's output is read, then cuts that terminal off for every process.\n- **After the flush:** the wait was over, but the terminal was already cut off. Every Python started later died at once, including the project check that prints the missing count.\n- **Less serious than the title says:** no hang was seen in a terminal window, nor with the real `venv`, `pip` and `uv` steps of the download. Only the test combines all the conditions.\n- **Not run yet:** the whole run of the tests on macOS. The story asks the implementer for it before the pull request.",
+      "message": "msg_011CicXHPWCL9At2KrB2Y3ze"
+    },
+    {
+      "id": "Q-32",
+      "kind": "question",
+      "received": "2027-01-01T22:57:13Z",
+      "tasks": [
+        244
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 3. Some companies have `pip` download from a private server that wants a password. If none is saved, should the setup still ask for it in the terminal? This changes what a person is asked. Not clear? Answer \"explain\".\n   A. It no longer asks, and stops (plan's choice) — the setup never waits for an answer. That person sees a technical error that ends on `EOFError`, then `pip failed`, and nothing says that a password is missing.\n   B. It no longer asks, and the install page says to save the password first — the same stop, with one sentence added to `SPHarness/docs/install.md`.\n   C. It still asks, for the packages step alone — nothing changes for that person, but this step keeps the terminal, against what the issue asks, and the defect stays possible there.\n   Why asked: I tried it: today `pip` shows `User for …:` and waits for the answer; with the fix it stops. The setup that the harness's launcher starts by itself already cannot ask.\n   Story's choice: A\n   Whose: the user's — it changes whether a password is asked for. Their decision in #237, \"a message and no question\", covers the download of Python, not this step.\n   Blocks: merge\n   Always the user's: surface",
+      "repeats": [],
+      "explanation": {
+        "task": "#244, L'installation ne donne plus le terminal à ses étapes, pour que la publication passe",
+        "question": "Si le téléchargement des paquets Python demande un mot de passe, l'installation doit-elle encore le demander dans le terminal ?",
+        "why": "La correction retire le terminal à toutes les étapes de l'installation. Je t'avais dit qu'aucune n'en avait besoin : c'est faux dans un cas rare. Certaines entreprises téléchargent leurs paquets Python depuis un serveur privé protégé par un mot de passe, et pip le demande alors dans le terminal. Ni toi ni Quiet Solar n'êtes concernés, à ma connaissance. La réponse bloque le merge, donc la publication et Quiet Solar.",
+        "options": [
+          {
+            "label": "Ne plus demander, et s'arrêter",
+            "does": "L'installation n'attend jamais. Dans ce cas rare, la personne voit une erreur technique qui ne dit pas qu'il manque un mot de passe."
+          },
+          {
+            "label": "Pareil, et l'écrire dans la page",
+            "does": "Même arrêt, avec une phrase de plus dans la page d'installation : enregistrer le mot de passe avant."
+          },
+          {
+            "label": "Demander encore, pour les paquets",
+            "does": "Rien ne change pour cette personne, mais cette étape garde le terminal, et le blocage y reste possible."
+          }
+        ],
+        "example": "Quelqu'un installe le harness derrière le serveur privé de son entreprise, sans mot de passe enregistré. Avec A, il voit « EOFError » et « pip failed ». Avec B aussi, mais la page lui dit quoi faire.",
+        "settled": "Seules les étapes de l'installation changent, pas les contrôles ni les tests. Le test qui bloquait échouera en quelques secondes si le défaut revient, et la CI le verra.",
+        "links": [
+          "[Le diagnostic](https://github.com/SquarePebble/SPHarness/blob/002c86025be4a69a18f118251a30bfb33c6ff69b/docs/stories/HAR-244.story.md)"
+        ],
+        "view": {
+          "answer": "B",
+          "why": "le même comportement sûr que le plan, et une seule phrase évite à cette personne de chercher longtemps"
+        },
+        "my_option": "B",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": "surface",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "It no longer asks, and the install page says to save the password first",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T22:58:35Z"
+      },
+      "sent": "2027-01-01T22:58:54Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The diagnosis is written, reviewed and pushed: [the story at that commit](https://github.com/SquarePebble/SPHarness/blob/002c86025be4a69a18f118251a30bfb33c6ff69b/docs/stories/HAR-244.story.md). The review had one round, then a check of its corrections, and no finding is left open.\n\n- **The cause:** each step of the setup leads a session of its own, and still has the terminal as its input. A step that is a shell then takes over a terminal that no session owns. When it ends, macOS waits until the terminal's output is read, then cuts that terminal off for every process.\n- **After the flush:** the wait was over, but the terminal was already cut off. Every Python started later died at once, including the project check that prints the missing count.\n- **Less serious than the title says:** no hang was seen in a terminal window, nor with the real `venv`, `pip` and `uv` steps of the download. Only the test combines all the conditions.\n- **Not run yet:** the whole run of the tests on macOS. The story asks the implementer for it before the pull request.",
+      "message": "msg_011CicXHPWCL9At2KrB2Y3ze"
+    },
+    {
+      "id": "Q-33",
+      "kind": "question",
+      "received": "2027-01-01T22:57:13Z",
+      "tasks": [
+        244
+      ],
+      "phase": "diagnose-task",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 3. Should the test that hung also be changed, so that the defect can never block a release for hours again? Not clear? Answer \"explain\".\n   A. Yes, it fails within seconds if the defect returns, on Linux too (plan's choice) — the CI sees it before a merge. Tried without the fix: it fails on both systems; with the fix, it passes on both.\n   B. No, keep it as it is — it passes with the fix, but if the defect returns, the test hangs again on macOS, and Linux sees nothing.\n   Why asked: today's test passes on Linux with the defect in place, which is how it reached the release.\n   Story's choice: A\n   Whose: the orchestrator's — only one answer is sensible: a bug fix needs a test that fails without it, and B has none in the CI.",
+      "repeats": [],
+      "explanation": null,
+      "whose": "orchestrator",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "Yes, it fails within seconds if the defect returns, on Linux too",
+        "rests_on": null,
+        "only_answer": true,
+        "why": "a bug fix needs a test that fails without it, and the CI saw nothing",
+        "at": "2027-01-01T22:57:49Z"
+      },
+      "sent": null,
+      "withdrawn": null,
+      "history": [],
+      "context": "The diagnosis is written, reviewed and pushed: [the story at that commit](https://github.com/SquarePebble/SPHarness/blob/002c86025be4a69a18f118251a30bfb33c6ff69b/docs/stories/HAR-244.story.md). The review had one round, then a check of its corrections, and no finding is left open.\n\n- **The cause:** each step of the setup leads a session of its own, and still has the terminal as its input. A step that is a shell then takes over a terminal that no session owns. When it ends, macOS waits until the terminal's output is read, then cuts that terminal off for every process.\n- **After the flush:** the wait was over, but the terminal was already cut off. Every Python started later died at once, including the project check that prints the missing count.\n- **Less serious than the title says:** no hang was seen in a terminal window, nor with the real `venv`, `pip` and `uv` steps of the download. Only the test combines all the conditions.\n- **Not run yet:** the whole run of the tests on macOS. The story asks the implementer for it before the pull request.",
+      "message": "msg_011CicXHPWCL9At2KrB2Y3ze"
+    },
+    {
+      "id": "Q-34",
+      "kind": "question",
+      "received": "2027-01-01T22:57:13Z",
+      "tasks": [
+        244
+      ],
+      "phase": "diagnose-task",
+      "number": 4,
+      "original": "Two defects were seen on the way, and are outside this fix. File them as issues? Each would be a sub-issue of #244, blocked by nothing. Not clear? Answer \"explain\".\n   A. File both — they can be planned later.\n   B. File the first alone — the time limit stays a line in the story.\n   C. File the second alone — the silent crash stays a line in the story.\n   D. Not yet — both stay lines in the story.\n   Why asked: the first hides a failure from the person who adopts the harness; the second let this bug hold a release for almost 6 hours.\n   Recommended: A — both were seen in real runs, and neither holds this fix.\n   Whose: the user's — an issue is filed only on their yes.\n   Always the user's: issue\n\n   **First issue:** \"An adoption says nothing when its project check crashes\", labels `kind:bug`, `target:product`\n\n   > Follow-up of HAR-244\n   >\n   > ## Why this exists\n   > At its end, `adopt.py` runs the project check, which lists what is still missing. A check that crashes exits 1, the same code as \"something is missing\". The adoption then goes on and exits 0, with an empty list and no word of the crash.\n   >\n   > ## Scope\n   > `_project_check` in `SPHarness/scripts/adopt.py` tells a crash from a check that found something missing.\n   >\n   > ## Done when\n   > A project check that crashes is said to the person, and a test proves it.\n\n   **Second issue:** \"The harness's tests have no time limit outside Docker\", labels `kind:feature`, `target:product`\n\n   > Follow-up of HAR-244\n   >\n   > ## Why this exists\n   > In Docker, the harness's tests stop after 10 minutes. On the machine, where a release runs them, nothing stops them: one test that hung held a release for 5 h 56 min.\n   >\n   > ## Scope\n   > A time limit for the harness's tests run on the machine, which names the test that was running.\n   >\n   > ## Done when\n   > A test that hangs on the machine ends the run as a failure, with its name.\n\n```text\n[FINALIZE] story · changed since last review: no · last review: check after round 1 · open criticals: 0\n```",
+      "repeats": [],
+      "explanation": {
+        "task": "#244, L'installation ne donne plus le terminal à ses étapes, pour que la publication passe",
+        "question": "Je crée deux issues pour deux défauts vus en chemin ?",
+        "why": "Le diagnostic a trouvé deux autres défauts, qu'il ne corrige pas ici. Le premier : si la vérification finale d'une installation plante, l'installation dit quand même que tout va bien. Le second : lancés sur le Mac, les tests du harness n'ont aucune limite de temps, et c'est pour ça que la publication a attendu presque six heures. Rien n'attend ta réponse.",
+        "options": [
+          {
+            "label": "Créer les deux",
+            "does": "Deux issues sont créées, à planifier quand tu veux."
+          },
+          {
+            "label": "Le plantage silencieux seulement",
+            "does": "La limite de temps reste notée dans le diagnostic."
+          },
+          {
+            "label": "La limite de temps seulement",
+            "does": "Le plantage silencieux reste noté dans le diagnostic."
+          },
+          {
+            "label": "Aucune pour l'instant",
+            "does": "Les deux restent notés dans le diagnostic."
+          }
+        ],
+        "example": null,
+        "settled": null,
+        "links": [
+          "[Le diagnostic](https://github.com/SquarePebble/SPHarness/blob/002c86025be4a69a18f118251a30bfb33c6ff69b/docs/stories/HAR-244.story.md)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "les deux ont été vus pour de vrai, et le second nous a coûté la soirée"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": null,
+      "always_user": "issue",
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": [],
+      "context": "The diagnosis is written, reviewed and pushed: [the story at that commit](https://github.com/SquarePebble/SPHarness/blob/002c86025be4a69a18f118251a30bfb33c6ff69b/docs/stories/HAR-244.story.md). The review had one round, then a check of its corrections, and no finding is left open.\n\n- **The cause:** each step of the setup leads a session of its own, and still has the terminal as its input. A step that is a shell then takes over a terminal that no session owns. When it ends, macOS waits until the terminal's output is read, then cuts that terminal off for every process.\n- **After the flush:** the wait was over, but the terminal was already cut off. Every Python started later died at once, including the project check that prints the missing count.\n- **Less serious than the title says:** no hang was seen in a terminal window, nor with the real `venv`, `pip` and `uv` steps of the download. Only the test combines all the conditions.\n- **Not run yet:** the whole run of the tests on macOS. The story asks the implementer for it before the pull request.",
+      "message": "msg_011CicXHPWCL9At2KrB2Y3ze"
+    },
+    {
+      "id": "R-11",
+      "kind": "report",
+      "received": "2027-01-01T22:58:25Z",
+      "tasks": [
+        244
+      ],
+      "phase": "diagnose-task",
+      "message": "msg_011CicXPdMYsaHVSagzbeQrU",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "implementation started, with the answer to Q-32",
+        "at": "2027-01-01T22:58:47Z"
+      }
+    },
+    {
+      "id": "Q-35",
+      "kind": "question",
+      "received": "2027-01-01T23:13:30Z",
+      "tasks": [
+        244
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It brings the branch up to its base if that moved, runs the local gate if this content has not passed it (up to an hour), and merges the PR as soon as CI is green.\n\nTime of the harness's tests\n\n- GitHub: no time yet for this task; before, 2 min 47 s (#243); reference, 2 min 43 s.\n- This machine, in Docker: 53 s, 02 January at 00:11; before, 47 s (#243); reference, 40 s.\n\nA time alone proves nothing: with the same tests, it grows by half and more when the machine is loaded.\n\nHow a test stays light: https://github.com/SquarePebble/SPHarness/blob/main/SPHarness/docs/harness-tests.md#a-light-test\n\n   A. Finish it — PR #245 is merged into `main` once CI is green, then the worktree and the task's sessions are cleaned up. Nothing is published: a release stays a separate step.\n   B. Not now — nothing is merged, and the PR stays open. \"Finish the task\" runs it later; `/sph-abandon-task` abandons the task and merges nothing.\n   Why asked: the fix is ready, and a merge always needs the user's yes. The commands that the setup runs (`venv`, `pip`, `uv`) no longer receive the terminal of the person who types the line, so macOS can no longer block there. The changed test failed without the fix on Linux and on macOS. With it, the test passed 5 times out of 5 on macOS, and so did the whole macOS run (5050 passed, 18 skipped, 8 min 6 s). The four reviewers found nothing in one round. CI was still running at the last look.\n   Recommended: A — the gate and the macOS run are green, and the review left nothing open.\n   Whose: the user's — a merge is always theirs.\n   Blocks: merge\n   Always the user's: merge\n\nTo know, with nothing to answer here:\n- The user's answer on the password is recorded in the story as their decision, and `SPHarness/docs/install.md` now says to save the password of a private `pip` index before typing the line.\n- The two follow-ups from the diagnosis (the project check that crashes in silence, and the missing time limit for tests run on the machine) are still with the user. Nothing is filed, and the implementation found no other.",
+      "repeats": [],
+      "explanation": null,
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": "merge",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Given in advance, order O-5, on the card that asked to \"la fusionner si tout est vert\": \"Oui, va jusqu'au bout\"",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T23:13:59Z"
+      },
+      "sent": "2027-01-01T23:14:02Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "✅ Implementation complete — quality gate passed.\n✅ Review loop finished (recorded in the review ledger and on the PR).\n✅ PR #245: https://github.com/SquarePebble/SPHarness/pull/245",
+      "message": "msg_011CicYY3BrU9N6aHWQRnE9Y"
+    },
+    {
+      "id": "R-12",
+      "kind": "report",
+      "received": "2027-01-01T23:16:38Z",
+      "tasks": [
+        244
+      ],
+      "phase": "implement-task",
+      "message": "msg_011CicYnHRFgWx4hYkWQzU3h",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "merged; the release comes next",
+        "at": "2027-01-01T23:21:00Z"
       }
     }
   ],
