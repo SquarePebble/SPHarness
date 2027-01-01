@@ -303,6 +303,10 @@ with no command. A record that cannot be used does not tell: the notice stays. L
   that git finds not empty, an error that blocks nothing: the hooks' command
   is in the project's `.claude/settings.json`, so it is there when the
   harness is not.
+- Without the launcher by which the hooks start, `SPHarness/sph`, the guard does
+  not run: the settings are newer than the files of `SPHarness/`, after a `git pull` that
+  did not update the submodule. Each hook says so, with the command that brings the
+  files, `git submodule update --init SPHarness`, an error that blocks nothing.
 - A session archived while idle runs no hook: it stays listed, idle,
   until it works again, its task is finished, or its worktree is gone.
   While its process runs, a new launch of its phase answers "already

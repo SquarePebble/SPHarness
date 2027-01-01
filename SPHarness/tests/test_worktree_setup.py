@@ -46,7 +46,7 @@ from SPHarness.tests._sample import (
     refs_of,
     write_files,
 )
-from SPHarness.tests.conftest import write_brick, write_harness_python, write_step
+from SPHarness.tests.conftest import harness_python, write_brick, write_harness_python, write_step
 
 # The subject is a shell script, which coverage does not measure; the Python scripts that it calls have tests of their own.
 pytestmark = pytest.mark.usefixtures("unmeasured")
@@ -1689,16 +1689,17 @@ CACHES = {"scripts/__pycache__/a.cpython-314.pyc": "x", "tests/agents/__pycache_
 def _python(repo: Repo, body: str) -> tuple[str, Path]:
     """A Python that logs what it is asked, then runs ``body``, where ``$real`` is the one of the tests; and its log."""
     log = repo.root / "asked"
-    lines = ["#!/bin/sh", f'echo "$*" >>"{log}"', f'real="{sys.executable}"', body]
+    lines = ["#!/bin/sh", f'echo "$*" >>"{log}"', f'real="{harness_python()}"', body]
     python = write_step(repo.root, "python", "\n".join(lines) + "\n")
     return str(python), log
 
 
 def _asked(log: Path) -> list[str]:
-    """What the script asked: the module and its command, one per call."""
+    """What the script asked: the module and its command, one per call, each isolated from the project."""
     calls = [line.split() for line in log.read_text(encoding="utf-8").splitlines()]
     log.unlink()
-    return [f"{Path(call[0]).name} {call[1]}" for call in calls]
+    assert all(call[:2] == ["-E", "-s"] for call in calls), calls
+    return [f"{Path(call[2]).name} {call[3]}" for call in calls]
 
 
 def test_a_worktree_that_merged_the_move_is_filled(merged: tuple[Repo, Path]) -> None:
@@ -1717,6 +1718,21 @@ def test_a_worktree_that_merged_the_move_is_filled(merged: tuple[Repo, Path]) ->
     assert (repo.worktrees / OTHER_BRANCH / ".sph" / "venv").is_symlink()
     assert _version(repo.worktrees / OTHER_BRANCH) == "1\n"
     assert _asked(log) == ["harness_submodule.py recorded", "harness_env.py --link"]
+
+
+def test_the_setup_of_a_worktree_in_a_hostile_project(
+    submodule: tuple[Repo, HarnessOrigin], hostile_project: Path
+) -> None:
+    """The modules that the script asks need no package: here the project has modules of its own with the names of
+    Python's."""
+    repo, _harness = submodule
+    for name in ("argparse", "json"):
+        (hostile_project / f"{name}.py").write_text("raise SystemExit('a module of the project was read')\n")
+    (repo.clone / ".sph" / "venv").mkdir(parents=True, exist_ok=True)
+    repo.env.update({name: os.environ[name] for name in ("PATH", "PYTHONPATH")})
+    _done(repo.setup(OTHER_BRANCH))
+    worktree = repo.worktrees / OTHER_BRANCH
+    assert _version(worktree) == "1\n" and (worktree / ".sph" / "venv").is_symlink()
 
 
 def test_other_files_there_stop_the_setup(merged: tuple[Repo, Path]) -> None:

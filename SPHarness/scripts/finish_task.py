@@ -741,21 +741,20 @@ def _main_script(task: Task, name: str) -> Path | None:
     return script if script.is_file() else None
 
 
-def _main_python(task: Task, step: str, done: list[str]) -> str | None:
-    """The main checkout's harness interpreter; ``None`` and a ``Warning:`` line that skips ``step``
-    when it is missing."""
-    try:
-        return harness_env.python(task.main_dir)
-    except harness_env.Missing as exc:
-        done.append(f"Warning: {step} was skipped: {exc}.")
-        return None
+def _main_is_built(task: Task, step: str, done: list[str]) -> bool:
+    """Whether the main checkout has its harness environment; a ``Warning:`` line that skips ``step`` when it is
+    missing."""
+    missing = harness_env.missing(task.main_dir)
+    if missing is not None:
+        done.append(f"Warning: {step} was skipped: {missing}.")
+    return missing is None
 
 
 def _render_main(task: Task, done: list[str]) -> None:
     """Render main's agents with main's own renderer: the merge may have brought newer templates."""
     if _main_script(task, "render_agents.py") is None:
         return
-    if _main_python(task, "the render of main's agents", done) is None:
+    if not _main_is_built(task, "the render of main's agents", done):
         return
     why = render_agents(task.main_dir)
     if why is None:
@@ -772,10 +771,10 @@ def _after_merge(task: Task, done: list[str]) -> None:
     script = _main_script(task, "verify.py")
     if script is None:
         return
-    python = _main_python(task, "the after-merge step", done)
-    if python is None:
+    if not _main_is_built(task, "the after-merge step", done):
         return
-    result = run([python, str(script), "--after-merge", str(task.work_dir)], check=False, cwd=str(task.main_dir))
+    step = harness_env.command(task.main_dir, str(script), "--after-merge", str(task.work_dir))
+    result = run(step, check=False, cwd=str(task.main_dir))
     if result.returncode != 0:
         command = f"python SPHarness/scripts/verify.py --after-merge {task.work_dir}"
         done.append(f"Warning: the after-merge step failed ({_last_line(result)}): {command}, in the main checkout.")
@@ -1746,7 +1745,7 @@ def _run_gate(tree: Path, base: str, *options: str) -> _Gate:
     said = tree / GATE_SAID
     try:
         script = str(tree / "SPHarness" / "scripts" / "verify.py")
-        command = [harness_env.python(tree), script, "--commit", *options]
+        command = harness_env.command(tree, script, "--commit", *options)
         said.parent.mkdir(parents=True, exist_ok=True)
         with open(said, "wb") as file:  # never on stdout, which is one JSON object
             code = processes.run_group(

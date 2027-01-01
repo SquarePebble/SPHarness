@@ -2949,7 +2949,15 @@ def test_the_script_runs_without_the_harness_environment(
     _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     [(cmd, env)] = seen
     script = tmp_path / "SPHarness" / "scripts" / "worktree-setup.sh"
-    assert cmd == ["bash", str(script), "SMP_42", str(tmp_path), SAMPLE_BASE, str(tmp_path), sys.executable]
+    assert cmd == [
+        "bash",
+        str(script),
+        "SMP_42",
+        str(tmp_path),
+        SAMPLE_BASE,
+        str(tmp_path),
+        str(venv / "bin" / "python"),
+    ]
     assert "VIRTUAL_ENV" not in env
     assert str(venv / "bin") not in env["PATH"].split(os.pathsep)
 

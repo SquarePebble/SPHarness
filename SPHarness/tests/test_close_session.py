@@ -157,7 +157,7 @@ def test_a_python_that_is_too_old_hands_over_to_the_harness_one(closing: Closing
     given = [str(scripts / "close_session.py"), "--issue", str(ISSUE), "aaaa1111"]
     result = subprocess.run([sys.executable, *given], cwd=tmp_path, capture_output=True, text=True, check=False)
     if built:
-        assert (result.returncode, log.read_text(encoding="utf-8").split()) == (0, given)
+        assert (result.returncode, log.read_text(encoding="utf-8").split()) == (0, ["-E", "-s", *given])
     else:
         assert result.returncode == 1
         out = json.loads(result.stdout)
