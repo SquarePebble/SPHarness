@@ -857,11 +857,12 @@ def harness_python() -> Path:
     """The interpreter that stands for the harness's own, made once for the run: this one, in an environment of its own
     that has the harness's packages, where every process records what it reads (``SPHarness/tests/_reads.py``), one
     started with ``-E`` included."""
-    return built_state("harness-python", _build_harness_python) / "venv" / "bin" / "python"
+    return built_state("harness-python", _build_harness_python) / ".sph" / "venv" / "bin" / "python"
 
 
 def _build_harness_python(work: Path) -> None:
-    environment = work / "venv"
+    # The place of an environment of the harness: a script that runs there is inside (`harness_env.warn_outside`).
+    environment = work / ".sph" / "venv"
     venv.EnvBuilder(symlinks=True).create(environment)
     own = Path(sysconfig.get_path("purelib", "venv", {"base": str(environment), "platbase": str(environment)}))
     _reads.for_children(own)

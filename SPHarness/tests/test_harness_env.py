@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import ast
 import fcntl
+import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -24,9 +26,9 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._paths import HARNESS_DIR, HARNESS_SCRIPTS
 from SPHarness.tests._sample import Sample
-from SPHarness.tests.conftest import harness_missing, write_harness_python
+from SPHarness.tests.conftest import harness_missing, harness_python, write_harness_python
 
 REQUIREMENTS = HARNESS_SCRIPTS / "requirements.txt"
 LINT_REQUIREMENTS = HARNESS_SCRIPTS / "requirements-lint.txt"
@@ -848,6 +850,88 @@ def test_a_run_of_the_tests_on_a_python_without_the_packages_ends_at_once(tmp_pa
 
 
 # --------------------------------------------------------------------------- #
+# The command to type, and a script started outside the environment
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    ("where", "given", "launcher", "script"),
+    [
+        (".", "SPHarness/scripts/tool.py", "SPHarness/sph", "SPHarness/scripts/tool.py"),
+        ("SPHarness", "{tree}/SPHarness/scripts/tool.py", "{tree}/SPHarness/sph", "{tree}/SPHarness/scripts/tool.py"),
+        ("SPHarness/scripts", "tool.py", "{tree}/SPHarness/sph", "{tree}/SPHarness/scripts/tool.py"),
+        ("SPHarness", "scripts/tool.py", "{tree}/SPHarness/sph", "{tree}/SPHarness/scripts/tool.py"),
+    ],
+    ids=["from the root", "a whole path", "in its directory", "in the directory of the harness"],
+)
+def test_the_command_to_type(
+    he: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str, given: str, launcher: str, script: str
+) -> None:
+    """Its words, which start the script when they are pasted in a shell where the path was given; the tree has a space."""
+    tree = tmp_path.resolve() / "a project"
+    _script(tree, "tool.py", "import sys\nprint(sys.argv[1:])\n")
+    shutil.copy(HARNESS_DIR / "sph", tree / "SPHarness")
+    write_harness_python(tree)
+    monkeypatch.chdir(tree / where)
+    words = he.launched(given.format(tree=tree), "two words", "--an-option")
+    assert words == [launcher.format(tree=tree), script.format(tree=tree), "two words", "--an-option"]
+    assert he.launched(Path(words[1])) == words[:2]
+    typed = subprocess.run(shlex.join(words), shell=True, capture_output=True, text=True, check=False)
+    assert (typed.returncode, typed.stdout) == (0, "['two words', '--an-option']\n"), typed.stderr
+
+
+def _outside(python: Path, script: Path) -> str:
+    """The warning of ``script``, started by its whole path on ``python``."""
+    command = shlex.join([str(script.parents[1] / "sph"), str(script)])
+    return f"warning: {script} runs on {python}, outside the harness's environment — use: {command} …"
+
+
+@pytest.mark.many_files("a copy of the harness's scripts, outside any repository")
+def test_a_script_outside_the_environment_says_it(bare_python: Path, tmp_path: Path) -> None:
+    """Once, before its re-run on the environment too, and it goes on: its JSON alone on stdout, its exit code. On the
+    environment of any tree, it says nothing, by a worktree's link as well; nor does the lane check of the CI."""
+    tree = _harness_copy(tmp_path / "tree")
+
+    def run(python: Path, name: str, *args: str) -> tuple[int, str, list[str]]:
+        command = [str(python), "-B", str(tree / "SPHarness" / "scripts" / name), *args]
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        return result.returncode, result.stdout, result.stderr.splitlines()
+
+    warning = _outside(bare_python, tree / "SPHarness" / "scripts" / "close_session.py")
+    code, out, err = run(bare_python, "close_session.py")
+    assert (code, json.loads(out)["closed"], err) == (2, False, [warning])
+
+    other = tmp_path / "other"
+    (other / ".sph").mkdir(parents=True)
+    (other / ".sph" / "venv").symlink_to(harness_python().parents[1])
+    for python in (harness_python(), other / ".sph" / "venv" / "bin" / "python"):
+        assert run(python, "close_session.py") == (2, out, [])
+
+    write_harness_python(tree)
+    code, out, err = run(bare_python, "render_agents.py", "--help")
+    assert code == 0 and out.startswith("usage: ")
+    assert err == [_outside(bare_python, tree / "SPHarness" / "scripts" / "render_agents.py")]
+
+    says = "outside the harness's environment"
+    assert says in " ".join(run(bare_python, "verify.py", "--help")[2])
+    assert says not in " ".join(run(bare_python, "verify.py", "--lane-check")[2])
+
+
+def test_every_script_says_it() -> None:
+    """First, under its ``__main__``: before its re-run and the imports that follow it. Not those that build the
+    environment, nor the guard of each shell command, which the launcher alone starts."""
+    first = {}
+    for path in sorted(HARNESS_SCRIPTS.rglob("*.py")):
+        for node in ast.parse(path.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'":
+                first.setdefault(path.name, ast.unparse(node.body[0]))
+    call = "harness_env.warn_outside()"
+    silent = {name for name, statement in first.items() if statement != call}
+    assert silent == {"harness_env.py", "adopt.py", "session_guard.py", "verify.py"}
+    assert first["verify.py"] == f"if '--lane-check' not in sys.argv:\n    {call}"
+
+
+# --------------------------------------------------------------------------- #
 # The scripts that need a package
 # --------------------------------------------------------------------------- #
 
@@ -879,20 +963,17 @@ def test_run_without_the_package_or_the_environment_the_script_says_it(
         check=False,
     )
     assert (result.returncode, result.stdout) == (2, "")
-    assert result.stderr == harness_missing(tree) + "\n"
+    warning = _outside(bare_python, tree / "SPHarness" / "scripts" / script)
+    assert result.stderr.splitlines() == [warning, harness_missing(tree)]
 
 
 def test_run_without_the_packages_or_the_environment_the_check_of_the_project_goes_on(
     bare_python: Path, harness_alone: Path
 ) -> None:
     """Its list is whole: the environment is missing, what needs it is skipped."""
-    result = subprocess.run(
-        [str(bare_python), "-B", str(harness_alone / "SPHarness" / "scripts" / "check_project.py")],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert (result.returncode, result.stderr) == (1, "")
+    script = harness_alone / "SPHarness" / "scripts" / "check_project.py"
+    result = subprocess.run([str(bare_python), "-B", str(script)], capture_output=True, text=True, check=False)
+    assert (result.returncode, result.stderr) == (1, _outside(bare_python, script) + "\n")
     lines = result.stdout.splitlines()
     assert f"missing: the harness's environment (.sph/venv) — run: {SETUP}" in lines
     assert [line.split(" — ")[0] for line in lines if line.startswith("skipped: ")][-3:-1] == [

@@ -2,7 +2,7 @@
 """Create a GitHub issue for a story or bug, optionally linked to its task.
 
 Usage:
-    python SPHarness/scripts/create_issue.py --title "..." [--body "..." | --body-file F] [--labels bug]
+    SPHarness/sph SPHarness/scripts/create_issue.py --title "..." [--body "..." | --body-file F] [--labels bug]
         [--parent P] [--blocked-by M[,M...]]
 
 Output: JSON with issue number and URL.
@@ -22,7 +22,7 @@ project settings that cannot give the prefix (the JSON stop
 ``bad project settings``, its line on stderr) — nothing run; 3 = the
 issue was created but a link failed — the JSON
 still carries ``issue_number``; retry with
-``python SPHarness/scripts/issue_links.py add``.
+``SPHarness/sph SPHarness/scripts/issue_links.py add``.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import harness_env  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
@@ -126,4 +127,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     main()

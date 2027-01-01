@@ -40,6 +40,21 @@ def run(cwd: Path, *command: str, **variables: str) -> subprocess.CompletedProce
     return subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, check=False)
 
 
+def trap_python(directory: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The terminal's ``PYTHONPATH`` becomes a trap: each Python that reads it writes its arguments, one line, in the file
+    given back, empty for now. A Python started isolated writes nothing."""
+    trap = directory / "trap"
+    trap.mkdir()
+    log = trap / "python.log"
+    log.touch()
+    (trap / "sitecustomize.py").write_text(
+        f"import sys\n\nwith open({str(log)!r}, 'a') as log:\n    print(*sys.orig_argv[1:], file=log)\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PYTHONPATH", str(trap))
+    return log
+
+
 def git(cwd: Path, *args: str) -> str:
     """``git args`` in ``cwd``, its output stripped; a failure fails the test with git's message."""
     result = run(cwd, "git", *args)

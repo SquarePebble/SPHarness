@@ -3,7 +3,7 @@
 
 Usage::
 
-    python SPHarness/scripts/led_phase.py lead --to user|orchestrator
+    SPHarness/sph SPHarness/scripts/led_phase.py lead --to user|orchestrator
     led_phase.py hook        (run by the hooks of the agents that can be led)
 
 How a phase is led, and what it does then, is ``SPHarness/docs/led-phase.md``.
@@ -44,6 +44,8 @@ import re
 import sys
 from pathlib import Path
 from typing import Any
+
+import harness_env  # type: ignore[import-not-found]
 
 from utils import atomic_write, output_json  # type: ignore[import-not-found]
 
@@ -164,4 +166,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

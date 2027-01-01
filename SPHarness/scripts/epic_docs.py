@@ -3,9 +3,9 @@
 
 Usage::
 
-    python SPHarness/scripts/epic_docs.py open --issue <N>
-    python SPHarness/scripts/epic_docs.py push --issue <N> --message <text>
-    python SPHarness/scripts/epic_docs.py merge --issue <N> --head <SHA>
+    SPHarness/sph SPHarness/scripts/epic_docs.py open --issue <N>
+    SPHarness/sph SPHarness/scripts/epic_docs.py push --issue <N> --message <text>
+    SPHarness/sph SPHarness/scripts/epic_docs.py merge --issue <N> --head <SHA>
 
 An epic's documents are in ``docs/epics/<prefix>-<N>/`` on the branch of the
 setting ``base_branch``. They are edited in a git worktree of their own,
@@ -81,6 +81,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, NoReturn
 from urllib.parse import quote
 
+import harness_env  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import pr_ready  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
@@ -510,7 +511,7 @@ def push_documents(epic: Epic, message: str) -> dict[str, Any]:
     """Push what changed in the epic's directory, and remove it. The caller holds :func:`locked`."""
     work, start = epic.work, _start(epic)
     if start is None:
-        detail = f"run first: python SPHarness/scripts/epic_docs.py open --issue {epic.issue}"
+        detail = f"run first: SPHarness/sph SPHarness/scripts/epic_docs.py open --issue {epic.issue}"
         raise Failure("nothing was opened for this issue", detail)
     conflict = _unresolved(work)
     if conflict is not None:
@@ -699,4 +700,5 @@ def main(argv: Sequence[str] | None = None) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

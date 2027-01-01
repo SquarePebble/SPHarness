@@ -257,7 +257,7 @@ def test_where_the_adoption_stands(start: Start) -> None:
     # A branch cut from the adoption's holds the harness as the base does, once merged.
     adopting.git("switch", "-q", "-C", SAMPLE_BASE, BRANCH)
     message = adopting.inventory("adopted", 1)["message"]
-    assert f"python SPHarness/scripts/adoption.py finish --head {adopting.head}" in message
+    assert f"SPHarness/sph SPHarness/scripts/adoption.py finish --head {adopting.head}" in message
     adopting.git("branch", "-q", "-D", BRANCH)
     assert "/sph-principles" in adopting.inventory("adopted", 1)["message"]
 
@@ -562,8 +562,7 @@ def test_the_way_back(whole: Adopting, method: str, lived: bool) -> None:
     assert (first == last) == (method != "rebase")
 
     def shell(block: str) -> None:
-        block = block.replace("<first>", first).replace("<last>", last)
-        whole.adoption.shell(block.replace("python SPHarness", f"{shlex.quote(sys.executable)} SPHarness"))
+        whole.adoption.shell(block.replace("<first>", first).replace("<last>", last))
 
     shell(versions)
     shell(revert)
@@ -585,7 +584,7 @@ def _a_task_and_a_version(adopting: Adopting) -> dict[str, str]:
     command and a right; what must stay of it, by path."""
     root, harness = adopting.root, adopting.adoption.harness
     original = json.loads((HARNESS_INSTALL / "claude-settings.json").read_text(encoding="utf-8"))
-    original["permissions"]["allow"].insert(3, "Bash(python SPHarness/scripts/brand_new.py:*)")
+    original["permissions"]["allow"].insert(3, "Bash(SPHarness/sph SPHarness/scripts/brand_new.py:*)")
     command = "---\ndescription: New.\n---\n\nDo it: $ARGUMENTS\n"
     harness.publish(
         "2026.02.01.1",

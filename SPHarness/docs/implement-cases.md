@@ -11,7 +11,7 @@ or asks a question.
 ## Offering the follow-ups
 
 At the action `done` of the review loop, when
-`python SPHarness/scripts/review_ledger.py followups --issue <N>` lists
+`SPHarness/sph SPHarness/scripts/review_ledger.py followups --issue <N>` lists
 `candidates` or `malformed` lines. Then, in this order:
 
 1. **Sort the `candidates`.** Recommend filing the ones with a concrete
@@ -47,10 +47,10 @@ At the action `done` of the review loop, when
    land outside this task's area:
 
    ```bash
-   python SPHarness/scripts/review_ledger.py followup --issue <N> --keys <K1,K2> --title '<title>' --kind <bug|feature> <<'FOLLOWUP_BODY'
+   SPHarness/sph SPHarness/scripts/review_ledger.py followup --issue <N> --keys <K1,K2> --title '<title>' --kind <bug|feature> <<'FOLLOWUP_BODY'
    <body>
    FOLLOWUP_BODY
-   python SPHarness/scripts/review_ledger.py followup --issue <N> --keys <K3,K4> --drop '<reason>'
+   SPHarness/sph SPHarness/scripts/review_ledger.py followup --issue <N> --keys <K3,K4> --drop '<reason>'
    ```
 
    A filing that fails records nothing: show the error to the user and
@@ -105,7 +105,7 @@ case: do the `then` of its option. In this order:
    committed, and left out when there is none:
 
    ```bash
-   python SPHarness/scripts/review_ledger.py cap --issue <N> --decision finish --fixed <F-x,F-y> --note '<their reason>'
+   SPHarness/sph SPHarness/scripts/review_ledger.py cap --issue <N> --decision finish --fixed <F-x,F-y> --note '<their reason>'
    ```
 
    An accepted finding that is not named is left unfixed, and one that still
@@ -179,7 +179,7 @@ both bases and the ways out, with their commands.
    `git add -A` and before the push. The label is what lets the merge through: set
    first, an interrupted session would leave the old checks good for a merge. Every
    gate run from now on, as after a conflict with the new base, is
-   `GITHUB_BASE_REF=<new> python SPHarness/scripts/verify.py --commit`: without it, the
+   `GITHUB_BASE_REF=<new> SPHarness/sph SPHarness/scripts/verify.py --commit`: without it, the
    gate takes what the new base brings for the task's own changes, even for ten
    minutes after the label is changed, since it keeps the labels it read. Then
    change the label, and open a full review round yourself, by the action `review`

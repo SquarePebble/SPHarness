@@ -187,7 +187,7 @@ def test_a_failed_render_warns_and_the_release_goes_on(
     assert _run(monkeypatch, tmp_path, FakeRepo(), ["--dry-run"], render=render) == 0
     captured = capsys.readouterr()
     assert captured.err == (
-        "warning: agent render failed (error: broken template); run python SPHarness/scripts/render_agents.py\n"
+        "warning: agent render failed (error: broken template); run SPHarness/sph SPHarness/scripts/render_agents.py\n"
     )
     assert json.loads(captured.out)["dry_run"] is True
 
@@ -351,7 +351,7 @@ def test_without_the_harness_environment_the_render_warns(
     monkeypatch.setattr(release, "get_main_worktree", lambda: tmp_path)
     release.render_agents_after_pull()
     assert capsys.readouterr().err == (
-        f"warning: agent render failed ({harness_missing(tmp_path)}); run python SPHarness/scripts/render_agents.py\n"
+        f"warning: agent render failed ({harness_missing(tmp_path)}); run SPHarness/sph SPHarness/scripts/render_agents.py\n"
     )
 
 

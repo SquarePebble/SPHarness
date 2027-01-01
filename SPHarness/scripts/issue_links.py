@@ -11,11 +11,11 @@ for :mod:`context` alike.
 
 Usage::
 
-    python SPHarness/scripts/issue_links.py add --issue N [--parent P [--replace-parent]] [--blocked-by M[,M…]]
-    python SPHarness/scripts/issue_links.py remove --issue N --blocked-by M[,M…]
-    python SPHarness/scripts/issue_links.py dependents --issue N
-    python SPHarness/scripts/issue_links.py epic --issue N
-    python SPHarness/scripts/issue_links.py retitle --issue N --title T --mark L
+    SPHarness/sph SPHarness/scripts/issue_links.py add --issue N [--parent P [--replace-parent]] [--blocked-by M[,M…]]
+    SPHarness/sph SPHarness/scripts/issue_links.py remove --issue N --blocked-by M[,M…]
+    SPHarness/sph SPHarness/scripts/issue_links.py dependents --issue N
+    SPHarness/sph SPHarness/scripts/issue_links.py epic --issue N
+    SPHarness/sph SPHarness/scripts/issue_links.py retitle --issue N --title T --mark L
 
 ``add`` posts the missing links; with ``--replace-parent``, an issue that
 has another parent leaves it for ``P`` — a task that becomes part of an
@@ -55,6 +55,7 @@ import sys
 from collections.abc import Sequence
 from typing import Any
 
+import harness_env  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 
 from utils import output_json, run_gh  # type: ignore[import-not-found]
@@ -914,4 +915,5 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

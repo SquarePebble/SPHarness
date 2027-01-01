@@ -56,7 +56,7 @@ jobs:
 
       - name: Check the harness
         working-directory: published
-        run: .sph/venv/bin/python SPHarness/scripts/verify.py --harness-checks
+        run: SPHarness/sph SPHarness/scripts/verify.py --harness-checks
 
   publish:
     name: Publish on release

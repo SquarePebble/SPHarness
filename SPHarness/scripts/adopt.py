@@ -302,7 +302,7 @@ def _check_place(root: Path) -> None:
         raise Refused(
             ["the last commit already holds the harness: there is no adoption to start"],
             [
-                "What the project still lacks: python SPHarness/scripts/check_project.py",
+                "What the project still lacks: SPHarness/sph SPHarness/scripts/check_project.py",
                 f'Another version of the harness: {PAGE}, "Update".',
             ],
         )

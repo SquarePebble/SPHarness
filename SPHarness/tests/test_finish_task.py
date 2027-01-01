@@ -483,7 +483,7 @@ def run_answer(env: Env, capsys: pytest.CaptureFixture[str], out: dict[str, Any]
     """Run the command that ``out``, a question, gives for its answer that starts with ``answer``."""
     [command] = [each["run"] for each in out["answers"] if each["answer"].startswith(answer)]
     words = shlex.split(command)
-    assert words[:4] == ["python", "SPHarness/scripts/finish_task.py", "--work-dir", str(env.world.work)]
+    assert words[:4] == ["SPHarness/sph", "SPHarness/scripts/finish_task.py", "--work-dir", str(env.world.work)]
     return finish(env, capsys, *words[4:])
 
 
@@ -592,7 +592,7 @@ def test_pending_ci_is_a_wait(env: Env, capsys, monkeypatch, fake_claude: FakeCl
     out = finish(env, capsys)
     assert out["status"] == "waiting"
     assert env.clock.sleeps == [15, 15]
-    assert out["run"] == f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
+    assert out["run"] == f"SPHarness/sph SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
     assert "1 of 2 check(s) pending: Tests" in out["message"]
     assert_untouched(env)
     _assert_session_open(env, fake_claude, record, out)
@@ -751,7 +751,7 @@ def test_a_red_gate_pushes_nothing_and_undoes_the_merge(
         "[verify] FAIL (check; no test was run)",
         str(env.world.work / ".sph/verify/commit.log"),
         f"git merge origin/{SAMPLE_BASE}",
-        "python SPHarness/scripts/verify.py --commit",
+        "SPHarness/sph SPHarness/scripts/verify.py --commit",
         '"merge anyway"',
     ):
         assert said in out["message"], said
@@ -865,7 +865,7 @@ def test_a_base_that_moves_during_ci_starts_over(env: Env, capsys, monkeypatch) 
     for _ in range(2):
         out = finish(env, capsys)
         assert out["status"] == "waiting" and "starts over" in out["message"]
-        assert out["run"] == f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
+        assert out["run"] == f"SPHarness/sph SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
         env.pr["checks"] = PENDING
     out = finish(env, capsys)
     assert out["status"] == "done", out
@@ -1222,9 +1222,9 @@ def test_a_commit_that_slipped_in_is_told_and_checked(env: Env, capsys, monkeypa
     line = out["message"].splitlines()[1]
     assert "slipped.txt" in line
     assert line.startswith("Warning:") is (code != 0)
-    assert (f"GITHUB_BASE_REF={before} python SPHarness/scripts/verify.py --commit --branch {BRANCH}" in line) is (
-        code != 0
-    )
+    assert (
+        f"GITHUB_BASE_REF={before} SPHarness/sph SPHarness/scripts/verify.py --commit --branch {BRANCH}" in line
+    ) is (code != 0)
     assert (out["close_session"] is None) is (code != 0)
     assert_cleaned(env)
 
@@ -1398,7 +1398,7 @@ def test_a_queued_pr_is_a_wait(env: Env, capsys) -> None:
     env.gh.merge_queue = True
     out = finish(env, capsys, wait=0)
     assert out["status"] == "waiting"
-    assert out["run"] == f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
+    assert out["run"] == f"SPHarness/sph SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
     assert sum(env.clock.sleeps) == 30  # what GitHub needs for a plain merge, whatever WAIT_S is
     assert_merge_asked(env)
 
@@ -1546,7 +1546,7 @@ def test_local_work_after_the_merge_is_a_question(env: Env, capsys, monkeypatch,
     (env.world.work / "notes.txt").write_text("not committed\n")
     out = finish(env, capsys)
     assert out["status"] == "question"
-    command = f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
+    command = f"SPHarness/sph SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
     assert out["answers"] == [
         {"answer": "yes", "run": f"{command} --discard-local-work"},
         {"answer": "no, keep the worktree", "run": f"{command} --keep-worktree"},
@@ -1603,7 +1603,7 @@ def test_with_nothing_to_merge_the_finish_changes_nothing(env: Env, capsys, stat
     assert (out["status"], out["pr"]) == ("blocked", None if state == "no PR" else PR)
     assert out["answers"] == [] and out["run"] is None
     assert "/sph-abandon-task" in out["message"]
-    assert f"python SPHarness/scripts/abandon_task.py --work-dir {env.world.work}" in out["message"]
+    assert f"SPHarness/sph SPHarness/scripts/abandon_task.py --work-dir {env.world.work}" in out["message"]
     assert_untouched(env)
     assert local_branch(env) and record.exists() and env.removed == []
     assert env.gh.asked("pr", "close") == env.gh.asked("issue", "close") == []
@@ -2428,7 +2428,7 @@ def test_the_main_checkout_whose_directory_became_a_submodule(env: Env, capsys) 
     lines = out["message"].splitlines()
     [warning] = [line for line in lines if line.startswith("Warning")]
     assert "the agents were not rendered and the project's after-merge step did not run" in warning
-    assert warning.endswith("run python SPHarness/scripts/render_agents.py there.")
+    assert warning.endswith("run SPHarness/sph SPHarness/scripts/render_agents.py there.")
     assert "Agents rendered on main." not in lines and AFTER_MERGE_LINE not in lines
     assert f"rm -rf SPHarness && {UPDATE}" in warning
     assert "it holds scripts/mine.log: move out what you want to keep" in warning

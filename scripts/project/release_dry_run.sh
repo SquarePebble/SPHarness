@@ -28,4 +28,5 @@ for tool in ruff mypy; do
         exit 2
     fi
 done
-exec "$python" scripts/release_trial.py dry-run
+# -E -s: the PYTHON* variables of the terminal and the packages of the home directory stay out of it.
+exec "$python" -E -s scripts/release_trial.py dry-run

@@ -161,11 +161,15 @@ class Tree:
 
     def start(self, *args: str) -> subprocess.Popen[str]:
         """The trial with ``args``, started."""
-        return self.start_command(sys.executable, str(self.root / "scripts" / "try_harness.py"), *args)
+        return self.start_command(*self._trial(*args))
 
     def run(self, *args: str) -> Trial:
         """The trial with ``args``, run to its end."""
-        return self.run_command(sys.executable, str(self.root / "scripts" / "try_harness.py"), *args)
+        return self.run_command(*self._trial(*args))
+
+    def _trial(self, *args: str) -> list[str]:
+        """The command of the trial: the interpreter of the tests, with the options of the launcher, ``SPHarness/sph``."""
+        return [sys.executable, "-E", "-s", str(self.root / "scripts" / "try_harness.py"), *args]
 
     def start_command(self, *command: str) -> subprocess.Popen[str]:
         """``command`` started from the tree, in the test's isolated environment."""

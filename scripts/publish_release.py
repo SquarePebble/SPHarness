@@ -2,8 +2,9 @@
 
     python scripts/publish_release.py --tag vYYYY.MM.DD.N
 
-Run by the release workflow (``.github/workflows/release.yml``) once the tree to publish passed its checks, in a clone
-whose ``origin`` is this repository and whose git identity is set. It fetches origin's ``main``, ``release`` and the
+Run by the release workflow alone (``.github/workflows/release.yml``) once the tree to publish passed its checks, in a
+clone whose ``origin`` is this repository and whose git identity is set. By the ``python`` of its job, not by the launcher
+``SPHarness/sph``: that job has no harness's environment. It fetches origin's ``main``, ``release`` and the
 tag, then refuses, writing nothing:
 
 - a tag whose commit is not on origin's ``main``;

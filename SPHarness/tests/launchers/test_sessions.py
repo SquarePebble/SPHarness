@@ -148,10 +148,8 @@ def test_locked_is_exclusive_and_released(tmp_path: Path) -> None:
 
     sessions = _sessions()
     path = tmp_path / "deep" / "SMP_1.json"
-    with sessions.locked(path):
-        with open(sessions.lock_path(path), "a") as other:
-            with pytest.raises(BlockingIOError):
-                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with sessions.locked(path), open(sessions.lock_path(path), "a") as other, pytest.raises(BlockingIOError):
+        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
     with open(sessions.lock_path(path), "a") as other:
         fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)  # released
 
@@ -187,9 +185,8 @@ def test_a_body_error_propagates_when_flock_fails(tmp_path: Path, monkeypatch: p
             raise OSError(errno.ENOLCK, os.strerror(errno.ENOLCK))
 
     monkeypatch.setattr(sessions.fcntl, "flock", failing_flock)
-    with pytest.raises(ValueError, match="from the body"):
-        with sessions.locked(tmp_path / "SMP_1.json"):
-            raise ValueError("from the body")
+    with pytest.raises(ValueError, match="from the body"), sessions.locked(tmp_path / "SMP_1.json"):
+        raise ValueError("from the body")
 
 
 def test_locked_without_a_path_or_a_usable_directory_does_not_lock(tmp_path: Path) -> None:

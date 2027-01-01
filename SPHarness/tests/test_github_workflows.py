@@ -10,12 +10,14 @@ from SPHarness.tests._paths import HARNESS_INSTALL
 
 WORKFLOWS = HARNESS_INSTALL / "workflows"
 # The harness's entry point: every check of a change.
-_VERIFY = "python SPHarness/scripts/verify.py"
+_VERIFY = "SPHarness/sph SPHarness/scripts/verify.py"
+# The one check that runs before anything is installed, on the Python of the workflow.
+_LANE_CHECK = "python SPHarness/scripts/verify.py --lane-check"
 # The one way to build the harness's environment, `.sph/venv`, on CI as on a developer's machine.
 _SETUP = "python SPHarness/scripts/harness_env.py --setup"
 # What a line of a `run:` of `sph-harness.yml` may be; no other install. What the project lacks is a project check of the
 # harness's tests: a `check_project.py` here would look twice.
-_HARNESS_RUN_STARTS = (_SETUP, _VERIFY)
+_HARNESS_RUN_STARTS = (_SETUP, _VERIFY, _LANE_CHECK)
 # The harness's minimum Python, written once.
 _VERSION_FILE = "SPHarness/scripts/.python-version"
 
@@ -93,7 +95,7 @@ def test_lane_check_job_spec(harness: dict) -> None:
     [run_step] = [s for s in job["steps"] if "run" in s]
     # `gh` reads GH_TOKEN; preinstalled on ubuntu-latest, no install step.
     assert run_step["env"]["GH_TOKEN"] == "${{ github.token }}"
-    assert run_step["run"].startswith(f"{_VERIFY} --lane-check")
+    assert run_step["run"].startswith(_LANE_CHECK)
     # Detached-HEAD fallback: a pull_request checkout has an
     # empty `git branch --show-current`; GITHUB_HEAD_REF is the PR's
     # source branch on every pull_request event.

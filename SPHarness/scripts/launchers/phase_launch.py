@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import harness_env  # type: ignore[import-not-found]
 import models  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import claude_cli, pin, sessions, transcripts  # type: ignore[import-not-found]
@@ -256,10 +257,10 @@ def stopped_unrecorded(
 
 def resume_command(work_dir: str, issue: int | str, entry: dict[str, Any], *, led: bool) -> str:
     """The command that resumes the recorded session ``entry``; ``led`` by the session that runs it."""
-    return shlex.join([
-        "python", "SPHarness/scripts/next_step.py", "--next-cmd", entry["phase"], "--work-dir", work_dir,
+    return shlex.join(harness_env.launched(
+        "SPHarness/scripts/next_step.py", "--next-cmd", entry["phase"], "--work-dir", work_dir,
         "--issue", str(issue), "--launch", *(["--led"] if led else []), "--resume", entry["id"],
-    ])  # fmt: skip
+    ))  # fmt: skip
 
 
 def own_stopped(
@@ -601,10 +602,10 @@ class _Launch:
 
 def phase_run_command(work_dir: str, issue: int | str, phase: str, account: str, model: str | None) -> str:
     """The command that runs ``phase`` as a process on ``account``, for a background command of the orchestrator."""
-    return shlex.join([
-        "python", "SPHarness/scripts/run_phase.py", "--work-dir", work_dir, "--issue", str(issue), "--start", phase,
+    return shlex.join(harness_env.launched(
+        "SPHarness/scripts/run_phase.py", "--work-dir", work_dir, "--issue", str(issue), "--start", phase,
         "--account", account, *([] if model is None else ["--model", model]),
-    ])  # fmt: skip
+    ))  # fmt: skip
 
 
 def _taken_mode(record: dict[str, Any], entry: dict[str, Any]) -> str | None:

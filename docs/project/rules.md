@@ -35,7 +35,7 @@ The method's rule:
 [SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "Tests".
 
 - **A change is tried on real projects, when there is a reason to**, with
-  `python scripts/try_harness.py`. The implementer runs it before the PR in three
+  `SPHarness/sph scripts/try_harness.py`. The implementer runs it before the PR in three
   cases only: the need came from a given project, which the user names; the task
   declares a case 2; the user asks. Every publication runs it on all the listed
   projects. Read [trial-and-release.md](trial-and-release.md) before running a trial,
@@ -103,7 +103,7 @@ The method's rule:
 
 - **The time of the harness's tests is shown before each merge.** Right before the
   question "Finish the task?", in a led phase too, run
-  `python scripts/tests_time.py --pr <N>`, and put the text that it prints in the
+  `SPHarness/sph scripts/tests_time.py --pr <N>`, and put the text that it prints in the
   question itself, whole. It writes the same text on the pull request, in one comment
   that it keeps up to date. It waits for nothing, and nothing fails because of the
   time. When the command fails, say in the question that the time is not known, and ask

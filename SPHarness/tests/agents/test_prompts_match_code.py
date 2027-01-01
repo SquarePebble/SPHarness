@@ -123,7 +123,7 @@ def test_implement_agents_read_the_gate_without_a_pipe(stem: str) -> None:
         "commit": section(prompt, "### 3. Quality gate", "### 4. Commit"),
     }
     for mode, step in steps.items():
-        assert f"python SPHarness/scripts/verify.py --{mode}" in step
+        assert f"SPHarness/sph SPHarness/scripts/verify.py --{mode}" in step
         assert f"`{verify.LOGS}/{mode}.log`" in collapsed(step)
     assert [line for line in prompt.splitlines() if re.search(r"verify\.py[^`]*\|", line)] == []
 

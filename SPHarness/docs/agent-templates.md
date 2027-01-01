@@ -34,7 +34,7 @@ act in a session of that agent only, where those of
 Rendering prints the task's fixed facts (issue, branch, worktree, story
 path, lane) into the phase agents, so a session starts oriented and the
 model never substitutes them itself. Values that change during the task
-come from `python SPHarness/scripts/context.py` at runtime. Outside a task branch
+come from `SPHarness/sph SPHarness/scripts/context.py` at runtime. Outside a task branch
 the facts render as placeholders (`<N>`, `<prefix>_<N>`, `<worktree>`).
 
 ## What a prompt holds
@@ -158,7 +158,7 @@ error.
   render it;
 - on the main checkout after a merge (finish-task) and after the pull of
   a release (`release.py`);
-- by hand: `python SPHarness/scripts/render_agents.py [--work-dir <dir>]`, once
+- by hand: `SPHarness/sph SPHarness/scripts/render_agents.py [--work-dir <dir>]`, once
   on a fresh clone, and after editing a template to check it renders.
 
 Claude Code picks up a re-rendered `.claude/agents/` within seconds.

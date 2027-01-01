@@ -34,7 +34,7 @@ line for each difference, 2 when a file cannot be read or used.
 
 Usage::
 
-    python SPHarness/scripts/sync_project.py [--check | --files-only]
+    SPHarness/sph SPHarness/scripts/sync_project.py [--check | --files-only]
 
 Standard library only, with its siblings.
 """
@@ -50,13 +50,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import harness_env  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 
 from utils import atomic_write, make_label  # type: ignore[import-not-found]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 INSTALL = REPO_ROOT / "SPHarness" / "install"
-COMMAND = "python SPHarness/scripts/sync_project.py"
+COMMAND = "SPHarness/sph SPHarness/scripts/sync_project.py"
 
 # The generated files and the issue forms: the directory of their originals, the names taken there, where they go.
 GENERATED = (("commands", "sph-*.md", ".claude/commands"), ("workflows", "sph-*.yml", ".github/workflows"))
@@ -477,4 +478,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

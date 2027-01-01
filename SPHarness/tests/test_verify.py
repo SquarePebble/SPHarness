@@ -211,7 +211,7 @@ HERE = "[verify] tests on this machine"
 # The variable by which pytest-xdist is given the number of its workers.
 WORKERS = "PYTEST_XDIST_AUTO_NUM_WORKERS"
 LOCK = "SPH_VERIFY_LOCK_HELD"
-RERUN = "[verify] rerun the failing tests: python SPHarness/scripts/verify.py --quick <paths>"
+RERUN = "[verify] rerun the failing tests: SPHarness/sph SPHarness/scripts/verify.py --quick <paths>"
 # A change set that selects all of the harness's tests: they read a factory file that is not Python as text.
 ALL_HARNESS = "SPHarness/docs/x.md"
 
@@ -1117,7 +1117,7 @@ FLOOR_FILE = "SPHarness/scripts/coverage.ini"
 # The harness's own pytest settings, the tree's root kept as pytest's root directory.
 SETTINGS = ["-c", "SPHarness/pytest.ini", "--rootdir=."]
 PYTEST_RERUN = (
-    "[harness] rerun the failing ones: python SPHarness/scripts/verify.py --quick <their node ids>; "
+    "[harness] rerun the failing ones: SPHarness/sph SPHarness/scripts/verify.py --quick <their node ids>; "
     "debug one: .sph/venv/bin/python -m pytest <node id> --confcutdir=SPHarness/tests"
 )
 
@@ -2053,7 +2053,7 @@ def test_with_a_submodule_the_harness_tests_are_the_project_checks(
 
 NOT_THERE = (
     "[verify] the harness's own tests were not run (SPHarness/ is a submodule); run them here: "
-    "python SPHarness/scripts/verify.py --quick SPHarness/tests"
+    "SPHarness/sph SPHarness/scripts/verify.py --quick SPHarness/tests"
 )
 
 

@@ -17,7 +17,7 @@ recorded nowhere: no finish removes it.
 
 Usage::
 
-    python SPHarness/scripts/epic_session.py --issue E --title T
+    SPHarness/sph SPHarness/scripts/epic_session.py --issue E --title T
 
 Output: JSON ``{"session", "name", "launch_error", "message"}``;
 ``message`` is the text to show the user as it is.
@@ -44,6 +44,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+import harness_env  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from issue_links import positive  # type: ignore[import-not-found]
 from launchers import phase_launch, sessions  # type: ignore[import-not-found]
@@ -77,4 +78,5 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

@@ -14,7 +14,7 @@ from SPHarness.tests.agents._rendered import agents_dir, holders, section
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
 IMPLEMENT_AGENTS = ("sph-implement-task", "sph-implement-setup-task")
 TITLE = "**Running reviewers.**"
-COMMAND = "python SPHarness/scripts/run_reviewers.py --issue <N>"
+COMMAND = "SPHarness/sph SPHarness/scripts/run_reviewers.py --issue <N>"
 PROMPTS = ".sph/review/SMP-<N>/prompts/"
 
 

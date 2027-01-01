@@ -109,7 +109,7 @@ Everything else is read on demand:
   [harness-files.md](harness-files.md).
 - The task's fixed facts (issue, branch, worktree, story path, lane) are
   printed into your prompt. What changes during the task (PR number,
-  story existence, issue links) comes from `python SPHarness/scripts/context.py`.
+  story existence, issue links) comes from `SPHarness/sph SPHarness/scripts/context.py`.
 - Deterministic work is done by the scripts in `SPHarness/scripts/`, which print
   JSON. Run the script and act on its answer; do not redo its work by
   hand. A script's `--help` and docstring are its manual.
@@ -118,7 +118,7 @@ Everything else is read on demand:
   file.
 - The slash commands, the harness's workflow and the harness's part of
   `.claude/settings.json` and `.gitignore` are written by
-  `python SPHarness/scripts/sync_project.py` from `SPHarness/install/`.
+  `SPHarness/sph SPHarness/scripts/sync_project.py` from `SPHarness/install/`.
   Change the original, then run it; never the copy
   ([install.md](install.md)).
 
@@ -223,7 +223,7 @@ that guarantee it), outside the code-docs root (`CODE_DOCS_ROOT` of
 path of a file of the repository, from its root: one that leads nowhere fails
 the doc-drift check, wherever it points.
 
-A doc belongs to the target that `python SPHarness/scripts/targets.py <path>`
+A doc belongs to the target that `SPHarness/sph SPHarness/scripts/targets.py <path>`
 prints in its first column for its repo-relative path: `product` is the
 product, anything else counts as the factory. A product task updates a
 product doc in its own PR. A durable decision is recorded by a task of

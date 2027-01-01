@@ -432,7 +432,7 @@ wait for the system to start their programs; the variable
 
 ## The harness's own checks
 
-`python SPHarness/scripts/verify.py --harness-checks` is all that checks the
+`SPHarness/sph SPHarness/scripts/verify.py --harness-checks` is all that checks the
 harness's own code, in its repository as in a project:
 
 1. ruff (lint), ruff (format, which changes nothing) and mypy, on
@@ -451,7 +451,7 @@ passed, 1 when something failed, 2 when it could not run.
 When the harness is a submodule, the project checks are its only tests here:
 the last line, after the verdict, says that the harness's own tests were not
 run, and gives the command that runs them there,
-`python SPHarness/scripts/verify.py --quick SPHarness/tests`.
+`SPHarness/sph SPHarness/scripts/verify.py --quick SPHarness/tests`.
 
 In the repository where the harness is developed, its release workflow runs
 it on the tree to publish, alone, before each publication: `SPHarness/` of the
@@ -474,7 +474,7 @@ originals of what the harness writes in a project. Below a part's
 directory, a name that starts with `.` is skipped. The
 project's pages, `docs/project/`, are outside them.
 
-`python SPHarness/scripts/project_traces.py` (`--json` for one object)
+`SPHarness/sph SPHarness/scripts/project_traces.py` (`--json` for one object)
 exits 0 when no file holds a trace, 1 when one does, each such file
 printed with its count and its lines. Exit 2 is a stop,
 `{"error", "detail"}`: settings or a `--root` that cannot be used, a

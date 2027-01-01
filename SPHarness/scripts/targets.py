@@ -18,7 +18,7 @@ bare interpreter.
 
 Ad-hoc classification query::
 
-    python SPHarness/scripts/targets.py <path> [<path> ...]
+    SPHarness/sph SPHarness/scripts/targets.py <path> [<path> ...]
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import harness_env  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
@@ -270,4 +271,5 @@ def main(argv: list[str]) -> None:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     main(sys.argv[1:])

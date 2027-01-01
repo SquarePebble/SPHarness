@@ -29,7 +29,7 @@ stderr.
 
 Usage::
 
-    python SPHarness/scripts/project_traces.py [--root DIR] [--json]
+    SPHarness/sph SPHarness/scripts/project_traces.py [--root DIR] [--json]
 
 Standard library only, with ``project_settings`` and ``task_names``.
 """
@@ -48,6 +48,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import harness_env  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
@@ -234,4 +235,5 @@ def _traced(path: str, result: FileTraces, labels: list[str]) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

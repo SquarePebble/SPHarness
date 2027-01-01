@@ -41,7 +41,7 @@ that directory, with any `python3` from 3.9 on:
 ```bash
 git clone -b release <this repository's URL> SPHarness
 python3 SPHarness/scripts/harness_env.py --setup --lint
-.sph/venv/bin/python SPHarness/scripts/verify.py --harness-checks
+SPHarness/sph SPHarness/scripts/verify.py --harness-checks
 ```
 
 The first command after the clone downloads the harness's own Python and builds `.sph/venv/`
@@ -54,7 +54,7 @@ publication.
 While you work on a test, run it alone:
 
 ```bash
-.sph/venv/bin/python SPHarness/scripts/verify.py --quick SPHarness/tests/<file>
+SPHarness/sph SPHarness/scripts/verify.py --quick SPHarness/tests/<file>
 ```
 
 More: [docs/harness-tests.md](docs/harness-tests.md).

@@ -4,8 +4,8 @@ on every listed project.
 
 Usage::
 
-    python scripts/release_trial.py dry-run
-    python scripts/release_trial.py run <version>
+    SPHarness/sph scripts/release_trial.py dry-run
+    SPHarness/sph scripts/release_trial.py run <version>
 
 Started by ``scripts/project/release_dry_run.sh`` and ``scripts/project/release.sh``
 from the main checkout, on the harness's environment. The projects are those of
@@ -53,7 +53,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import try_harness
-from try_harness import processes, verify_lock
+from try_harness import harness_env, processes, verify_lock
 
 TREE = Path(__file__).resolve().parents[1]
 VERSION = TREE / "SPHarness" / "VERSION"
@@ -134,11 +134,11 @@ class Stop:
 
 
 def _start(command: list[str], stop: Stop, report: Report, line: Callable[[str], None]) -> int:
-    """Run the script ``command``, each line of its output and errors given to ``line`` in order: its exit code, 2 when
-    it cannot start."""
+    """Run the script ``command`` on the harness's Python, isolated from the terminal's, each line of its output and
+    errors given to ``line`` in order: its exit code, 2 when it cannot start."""
     try:
         child = subprocess.Popen(
-            [sys.executable, *command],
+            harness_env.command(TREE, *command),
             cwd=str(TREE),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -147,7 +147,7 @@ def _start(command: list[str], stop: Stop, report: Report, line: Callable[[str],
             encoding="utf-8",
             errors="replace",
         )
-    except OSError as exc:
+    except (OSError, harness_env.Missing) as exc:
         report.say(f"error: {command[0]} could not start: {exc}")
         return 2
     stop.child = child

@@ -60,7 +60,7 @@ def test_the_check_runs_on_the_tree_to_publish_alone(workflow: dict) -> None:
     assert "commit" in extract
     assert (setup, check) == (
         "python SPHarness/scripts/harness_env.py --setup --lint",
-        ".sph/venv/bin/python SPHarness/scripts/verify.py --harness-checks",
+        "SPHarness/sph SPHarness/scripts/verify.py --harness-checks",
     )
     working = [step.get("working-directory") for step in job["steps"] if "run" in step]
     assert working == [None, "published", "published"]
