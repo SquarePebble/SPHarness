@@ -72,6 +72,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import fcntl
 import importlib
 import os
 import shutil
@@ -80,7 +81,7 @@ import sys
 import tempfile
 from collections.abc import Iterator, Mapping
 from pathlib import Path
-from typing import NoReturn
+from typing import NamedTuple, NoReturn
 
 HARNESS_DIR = Path(__file__).resolve().parent
 TREE = HARNESS_DIR.parents[1]
@@ -91,6 +92,8 @@ PYTHONS = Path(".sph") / "python"
 # The environment that is built again, set aside: there as long as the build has not succeeded. Then the same, to delete.
 FORMER = VENV.with_name("venv.former")
 _GONE = VENV.with_name("venv.gone")
+# One setup at a time in a repository: its lock, in the folder that an adoption given up removes.
+_LOCK = PYTHONS / ".setup.lock"
 # All that a setup makes in the main checkout.
 MADE = (VENV, FORMER, _GONE, PYTHONS)
 # The oldest Python that may start the commands that get the harness's own: macOS's.
@@ -204,14 +207,15 @@ def _start_again(path: str) -> NoReturn:
 
 def go_on_own() -> str | None:
     """``None`` when this script runs on the harness's own Python; else get that one, and start this script again on it, with
-    the same arguments (no return). What to say when it cannot be had: one line."""
+    the same arguments (no return). What to say when it cannot be had: one line. The caller refuses first what
+    :func:`older_than_all` says."""
     try:
         with _one_line():
-            _check_oldest()
             wanted, main = minimum(), _main_checkout(TREE)
-            if _rerun or (_suffices(_running(), wanted) and _is_own(sys.base_prefix, main)):
+            if _rerun or (_running() >= wanted and _is_own(sys.base_prefix, main)):
                 return None
-            python = _own_python(main, wanted)
+            with _one_at_a_time(main):
+                python = _own_python(main, wanted)
     except _Refused as refused:
         return str(refused)
     _start_again(str(python))
@@ -255,6 +259,21 @@ def _one_line() -> Iterator[None]:
         raise _Refused(str(exc)) from None
 
 
+@contextlib.contextmanager
+def _one_at_a_time(main: Path) -> Iterator[None]:
+    """Hold the lock of the setups of ``main``, waiting for it while another one works: what is set aside meanwhile is that
+    one's. The system frees it when its holder ends, killed included."""
+    path = main / _LOCK
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("waiting for another setup of the harness in this project to end", file=sys.stderr)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def minimum(version_file: Path = VERSION_FILE) -> tuple[int, ...]:
     """A harness's minimum Python, from its ``scripts/.python-version``, this one's by default: ``(major, minor)``, or an
     exact version, ``(major, minor, patch)``."""
@@ -265,18 +284,13 @@ def _running() -> tuple[int, ...]:
     return tuple(sys.version_info[:3])
 
 
-def _suffices(version: tuple[int, ...], wanted: tuple[int, ...]) -> bool:
-    """Whether a Python is not older than ``wanted``, compared on as many numbers."""
-    return version[: len(wanted)] >= wanted
-
-
 def _dotted(version: tuple[int, ...]) -> str:
     return ".".join(str(part) for part in version)
 
 
 def _refusal(needed: str, wanted: tuple[int, ...]) -> str | None:
     """Why the running interpreter is too old for what ``needed`` names; ``None`` when it is not."""
-    if _suffices(_running(), wanted):
+    if _running() >= wanted:
         return None
     return f"{needed} Python {_dotted(wanted)} or newer: {sys.executable} is Python {_dotted(_running())}"
 
@@ -291,19 +305,22 @@ def older_than_all() -> str | None:
     return _refusal("this command needs", OLDEST)
 
 
-def _check_oldest() -> None:
-    refusal = older_than_all()
-    if refusal is not None:
-        raise _Refused(refusal)
+class _Told(NamedTuple):
+    """What an interpreter tells of itself: its version, and where the Python that it was built on is."""
+
+    version: tuple[int, ...]
+    base: str
 
 
-def _version(python: Path) -> tuple[int, ...] | None:
-    """The version that an interpreter tells, ``None`` when it does not start or tells none: never read from a name, for
-    ``uv`` gives one name to all the patches of a version."""
-    asked = _isolated(str(python), "-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])")
+def _told_by(python: Path) -> _Told | None:
+    """What ``python`` tells, ``None`` when it does not start or tells nothing: never read from a name, for ``uv`` gives one
+    name to all the patches of a version."""
+    question = "import sys; print('%d.%d.%d' % sys.version_info[:3]); print(sys.base_prefix)"
+    asked = _isolated(str(python), "-c", question)
     try:
         said = subprocess.run(asked, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False)
-        return tuple(int(part) for part in said.stdout.strip().split("."))
+        version, base = said.stdout.splitlines()
+        return _Told(tuple(int(part) for part in version.split(".")), base)
     except _UNREAD:
         return None
 
@@ -311,8 +328,8 @@ def _version(python: Path) -> tuple[int, ...] | None:
 def running_too_old(main: str | Path, version_file: Path) -> bool:
     """Whether the interpreter that :func:`running` gives for ``main`` is too old for the harness of ``version_file``, or
     does not tell its version."""
-    version = _version(Path(running(main)))
-    return version is None or not _suffices(version, minimum(version_file))
+    told = _told_by(Path(running(main)))
+    return told is None or told.version < minimum(version_file)
 
 
 # --------------------------------------------------------------------------- #
@@ -330,9 +347,9 @@ def _found(main: Path, wanted: tuple[int, ...]) -> Path | None:
     goes to the newest patch: it comes before the patches, so that an environment built on it follows them."""
     found = []
     for python in (main / PYTHONS).glob("*/bin/python3"):
-        version = _version(python)
-        if version is not None and _suffices(version, wanted):
-            found.append((version[:2], not python.parents[1].is_symlink(), version, python))
+        told = _told_by(python)
+        if told is not None and told.version >= wanted:
+            found.append((told.version[:2], not python.parents[1].is_symlink(), told.version, python))
     return min(found)[-1] if found else None
 
 
@@ -425,9 +442,14 @@ def _link(tree: Path, main_venv: Path) -> None:
 
 
 def _step(name: str, cmd: list[str], env: Mapping[str, str] | None = None) -> None:
-    """Run ``cmd``, its output on stderr (stdout stays the caller's); refused when it fails."""
+    """Run ``cmd``, its output on stderr (stdout stays the caller's); refused when it fails, or when a signal stops it, with
+    all that it started."""
+    import processes  # noqa: PLC0415 - for these commands alone
+
     try:
-        rc = subprocess.run(cmd, stdout=_STDERR_FD, env=env, check=False).returncode
+        rc = processes.run_group(cmd, stdout=_STDERR_FD, env=env).returncode
+    except processes.Stopped as stopped:
+        raise _Refused(f"{name} was interrupted ({stopped})") from None
     except OSError as exc:
         raise _Refused(f"{name} could not start: {exc}") from None
     if rc != 0:
@@ -447,24 +469,14 @@ def _whole(python: Path) -> bool:
     return shown.returncode == 0
 
 
-def _home(venv: Path) -> str:
-    """Where the Python that ``venv`` was built on is, as ``venv`` wrote it; nothing when it is not said."""
-    try:
-        lines = (venv / "pyvenv.cfg").read_text(encoding="utf-8").splitlines()
-    except _UNREAD:
-        return ""
-    pairs = (line.partition("=") for line in lines)
-    return next((value.strip() for key, _, value in pairs if key.strip() == "home"), "")
-
-
 def _why_again(main: Path, wanted: tuple[int, ...], on_ci: bool) -> str | None:
     """Why the environment of ``main``, which is there, is to be built again; ``None`` when it is kept."""
-    version = _version(interpreter(main)) if _whole(interpreter(main)) else None
-    if version is None:
+    told = _told_by(interpreter(main)) if _whole(interpreter(main)) else None
+    if told is None:
         return "its Python is gone or does not start, or its build was cut"
-    if not _suffices(version, wanted):
-        return f"it is on Python {_dotted(version)}, and the harness needs {_dotted(wanted)} or newer"
-    if not on_ci and not _is_own(_home(main / VENV), main):
+    if told.version < wanted:
+        return f"it is on Python {_dotted(told.version)}, and the harness needs {_dotted(wanted)} or newer"
+    if not on_ci and not _is_own(told.base, main):
         return "it is on a Python that is not the harness's own"
     return None
 
@@ -516,29 +528,28 @@ def build(tree: Path, *, lint: bool = False, harness: Path | None = None) -> str
     scripts = (tree / "SPHarness" if harness is None else harness) / "scripts"
     try:
         with _one_line():
-            _check_oldest()
             on_ci = os.environ.get("GITHUB_ACTIONS") == "true"
-            refusal = too_old(scripts / VERSION_FILE.name) if on_ci else None
+            refusal = too_old(scripts / VERSION_FILE.name) if on_ci else older_than_all()
             if refusal is not None:
                 raise _Refused(refusal)
             wanted, main = minimum(scripts / VERSION_FILE.name), _main_checkout(tree)
             link = tree.resolve() != main.resolve() and _check_link(tree, main / VENV)
-            _recover(main)
-            # Before the environment is set aside: this process may run on it.
-            base = sys.executable if on_ci else str(_own_python(main, wanted))
-            there = os.path.lexists(str(main / VENV))
-            why = _why_again(main, wanted, on_ci) if there else None
-            if there and why is None:
-                _install(main, scripts, lint=lint)
-            else:
-                if why is not None:
-                    print(f"building the harness's environment again: {why}", file=sys.stderr)
-                # As a file: the Python of the environment may be gone.
-                lint = lint or os.path.lexists(str(main / VENV / "bin" / "ruff"))
-                (main / VENV).parent.mkdir(parents=True, exist_ok=True)
-                with _set_aside(main):
-                    _step("venv", _isolated(base, "-m", "venv", str(main / VENV)))
+            with _one_at_a_time(main):
+                _recover(main)
+                # Before the environment is set aside: this process may run on it.
+                base = sys.executable if on_ci else str(_own_python(main, wanted))
+                there = os.path.lexists(str(main / VENV))
+                why = _why_again(main, wanted, on_ci) if there else None
+                if there and why is None:
                     _install(main, scripts, lint=lint)
+                else:
+                    if why is not None:
+                        print(f"building the harness's environment again: {why}", file=sys.stderr)
+                    # As a file: the Python of the environment may be gone.
+                    lint = lint or os.path.lexists(str(main / VENV / "bin" / "ruff"))
+                    with _set_aside(main):
+                        _step("venv", _isolated(base, "-m", "venv", str(main / VENV)))
+                        _install(main, scripts, lint=lint)
             if link:
                 _link(tree, main / VENV)
     except _Refused as refused:

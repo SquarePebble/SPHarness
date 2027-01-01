@@ -10,12 +10,14 @@ interpreter.
 from __future__ import annotations
 
 import ast
+import fcntl
 import os
 import re
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -127,10 +129,11 @@ ISOLATED = ["-E", "-s"]
 MODULE = [*ISOLATED, "-P"]
 
 
-def _fake_python(path: Path, version: str, *, pip: bool = True) -> Path:
-    """An interpreter that tells ``version`` and that has its ``pip``, or not."""
+def _fake_python(path: Path, version: str, base: Path | None = None, *, pip: bool = True) -> Path:
+    """An interpreter that tells ``version`` and ``base``, where it was built, by default there, and that has its ``pip``,
+    or not."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    answer = f'case "$*" in *pip*) exit {0 if pip else 1} ;; esac\necho {version}'
+    answer = f'case "$*" in *pip*) exit {0 if pip else 1} ;; esac\necho {version}\necho "{base or path.parent}"'
     path.write_text(f"#!/bin/sh\n{answer}\n", encoding="utf-8")
     path.chmod(0o755)
     return path
@@ -149,8 +152,7 @@ def _own(main: Path, version: str) -> Path:
 def _environment(main: Path, version: str, base: Path, *, pip: bool = True, lint: bool = False) -> Path:
     """The environment of ``main``, built on the interpreter ``base``."""
     venv = main / ".sph" / "venv"
-    _fake_python(venv / "bin" / "python", version, pip=pip)
-    (venv / "pyvenv.cfg").write_text(f"home = {base.parent}\nversion = {version}\n", encoding="utf-8")
+    _fake_python(venv / "bin" / "python", version, base.parent, pip=pip)
     if lint:
         (venv / "bin" / "ruff").touch()
     return venv
@@ -158,8 +160,7 @@ def _environment(main: Path, version: str, base: Path, *, pip: bool = True, lint
 
 class Fakes:
     """``venv``, ``pip`` and ``uv``, which download nothing: each step records its kind, its interpreter and its last
-    argument, in order. ``fail`` names the step that fails, ``stop`` the one in which the run is asked to end. What an
-    interpreter says of itself is asked for real."""
+    argument, in order. ``fail`` names the step that fails, ``stop`` the one in which the run is asked to end."""
 
     def __init__(self, he: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         self.calls: list[tuple[str, str, str]] = []
@@ -168,20 +169,20 @@ class Fakes:
         self.stop: str | None = None
         self.newest = "3.14.9"  # what uv knows
         self.running = (3, 14, 1)
-        self._real = subprocess.run
-        monkeypatch.setattr(he.subprocess, "run", self._run)
+        import processes  # type: ignore[import-not-found]
+
+        self._stopped = processes.Stopped
+        monkeypatch.setattr(processes, "run_group", self._run)
         monkeypatch.setattr(he, "_running", lambda: self.running)
         monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
 
-    def _run(self, cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[0] == "git" or "-c" in cmd or cmd[-1] == "--version":
-            return self._real(cmd, *args, **kwargs)
+    def _run(self, cmd: list[str], **_: Any) -> subprocess.CompletedProcess[bytes]:
         assert os.access(cmd[0], os.X_OK), f"{cmd[0]} is not there any more"
         kind = self._kind(cmd)
         self.calls.append((kind, cmd[0], cmd[-1]))
         self.commands.append(cmd)
         if kind == self.stop:
-            os.kill(os.getpid(), signal.SIGTERM)
+            raise self._stopped(signal.SIGTERM)
         if kind == self.fail:
             return subprocess.CompletedProcess(cmd, 1)
         if kind == "uv-venv":
@@ -191,8 +192,8 @@ class Fakes:
             main = Path(cmd[cmd.index("--install-dir") + 1]).parents[1]
             _own(main, cmd[-1] if cmd[-1].count(".") == 2 else self.newest)
         elif kind == "venv":
-            version = self._real([cmd[0], "-c", ""], capture_output=True, text=True, check=True).stdout.strip()
-            _environment(Path(cmd[-1]).parents[1], version, Path(cmd[0]))
+            told = subprocess.run([cmd[0]], capture_output=True, text=True, check=True).stdout
+            _environment(Path(cmd[-1]).parents[1], told.splitlines()[0], Path(cmd[0]))
         return subprocess.CompletedProcess(cmd, 0)
 
     @staticmethod
@@ -289,16 +290,19 @@ def test_the_harness_own_python_is_downloaded_once(
     assert base == str(pythons / "cpython-3.14-sample" / "bin" / "python3")
 
 
-@pytest.mark.parametrize("step", DOWNLOAD)
+@pytest.mark.parametrize(
+    ("step", "named"), zip(DOWNLOAD, ["venv", "the download of uv", "the download of Python"], strict=True)
+)
 @pytest.mark.parametrize("stopped", [False, True], ids=["fails", "interrupted"])
 def test_a_failed_download_is_said(
-    he: Any, fakes: Fakes, sample: Sample, step: str, stopped: bool, capsys: pytest.CaptureFixture[str]
+    he: Any, fakes: Fakes, sample: Sample, step: str, named: str, stopped: bool, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """The line says which step."""
     _requirements_file(sample.main)
     setattr(fakes, "stop" if stopped else "fail", step)
     assert he.setup(sample.main) == 1
     [line] = _errors(capsys)
-    assert "can be run again" in line
+    assert f"{named} {'was interrupted' if stopped else 'failed'}" in line and "can be run again" in line
     assert fakes.steps() == DOWNLOAD[: DOWNLOAD.index(step) + 1]
     assert not (sample.main / ".sph" / "venv").exists()
 
@@ -380,7 +384,7 @@ def test_a_failed_build_puts_the_former_one_back(
     setattr(fakes, "stop" if stopped else "fail", step)
     assert he.setup(sample.main) == 1
     assert len(_errors(capsys)) == 1
-    assert (venv / "mine").exists() and he._version(Path(he.python(sample.main))) == (3, 13, 2)
+    assert (venv / "mine").exists() and he._told_by(Path(he.python(sample.main))).version == (3, 13, 2)
     assert _in_sph(sample.main) <= {"python", "venv"}
     fakes.fail = fakes.stop = None
     assert he.setup(sample.main) == 0
@@ -400,7 +404,31 @@ def test_the_ci_builds_on_the_running_python(
     assert fakes.steps() == ["venv", "pip"]
     assert he.setup(sample.main) == 0
     assert fakes.steps() == ["pip"]
-    assert _in_sph(sample.main) == {"venv"}
+
+
+def test_a_second_setup_waits_for_the_first(
+    he: Any, fakes: Fakes, sample: Sample, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """What the first one set aside is not taken for what a killed one left."""
+    _requirements_file(sample.main)
+    venv = _environment(sample.main, "3.13.2", _fake_python(sample.root / "machine" / "python3", "3.13.2"))
+    path = sample.main / ".sph" / "python" / ".setup.lock"
+    path.parent.mkdir()
+    with open(path, "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        venv.rename(venv.with_name("venv.former"))
+
+        def end() -> None:
+            venv.with_name("venv.former").rename(venv)
+            fakes.calls.append(("the first ends", "", ""))
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+        first = threading.Timer(0.3, end)
+        first.start()
+        assert he.setup(sample.main) == 0
+        first.join()
+    assert fakes.steps() == ["the first ends", *DOWNLOAD, "venv", "pip"]
+    assert any("waiting" in line for line in capsys.readouterr().err.splitlines())
 
 
 def test_an_exact_minimum_is_compared_on_its_three_numbers(he: Any, fakes: Fakes, sample: Sample) -> None:

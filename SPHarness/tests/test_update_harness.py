@@ -758,7 +758,7 @@ def test_a_version_that_needs_a_newer_python_gets_it(
     move.publish(THIRD, {**_leading(move), "scripts/.python-version": f"{wanted}\n"})
     move.goes_to(THIRD)
     # An environment that says an older version, and runs on this one all the same.
-    says = f"""case "$*" in *version_info*) echo {older}; exit 0 ;; esac"""
+    says = f"""case "$*" in *version_info*) echo {older}; echo /; exit 0 ;; esac"""
     old = write_harness_python(move.main, first=f"{says}\n{NO_PIP}")
     (old.parent / "the-former-one").touch()
     log = tmp_path / "built"

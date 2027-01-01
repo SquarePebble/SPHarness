@@ -244,8 +244,8 @@ python3 SPHarness/scripts/harness_env.py --setup
 It downloads the harness's own Python into `.sph/python`, without a question, and builds on it
 `.sph/venv`, the harness's environment
 ([quality-gate.md](quality-gate.md), "The harness's environment"). Any
-`python3` from 3.9 on starts it. The next commands need a recent Python: when `python` is
-an older one, write `.sph/venv/bin/python` in its place.
+`python3` from 3.9 on starts it. Type each of the next commands with `.sph/venv/bin/python` in the place
+of `python`, whatever `python` is on the machine.
 
 ### 2. What the harness gives
 

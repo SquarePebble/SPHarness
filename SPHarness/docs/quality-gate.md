@@ -256,7 +256,8 @@ the project's environment is the project's.
   downloaded, and any 3.14 suffices. With three, `3.14.12`, that version is, and an older patch does
   not suffice: it is how a fix of Python reaches every project, at its next move. Such a version
   must be one that `actions/setup-python` and the image `python` of Docker, whose tag it is for the
-  tests, already have.
+  tests, already have. A project whose version is from before the harness had its own Python moves by
+  hand, once ([install.md](install.md), "Move to another version"): it is then the new version that checks the Python.
 - **To update that Python by hand, or to remove one that a newer minimum replaced** — nothing does it by
   itself, for a process at work may use it. When no task runs, delete `.sph/python` in the main checkout, then run the setup:
   the newest one comes back, and the environment is kept, or built again when it must be.
@@ -287,7 +288,7 @@ the project's environment is the project's.
   on one that is gone is built again by the next setup, with a line that says why, and not before:
   until then it works as it did. The former one is set aside meanwhile, and put back when the build fails; the
   tools of `--lint` are kept. While it is built, a few seconds, a script of any worktree that
-  starts then fails. A move to another version runs the setup, so each project changes once,
+  starts then fails; another setup waits for its end. A move to another version runs the setup, so each project changes once,
   by itself.
 - **On the CI of GitHub**, told by `GITHUB_ACTIONS=true`, the setup builds the environment on the Python that
   runs it, which the workflow has just installed: nothing is downloaded, and one older than the
