@@ -265,6 +265,10 @@ def _one_at_a_time(main: Path) -> Iterator[None]:
     one's. The system frees it when its holder ends, killed included."""
     path = main / _LOCK
     path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path.with_name(".gitignore"), "a", encoding="utf-8") as ignored:
+        # As uv does: git shows nothing of the folder in a project that lacks the harness's part of .gitignore.
+        if ignored.tell() == 0:
+            ignored.write("*\n")
     with open(path, "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -347,7 +351,8 @@ def _found(main: Path, wanted: tuple[int, ...]) -> Path | None:
     goes to the newest patch: it comes before the patches, so that an environment built on it follows them."""
     found = []
     for python in (main / PYTHONS).glob("*/bin/python3"):
-        told = _told_by(python)
+        # In a copy of the project, the links of uv still go to the first one's.
+        told = _told_by(python) if _is_own(str(python), main) else None
         if told is not None and told.version >= wanted:
             found.append((told.version[:2], not python.parents[1].is_symlink(), told.version, python))
     return min(found)[-1] if found else None
@@ -492,17 +497,21 @@ def _remove(path: Path) -> None:
 def _recover(main: Path) -> None:
     """What a killed run left: the former environment takes its place again, for the one that was being built there is not
     whole, and the one that was being deleted goes."""
-    venv, former = main / VENV, main / FORMER
+    venv, former, gone = main / VENV, main / FORMER, main / _GONE
+    _remove(gone)
     if os.path.lexists(str(former)):
-        _remove(venv)
+        if os.path.lexists(str(venv)):
+            venv.rename(gone)
         former.rename(venv)
-    _remove(main / _GONE)
+    _remove(gone)
 
 
 @contextlib.contextmanager
 def _set_aside(main: Path) -> Iterator[None]:
     """The place of the environment of ``main`` is free while the block builds another one there. The former one comes back
     when the block fails, and goes when it succeeds."""
+    import processes  # noqa: PLC0415 - for these commands alone
+
     venv, former, gone = main / VENV, main / FORMER, main / _GONE
     there = os.path.lexists(str(venv))
     try:
@@ -513,10 +522,12 @@ def _set_aside(main: Path) -> Iterator[None]:
             # By another name first: a run killed while it deletes it leaves no former environment that is not whole.
             former.rename(gone)
     except BaseException:
-        if os.path.lexists(str(former)):
-            _recover(main)
-        elif not there:
-            _remove(venv)
+        # Ctrl-C is often pressed twice.
+        with processes.unstoppable():
+            if os.path.lexists(str(former)):
+                _recover(main)
+            elif not there:
+                _remove(venv)
         raise
     _remove(gone)
 

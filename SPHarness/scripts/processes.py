@@ -76,6 +76,13 @@ def stoppable() -> Iterator[None]:
         yield
 
 
+@contextlib.contextmanager
+def unstoppable() -> Iterator[None]:
+    """While the block runs, the signals are ignored: for what must be given back whole, once :class:`Stopped` was raised."""
+    with _handling(signal.SIG_IGN):
+        yield
+
+
 def _group_ended(pid: int, within: float) -> bool:
     """Wait for the end of the group that ``pid`` led, for ``within`` seconds at most: whether it has ended."""
     end = time.monotonic() + within

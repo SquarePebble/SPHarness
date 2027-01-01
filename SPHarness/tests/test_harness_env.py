@@ -305,6 +305,22 @@ def test_a_failed_download_is_said(
     assert f"{named} {'was interrupted' if stopped else 'failed'}" in line and "can be run again" in line
     assert fakes.steps() == DOWNLOAD[: DOWNLOAD.index(step) + 1]
     assert not (sample.main / ".sph" / "venv").exists()
+    assert ".sph/python" not in sample.git("status", "--porcelain", "--untracked-files=all").stdout
+
+
+def test_a_copied_project_uses_its_own_python(he: Any, fakes: Fakes, sample: Sample) -> None:
+    """The link of ``uv``, an absolute one, still goes to the Python of the first project."""
+    _requirements_file(sample.main)
+    link = _own(sample.main, "3.14.3").parents[1]
+    first = _own(sample.root / "first", "3.14.3").parents[1].resolve()
+    link.unlink()
+    link.symlink_to(first)
+    _environment(sample.main, "3.14.3", first / "bin" / "python3")
+    assert he.setup(sample.main) == 0
+    assert fakes.calls[0][:2] == ("venv", str(link.with_name(first.name) / "bin" / "python3"))
+    assert fakes.steps() == ["venv", "pip"]
+    assert he.setup(sample.main) == 0
+    assert fakes.steps() == ["pip"]
 
 
 def _gone(main: Path, elsewhere: Path) -> None:
@@ -373,8 +389,10 @@ def test_a_failed_build_puts_the_former_one_back(
     step: str,
     stopped: bool,
     killed: bool,
+    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """Also when a second signal comes while it is put back."""
     _requirements_file(sample.main)
     venv = _environment(sample.main, "3.13.2", _fake_python(sample.root / "machine" / "python3", "3.13.2"))
     (venv / "mine").touch()
@@ -382,6 +400,14 @@ def test_a_failed_build_puts_the_former_one_back(
         venv.rename(venv.with_name("venv.former"))
         _fake_python(venv / "bin" / "python", "3.14.9")
     setattr(fakes, "stop" if stopped else "fail", step)
+    remove = he._remove
+
+    def signalled(path: Path) -> None:
+        if stopped and path.exists() and fakes.stop is not None and fakes.calls:
+            os.kill(os.getpid(), signal.SIGINT)
+        remove(path)
+
+    monkeypatch.setattr(he, "_remove", signalled)
     assert he.setup(sample.main) == 1
     assert len(_errors(capsys)) == 1
     assert (venv / "mine").exists() and he._told_by(Path(he.python(sample.main))).version == (3, 13, 2)
