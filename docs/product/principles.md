@@ -38,3 +38,16 @@ decision, never an agent's. When two of them conflict, the first one wins.
    or a project relies on what it proves: a contract, a rule of the method, a
    failure that happened.
    - Forbids: a test written to cover a line or to hold a coverage figure.
+10. **It is self-contained, and so is the project.** The harness runs on its own
+    interpreter and its own packages, from the first line of each of its scripts, whatever
+    the `python` of the project or of the machine is, and even when there is none. What
+    belongs to the project runs in the project's own environment, with its own tools.
+    - Forbids: a script of the harness that is started by the project's or the terminal's
+      Python, even to pass to its own, or that loads a package from there; a project's
+      script that runs on the harness's; asking a project to change its tools for the
+      harness.
+    - Except: the commands that build the harness's environment, which any `python3` may
+      start; a move from one version of the harness to another, and the sessions that were
+      open before it, which still use the commands of the former version; the check of the
+      CI that installs no package on purpose, to keep its token apart; this repository's
+      own scripts, those outside `SPHarness/`, which may run on the harness's environment.
