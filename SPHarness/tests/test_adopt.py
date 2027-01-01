@@ -35,7 +35,7 @@ from SPHarness.tests._sample import (
     commit_on,
     write_files,
 )
-from SPHarness.tests.conftest import FakeClaude, write_harness_python
+from SPHarness.tests.conftest import NO_PIP, FakeClaude, write_harness_python
 
 COMMAND = "python3 SPHarness/scripts/adopt.py"
 MARK = "SPHarness skeleton:"
@@ -51,11 +51,6 @@ SKELETONS = {
 }
 UNDO = "To give up, and remove all that the line added:"
 GIVE_UP = 'To give the adoption up: SPHarness/docs/install.md, "Give an adoption up".'
-# The environment of a run in a process of its own: its interpreter is this one, and installs nothing.
-_PYTHON = f"""#!/bin/sh
-[ "$1 $2" = "-m pip" ] && exit 0
-exec "{sys.executable}" "$@"
-"""
 
 
 class Cut(Exception):
@@ -1365,7 +1360,7 @@ def test_the_line_in_a_terminal(make: Make, tmp_path: Path) -> None:
     """The scripts of the submodule, run by the line in a terminal, which gives the answer."""
     bare = make("whole")
     program = Program(tmp_path, FakeGitHub())
-    write_harness_python(bare.root, _PYTHON)
+    write_harness_python(bare.root, first=NO_PIP)
     line = f"{bare.line} && {shlex.quote(sys.executable)} SPHarness/scripts/adopt.py"
     ours, theirs = pty.openpty()
     try:

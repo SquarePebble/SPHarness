@@ -14,6 +14,7 @@ import contextlib
 import inspect
 import io
 import json
+import os
 import re
 import shlex
 import shutil
@@ -35,7 +36,7 @@ from SPHarness.tests._sample import (
     copy_state,
     refs_of,
 )
-from SPHarness.tests.conftest import FakeClaude, write_harness_python
+from SPHarness.tests.conftest import NO_CACHE, NO_PIP, FakeClaude, write_harness_python
 from SPHarness.tests.test_chain import FILED, LABELS, SESSION, Chain, _missing, installed_chain
 
 # The versions of the shared state: the base records FIRST, the open move goes to SECOND; OLDEST has a broken mover and
@@ -53,12 +54,6 @@ OWN_RIGHTS = [
     "Bash(python SPHarness/scripts/update_harness.py:*)",
     "Bash(python **/SPHarness/scripts/update_harness.py:*)",
 ]
-
-# The harness's interpreter of the sample: this one, but pip, which installs nothing.
-_PYTHON = f"""#!/bin/sh
-if [ "$1" = "-m" ] && [ "$2" = "pip" ]; then echo "pip: nothing to install"; exit 0; fi
-exec "{sys.executable}" "$@"
-"""
 
 
 class Move:
@@ -246,7 +241,7 @@ def _set_up(work: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_cl
     chain = installed_chain(tmp_path, monkeypatch, fake_claude, submodule=True, root=work)
     chain.env["PYTHONDONTWRITEBYTECODE"] = "1"  # a cache would hold the path of the build
     chain.program.put(_github(chain.sample))
-    write_harness_python(chain.sample.main, _PYTHON)
+    write_harness_python(chain.sample.main, first=f"{NO_PIP}\n{NO_CACHE}")
     move = Move(chain, monkeypatch)
     settings = "install/claude-settings.json"
     older = {
@@ -290,6 +285,7 @@ def move(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaud
     github.next_number = FILED + 1
     chain.program.put(github)
     move = Move(chain, monkeypatch)
+    write_harness_python(sample.main, first=NO_PIP)
     (move.worktree(FILED) / ".sph" / "venv").symlink_to(sample.main / ".sph" / "venv", target_is_directory=True)
     return move
 
@@ -488,6 +484,14 @@ def test_a_move_goes_from_its_steps_to_its_summary(move: Move, tmp_path: Path) -
         assert part in synced["summary"], part
     settings = (work / ".claude" / "settings.json").read_text(encoding="utf-8")
     assert ADDED in settings and REMOVED not in settings
+    # The hooks that it wrote go through the launcher of the version moved to, and run.
+    [guard] = json.loads(settings)["hooks"]["PreToolUse"][0]["hooks"]
+    assert '/SPHarness/sph" ' in guard["command"]
+    env = {**move.chain.env, "CLAUDE_PROJECT_DIR": str(work)}
+    ran = subprocess.run(
+        ["sh", "-c", guard["command"]], env=env, input="{}", capture_output=True, text=True, check=False
+    )
+    assert (ran.returncode, ran.stderr) == (0, "")
     # The caches of Python that it wrote in SPHarness/ are no change of the published files: a new sync runs.
     assert list((work / "SPHarness").rglob("__pycache__"))
     assert move.git("status", "--porcelain", cwd=work / "SPHarness") == ""
@@ -512,6 +516,24 @@ def test_a_move_goes_from_its_steps_to_its_summary(move: Move, tmp_path: Path) -
         del project["paths"]
         path.write_text(json.dumps(project), encoding="utf-8")
     assert OF_THE_SECOND in move.call(work, "steps")
+
+
+@WHOLE
+def test_a_move_in_a_hostile_project(move: Move, tmp_path: Path, hostile_project: Path) -> None:
+    """Whatever Python runs the main checkout's script, each one that the move starts is on the main checkout's harness
+    environment, isolated: the version moved to, which leads, then its steps."""
+    move.inside(move.worktree(FILED), "move")
+    log = tmp_path / "started"
+    write_harness_python(move.main, first=f'echo "$*" >>"{log}"\n{NO_PIP}')
+    move.chain.env["PYTHONPATH"] = str(hostile_project)
+    move.chain.env["PATH"] = os.pathsep.join([str(hostile_project / "bin"), move.chain.env["PATH"]])
+    synced = move.verb(move.worktree(FILED), "sync")
+    assert synced["ok"] is True, synced
+    started = [line.split() for line in log.read_text(encoding="utf-8").splitlines()]
+    assert all(words[:2] == ["-E", "-s"] for words in started), started
+    scripts = [Path(words[2]).name for words in started if words[2].endswith(".py")]
+    names = ["update_harness.py", "harness_env.py", "sync_project.py", "check_project.py"]
+    assert [name for name in scripts if name in names] == names
 
 
 @WHOLE

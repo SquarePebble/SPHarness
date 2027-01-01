@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +22,7 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS, WORKTREE_SETUP
 from SPHarness.tests._sample import SAMPLE_BASE, Sample, make_sample
+from SPHarness.tests.conftest import harness_python
 
 BASH = "/bin/bash" if Path("/bin/bash").exists() else (shutil.which("bash") or "bash")
 
@@ -62,9 +62,9 @@ class Repo(Sample):
         self.git("fetch", "-q", "origin")
         return self.run(branch, str(self.worktrees if directory is None else directory), base)
 
-    def run(self, *args: str, python: str = sys.executable) -> subprocess.CompletedProcess[str]:
+    def run(self, *args: str, python: str | None = None) -> subprocess.CompletedProcess[str]:
         """The script alone, with ``args``, then the main checkout and the Python that its caller gives."""
-        return self.raw(*args, str(self.clone), python)
+        return self.raw(*args, str(self.clone), python or str(harness_python()))
 
     def raw(self, *args: str) -> subprocess.CompletedProcess[str]:
         """The script alone, with raw arguments. Whatever it answers, no error is on stdout: ``setup_task.py`` shows stderr."""

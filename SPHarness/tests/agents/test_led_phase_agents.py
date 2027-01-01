@@ -6,8 +6,6 @@ of the harness always have the user in front of them, and a reviewer never asks.
 
 from __future__ import annotations
 
-import os
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +13,15 @@ import pytest
 
 from SPHarness.tests.agents._rendered import agents_dir, section
 from SPHarness.tests.agents.test_agent_tools import ALL_AGENTS, _claude_tools, _frontmatter
-from SPHarness.tests.agents.test_claude_settings import EMPTY, GUARD, MISSING
+from SPHarness.tests.agents.test_claude_settings import (
+    EMPTY,
+    GUARD,
+    MISSING,
+    OLDER,
+    REFUSES,
+    run_hook,
+    with_launcher,
+)
 from SPHarness.tests.conftest import write_harness_python, write_step
 
 LED = ("sph-create-plan", "sph-diagnose-task", "sph-implement-setup-task", "sph-implement-task")
@@ -25,7 +31,7 @@ PAGE = "SPHarness/docs/led-phase.md"
 # message fails.
 MESSAGE_TOOLS = {"SendMessage", "mcp__ccd_session_mgmt__send_message"}
 # The command of the archive guard's hooks, guards included, on the other script.
-COMMAND = GUARD.replace("session_guard.py", "led_phase.py").replace('led_phase.py"; fi', 'led_phase.py" hook; fi')
+COMMAND = GUARD.replace("session_guard.py", "led_phase.py") + " hook"
 
 
 def _text(stem: str) -> str:
@@ -63,27 +69,26 @@ def test_no_other_agent_can_be_led() -> None:
         assert "[orchestrator" not in _text(stem), stem
 
 
-def _run(project: Path, command: str) -> tuple[int, str, str]:
-    env = {"PATH": os.environ["PATH"], "CLAUDE_PROJECT_DIR": str(project)}
-    result = subprocess.run(["sh", "-c", command], env=env, capture_output=True, text=True, check=False)
-    return result.returncode, result.stdout, result.stderr
-
-
-def test_the_hook_runs_the_script_and_keeps_its_refusal(tmp_path: Path) -> None:
-    """On the harness's environment; the script's exit 2, which refuses the card, is the hook's."""
-    write_step(tmp_path, SCRIPT, "")
-    write_harness_python(tmp_path, '#!/bin/sh\necho "$@" >&2\nexit 2\n')
-    assert _run(tmp_path, _command()) == (2, "", f"{tmp_path / SCRIPT} hook\n")
+def test_the_hook_runs_the_script_and_keeps_its_refusal(tmp_path: Path, hostile_project: Path) -> None:
+    """On the harness's environment, whatever the project's is; the script's exit 2, which refuses the card, is the
+    hook's."""
+    write_step(with_launcher(tmp_path), SCRIPT, REFUSES)
+    write_harness_python(tmp_path)
+    assert run_hook(tmp_path, _command()) == (2, "", "said hook")
 
 
 def test_a_hook_that_cannot_work_blocks_nothing(tmp_path: Path) -> None:
-    """Exit 2 alone blocks: a missing script or environment is its message and exit 1, a removed worktree exit 0."""
-    assert _run(tmp_path / "removed", _command()) == (0, "", "")
+    """Exit 2 alone blocks: a missing script, launcher or environment is its message and another code, a removed worktree
+    exit 0."""
+    assert run_hook(tmp_path / "removed", _command()) == (0, "", "")
     no_script = tmp_path / "no-script"
     no_script.mkdir()
     empty = EMPTY.replace("session_guard.py", "led_phase.py").replace("$CLAUDE_PROJECT_DIR", str(no_script))
-    assert _run(no_script, _command()) == (1, "", empty + "\n")
-    no_environment = tmp_path / "no-environment"
+    assert run_hook(no_script, _command()) == (1, "", empty + "\n")
+    no_launcher = tmp_path / "no-launcher"
+    write_step(no_launcher, SCRIPT, "")
+    assert run_hook(no_launcher, _command()) == (1, "", OLDER.replace("$CLAUDE_PROJECT_DIR", str(no_launcher)) + "\n")
+    no_environment = with_launcher(tmp_path / "no-environment")
     write_step(no_environment, SCRIPT, "")
     missing = MISSING.replace("$CLAUDE_PROJECT_DIR", str(no_environment))
-    assert _run(no_environment, _command()) == (1, "", missing + "\n")
+    assert run_hook(no_environment, _command()) == (127, "", missing + "\n")

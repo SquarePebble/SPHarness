@@ -518,40 +518,48 @@ def _project(output: _Output, verb: str, *args: str, variables: Mapping[str, str
     return outcome
 
 
-def _harness(run: Callable[[str], int]) -> int:
-    """How ``run``, a run of the harness's tests given its interpreter, ended: not run without the harness's
-    environment or with a floor that cannot be read, else passed or failed whatever pytest's code."""
+def _no_environment() -> bool:
+    """Whether the checked tree lacks the harness's environment, which is then said."""
+    missing = harness_env.missing(REPO_ROOT)
+    if missing is not None:
+        print(missing, file=sys.stderr)
+    return missing is not None
+
+
+def _harness(run: Callable[[], int]) -> int:
+    """How ``run``, a run of the harness's tests, ended: not run without the harness's environment or with a floor that
+    cannot be read, else passed or failed whatever pytest's code."""
+    if _no_environment():
+        return NOT_RUN
     try:
-        return FAILED if run(harness_env.python(REPO_ROOT)) else PASSED
-    except (harness_env.Missing, _Stop) as exc:
+        return FAILED if run() else PASSED
+    except _Stop as exc:
         print(exc, file=sys.stderr)
         return NOT_RUN
 
 
-def _doc_drift_cmd(python: str, paths: list[str], branch: str | None) -> list[str]:
-    """The doc-drift checker over ``paths``, on the checked tree, run by ``python``, the tree's harness interpreter
-    (the checker needs PyYAML); ``branch`` names the task branch whose story may hold ``Doc-OK`` lines (default:
+def _doc_drift_cmd(paths: list[str], branch: str | None) -> list[str]:
+    """The doc-drift checker over ``paths``, on the checked tree and its harness interpreter (the checker needs PyYAML);
+    ``branch`` names the task branch whose story may hold ``Doc-OK`` lines (default:
     the current branch)."""
-    cmd = [python, str(CHECKER), "--repo-root", str(REPO_ROOT)]
-    if branch:
-        cmd.extend(["--branch", branch])
-    return [*cmd, "--paths", *paths]
+    of = ["--branch", branch] if branch else []
+    cmd: list[str] = harness_env.command(REPO_ROOT, str(CHECKER), "--repo-root", str(REPO_ROOT), *of, "--paths", *paths)
+    return cmd
 
 
 def _commit_doc_drift(changes: change_set.Changes | None, branch: str | None) -> bool:
     """The pre-commit run's doc drift, on its change set, with the story of ``branch`` (:func:`_doc_drift_cmd`); True
     when it passes or skips."""
-    try:
-        python = harness_env.python(REPO_ROOT)
-    except harness_env.Missing as exc:
-        change_set.emit("doc-drift", str(exc))
+    missing = harness_env.missing(REPO_ROOT)
+    if missing is not None:
+        change_set.emit("doc-drift", missing)
         change_set.emit("doc-drift", "FAIL")
         return False
     if changes is None:
         change_set.emit("doc-drift", "SKIP (the change set could not be computed)")
         return True
     result = subprocess.run(
-        _doc_drift_cmd(python, changes.paths, branch),
+        _doc_drift_cmd(changes.paths, branch),
         cwd=str(REPO_ROOT),
         capture_output=True,
         encoding="utf-8",
@@ -642,7 +650,7 @@ def full(output: _Output, choices: _Choices) -> int:
             return run.verdict(stopped=True)
         here = {tests_place.VARIABLE: tests_place.MACHINE}
         run.part("test-all", _project(output, "test-all", variables=here))
-        run.part(HARNESS_PART, _harness(lambda python: _all_harness_tests(output, python, _harness_floor())))
+        run.part(HARNESS_PART, _harness(lambda: _all_harness_tests(output, _harness_floor())))
         return run.verdict()
 
 
@@ -727,16 +735,13 @@ def _harness_path_on_disk(absolute: Path) -> Path | None:
 
 def doc_drift(branch: str | None) -> int:
     """``--doc-drift``: the checker on the committed change set; it fails when git cannot give the change set."""
-    try:
-        python = harness_env.python(REPO_ROOT)
-    except harness_env.Missing as exc:
-        print(exc, file=sys.stderr)
+    if _no_environment():
         return 2
     paths = change_set.paths()
     if paths is None:
         print("[doc-drift] FAIL (the change set could not be computed: git failure)", flush=True)
         return 1
-    cmd = _doc_drift_cmd(python, paths, branch)
+    cmd = _doc_drift_cmd(paths, branch)
     print(f"[doc-drift] $ {shlex.join(cmd)}", flush=True)
     rc = subprocess.run(cmd, cwd=str(REPO_ROOT), check=False).returncode
     print(f"[doc-drift] {'PASS' if rc == 0 else f'FAIL (exit {rc})'}", flush=True)
@@ -748,10 +753,10 @@ def _arguments(paths: list[str]) -> list[str]:
     return [*paths, *HARNESS_SETTINGS, HARNESS_CONFCUTDIR, "-n", "auto"]
 
 
-def _harness_pytest(output: _Output, python: str, directory: Path, paths: list[str], *extra: str) -> int:
+def _harness_pytest(output: _Output, directory: Path, paths: list[str], *extra: str) -> int:
     """One pytest run of the harness's tests on ``paths``, on this machine, from the root ``directory``, with a
     temporary directory of its own: pytest's exit code."""
-    cmd = [python, "-m", "pytest", *_arguments(paths), *extra]
+    cmd = harness_env.command(REPO_ROOT, "-m", "pytest", *_arguments(paths), *extra)
     env = tests_place.environment()
     code: int = tests_place.with_temporary_directory(
         lambda option: output.harness([*cmd, option], directory, env), output.after.append
@@ -764,14 +769,14 @@ def _harness_parts(run: _Run, where: str, paths: list[str]) -> None:
     when the same modules hold tests of the machine."""
     output = run.output
     if where == tests_place.MACHINE:
-        run.part(HARNESS_PART, _harness(lambda python: _harness_run(output, HARNESS_PART, python, paths)))
+        run.part(HARNESS_PART, _harness(lambda: _harness_run(output, HARNESS_PART, paths)))
         return
-    outcome = _harness(lambda python: _harness_in_docker(output, python, paths))
+    outcome = _harness(lambda: _harness_in_docker(output, paths))
     run.part(HARNESS_PART, outcome)
     here = _of_this_machine(paths)
     if outcome == NOT_RUN or not here:
         return
-    rc = _harness_pytest(output, harness_env.python(REPO_ROOT), REPO_ROOT, [*here, *MACHINE_TESTS])
+    rc = _harness_pytest(output, REPO_ROOT, [*here, *MACHINE_TESTS])
     # A node id given to --quick may name another test of its module: none is left, and this is no part.
     if rc != tests_place.NO_TESTS:
         run.part(MACHINE_PART, FAILED if _ended(output, MACHINE_PART, rc) else PASSED)
@@ -792,17 +797,17 @@ def _of_this_machine(paths: list[str]) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def _harness_in_docker(output: _Output, python: str, paths: list[str]) -> int:
+def _harness_in_docker(output: _Output, paths: list[str]) -> int:
     """The harness's tests on ``paths`` in a container (``tests_place.py``); the rerun line on a failure."""
-    cmd = [python, str(HARNESS_DIR / "tests_place.py"), "--", *_arguments(paths)]
+    cmd = harness_env.command(REPO_ROOT, str(HARNESS_DIR / "tests_place.py"), "--", *_arguments(paths))
     env = {**os.environ, tests_place.VARIABLE: tests_place.DOCKER}
     return _ended(output, HARNESS_PART, output.harness(cmd, REPO_ROOT, env))
 
 
-def _harness_run(output: _Output, part: str, python: str, paths: list[str]) -> int:
+def _harness_run(output: _Output, part: str, paths: list[str]) -> int:
     """One pytest run of the harness's tests on ``paths``, in the tree, the part ``part``; the rerun line on a
     failure."""
-    return _ended(output, part, _harness_pytest(output, python, REPO_ROOT, paths))
+    return _ended(output, part, _harness_pytest(output, REPO_ROOT, paths))
 
 
 def _ended(output: _Output, part: str, rc: int) -> int:
@@ -829,10 +834,11 @@ def _floor() -> Decimal:
     return Decimal(raw)
 
 
-def _figure(python: str, directory: Path) -> Decimal | str:
+def _figure(directory: Path) -> Decimal | str:
     """The total of the run measured in ``directory``, read at four decimals and rounded down to two; why not, when it
     cannot be read."""
-    cmd = [python, "-m", "coverage", "report", f"--rcfile={COVERAGE_SETTINGS}", "--format=total", "--precision=4"]
+    options = ("report", f"--rcfile={COVERAGE_SETTINGS}", "--format=total", "--precision=4")
+    cmd = harness_env.command(REPO_ROOT, "-m", "coverage", *options)
     result = subprocess.run(
         cmd, cwd=str(directory), capture_output=True, encoding="utf-8", errors="replace", check=False
     )
@@ -856,19 +862,19 @@ def checks_only(root: Path) -> list[str]:
     return [*(harness_select.project_checks(root) or [HARNESS_TESTS]), *PROJECT_CHECKS]
 
 
-def _all_harness_tests(output: _Output, python: str, floor: Decimal | None) -> int:
+def _all_harness_tests(output: _Output, floor: Decimal | None) -> int:
     """The two runs of all of ``SPHarness/tests``: the harness alone, held to ``floor``, then the project checks in the
     tree, whatever the first gave. The first exit code that is not 0. Only the second when ``floor`` is ``None``: a
     submodule."""
     if floor is None:
         print(f"[harness] {CHECKS_ONLY}", flush=True)
-        return _harness_run(output, CHECKS_PART, python, checks_only(REPO_ROOT))
-    alone = _alone(output, python, floor)
-    checks = _harness_run(output, CHECKS_PART, python, checks_only(REPO_ROOT))
+        return _harness_run(output, CHECKS_PART, checks_only(REPO_ROOT))
+    alone = _alone(output, floor)
+    checks = _harness_run(output, CHECKS_PART, checks_only(REPO_ROOT))
     return alone or checks
 
 
-def _alone(output: _Output, python: str, floor: Decimal) -> int:
+def _alone(output: _Output, floor: Decimal) -> int:
     """:func:`_measured` in a temporary directory that holds a copy of the tree's ``SPHarness/`` and nothing else. It
     is removed when the run passed or was stopped; else it is kept, and the last line says how to rerun a test there."""
     directory = Path(tempfile.mkdtemp(prefix="sph-harness-alone-")).resolve()
@@ -876,25 +882,26 @@ def _alone(output: _Output, python: str, floor: Decimal) -> int:
     with tests_place.deleted_when_stopped(directory):
         gate_helpers.copy_harness(harness, directory)
         print(f"[harness] in {directory}, a copy of {harness.name}/ alone:", flush=True)
-        rc = _measured(output, python, directory, floor)
+        rc = _measured(output, directory, floor)
         output.end(HARNESS_PART, FAILED if rc else PASSED)
         if not rc:
             shutil.rmtree(directory, ignore_errors=True)
     if rc:
+        python = str(harness_env.interpreter(REPO_ROOT))
         print(f"[harness] {gate_helpers.copy_rerun_hint(str(directory), python)}", flush=True)
     return rc
 
 
-def _measured(output: _Output, python: str, directory: Path, floor: Decimal) -> int:
+def _measured(output: _Output, directory: Path, floor: Decimal) -> int:
     """All of ``SPHarness/tests``, measured, in ``directory``; after a green run, the figure held to ``floor``. The
     table of a red run would fill the lines that are shown of it: it is printed in CI only."""
     measure = [f"--cov={HARNESS_CODE}", f"--cov-config={COVERAGE_SETTINGS}"]
     if output.file is not None:
         measure.append("--no-cov-on-fail")
-    rc = _harness_pytest(output, python, directory, [HARNESS_TESTS], *measure)
+    rc = _harness_pytest(output, directory, [HARNESS_TESTS], *measure)
     if rc:
         return rc
-    figure = _figure(python, directory)
+    figure = _figure(directory)
     if isinstance(figure, str):
         print(f"[harness] FAIL (the coverage total of {HARNESS_CODE} could not be read: {figure})", flush=True)
         return 1
@@ -927,15 +934,16 @@ def _selected(paths: list[str] | None) -> list[str]:
 def harness_tests(output: _Output, choices: _Choices) -> int:
     """``--harness-tests``: their two runs; pytest's exit code, 1 for the floor, 2 when they cannot run or the wait for
     the machine's lock gave up."""
+    if _no_environment():
+        return NOT_RUN
     try:
-        python = harness_env.python(REPO_ROOT)
         floor = _harness_floor()
-    except (harness_env.Missing, _Stop) as exc:
+    except _Stop as exc:
         print(exc, file=sys.stderr)
         return NOT_RUN
     try:
         with verify_lock.turn("--harness-tests", REPO_ROOT, choices.at_once) as turn:
-            code = _all_harness_tests(output, python, floor)
+            code = _all_harness_tests(output, floor)
             output.where()
             if turn.warning:
                 print(turn.warning, file=sys.stderr, flush=True)
@@ -944,23 +952,21 @@ def harness_tests(output: _Output, choices: _Choices) -> int:
         return NOT_RUN
 
 
-def _missing_tools(python: str) -> list[str]:
-    """The tools of the harness's checks that ``python``, its interpreter, cannot run."""
-    return [
-        tool
-        for tool in HARNESS_TOOLS
-        if subprocess.run([python, "-m", tool, "--version"], capture_output=True, check=False).returncode
-    ]
+def _missing_tools() -> list[str]:
+    """The tools of the harness's checks that its interpreter cannot run."""
+
+    def runs(tool: str) -> bool:
+        cmd = harness_env.command(REPO_ROOT, "-m", tool, "--version")
+        return subprocess.run(cmd, capture_output=True, check=False).returncode == 0
+
+    return [tool for tool in HARNESS_TOOLS if not runs(tool)]
 
 
 def harness_checks(output: _Output, choices: _Choices) -> int:
     """``--harness-checks``: lint, format and types of the harness's code, then its tests when they all pass."""
-    try:
-        python = harness_env.python(REPO_ROOT)
-    except harness_env.Missing as exc:
-        print(exc, file=sys.stderr)
+    if _no_environment():
         return NOT_RUN
-    missing = _missing_tools(python)
+    missing = _missing_tools()
     if missing:
         print(
             f"error: {' and '.join(missing)} missing from the harness's environment — run: {harness_env.SETUP_LINT}",
@@ -969,17 +975,17 @@ def harness_checks(output: _Output, choices: _Choices) -> int:
         return NOT_RUN
     run = _Run(output, choices)
     for name, args in HARNESS_LINT.items():
-        outcome = FAILED if output.harness([python, *args], REPO_ROOT) else PASSED
+        outcome = FAILED if output.harness(harness_env.command(REPO_ROOT, *args), REPO_ROOT) else PASSED
         output.end(name, outcome)
         run.part(name, outcome)
     checked = all(outcome == PASSED for _, outcome in run.ended)
-    code = _harness_checks_tests(run, python) if checked else run.verdict(stopped=True)
+    code = _harness_checks_tests(run) if checked else run.verdict(stopped=True)
     if code != NOT_RUN and harness_submodule.is_submodule(REPO_ROOT):
         change_set.emit("verify", TESTS_NOT_RUN)
     return code
 
 
-def _harness_checks_tests(run: _Run, python: str) -> int:
+def _harness_checks_tests(run: _Run) -> int:
     """The tests of ``--harness-checks``, once its checks passed: the floor read, then the machine's lock; the
     verdict."""
     try:
@@ -991,7 +997,7 @@ def _harness_checks_tests(run: _Run, python: str) -> int:
     with _turn(run, "--harness-checks") as turn:
         if turn is None:
             return run.verdict(stopped=True)
-        run.part(HARNESS_PART, FAILED if _all_harness_tests(run.output, python, floor) else PASSED)
+        run.part(HARNESS_PART, FAILED if _all_harness_tests(run.output, floor) else PASSED)
         return run.verdict()
 
 

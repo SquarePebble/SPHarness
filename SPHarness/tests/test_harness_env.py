@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._paths import HARNESS_SCRIPTS, WORKTREE_SETUP
 from SPHarness.tests._sample import Sample
 from SPHarness.tests.conftest import harness_missing, write_harness_python
 
@@ -95,6 +95,16 @@ def test_a_missing_interpreter_raises_the_message(he: Any, tmp_path: Path) -> No
 def test_a_present_interpreter_is_returned(he: Any, tmp_path: Path) -> None:
     python = write_harness_python(tmp_path, "#!/bin/sh\nexit 0\n")
     assert he.python(tmp_path) == str(python)
+    assert he.command(tmp_path, "a.py", "-m") == [str(python), *ISOLATED, "a.py", "-m"]
+    assert he.command(tmp_path, "-m", "ruff", "check") == [str(python), *MODULE, "-m", "ruff", "check"]
+    # The tests that pytest runs are imported from the current directory.
+    assert he.command(tmp_path, "-m", "pytest", "x") == [str(python), *ISOLATED, "-m", "pytest", "x"]
+
+
+def test_the_interpreter_of_another_version_is_the_main_checkouts(he: Any, tmp_path: Path) -> None:
+    """Whatever runs this process; that one where there is no environment yet."""
+    assert he.running(tmp_path) == sys.executable
+    assert he.running(tmp_path) != str(write_harness_python(tmp_path)) == he.running(tmp_path)
 
 
 def test_a_dangling_link_is_missing(he: Any, tmp_path: Path) -> None:
@@ -105,13 +115,63 @@ def test_a_dangling_link_is_missing(he: Any, tmp_path: Path) -> None:
         he.python(tmp_path)
 
 
+# The names by which a program starts another one, and those of ``harness_env`` that give an interpreter.
+STARTS = {"run", "run_group", "Popen", "execv", "check_output", "harness"}
+INTERPRETERS = {"python", "interpreter"}
+
+
+def _python_named_in(source: str) -> list[str]:
+    """What in the script ``source`` starts Python otherwise than by ``harness_env.command`` and ``harness_env.running``:
+    the running interpreter; the one that ``harness_env`` gives, put first in a command; a name or a path of Python,
+    written first in a command that is started."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Attribute) and ast.unparse(node) == "sys.executable":
+            found.append(ast.unparse(node))
+        if isinstance(node, ast.List) and node.elts:
+            called = [each.func for each in ast.walk(node.elts[0]) if isinstance(each, ast.Call)]
+            names = {each.attr for each in called if isinstance(each, ast.Attribute)}
+            found += [ast.unparse(node)] if names & INTERPRETERS else []
+        if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.List) and node.args[0].elts:
+            first, name = node.args[0].elts[0], getattr(node.func, "attr", getattr(node.func, "id", ""))
+            written = first.value if isinstance(first, ast.Constant) else None
+            if name in STARTS and isinstance(written, str) and Path(written).name.startswith("python"):
+                found.append(ast.unparse(node))
+    return found
+
+
+def test_one_module_says_how_python_is_started() -> None:
+    """``harness_env.py``: every start is isolated from the project there. What ``tests_place.py`` runs in its container,
+    which holds nothing of the project but the tree under test, is a line of shell, and is not seen; a command that a
+    message shows is no start. The shell script of the worktrees is given its Python, and adds the options itself."""
+    scripts = [path for path in sorted(HARNESS_SCRIPTS.rglob("*.py")) if path.name != "harness_env.py"]
+    named = {path.name: _python_named_in(path.read_text(encoding="utf-8")) for path in scripts}
+    assert {name: found for name, found in named.items() if found} == {}
+    shell = WORKTREE_SETUP.read_text(encoding="utf-8")
+    assert shell.count('"$PYTHON" ') == shell.count('"$PYTHON" -E -s "${SCRIPTS}/') == 3
+    for start in (
+        "subprocess.run([sys.executable, 'x.py'])",
+        "cmd = [harness_env.python(tree), 'x.py']",
+        "cmd = [str(harness_env.interpreter(tree)), 'x.py']",
+        "run(['python3', 'x.py'])",
+        "processes.run_group(['/usr/bin/python', 'x.py'])",
+    ):
+        assert len(_python_named_in(start)) == 1, start
+
+
 # --------------------------------------------------------------------------- #
 # The setup
 # --------------------------------------------------------------------------- #
 
 
+# What comes first in each start of Python, and in a start by module, but pytest's.
+ISOLATED = ["-E", "-s"]
+MODULE = [*ISOLATED, "-P"]
+
+
 class Fakes:
-    """``venv`` and ``pip``: each records its call; ``venv`` makes the interpreter, ``fail`` names the one that fails."""
+    """``venv`` and ``pip``: each records its call, without the options of :data:`MODULE`, which it must have; ``venv``
+    makes the interpreter, ``fail`` names the one that fails."""
 
     def __init__(self, he: Any, monkeypatch: pytest.MonkeyPatch) -> None:
         self.calls: list[list[str]] = []
@@ -123,6 +183,8 @@ class Fakes:
         def run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
             if cmd[0] == "git":
                 return real(cmd, *args, **kwargs)
+            assert cmd[1:4] == MODULE, cmd
+            del cmd[1:4]
             if cmd[1:] == ["-m", "pip", "--version"]:
                 if not self.starts:
                     raise OSError(8, "Exec format error", cmd[0])
@@ -385,14 +447,16 @@ def test_the_cli_needs_a_mode(he: Any) -> None:
 
 
 @pytest.mark.many_files("a real environment, which venv fills")
-def test_a_real_build(sample: Sample) -> None:
+def test_a_module_of_the_project_is_not_run(he: Any, sample: Sample, hostile_project: Path) -> None:
     """The real ``venv`` and ``pip``, offline: the main checkout's own copy of the module, an empty requirements
-    file."""
+    file. The build is run from the root of a project that has modules of these names, where ``python -m`` looks first."""
     scripts = sample.main / "SPHarness" / "scripts"
     scripts.mkdir(parents=True)
     for name in ("harness_env.py", ".python-version", "project_settings.py", "processes.py"):
         shutil.copy2(HARNESS_SCRIPTS / name, scripts / name)
     (scripts / "requirements.txt").write_text("", encoding="utf-8")
+    for trap in (sample.main / "pip.py", sample.main / "venv.py", hostile_project / "pip.py"):
+        trap.write_text("raise SystemExit('a module of the project was run')\n", encoding="utf-8")
     result = subprocess.run(
         [sys.executable, str(scripts / "harness_env.py"), "--setup"],
         cwd=str(sample.main),
@@ -403,7 +467,11 @@ def test_a_real_build(sample: Sample) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     python = sample.main / ".sph" / "venv" / "bin" / "python"
     assert os.access(python, os.X_OK)
-    assert subprocess.run([str(python), "-m", "pip", "--version"], capture_output=True, check=False).returncode == 0
+    command = he.command(sample.main, "-m", "pip", "--version")
+    shown = subprocess.run(command, cwd=sample.main, capture_output=True, text=True, check=False)
+    assert shown.returncode == 0 and shown.stdout.startswith("pip "), shown.stdout + shown.stderr
+    # The project's environment is the one that is left as it was: the same start, not isolated.
+    assert subprocess.run([str(python), *command[4:]], cwd=sample.main, capture_output=True, check=False).returncode
 
 
 # --------------------------------------------------------------------------- #
@@ -494,7 +562,7 @@ def test_what_a_rerun_starts_is_put_on_the_environment_too(tmp_path: Path) -> No
     """What says that a script was re-run stays with it: a script that it starts has its own re-run."""
     tree = tmp_path / "tree"
     log = tmp_path / "log"
-    write_harness_python(tree, f'#!/bin/sh\necho "$1" >> "{log}"\nexec "{sys.executable}" "$@"\n')
+    write_harness_python(tree, first=f'echo "$3" >> "{log}"')
     reach = "import harness_env\nharness_env.reach('no_such_package_anywhere')\n"
     second = _script(tree, "second.py", reach)
     first = _script(
@@ -506,6 +574,20 @@ def test_what_a_rerun_starts_is_put_on_the_environment_too(tmp_path: Path) -> No
     result = subprocess.run([sys.executable, str(first)], capture_output=True, text=True, check=False, timeout=30)
     assert result.returncode == 0, result.stderr
     assert log.read_text().splitlines() == [str(first), str(second)]
+
+
+def test_a_rerun_in_a_hostile_project(tmp_path: Path, hostile_project: Path) -> None:
+    """Started by another Python, which has the project's variables, the script is started again without them."""
+    tree = tmp_path / "tree"
+    write_harness_python(tree)
+    tool = _script(
+        tree,
+        "tool.py",
+        "import harness_env\nharness_env.reach('no_such_package_anywhere')\nimport yaml\nprint(yaml.__file__)\n",
+    )
+    result = subprocess.run([sys.executable, str(tool)], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+    assert not Path(result.stdout.strip()).is_relative_to(hostile_project)
 
 
 def test_a_run_of_the_tests_on_a_python_without_the_packages_ends_at_once(tmp_path: Path, harness_alone: Path) -> None:
@@ -613,7 +695,7 @@ def test_run_without_the_package_the_script_reruns_on_the_environment(
     path = str(tree / "SPHarness" / "scripts" / script)
     result = subprocess.run([str(bare_python), path, *args], capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
-    assert log.read_text().splitlines() == [path, *args]
+    assert log.read_text().splitlines() == [*ISOLATED, path, *args]
 
 
 @pytest.mark.parametrize(("module", "package"), [("render_agents", "jinja2"), ("check_doc_drift", "yaml")])

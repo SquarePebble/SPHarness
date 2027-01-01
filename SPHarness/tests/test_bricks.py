@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._paths import HARNESS_DIR, HARNESS_SCRIPTS
 from SPHarness.tests._sample import Sample
 from SPHarness.tests.conftest import write_brick, write_harness_python, write_step
 
@@ -233,6 +233,24 @@ def project(sample: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     for name in ("CI", "GITHUB_ACTIONS"):
         monkeypatch.delenv(name, raising=False)
     return sample
+
+
+@pytest.mark.many_files("the scripts of the harness, which run the brick")
+def test_a_brick_receives_the_projects_environment_as_it_was(
+    project: Sample, monkeypatch: pytest.MonkeyPatch, hostile_project: Path
+) -> None:
+    """The harness stays out of it by the options of its own processes, and takes nothing away from the project's."""
+    names = ("PATH", "VIRTUAL_ENV", "PYTHONPATH")
+    monkeypatch.setenv("PATH", os.pathsep.join([str(hostile_project / "bin"), "/usr/bin", "/bin"]))
+    monkeypatch.setenv("VIRTUAL_ENV", str(hostile_project))
+    monkeypatch.setenv("PYTHONPATH", str(hostile_project))
+    write_brick(project.main, "verify.sh", "".join(f'echo "{name}=${name}"\n' for name in names))
+    shutil.copy(HARNESS_DIR / "sph", project.main / "SPHarness")
+    command = ["SPHarness/sph", "SPHarness/scripts/verify.py", "--quick", "tests/a.py"]
+    result = subprocess.run(command, cwd=project.main, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr
+    said = (project.main / ".sph" / "verify" / "quick.log").read_text(encoding="utf-8").splitlines()
+    assert said[1:] == [f"{name}={os.environ[name]}" for name in names]
 
 
 @pytest.mark.many_files("the scripts of the harness, which run the brick")

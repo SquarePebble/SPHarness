@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._fake_github import FakeGitHub
-from SPHarness.tests._paths import HARNESS_DOCS, HARNESS_INSTALL, HARNESS_SCRIPTS
+from SPHarness.tests._paths import HARNESS_DIR, HARNESS_DOCS, HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests._sample import (
     SAMPLE_LIVED,
     HarnessOrigin,
@@ -169,6 +169,7 @@ def lived(work: Path, monkeypatch: pytest.MonkeyPatch, *, whole: bool = False) -
         shutil.rmtree(content / "scripts")
         for directory in (HARNESS_SCRIPTS, HARNESS_DOCS, HARNESS_INSTALL):
             shutil.copytree(directory, content / directory.name, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(HARNESS_DIR / "sph", content)
     # Its versions are made on its bare repository alone (``HarnessOrigin.publish``).
     shutil.rmtree(publish_harness(work, content).clone)
     return sample

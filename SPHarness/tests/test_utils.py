@@ -14,6 +14,9 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._sample import write_files
+from SPHarness.tests.conftest import write_harness_python
+
 
 def test_run_env_is_merged_over_os_environ(monkeypatch: pytest.MonkeyPatch) -> None:
     """``env=`` overlays the given keys on ``os.environ`` — never replaces it."""
@@ -42,6 +45,16 @@ def test_get_issue_from_branch_accepts_only_pure_digits(branch: str, expected: i
     import utils
 
     assert utils.get_issue_from_branch(branch) == expected
+
+
+def test_the_render_of_the_agents_in_a_hostile_project(tmp_path: Path, hostile_project: Path) -> None:
+    """Another checkout's own renderer, which needs the packages of the harness."""
+    import utils
+
+    write_harness_python(tmp_path)
+    check = "import sys\nimport jinja2, yaml\nsys.exit(0 if sys.argv[1] == '--work-dir' else 'its arguments')\n"
+    write_files(tmp_path, {"SPHarness/scripts/render_agents.py": check})
+    assert utils.render_agents(tmp_path) is None
 
 
 def _gh_answers(

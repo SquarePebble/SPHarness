@@ -9,10 +9,18 @@ Usage::
 The rule: the harness's interpreter of a tree — a worktree or the main
 checkout — is ``<tree>/.sph/venv/bin/python`` (:func:`interpreter`). One
 environment per repository: the main checkout's ``.sph/venv`` is a directory,
-and a worktree's is a link to it. Callers get the interpreter, or the
-missing-environment message, from here (:func:`python`,
-:func:`missing_message`); no other file builds the path, but the hooks of
-``.claude/settings.json``, which cannot import this module.
+and a worktree's is a link to it. No other file builds the path, but one: the
+launcher ``SPHarness/sph``, by which a shell starts a script of the harness —
+the hooks first of all — and which cannot import this module.
+
+**How a process of the harness starts on Python** is said here alone. A script
+starts another one by :func:`command`: the interpreter of the tree, with
+:data:`OPTIONS`, which keep the project's ``PYTHON*`` variables and the packages
+of the home directory out. The environment itself stays whole: what belongs to
+the project, its bricks first of all, receives it as it was. A script of another
+version, or of a tree that may have no environment, starts on :func:`running`,
+with the same options. The missing environment is said by :class:`Missing` and
+:func:`missing_message`.
 
 ``--setup`` builds the main checkout's ``.sph/venv`` with the running
 interpreter when it has no interpreter yet (``<python> -m venv``, with
@@ -72,6 +80,10 @@ SETUP = "python3 SPHarness/scripts/harness_env.py --setup"
 SETUP_LINT = f"{SETUP} --lint"
 # The packages that the harness's scripts import, by the name of the import.
 PACKAGES = ("jinja2", "yaml")
+# The options of every start of Python: the project's PYTHON* variables and the packages of the home directory stay out.
+OPTIONS = ("-E", "-s")
+# The option of a start by module: `python -m` looks for it in the current directory first, often the project's root.
+_MODULE = "-P"
 # The process's stderr, by its descriptor: a caller's sys.stderr may be no file (a capture).
 _STDERR_FD = 2
 # Set for the re-run alone, and taken out as soon as it is read: what a re-run script starts has its own re-run.
@@ -93,12 +105,32 @@ def missing_message(tree: str | Path) -> str:
     return f"the harness's environment is missing: {interpreter(tree)} — run: {SETUP}"
 
 
+def missing(tree: str | Path) -> str | None:
+    """The missing-environment message when the harness's interpreter of ``tree`` is not an executable file, for a caller
+    that says it before it starts anything; else ``None``."""
+    return None if os.access(str(interpreter(tree)), os.X_OK) else missing_message(tree)
+
+
 def python(tree: str | Path) -> str:
-    """The harness's interpreter of ``tree``; raises :class:`Missing` when it is not an executable file."""
-    path = interpreter(tree)
-    if not os.access(str(path), os.X_OK):
-        raise Missing(missing_message(tree))
-    return str(path)
+    """The harness's interpreter of ``tree``; raises :class:`Missing` when it is not an executable file. To start it:
+    :func:`command`."""
+    problem = missing(tree)
+    if problem is not None:
+        raise Missing(problem)
+    return str(interpreter(tree))
+
+
+def command(tree: str | Path, *arguments: str) -> list[str]:
+    """The command that starts the harness's Python of ``tree`` with ``arguments``: a script and its own, or ``-m`` and a
+    module. Raises :class:`Missing` as :func:`python` does."""
+    return _isolated(python(tree), *arguments)
+
+
+def _isolated(path: str, *arguments: str) -> list[str]:
+    """The interpreter ``path`` started with ``arguments``, isolated from the project. pytest alone keeps the current directory
+    among the places where Python looks: the tests that it runs are imported from there."""
+    module = arguments[:1] == ("-m",) and arguments[1:2] != ("pytest",)
+    return [path, *OPTIONS, *([_MODULE] if module else []), *arguments]
 
 
 def _running_on(tree: str | Path) -> bool:
@@ -107,9 +139,11 @@ def _running_on(tree: str | Path) -> bool:
 
 
 def running(main: str | Path) -> str:
-    """The running interpreter, by its path in the main checkout ``main`` when it is on the environment there: the path
-    by which it was started may be a worktree's link, which goes with the worktree."""
-    return str(interpreter(main)) if _running_on(main) else sys.executable
+    """The interpreter of the main checkout ``main``, else the running one when there is none: for a script of another
+    version, or of a tree that may have no environment of its own, started with :data:`OPTIONS`. Never by a worktree's
+    link, which goes with the worktree."""
+    path = str(interpreter(main))
+    return path if os.access(path, os.X_OK) else sys.executable
 
 
 def reach(package: str, tree: str | Path = TREE) -> str | None:
@@ -137,7 +171,7 @@ def _hand_over(tree: str | Path) -> str:
         sys.stdout.flush()
         sys.stderr.flush()
         os.environ[_RERUN] = "1"
-        os.execv(str(path), [str(path), *sys.argv])
+        os.execv(str(path), _isolated(str(path), *sys.argv))
     return missing_message(tree)
 
 
@@ -186,15 +220,15 @@ def too_old(version_file: Path = VERSION_FILE) -> str | None:
     return f"the harness needs Python {_dotted(wanted)} or newer: {sys.executable} is Python {_dotted(running)}"
 
 
-def built_too_old(tree: str | Path, version_file: Path) -> str | None:
-    """Why the harness's interpreter of ``tree`` cannot run the harness of ``version_file``, and how to build it again;
-    ``None`` when it can, or when there is none. ``--setup`` keeps an interpreter that is there, whatever its version.
-    Raises ``OSError`` or ``ValueError`` when it does not tell its version."""
-    path = interpreter(tree)
+def running_too_old(main: str | Path, version_file: Path) -> str | None:
+    """Why the interpreter that :func:`running` gives for ``main`` cannot run the harness of ``version_file``, and how to
+    build it again when it is the environment's, for ``--setup`` keeps one that is there, whatever its version; ``None``
+    when it can. Raises ``OSError`` or ``ValueError`` when it does not tell its version."""
+    path = interpreter(main)
     if not os.access(str(path), os.X_OK):
-        return None
+        return too_old(version_file)
     shown = subprocess.run(
-        [str(path), "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+        _isolated(str(path), "-c", "import sys; print('%d.%d' % sys.version_info[:2])"),
         stdout=subprocess.PIPE,
         text=True,
         check=False,
@@ -204,7 +238,7 @@ def built_too_old(tree: str | Path, version_file: Path) -> str | None:
         return None
     return (
         f"the harness needs Python {_dotted(wanted)} or newer, and its environment was built with Python "
-        f"{_dotted(there)}: remove {Path(tree) / VENV}, then run there: {SETUP}"
+        f"{_dotted(there)}: remove {Path(main) / VENV}, then run there: {SETUP}"
     )
 
 
@@ -264,9 +298,9 @@ def _whole(python: Path) -> bool:
     that cannot be started, made for another machine say, is to be built again too."""
     if not os.access(str(python), os.X_OK):
         return False
-    command = [str(python), "-m", "pip", "--version"]
+    asked = _isolated(str(python), "-m", "pip", "--version")
     try:
-        shown = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        shown = subprocess.run(asked, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     except OSError:
         return False
     return shown.returncode == 0
@@ -288,19 +322,15 @@ def build(tree: Path, *, lint: bool = False) -> str | None:
             # A .sph/venv whose base Python is gone keeps its dangling links unless cleared; one that was cut in the
             # middle has no pip.
             clear = ["--clear"] if os.path.lexists(str(main_venv)) else []
-            _step("venv", [sys.executable, "-m", "venv", *clear, str(main_venv)])
+            _step("venv", _isolated(sys.executable, "-m", "venv", *clear, str(main_venv)))
         _step(
             "pip",
-            [
+            _isolated(
                 str(interpreter(main)),
-                "-m",
-                "pip",
-                "install",
-                "--disable-pip-version-check",
-                "-r",
-                str(tree / REQUIREMENTS),
-                *(["-r", str(tree / LINT_REQUIREMENTS)] if lint else []),
-            ],
+                *("-m", "pip", "install", "--disable-pip-version-check"),
+                *("-r", str(tree / REQUIREMENTS)),
+                *(("-r", str(tree / LINT_REQUIREMENTS)) if lint else ()),
+            ),
         )
         if link:
             _link(tree, main_venv)
