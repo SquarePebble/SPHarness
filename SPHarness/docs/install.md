@@ -53,7 +53,8 @@ the project can write.
 script downloads it into `.sph/python`, in the project, says so, and asks nothing
 ([quality-gate.md](quality-gate.md), "The harness's environment"). Any `python3` from 3.9 on starts the line,
 the one of macOS included. Typed in a worktree or in a subdirectory, the line is refused before the
-download.
+download. The setup of the harness never asks for a password: when `pip` is set to a private index that wants
+one, save it where `pip` finds it before you type the line.
 
 **Then it checks**, and changes nothing else when it refuses. It needs `gh` logged in with a repository of the
 project on GitHub, a last commit that does not hold the harness, a clean tree, and no commit of your branch that

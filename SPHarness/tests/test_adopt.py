@@ -1406,15 +1406,21 @@ def test_an_ignored_file(bare: Adoption) -> None:
 
 @pytest.mark.many_files("it runs the scripts of the whole harness")
 def test_the_line_in_a_terminal(make: Make, tmp_path: Path) -> None:
-    """The scripts of the submodule, run by the line in a terminal, which gives the answer."""
+    """The scripts of the submodule, run by the line in a terminal, which gives the answer and which no step of the setup
+    receives: one that leads a session, as they do, can take it from everyone on macOS."""
     bare = make("whole")
     program = Program(tmp_path, FakeGitHub())
-    write_harness_python(bare.root, first=NO_PIP)
+    no_terminal = (
+        """case " $* " in *" -m pip install "*) if [ -t 0 ]; then echo "pip: a terminal" >&2; exit 1; fi ;; esac"""
+    )
+    write_harness_python(bare.root, first=f"{no_terminal}\n{NO_PIP}")
     write_own_python(bare.root)
     line = f"{bare.line} && {shlex.quote(sys.executable)} SPHarness/scripts/adopt.py"
     ours, theirs = pty.openpty()
     try:
         os.write(ours, b"y\n")
+        # The echo, read as a terminal window does: on macOS, the end of a session's leader may wait for it.
+        assert b"".join(os.read(ours, 1) for _ in range(3)) == b"y\r\n"
         env = {**os.environ, "PATH": program.path, "PYTHONDONTWRITEBYTECODE": "1"}
         result = program.run(["sh", "-c", line], cwd=bare.root, stdin=theirs, env=env)
     finally:

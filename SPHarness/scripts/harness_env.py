@@ -477,12 +477,12 @@ def _link(tree: Path, main_venv: Path) -> None:
 
 
 def _step(name: str, cmd: list[str], env: Mapping[str, str] | None = None) -> None:
-    """Run ``cmd``, its output on stderr (stdout stays the caller's); refused when it fails, or when a signal stops it, with
-    all that it started."""
+    """Run ``cmd``, its input empty, so that it never reads the terminal, and its output on stderr (stdout stays the
+    caller's); refused when it fails, or when a signal stops it, with all that it started."""
     import processes  # noqa: PLC0415 - for these commands alone
 
     try:
-        rc = processes.run_group(cmd, stdout=_STDERR_FD, env=env).returncode
+        rc = processes.run_group(cmd, stdin=subprocess.DEVNULL, stdout=_STDERR_FD, env=env).returncode
     except processes.Stopped as stopped:
         raise _Refused(f"{name} was interrupted ({stopped})") from None
     except OSError as exc:
