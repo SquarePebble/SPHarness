@@ -284,8 +284,9 @@ the project's environment is the project's.
 - **The launcher** — `SPHarness/sph <script> [<arguments>…]`, a shell file, starts a script
   on the interpreter of the tree that holds it, whatever directory it is called from, with
   any `python` on the machine or none. The script takes its place: same directory, standard
-  streams, environment and exit code. It has three codes of its own: 2 with no script;
-  127 without the environment, whose line it says (below); and, for `setup_task.py` alone, for which
+  streams, environment and exit code. It is called by its own path: through a link made to the
+  file itself, it says so and starts nothing. It has three codes of its own: 2 with no script;
+  127 without the environment, whose line it says (below), or through such a link; and, for `setup_task.py` alone, for which
   it builds the missing environment first, by `python3`, 1 when it cannot.
 - **Who goes through it** — what a shell starts: the hooks of `.claude/settings.json` (the archive
   guard, [sessions.md](sessions.md)) and those of the agents that can be led

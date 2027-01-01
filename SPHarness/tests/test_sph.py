@@ -105,6 +105,17 @@ def test_it_needs_a_script(tree: Path) -> None:
     assert (result.returncode, result.stdout) == (2, "") and result.stderr.startswith("usage: ")
 
 
+def test_a_link_to_the_file_itself_is_refused(tree: Path, tmp_path: Path) -> None:
+    """The environment is there: the line says what is wrong, not that it is missing."""
+    write_harness_python(tree)
+    link = tmp_path / "sph"
+    link.symlink_to(tree / "SPHarness" / "sph")
+    result = subprocess.run([str(link), "x.py"], capture_output=True, text=True, check=False)
+    assert (result.returncode, result.stdout) == (127, "")
+    [line] = result.stderr.splitlines()
+    assert line.startswith(f"{link} is a link") and "SPHarness/sph" in line
+
+
 @pytest.mark.parametrize("gone", [False, True], ids=["never built", "its base Python is gone"])
 def test_a_missing_environment_is_said(tree: Path, hostile_project: Path, gone: bool) -> None:
     """By the line of the harness, and a code of its own: a hook that exited with 2 would block the user's command."""

@@ -3,12 +3,13 @@
 # machine has: SPHarness/sph <script> [<arguments>…]
 #
 # The interpreter is <tree>/.sph/venv/bin/python, where <tree> is the directory that holds
-# this SPHarness/, links followed: the current directory does not count. -E leaves the
+# this SPHarness/, links of directories followed: the current directory does not count. A
+# link made to this file itself is refused: nothing of sh reads one. -E leaves the
 # project's PYTHON* variables out, -s the packages of the home directory; the environment
 # itself stays whole, for what the script starts. The script takes the place of this
 # process: same directory, standard streams and exit code. <script> is any path.
 #
-# Exit 2: no script given. Exit 127: the harness's environment is missing, and the line on
+# Exit 2: no script given. Exit 127: started by a link to this file; or the harness's environment is missing, and the line on
 # stderr says how to build it; for setup_task.py alone, which a new machine runs first, it
 # is built here, by python3, then the script runs: exit 1 when it cannot be.
 #
@@ -18,6 +19,11 @@
 if [ "$#" -eq 0 ]; then
     echo "usage: SPHarness/sph <script> [<arguments>...]" >&2
     exit 2
+fi
+
+if [ -L "$0" ]; then
+    printf '%s\n' "$0 is a link to the launcher of a harness, which finds its tree from its own place: call the file itself, <tree>/SPHarness/sph" >&2
+    exit 127
 fi
 
 case "$0" in
