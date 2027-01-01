@@ -83,6 +83,7 @@ import task_names  # type: ignore[import-not-found]
 # Run as a script on an interpreter without PyYAML, re-run on the tree's harness interpreter, before the
 # import. Imported as a module, the caller handles the ImportError.
 if __name__ == "__main__":
+    harness_env.warn_outside()
     harness_env.require("yaml")
 
 import yaml  # noqa: E402 - after the re-run above, which must come first

@@ -3,20 +3,20 @@
 
 Usage, from any directory, the repository being the one that holds this script::
 
-    python <path>/SPHarness/scripts/close_session.py --issue <N> <id>
+    <path>/SPHarness/sph <path>/SPHarness/scripts/close_session.py --issue <N> <id>
 
 ``<id>`` is the session's short id, whole. It is closed only when it is one of the
 task ``<N>``'s: the task's record holds it (``launchers/sessions.py``), or
 ``claude agents --json --all`` gives that id in the task's worktree or below it,
-there or gone. Any other one is refused, and nothing is run: this command
-may be allowed without a prompt, where ``claude rm``, which closes any session
-and takes an option that drops unpushed work, is not. It gets the id alone. The
+there or gone. Any other one is refused, and nothing is run: this command,
+typed from the root of a tree, is allowed without a prompt, where ``claude rm``,
+which closes any session and takes an option that drops unpushed work, is not. It gets the id alone. The
 session that this runs in is closed by a process of its own.
 
-The ``python`` of the directory it runs in, often the home directory, may be older
-than the harness's minimum: the script then goes on on the harness's own
-interpreter (``harness_env.py``). So it parses on any ``python3``, and imports the
-rest of the harness only after that.
+A start that does not go through the launcher may be on a ``python`` older than the
+harness's minimum: the script then goes on on the harness's own interpreter
+(``harness_env.py``). So it parses on any ``python3``, and imports the rest of the
+harness only after that.
 
 Output: JSON, ``closed`` and ``message``. Exit 0: the session is closed, or the
 record holds it and it has left the list already. 1, ``closed`` false: it is
@@ -95,4 +95,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

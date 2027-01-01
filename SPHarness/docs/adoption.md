@@ -17,7 +17,7 @@ Three rules hold all along:
 ## Where the adoption stands
 
 ```bash
-python SPHarness/scripts/adoption.py inventory
+SPHarness/sph SPHarness/scripts/adoption.py inventory
 ```
 
 It only reads. Act on its `status`:
@@ -28,14 +28,6 @@ It only reads. Act on its `status`:
   principles, and stop;
 - `elsewhere`, `not-started`, `error`: tell the user its `message`, what to do about it,
   and stop, on a question when they can act from here ("How it asks").
-
-**With no `python` on the machine**, run `.sph/venv/bin/python` in its place for now. Every
-later command of the harness needs a `python` in the terminal's path, so propose to add it
-yourself: a link named `python` to the `python3` of the machine, in a directory of the
-user's that is in that path, such as `~/.local/bin`. Say what you would add and where, ask,
-and do it on their yes: nothing of it is left to do at the computer. When no directory of
-theirs is in the path, the question also names the line to add to the file that their
-terminal reads, `~/.zprofile` for zsh.
 
 **The place in the work** is read, never remembered: an earlier session may have done a
 part. Take the first that holds:
@@ -50,7 +42,7 @@ part. Take the first that holds:
    that the branch has no open pull request, that one is of an adoption removed since: it
    counts as none. `CLOSED`, or none: go on;
 3. else "The decisions": what the settings, the pages, the commits of the branch and
-   `python SPHarness/scripts/check_project.py` show as decided is not asked again.
+   `SPHarness/sph SPHarness/scripts/check_project.py` show as decided is not asked again.
 
 ## How it asks
 
@@ -72,7 +64,7 @@ part. Take the first that holds:
   it, so that a session that starts later does not ask it again.
 - **No step needs the computer.** Claude Code asks for a permission before a command that
   no right covers, and the user answers it on the phone, in the session. Say so before
-  the first one. Those that ask: `python SPHarness/scripts/check_project.py`,
+  the first one. Those that ask: `SPHarness/sph SPHarness/scripts/check_project.py`,
   `git switch`, `git rm`, and the project's own commands, its checks first.
 - **A defect of the harness, or an idea for it**, that the user wants reported: follow
   `SPHarness/install/commands/sph-harness-issue.md`, the command `/sph-harness-issue`. One
@@ -172,7 +164,7 @@ Never hide a failure in the script.
 
 **Then time the pre-commit run as a task will live it**, with a change that is not
 committed: write a word in a file of the code, run
-`python SPHarness/scripts/verify.py --commit`, then take that word back. A test runner may
+`SPHarness/sph SPHarness/scripts/verify.py --commit`, then take that word back. A test runner may
 skip what was green before on a clean tree only, so what you ran above says little. Tell
 the user how long it took: each commit of each task waits for it. When it is minutes, ask:
 accept it, run fewer tests before a commit (`test-impacted`, the whole suite staying in
@@ -258,8 +250,8 @@ in the body of the pull request, which outlives the session, then becomes tasks.
 
 ## The pull request
 
-1. `python SPHarness/scripts/check_project.py` ends on `nothing is missing`.
-2. `python SPHarness/scripts/verify.py --commit` passes, in the foreground, with a time
+1. `SPHarness/sph SPHarness/scripts/check_project.py` ends on `nothing is missing`.
+2. `SPHarness/sph SPHarness/scripts/verify.py --commit` passes, in the foreground, with a time
    limit of 3600000 ms. Then commit all, `git status --short` shows nothing, and push.
 3. Write the body in a temporary file, then:
 
@@ -292,7 +284,7 @@ Then give the link of the pull request, say in a few lines what it holds, and as
 `gh pr view sph-adoption --json headRefOid`. On the yes, with a time limit of 300000 ms:
 
 ```bash
-python SPHarness/scripts/adoption.py finish --head <SHA> [--method <squash|rebase>]
+SPHarness/sph SPHarness/scripts/adoption.py finish --head <SHA> [--method <squash|rebase>]
 ```
 
 Act on its `status`:
@@ -324,7 +316,7 @@ file, in one question. File only those, each with its body in a temporary file a
 title in single quotes:
 
 ```bash
-python SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "kind:<kind>,target:<target>"
+SPHarness/sph SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "kind:<kind>,target:<target>"
 ```
 
 None is started. End on what comes next: `/sph-setup-task <N>` starts one, and this very

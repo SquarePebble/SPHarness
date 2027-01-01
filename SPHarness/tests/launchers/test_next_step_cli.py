@@ -497,7 +497,7 @@ def test_a_led_launch_in_api_mode_starts_no_session(
 
     out = _handoff(work_dir, monkeypatch, capsys, "--led", "--model", "claude-x")
     assert out["run"] == (
-        f"python SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
+        f"SPHarness/sph SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
         "--account credits --model claude-x"
     )
     assert out["run"] in out["message"] and started() == []
@@ -521,7 +521,7 @@ def test_a_led_launch_starts_no_session_when_the_phases_are_processes(
     write_settings(sample.main, {"epic_phases": "processes"}, "settings.local.json")
     out = _handoff(work_dir, monkeypatch, capsys, "--led")
     assert out["run"] == (
-        f"python SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
+        f"SPHarness/sph SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
         "--account subscription"
     )
     assert out["launch_error"] is None and started() == []

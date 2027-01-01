@@ -40,7 +40,7 @@ that directory, with the Python of `scripts/.python-version` or a newer one:
 ```bash
 git clone -b release <this repository's URL> SPHarness
 python3 SPHarness/scripts/harness_env.py --setup --lint
-.sph/venv/bin/python SPHarness/scripts/verify.py --harness-checks
+SPHarness/sph SPHarness/scripts/verify.py --harness-checks
 ```
 
 The first command after the clone builds `.sph/venv/`, beside `SPHarness/`. The
@@ -52,7 +52,7 @@ publication.
 While you work on a test, run it alone:
 
 ```bash
-.sph/venv/bin/python SPHarness/scripts/verify.py --quick SPHarness/tests/<file>
+SPHarness/sph SPHarness/scripts/verify.py --quick SPHarness/tests/<file>
 ```
 
 More: [docs/harness-tests.md](docs/harness-tests.md).

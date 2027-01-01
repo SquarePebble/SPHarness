@@ -2,8 +2,8 @@
 """Run the reviewers of a phase, on the account that its rule chooses: a whole code-review round, or those given.
 
 Usage, from the task's worktree:
-    python SPHarness/scripts/run_reviewers.py --issue <N> --round [--without <agent> …] [<flags of start-round>]
-    python SPHarness/scripts/run_reviewers.py --issue <N> [--limit-reached] --run <agent> <prompt file> [--run …]
+    SPHarness/sph SPHarness/scripts/run_reviewers.py --issue <N> --round [--without <agent> …] [<flags of start-round>]
+    SPHarness/sph SPHarness/scripts/run_reviewers.py --issue <N> [--limit-reached] --run <agent> <prompt file> [--run …]
 
 It works in silence for up to 45 minutes, so the caller runs it in the
 background: it is woken once, by its end. On the error output, one line for
@@ -101,6 +101,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 import api_mode  # type: ignore[import-not-found]
+import harness_env  # type: ignore[import-not-found]
 import led_phase  # type: ignore[import-not-found]
 import models  # type: ignore[import-not-found]
 import processes  # type: ignore[import-not-found]
@@ -724,7 +725,7 @@ class _Round:
     def _resume(self) -> str:
         """How to go on with the round: its flags are kept in it, and starting it with one again would discard it."""
         without = "".join(f" --without {agent}" for agent in self._without)
-        command = f"python SPHarness/scripts/run_reviewers.py --issue {self._issue} --round{without}"
+        command = f"SPHarness/sph SPHarness/scripts/run_reviewers.py --issue {self._issue} --round{without}"
         return f"the round is left open: run `{command}`, with no other flag, it goes on from there"
 
     def _failed(self, out: dict[str, Any]) -> _LeftOpen:
@@ -898,7 +899,7 @@ def _rendered(work: Path, agent: str) -> None:
     path = work / ".claude" / "agents" / f"{agent}.md"
     if not path.is_file():
         raise ValueError(
-            f"{agent}: not rendered, {path} is missing: run python SPHarness/scripts/render_agents.py, then this again"
+            f"{agent}: not rendered, {path} is missing: run SPHarness/sph SPHarness/scripts/render_agents.py, then this again"
         )
 
 
@@ -965,4 +966,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

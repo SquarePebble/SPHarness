@@ -59,12 +59,12 @@ def test_the_release_shows_its_dry_run_asks_releases_what_was_approved_then_watc
     in_order(
         steps,
         [
-            "`python SPHarness/scripts/release.py --dry-run`",
+            "`SPHarness/sph SPHarness/scripts/release.py --dry-run`",
             "`Release <tag>`",
             "`Don't release`",
-            "`python SPHarness/scripts/release.py --tag <tag> --head <head>`",
-            "`python SPHarness/scripts/release.py --state <tag>`",
-            "`python SPHarness/scripts/release.py --wait <tag>`",
+            "`SPHarness/sph SPHarness/scripts/release.py --tag <tag> --head <head>`",
+            "`SPHarness/sph SPHarness/scripts/release.py --state <tag>`",
+            "`SPHarness/sph SPHarness/scripts/release.py --wait <tag>`",
         ],
     )
 

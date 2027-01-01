@@ -15,25 +15,25 @@ in [epics.md](epics.md), "What an epic is".
    body in a temporary file: a backtick or `$(…)` in double quotes would run.
 
    ```bash
-   python SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "scale:epic"
+   SPHarness/sph SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "scale:epic"
    ```
 
    When it fails because the label is missing, nothing was filed: run
-   `python SPHarness/scripts/sync_project.py`, which makes it, then this
+   `SPHarness/sph SPHarness/scripts/sync_project.py`, which makes it, then this
    command again.
 3. **Each task, in order**, so that the epic's sub-issues are in that order
    too. Its body says why it exists, its scope and when it is done:
 
    ```bash
-   python SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "kind:<kind>,target:<target>" --parent <N> --blocked-by <M>
+   SPHarness/sph SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "kind:<kind>,target:<target>" --parent <N> --blocked-by <M>
    ```
 
    Leave `--blocked-by` out for a task that waits for nothing. An issue that
    exists already is linked instead:
-   `python SPHarness/scripts/issue_links.py add --issue <T> --parent <N> --blocked-by <M>`.
+   `SPHarness/sph SPHarness/scripts/issue_links.py add --issue <T> --parent <N> --blocked-by <M>`.
 4. **The documents**, as "Change its documents" says. The first one is
    `README.md`; before the push, the ledger, empty, so that the epic has it
-   from its creation: `python SPHarness/scripts/epic_ledger.py init --issue <N>`.
+   from its creation: `SPHarness/sph SPHarness/scripts/epic_ledger.py init --issue <N>`.
 5. **The list of the tasks and the link to the documents**, last, in the
    epic's issue. The link is the one that `push` gives. Write the whole new
    body in a file, then `gh issue edit <N> --body-file <file>`.
@@ -49,9 +49,9 @@ Never in the main checkout nor in the worktree of a task: one script gives
 a directory of their own, made from the remote for one edit, and pushes it.
 
 ```bash
-python SPHarness/scripts/epic_docs.py open --issue <N>
+SPHarness/sph SPHarness/scripts/epic_docs.py open --issue <N>
 # edit the files of the `directory` it prints, then:
-python SPHarness/scripts/epic_docs.py push --issue <N> --message '<what changed>'
+SPHarness/sph SPHarness/scripts/epic_docs.py push --issue <N> --message '<what changed>'
 ```
 
 **What `open` answers**, in `status`:
@@ -117,7 +117,7 @@ ledger through `epic_ledger.py`, which reads that pull request.
 On their yes only, with a timeout of 300000 ms:
 
 ```bash
-python SPHarness/scripts/epic_docs.py merge --issue <N> --head <sha>
+SPHarness/sph SPHarness/scripts/epic_docs.py merge --issue <N> --head <sha>
 ```
 
 `<sha>` is the pull request's last commit when you asked: the `head` that
@@ -139,7 +139,7 @@ branch. Show its `message`:
 
 **Before it starts a task, the session that leads the epic looks for a
 waiting document**: the `waiting` of
-`python SPHarness/scripts/epic_state.py --issue <N>` gives its `url`, its
+`SPHarness/sph SPHarness/scripts/epic_state.py --issue <N>` gives its `url`, its
 `head` and its `ledger_only`.
 
 ## A task that proves too large
@@ -171,7 +171,7 @@ perimeters considered. Ask again only for a perimeter outside that list.
 **The epic it belongs to.** A task belongs to an epic when its parent is one
 (`context.py` gives its `epic`), or when one of the issues above it is: a
 follow-up of a task of an epic, or a follow-up of such a follow-up.
-`python SPHarness/scripts/issue_links.py epic --issue <N>` gives it, with its
+`SPHarness/sph SPHarness/scripts/issue_links.py epic --issue <N>` gives it, with its
 `state`: the nearest epic above the task, `null` when there is none. A task that belongs to an open epic adds its new tasks
 to that epic, and moves under it when that epic is not its parent: there is
 no epic inside an epic. An epic found **closed** is over: the task does not
@@ -194,7 +194,7 @@ holds:
    tasks included,
 
    ```bash
-   python SPHarness/scripts/issue_links.py dependents --issue <N>
+   SPHarness/sph SPHarness/scripts/issue_links.py dependents --issue <N>
    ```
 
    and for each one, the task of the epic that it really needs: the task
@@ -232,7 +232,7 @@ holds:
      `create_issue.py … --labels "scale:epic"`, at the top level ("Create
      one", step 2);
    - **the task under the epic**:
-     `python SPHarness/scripts/issue_links.py add --issue <N> --parent <E>`,
+     `SPHarness/sph SPHarness/scripts/issue_links.py add --issue <N> --parent <E>`,
      with `--replace-parent` when the task has another parent, which it then
      leaves. The task it came from, and anything above it, is neither moved
      nor added to the epic, and none of their links is cut;
@@ -246,7 +246,7 @@ holds:
      one, unless the user leads that epic by hand:
 
      ```bash
-     python SPHarness/scripts/epic_ledger.py order --issue <E> --task <N> --words - <<'SPH_WORDS'
+     SPHarness/sph SPHarness/scripts/epic_ledger.py order --issue <E> --task <N> --words - <<'SPH_WORDS'
      <the user's yes>: I lead the plan of #<N>; its implementation is the epic's session's
      SPH_WORDS
      ```
@@ -264,12 +264,12 @@ holds:
      A joined epic: the lines of the new tasks added to its list, and the
      lines of the tasks that the hand-over moved rewritten;
    - **the hand-over**, for each issue that now waits for another task `T`:
-     `python SPHarness/scripts/issue_links.py add --issue <D> --blocked-by <T>`,
-     then `python SPHarness/scripts/issue_links.py remove --issue <D> --blocked-by <N>`;
+     `SPHarness/sph SPHarness/scripts/issue_links.py add --issue <D> --blocked-by <T>`,
+     then `SPHarness/sph SPHarness/scripts/issue_links.py remove --issue <D> --blocked-by <N>`;
    - **the task**, retitled to its part, its body opened by a marker line:
 
      ```bash
-     python SPHarness/scripts/issue_links.py retitle --issue <N> --title '<its part>' --mark '> Cut down to its part: the rest is in the epic #<E>.'
+     SPHarness/sph SPHarness/scripts/issue_links.py retitle --issue <N> --title '<its part>' --mark '> Cut down to its part: the rest is in the epic #<E>.'
      ```
 
      Then run `context.py` again, and use its `title` from there on.
@@ -285,7 +285,7 @@ holds:
    run, and show its `message`:
 
    ```bash
-   python SPHarness/scripts/epic_session.py --issue <E> --title '<the title of the epic>'
+   SPHarness/sph SPHarness/scripts/epic_session.py --issue <E> --title '<the title of the epic>'
    ```
 
    It starts `/sph-epic <E>` in a session on the main checkout, shown in the

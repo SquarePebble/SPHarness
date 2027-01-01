@@ -59,3 +59,33 @@ settle; a project whose version lacks that page reads it at
 That task is done when the page is as the first paragraph says. On the new
 version, `python SPHarness/scripts/check_project.py` then prints
 `ok: docs/product/principles.md, its form`.
+
+## The move to the launcher is made by hand
+
+Every command of the harness now starts with its launcher, `SPHarness/sph`. A
+project whose version has no `SPHarness/sph` moves by hand, once:
+`/sph-update-harness` does not handle that move, nor a move back. First end or
+abandon the tasks that are open: their sessions use the former commands. Then,
+in a branch: `git -C SPHarness fetch --tags origin`,
+`git -C SPHarness checkout <the version>`, `git add SPHarness`,
+`python3 SPHarness/scripts/harness_env.py --setup`,
+`SPHarness/sph SPHarness/scripts/sync_project.py`, and
+`SPHarness/sph SPHarness/scripts/check_project.py`. Read the diff of
+`.claude/settings.json`, commit everything and open the pull request. Once it is
+merged, run `git pull`, `git submodule update --init SPHarness`, then
+`SPHarness/sph SPHarness/scripts/render_agents.py`, on each machine. It is done
+when the last line of `check_project.py` there is `nothing is missing`. The
+later moves are made by `/sph-update-harness` again.
+
+## A command of the harness starts with SPHarness/sph
+
+In the project's own pages, prompts, scripts and workflows, write
+`SPHarness/sph SPHarness/scripts/<name>.py` in place of
+`python SPHarness/scripts/<name>.py`. The former command still starts a script,
+on a Python recent enough, with a warning, but no right allows it any more: an
+agent that runs it may be stopped by a question. Two commands keep `python3`,
+for they build the harness's environment: `harness_env.py --setup` and
+`adopt.py`. Leave the past stories and the documents of the epics as they are.
+It is done when
+`git grep -nE 'python3? .*SPHarness/scripts/' -- ':!SPHarness' ':!docs/stories' ':!docs/epics' ':!.github/workflows/sph-harness.yml'`
+finds these two alone.

@@ -3,12 +3,12 @@
 
 Usage, from any checkout of the repository::
 
-    python SPHarness/scripts/api_mode.py state
-    python SPHarness/scripts/api_mode.py check
-    python SPHarness/scripts/api_mode.py set credits [--keep]
-    python SPHarness/scripts/api_mode.py set subscription
-    python SPHarness/scripts/api_mode.py decline
-    python SPHarness/scripts/api_mode.py spent --issue <N>
+    SPHarness/sph SPHarness/scripts/api_mode.py state
+    SPHarness/sph SPHarness/scripts/api_mode.py check
+    SPHarness/sph SPHarness/scripts/api_mode.py set credits [--keep]
+    SPHarness/sph SPHarness/scripts/api_mode.py set subscription
+    SPHarness/sph SPHarness/scripts/api_mode.py decline
+    SPHarness/sph SPHarness/scripts/api_mode.py spent --issue <N>
 
 Two modes, one for the whole repository on this machine: "API mode"
 (``credits``), in which each phase that an orchestrator starts runs on the
@@ -82,6 +82,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any, NoReturn
 
+import harness_env  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import quota  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
@@ -657,4 +658,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

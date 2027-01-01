@@ -89,7 +89,7 @@ which are the factory's ([lane-model.md](lane-model.md)). Required.
   everything below it, and the entry that covers a path most closely
   decides. So `tests/test_build.py` above is the factory's, inside the
   product's `tests/`. A path that no entry covers is `unknown`, and the
-  lane check lists it. `python
+  lane check lists it. `SPHarness/sph
   SPHarness/scripts/targets.py <path>…` prints the class of any path.
 - **The harness's own places** have their class in every project, and a
   setting that lists one is refused: `SPHarness/`, `.sph/`, `.claude/`,

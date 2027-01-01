@@ -367,7 +367,7 @@ def test_the_command_runs_the_reviewers_that_have_no_report(review: Review) -> N
     opened = review("round", "--reviewers", f"{PLANNER},{PROXY}")
     prompts = f"{FOLDER}/prompts"
     assert opened["run"] == (
-        f"python SPHarness/scripts/run_reviewers.py --issue {ISSUE} "
+        f"SPHarness/sph SPHarness/scripts/run_reviewers.py --issue {ISSUE} "
         f"--run {PLANNER} {prompts}/{PLANNER}.md --run {PROXY} {prompts}/{PROXY}.md"
     )
     review.report(PLANNER)
@@ -793,7 +793,7 @@ def test_a_hint_gives_a_command_that_runs(review: Review) -> None:
     hints = [review.refused(command, given="[]")["hint"] for command in ("record", "keep")]
     review.round()
     for hint in [*hints, review.refused("check")["hint"]]:
-        found = re.search(r"`python SPHarness/scripts/plan_review.py (.+?)`", hint)
+        found = re.search(r"`SPHarness/sph SPHarness/scripts/plan_review.py (.+?)`", hint)
         assert found is not None and review._module.main(found[1].split()) == 0
         review._capsys.readouterr()
 

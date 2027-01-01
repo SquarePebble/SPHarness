@@ -3,8 +3,8 @@
 
 The session of ``/sph-adopt`` runs it, on the main checkout (``SPHarness/docs/adoption.md``)::
 
-    python SPHarness/scripts/adoption.py inventory
-    python SPHarness/scripts/adoption.py finish --head <SHA> [--method <squash|rebase>]
+    SPHarness/sph SPHarness/scripts/adoption.py inventory
+    SPHarness/sph SPHarness/scripts/adoption.py finish --head <SHA> [--method <squash|rebase>]
 
 **inventory** reads git and the settings, and changes nothing. JSON ``status`` and ``message``, what to do next. The
 status is the first that holds:
@@ -51,8 +51,8 @@ as long as its base holds the harness: else it is the one of an adoption removed
 a commit that the pull request lacks is kept, and said. The base is fast-forwarded before the switch: the old one has no
 harness, and a switch to it would take this script away.
 
-The ``python`` of the project may be older than the harness's minimum: the script then goes on on the harness's own
-interpreter (``harness_env.py``). So it parses on any ``python3``, and imports the rest of the harness only on a recent
+A start that does not go through the launcher may be on a ``python`` older than the harness's minimum: the script then
+goes on on the harness's own interpreter (``harness_env.py``). So it parses on any ``python3``, and imports the rest of the harness only on a recent
 one.
 """
 
@@ -88,7 +88,7 @@ if harness_env.too_old() is None:
     FAILURES = (project_settings.SettingsError, OSError, subprocess.SubprocessError)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = "python SPHarness/scripts/adoption.py"
+SCRIPT = "SPHarness/sph SPHarness/scripts/adoption.py"
 PAGE = "SPHarness/docs/adoption.md"
 WAIT_S = 180
 EXIT_CODES = {
@@ -551,4 +551,5 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

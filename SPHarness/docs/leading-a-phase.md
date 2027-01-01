@@ -18,8 +18,8 @@ desktop app cannot start it in your place: it lets a session start one in
 another folder only on the user's own message, each time, and never on a
 stronger model.
 
-- the first phase — `python SPHarness/scripts/setup_task.py <N> --led`;
-- a later one — `python SPHarness/scripts/next_step.py --next-cmd <phase>
+- the first phase — `SPHarness/sph SPHarness/scripts/setup_task.py <N> --led`;
+- a later one — `SPHarness/sph SPHarness/scripts/next_step.py --next-cmd <phase>
   --work-dir <worktree> --issue <N> --launch --led`. The
   report of the phase before names it.
 
@@ -88,7 +88,7 @@ three actions change:
 - *Answer*: the answer on standard input, as a background command again:
 
   ```bash
-  python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --resume <session_id> [--allow <rule>]… <<'SPH_ANSWER'
+  SPHarness/sph SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --resume <session_id> [--allow <rule>]… <<'SPH_ANSWER'
   [orchestrator]
 
   The user's answer: 1 "<the question's first words>" — <their answer>
@@ -116,7 +116,7 @@ pull request exists, its link.
 middle of a turn.
 
 ```bash
-python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --take-over <session_id> <<'SPH_TAKE'
+SPHarness/sph SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --take-over <session_id> <<'SPH_TAKE'
 [orchestrator] session <your session's name>
 
 The user takes over: "<their words>"
@@ -216,7 +216,7 @@ the measure and the costs are given by one script, whose docstring says each
 field:
 
 ```bash
-python SPHarness/scripts/api_mode.py state | check | set credits [--keep] | set subscription | decline | spent --issue <N>
+SPHarness/sph SPHarness/scripts/api_mode.py state | check | set credits [--keep] | set subscription | decline | spent --issue <N>
 ```
 
 Going to the credits spends the user's money: **never switch to API mode without

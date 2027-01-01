@@ -2,14 +2,14 @@
 """The record of a plan's review, or of a diagnosis's: its one writer, which says what to do next.
 
 Usage, from the task's worktree (every command prints one JSON object):
-    python SPHarness/scripts/plan_review.py next --issue <N>
-    python SPHarness/scripts/plan_review.py round --issue <N> --reviewers <agent>[,<agent>…]
-    python SPHarness/scripts/plan_review.py check --issue <N>
-    python SPHarness/scripts/plan_review.py record --issue <N> [--without <agent>[,<agent>…]] < findings.json
-    python SPHarness/scripts/plan_review.py set --issue <N> --id R<n>-<k> --state <state> --note <text>
-    python SPHarness/scripts/plan_review.py note --issue <N> --title <title> < text
-    python SPHarness/scripts/plan_review.py note --issue <N> --alignment|--review-skipped [--title <title>] < text
-    python SPHarness/scripts/plan_review.py keep --issue <N>
+    SPHarness/sph SPHarness/scripts/plan_review.py next --issue <N>
+    SPHarness/sph SPHarness/scripts/plan_review.py round --issue <N> --reviewers <agent>[,<agent>…]
+    SPHarness/sph SPHarness/scripts/plan_review.py check --issue <N>
+    SPHarness/sph SPHarness/scripts/plan_review.py record --issue <N> [--without <agent>[,<agent>…]] < findings.json
+    SPHarness/sph SPHarness/scripts/plan_review.py set --issue <N> --id R<n>-<k> --state <state> --note <text>
+    SPHarness/sph SPHarness/scripts/plan_review.py note --issue <N> --title <title> < text
+    SPHarness/sph SPHarness/scripts/plan_review.py note --issue <N> --alignment|--review-skipped [--title <title>] < text
+    SPHarness/sph SPHarness/scripts/plan_review.py keep --issue <N>
 
 The planner judges: it sorts the findings, corrects the story, and says whether a change of the story matters. This
 script does the rest, and keeps nothing but the record that people read, ``docs/stories/<prefix>-<N>.plan-review.md``.
@@ -73,6 +73,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 import change_set  # type: ignore[import-not-found]
+import harness_env  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import models  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
@@ -110,7 +111,7 @@ _HASH = re.compile(r"story_hash: *([0-9a-f]{40,64})\s*")
 _READ = re.compile(r"story_read: *([0-9a-f]{40,64})\s*")
 _ID = re.compile(r"R\d+-\d+")
 _TABLE = "| ID | Reviewer | Category | Finding | State |\n|---|---|---|---|---|"
-_SCRIPT = "python SPHarness/scripts/plan_review.py"
+_SCRIPT = "SPHarness/sph SPHarness/scripts/plan_review.py"
 
 
 class _Refused(Exception):
@@ -616,7 +617,7 @@ class _Review:
         if not agents:
             return None
         runs = "".join(f" --run {agent} {self._work}/prompts/{agent}.md" for agent in agents)
-        return f"python SPHarness/scripts/run_reviewers.py --issue {self._issue}{runs}"
+        return f"SPHarness/sph SPHarness/scripts/run_reviewers.py --issue {self._issue}{runs}"
 
     def _open(self, heading: str, prompts: dict[str, str], now: str, *lines: str) -> dict[str, Any]:
         """Write the prompts, remove the earlier reports, and open the section ``heading``, whose reviewers they are."""
@@ -934,4 +935,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

@@ -20,7 +20,10 @@ of the home directory out. The environment itself stays whole: what belongs to
 the project, its bricks first of all, receives it as it was. A script of another
 version, or of a tree that may have no environment, starts on :func:`running`,
 with the same options. The missing environment is said by :class:`Missing` and
-:func:`missing_message`.
+:func:`missing_message`. **The command that a message shows**, for a person or an
+agent to type, goes through the launcher: :func:`launched`. A script that is
+started outside the environment says it, with that command, and goes on
+(:func:`warn_outside`).
 
 ``--setup`` builds the main checkout's ``.sph/venv`` with the running
 interpreter when it has no interpreter yet (``<python> -m venv``, with
@@ -66,6 +69,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -74,6 +78,8 @@ HARNESS_DIR = Path(__file__).resolve().parent
 TREE = HARNESS_DIR.parents[1]
 VERSION_FILE = HARNESS_DIR / ".python-version"
 VENV = Path(".sph") / "venv"
+# The launcher, beside the directory of the scripts.
+LAUNCHER = "sph"
 REQUIREMENTS = Path("SPHarness") / "scripts" / "requirements.txt"
 LINT_REQUIREMENTS = REQUIREMENTS.with_name("requirements-lint.txt")
 SETUP = "python3 SPHarness/scripts/harness_env.py --setup"
@@ -131,6 +137,30 @@ def _isolated(path: str, *arguments: str) -> list[str]:
     among the places where Python looks: the tests that it runs are imported from there."""
     module = arguments[:1] == ("-m",) and arguments[1:2] != ("pytest",)
     return [path, *OPTIONS, *([_MODULE] if module else []), *arguments]
+
+
+def launched(script: str | Path, *arguments: str) -> list[str]:
+    """The words of the command that a person or an agent types to start ``script`` with ``arguments``: the launcher of the
+    same tree first. A path that ends in ``SPHarness/scripts/<name>`` is kept as it is given; any other one, such as
+    ``x.py`` typed in its directory, is first made whole. It starts nothing: :func:`command` does."""
+    path = str(script)
+    if Path(path).parts[-3:-1] != HARNESS_DIR.parts[-2:]:
+        path = os.path.abspath(path)
+    return [os.path.join(os.path.dirname(os.path.dirname(path)), LAUNCHER), path, *arguments]
+
+
+def warn_outside() -> None:
+    """One line on stderr when this script runs outside the harness's environment, with the command to use; it then goes
+    on. What a script calls first when it is started. The environment of any tree is inside: a move runs a version that
+    was extracted elsewhere on the main checkout's."""
+    if Path(sys.prefix).parts[-len(VENV.parts) :] == VENV.parts:
+        return
+    script = sys.argv[0]
+    print(
+        f"warning: {script} runs on {sys.executable}, outside the harness's environment"
+        f" — use: {shlex.join(launched(script))} …",
+        file=sys.stderr,
+    )
 
 
 def _running_on(tree: str | Path) -> bool:

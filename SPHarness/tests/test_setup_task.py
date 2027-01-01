@@ -443,7 +443,7 @@ def _run_setup(
 
 
 # The "set it up anyway" answer of a refused ``42 --no-worktree --title T``: the same call, despite the blockers.
-_ANYWAY = "python SPHarness/scripts/setup_task.py 42 --title T --no-worktree --despite-blockers"
+_ANYWAY = "SPHarness/sph SPHarness/scripts/setup_task.py 42 --title T --no-worktree --despite-blockers"
 
 
 @pytest.fixture
@@ -582,7 +582,7 @@ def test_open_blocker_stop_answers_every_way_forward(
     out = json.loads(capsys.readouterr().out)
     message = out["message"]
     anyway = (
-        "python SPHarness/scripts/setup_task.py 42 --title T --short-name 'two words' --next-cmd /create-plan "
+        "SPHarness/sph SPHarness/scripts/setup_task.py 42 --title T --short-name 'two words' --next-cmd /create-plan "
         "--base dev --no-worktree --no-launch --despite-blockers"
     )
     assert out["answers"] == [
@@ -1154,7 +1154,7 @@ def test_a_led_setup_on_the_credits_gives_the_command_to_run(
     )
     out = json.loads(capsys.readouterr().out)
     assert out["run"] == (
-        f"python SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
+        f"SPHarness/sph SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
         "--account credits --model claude-x"
     )
     assert out["launch_error"] is None
@@ -1169,7 +1169,7 @@ def test_a_led_setup_gives_the_command_to_run_when_the_phases_are_processes(
     work_dir = _launch_for_real(monkeypatch, tmp_path, github, _no_session, "--led")
     out = json.loads(capsys.readouterr().out)
     assert out["run"] == (
-        f"python SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
+        f"SPHarness/sph SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
         "--account subscription"
     )
     assert out["launch_error"] is None and out["run"] in out["message"]

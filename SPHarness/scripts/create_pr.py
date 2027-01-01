@@ -2,7 +2,7 @@
 """Create a pull request.
 
 Usage:
-    python SPHarness/scripts/create_pr.py --title "..." --summary "..." --issue N
+    SPHarness/sph SPHarness/scripts/create_pr.py --title "..." --summary "..." --issue N
 
 Output: JSON with PR number and URL.
 
@@ -41,6 +41,7 @@ import argparse
 import os
 import sys
 
+import harness_env  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import targets
 import task_base  # type: ignore[import-not-found]
@@ -182,4 +183,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     main()

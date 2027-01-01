@@ -3,9 +3,9 @@
 
 Usage::
 
-    python SPHarness/scripts/setup_task.py <issue_number> [--title "..."]
-    python SPHarness/scripts/setup_task.py --new --title "..." --body-file F --labels kind:K,target:T
-    python SPHarness/scripts/setup_task.py --auto
+    SPHarness/sph SPHarness/scripts/setup_task.py <issue_number> [--title "..."]
+    SPHarness/sph SPHarness/scripts/setup_task.py --new --title "..." --body-file F --labels kind:K,target:T
+    SPHarness/sph SPHarness/scripts/setup_task.py --auto
         [--short-name "two or three words"] [--no-worktree] [--next-cmd "/create-plan"] [--despite-blockers]
         [--base <branch>] [--no-launch | --led [--model <id>] [--account credits|subscription]]
 
@@ -312,7 +312,7 @@ def blocker_answers(kind: str, issue: int, blockers: list[dict], anyway: str) ->
 
 def rerun_despite_blockers(args: argparse.Namespace, issue: int) -> str:
     """The refused call again, on its issue number, with ``--despite-blockers``."""
-    argv = ["python", "SPHarness/scripts/setup_task.py", str(issue)]
+    argv = harness_env.launched("SPHarness/scripts/setup_task.py", str(issue))
     for flag, value in (("--title", args.title), ("--short-name", args.short_name), ("--next-cmd", args.next_cmd)):
         if value is not None:
             argv += [flag, value]
@@ -590,8 +590,8 @@ def _fail_render(
         {
             "error": "agent render failed",
             "detail": _with_sessions(
-                f"{exc}. Remedy: python SPHarness/scripts/render_agents.py --work-dir "
-                f"{work_dir}, then python SPHarness/scripts/next_step.py --next-cmd "
+                f"{exc}. Remedy: SPHarness/sph SPHarness/scripts/render_agents.py --work-dir "
+                f"{work_dir}, then SPHarness/sph SPHarness/scripts/next_step.py --next-cmd "
                 f"{phase} --work-dir {work_dir} --issue {issue}"
                 + (" " + shlex.join(["--launch", *led]) if launch else "")
                 + "".join(f". Warning: {line}" for line in warnings or []),
@@ -1071,4 +1071,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     main()

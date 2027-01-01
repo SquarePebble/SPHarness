@@ -24,7 +24,7 @@ short name of two or three words, in one question: "Set up as `<kind>` ·
 `<target>`, sessions named "`<short name>`", and start the `<phase
 word>` session?". The yes covers the setup and the launch; "Change
 something" asks what to change, then goes on. Then
-`python SPHarness/scripts/setup_task.py --short-name …` does the rest: files
+`SPHarness/sph SPHarness/scripts/setup_task.py --short-name …` does the rest: files
 the issue (`--new`, with the lane labels), checks its blockers, creates
 and pushes the task's branch `<prefix>_<N>`, creates the worktree
 `<prefix>_<N>/` in the worktrees directory of the project settings
@@ -250,7 +250,7 @@ goes against one ([rules.md](rules.md), "Sources of truth").
    `Doc-OK` line to the story. A story that
    turns out to hold several releases is not cut here: what is left
    becomes discoveries.
-3. `python SPHarness/scripts/verify.py --commit` until green (see
+3. `SPHarness/sph SPHarness/scripts/verify.py --commit` until green (see
    [rules.md](rules.md) "The quality gate").
 4. Commit, push, open the PR with `SPHarness/scripts/create_pr.py`, without
    asking.
@@ -479,13 +479,13 @@ work that was refused.
 ## `release` (`sph-release`)
 
 **Runs on**: the main checkout, independent of any task.
-**Does**: `python SPHarness/scripts/release.py --dry-run` prints the tag
+**Does**: `SPHarness/sph SPHarness/scripts/release.py --dry-run` prints the tag
 (`vYYYY.MM.DD.N`) and the `HEAD` it would release, and, when the project
 has the brick `scripts/project/release_dry_run.sh`, what its release step
 will do, in the project's words (`release_step`); when that brick says
 the step would refuse, or fails, the dry run is refused and no release is
 offered. After the user
-approves, `python SPHarness/scripts/release.py --tag <tag> --head <sha>` runs
+approves, `SPHarness/sph SPHarness/scripts/release.py --tag <tag> --head <sha>` runs
 the project's release step (`scripts/project/release.sh`), which writes
 the project's version, commits what it changed, and pushes the base and the
 tag together. It refuses if the pull moved `HEAD`, and compares the base
@@ -498,7 +498,7 @@ make the tree dirty. One that could not be filled does not: the release goes
 on, with a warning on stderr, and the agents are not rendered. Settings that cannot give the base (exit 2) and a project with no
 release step (exit 1) stop it before the pull. See
 [project-scripts.md](project-scripts.md).
-Then `python SPHarness/scripts/release.py --wait <tag>` waits for the runs that
+Then `SPHarness/sph SPHarness/scripts/release.py --wait <tag>` waits for the runs that
 the tag started on GitHub, whatever the project names its workflow, and says
 what became of the publication; it changes nothing.
 **Output**: the tag, what was checked on origin, and what became of the

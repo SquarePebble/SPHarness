@@ -132,7 +132,7 @@ start a phase").
 | Lead an epic        | `/sph-epic` (runs in the session)       | —                                              | main checkout |
 | Revise the principles | `/sph-principles` (runs in the session; starts a plan) | —                             | main checkout |
 | Adopt the harness   | `python3 SPHarness/scripts/adopt.py`, at its end | `/sph-adopt` (runs in the session) | main checkout |
-| What next           | `/sph-what-next`                        | `python SPHarness/scripts/what_next.py --text` | any checkout  |
+| What next           | `/sph-what-next`                        | `SPHarness/sph SPHarness/scripts/what_next.py --text` | any checkout  |
 | Report on the harness | `/sph-harness-issue` (runs in the session; files an issue on your yes) | —           | any checkout  |
 
 The implement agent, reopened on a branch that has a PR, resumes the review

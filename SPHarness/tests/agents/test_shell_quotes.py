@@ -22,7 +22,9 @@ import issue_links  # type: ignore[import-not-found]  # isort: skip
 # What holds no free text: a number, a path, a label, a state.
 _SAFE = {"N", "worktree", "kind", "target", "labels", "old", "new", "state"}
 _INLINE = re.compile(r"(?<!`)`([^`]+)`(?!`)")
-_COMMAND = re.compile(r"(?:python|gh|git|claude|bash|\[\[ script \]\]|(?:SPHarness/scripts/)?\w+\.py)\s")
+_COMMAND = re.compile(
+    r"(?:SPHarness/sph|python3?|gh|git|claude|bash|\[\[ (?:script|command) \]\]|(?:SPHarness/scripts/)?\w+\.py)\s"
+)
 _HEREDOC = re.compile(r"(<<'(\w+)').*?^ *\2$", re.MULTILINE | re.DOTALL)
 _PLACEHOLDER = re.compile(r"<([^<>]+)>|\{\{([^{}]+)\}\}|(?<![\w./])(…|\.\.\.)|\$\((cat <<)")
 
@@ -71,8 +73,8 @@ def test_no_command_holds_a_free_text_between_double_quotes() -> None:
     [
         ('```bash\ngh x --title "{{title}}"\n```', ["title"]),
         ("  ```bash\n  gh x --title '<title>' --body \"$(cat <<'X'\n  <a \"body\">\n  X\n  )\"\n  ```", ["cat <<"]),
-        ("```bash\npython a.py --text - <<'X'\n\"<a text>\"\nX\n```", []),
-        ('Run `python a.py --note "<the user\'s\n words>"`.', ["the user's words"]),
+        ("```bash\nSPHarness/sph a.py --text - <<'X'\n\"<a text>\"\nX\n```", []),
+        ('Run `SPHarness/sph a.py --note "<the user\'s\n words>"`.', ["the user's words"]),
         ('Run `gh x --search "\\"<title>\\" in:title"`.', ["title"]),
         ('`gh x --search \'"<title>"\' --label "<old>"`, and "<title>" in a sentence', []),
         ('Close it (`gh issue close <N> --comment "…"`).', ["…"]),

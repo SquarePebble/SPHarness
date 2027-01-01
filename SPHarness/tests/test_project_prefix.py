@@ -25,7 +25,7 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_PRODUCT, Sample
-from SPHarness.tests.conftest import shared_sample, write_settings, write_step
+from SPHarness.tests.conftest import harness_python, shared_sample, write_settings, write_step
 
 _FAKE_GH = f"""#!{sys.executable} -S
 import json, os, sys
@@ -57,7 +57,8 @@ class Repo:
     def run(self, script: str, *args: str, command: bool = False) -> Result:
         """The script with ``args``, in the worktree; as a ``command``, or in this process."""
         if command or script in _AS_COMMANDS:
-            argv = [sys.executable, str(HARNESS_SCRIPTS / script), *args]
+            # On the harness's environment: elsewhere, a script says so on stderr.
+            argv = [str(harness_python()), str(HARNESS_SCRIPTS / script), *args]
             done = subprocess.run(argv, cwd=self.work, capture_output=True, text=True, check=False)
             return Result(done.returncode, done.stdout, done.stderr)
         self._monkeypatch.chdir(self.work)

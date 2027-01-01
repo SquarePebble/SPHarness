@@ -3,9 +3,9 @@
 
 Usage, from any checkout, ``<N>`` being an epic or a task led alone::
 
-    python SPHarness/scripts/epic_watch.py wait --issue <N>
-    python SPHarness/scripts/epic_watch.py look --issue <N>
-    python SPHarness/scripts/epic_watch.py handled --issue <N> --through <id>
+    SPHarness/sph SPHarness/scripts/epic_watch.py wait --issue <N>
+    SPHarness/sph SPHarness/scripts/epic_watch.py look --issue <N>
+    SPHarness/sph SPHarness/scripts/epic_watch.py handled --issue <N> --through <id>
 
 ``wait`` is a background command of the session that leads: its end wakes the
 session. ``SPHarness/docs/lead-epic.md``, "Watch", says when to run each.
@@ -99,6 +99,7 @@ from typing import Any
 import api_mode  # type: ignore[import-not-found]
 import epic_ledger  # type: ignore[import-not-found]
 import epic_state  # type: ignore[import-not-found]
+import harness_env  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import led_phase  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
@@ -710,4 +711,5 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

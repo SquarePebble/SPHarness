@@ -34,8 +34,8 @@ A phase agent starts no reviewer itself. It runs one command, in the
 background, and is woken once, by its end:
 
 ```bash
-python SPHarness/scripts/run_reviewers.py --issue <N> --round
-python SPHarness/scripts/run_reviewers.py --issue <N> --run <agent> <prompt file> [--run <agent> <prompt file> …]
+SPHarness/sph SPHarness/scripts/run_reviewers.py --issue <N> --round
+SPHarness/sph SPHarness/scripts/run_reviewers.py --issue <N> --run <agent> <prompt file> [--run <agent> <prompt file> …]
 ```
 
 - **`--round`**, for the implement agents: a whole code-review round, from

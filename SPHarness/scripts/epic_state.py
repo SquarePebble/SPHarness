@@ -3,7 +3,7 @@
 
 Usage::
 
-    python SPHarness/scripts/epic_state.py --issue <N> [--task <T>]... [--full]
+    SPHarness/sph SPHarness/scripts/epic_state.py --issue <N> [--task <T>]... [--full]
 
 Run it from any checkout. Nothing stores this state: it is read from GitHub,
 from git and from the open sessions each time, so a session that takes the epic
@@ -124,6 +124,7 @@ from typing import Any
 import api_mode  # type: ignore[import-not-found]
 import epic_docs  # type: ignore[import-not-found]
 import epic_ledger  # type: ignore[import-not-found]
+import harness_env  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import models  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
@@ -333,10 +334,10 @@ def _latest(entries: list[dict[str, Any]]) -> dict[str | None, int]:
 
 
 def _run_resume(where: _Where, run: dict[str, Any]) -> str:
-    return shlex.join([
-        "python", "SPHarness/scripts/run_phase.py", "--work-dir", str(where.work), "--issue", str(where.issue),
+    return shlex.join(harness_env.launched(
+        "SPHarness/scripts/run_phase.py", "--work-dir", str(where.work), "--issue", str(where.issue),
         "--resume", run["session_id"],
-    ])  # fmt: skip
+    ))  # fmt: skip
 
 
 def _stopped(
@@ -650,4 +651,5 @@ def main(argv: Sequence[str] | None = None) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
+    harness_env.warn_outside()
     sys.exit(main())

@@ -12,7 +12,7 @@ its own CI workflow — is described in the project's pages:
 `docs/project/rules.md` "The quality gate" and, when the project has one,
 `docs/project/quality-gate.md`. The rules every phase follows are in
 [rules.md](rules.md) and `docs/project/rules.md` "The quality gate";
-`python SPHarness/scripts/verify.py --help`, the project's gate's `--help` and
+`SPHarness/sph SPHarness/scripts/verify.py --help`, the project's gate's `--help` and
 their module docstrings are the reference.
 
 ## The contract
@@ -139,7 +139,7 @@ finish runs the gate and stops for want of a record. `--full` writes none: it ch
 means one more run, never a merge that nobody checked.
 
 **On the base, after a merge**, the finish runs
-`GITHUB_BASE_REF=<the commit before the merge> python SPHarness/scripts/verify.py --commit --branch <the task's branch>`
+`GITHUB_BASE_REF=<the commit before the merge> SPHarness/sph SPHarness/scripts/verify.py --commit --branch <the task's branch>`
 in the main checkout: the commit gives the change set, and `--branch` the task whose
 story may hold the `Doc-OK` lines. The lane check does not read it, and passes on a
 branch that is no task's. What the gate says there, and in the worktree, is in
@@ -158,7 +158,7 @@ Of `--quick`, `--commit`, `--full` and `--harness-checks`:
   `harness tests`, `tests of this machine` and `lock` (a wait that gave up) that did not pass, followed by ` could not run` when
   it could not. A run that stopped early adds `; no test was run`.
 - When a project's test run failed, the line before says how to rerun:
-  `python SPHarness/scripts/verify.py --quick <paths>`.
+  `SPHarness/sph SPHarness/scripts/verify.py --quick <paths>`.
 - The exit code is 0 when all passed, 1 when something failed, 2 when
   something could not run and nothing failed. The harness's tests could
   not run only without the harness's environment or with a floor that
@@ -288,7 +288,9 @@ the project's environment is the project's.
   file itself, it says so and starts nothing. It has three codes of its own: 2 with no script;
   127 without the environment, whose line it says (below), or through such a link; and, for `setup_task.py` alone, for which
   it builds the missing environment first, by `python3`, 1 when it cannot.
-- **Who goes through it** — what a shell starts: the hooks of `.claude/settings.json` (the archive
+- **Who goes through it** — what a shell starts: every command that an agent or a person types
+  ([harness-files.md](harness-files.md), "A command of the harness"), the doc drift and the harness's tests of
+  the CI, the hooks of `.claude/settings.json` (the archive
   guard, [sessions.md](sessions.md)) and those of the agents that can be led
   (`led_phase.py`, [led-phase.md](led-phase.md)).
 - **Who starts directly** — a script of the harness that starts another one, by
@@ -300,12 +302,17 @@ the project's environment is the project's.
   checkout's interpreter: the version moved to may have no environment beside it. With none there, both take the Python
   that runs them.
 - **What does not run on it** — a brick: it starts in the caller's environment
-  without the harness's (`SPHarness/scripts/bricks.py`). A script that an agent or a person types runs on the
-  `python` of its command, with the standard library only; one that needs a package is started again, below.
-- **The re-run** — the scripts that import a package (`check_doc_drift.py`
+  without the harness's (`SPHarness/scripts/bricks.py`). Nor do the setup, above, and
+  `adopt.py`, which build it, nor `verify.py --lane-check` in CI, which needs no package.
+- **A start outside it is said** — a script started by another Python, as by the former command
+  `python SPHarness/scripts/…`, says it in one `warning:` line on stderr, with the command to use, and goes on
+  (`warn_outside` of `harness_env.py`): its output, its arguments and its exit code are the same. "Outside" is any
+  environment but a `.sph/venv`, whichever tree's. On a Python older than the minimum, most scripts stop on a
+  syntax error before they can say it. What builds the environment, the lane check and the archive guard say nothing.
+- **The re-run** — a start outside it may lack what the script needs. The scripts that import a package (`check_doc_drift.py`
   needs `yaml`; `render_agents.py`, and `next_step.py` and
   `setup_task.py`, which render in-process, need `jinja2`;
-  `check_project.py` needs both; `release.py --wait` alone, `yaml`), started on an
+  `check_project.py` needs both; `release.py --wait` alone, `yaml`), started directly on an
   interpreter that cannot import it, re-run themselves on their tree's
   harness interpreter, isolated, with the same arguments, before anything else. A
   script is re-run once: when the package is not there either, it says the
@@ -314,7 +321,8 @@ the project's environment is the project's.
   the same from every caller,
   `the harness's environment is missing: <path> — run: python3 SPHarness/scripts/harness_env.py --setup`.
   The launcher prints it on stderr and exits 127, and so do the hooks: an error that blocks nothing
-  (in a session whose worktree is gone, they say nothing);
+  (in a session whose worktree is gone, they say nothing). So a command that goes through it stops
+  there, before its script says anything. Started directly, a script says it its own way:
   `verify.py --doc-drift`, `--harness-tests` and `--harness-checks` print it
   and exit 2, and
   the pre-commit run's doc drift fails with it; the finish skips its two
@@ -323,8 +331,8 @@ the project's environment is the project's.
   `release.py` put it in their render warning and go on;
   `release.py --wait` puts it in its answer, `unread`, and waits all the same;
   `check_project.py` lists the environment among what is missing, skips
-  what needs it, and gives the rest of its list. `setup_task.py`
-  builds the environment when its tree has none, after its argument
+  what needs it, and gives the rest of its list. `setup_task.py`, for which the launcher builds
+  the environment first, builds it too when its tree has none, after its argument
   checks and before it creates anything, and stops with its JSON error
   when the build fails.
   `verify.py --lane-check` needs no package and runs on any interpreter.

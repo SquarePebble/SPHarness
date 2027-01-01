@@ -36,21 +36,21 @@ GitHub.
 
 ## Commands
 
-- `python SPHarness/scripts/create_issue.py --title … --body-file … --labels …
+- `SPHarness/sph SPHarness/scripts/create_issue.py --title … --body-file … --labels …
   --parent <N> [--blocked-by <M>]` files an issue and links it in the same
   command. Exit 3: the issue exists but a link failed; retry with
   `issue_links.py add`.
-- `python SPHarness/scripts/issue_links.py add --issue <N> [--parent <P>]
+- `SPHarness/sph SPHarness/scripts/issue_links.py add --issue <N> [--parent <P>]
   [--blocked-by <M>]` adds links; `remove --issue <N> --blocked-by <M>`
   removes "blocked by" links. It is the only writer of links.
-- `python SPHarness/scripts/context.py` reports the current task's `parent`,
+- `SPHarness/sph SPHarness/scripts/context.py` reports the current task's `parent`,
   `parent_story`, `open_blockers` and `links_state` (`github`, or
   `unknown` when the links could not be read), and, when the parent is an
   epic, its `epic`: where its documents are, and whether one waits.
-- `python SPHarness/scripts/issue_links.py epic --issue <N>` gives the epic
+- `SPHarness/sph SPHarness/scripts/issue_links.py epic --issue <N>` gives the epic
   that an issue belongs to, the nearest one above it, open or closed, or
   `null`.
-- `python SPHarness/scripts/epic_state.py --issue <N>` reads the tasks of an
+- `SPHarness/sph SPHarness/scripts/epic_state.py --issue <N>` reads the tasks of an
   epic, in its order, with what each waits for and where it stands. It answers
   in short: the finished tasks are counted, and `--task <T>` or `--full` gives
   the tasks whole.
@@ -94,7 +94,7 @@ are `unknown`.
 
 ## Choosing what to start
 
-- `python SPHarness/scripts/what_next.py` reads the whole graph: first the
+- `SPHarness/sph SPHarness/scripts/what_next.py` reads the whole graph: first the
   issues a closed blocker freed, most recently freed first, then the five
   most recent issues that never had a blocker. An epic is never listed:
   its tasks are. `/sph-what-next` prints that table and starts nothing.

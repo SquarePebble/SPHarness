@@ -150,7 +150,7 @@ class TestClosure:
     def test_a_message_that_names_a_script_does_not_count(self, hs: Any, closure_tree: Path) -> None:
         """A script's string is an edge when it is a path and nothing else; a test module's, whatever it holds."""
         for name, text in {
-            "says": "print('rerun: python SPHarness/scripts/lonely.py --quick <paths>')\n",
+            "says": "print('rerun: SPHarness/sph SPHarness/scripts/lonely.py --quick <paths>')\n",
             "helps": "HELP = 'The checks (lonely.py --lint).'\nLINE = f'in lonely.py {HELP}'\n",
             "runs": "PATH = 'SPHarness/scripts/lonely.py'\n",
             "joins": "import sys\nPATH = f'{sys.argv[0]}/lonely.py'\n",

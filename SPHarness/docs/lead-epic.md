@@ -23,7 +23,7 @@ ledger"), never in your memory.
 ## Where the epic stands
 
 ```bash
-python SPHarness/scripts/epic_state.py --issue <N>
+SPHarness/sph SPHarness/scripts/epic_state.py --issue <N>
 ```
 
 It only reads. It has three forms:
@@ -66,7 +66,7 @@ this page holds for both. The setting is read at each round: a phase that runs k
 3. **Have it checked** by a fresh reviewer: spawn `sph-plan-cut-auditor`
    with the `Agent` tool, its prompt saying that it audits the cut of an epic
    and holding the goal, the decisions and the tasks. When the agent does not
-   exist, run `python SPHarness/scripts/render_agents.py` first. Correct the
+   exist, run `SPHarness/sph SPHarness/scripts/render_agents.py` first. Correct the
    cut. A finding that is a real choice goes to the user, in the question
    below.
 4. **Show the epic and create it**, as [create-epic.md](create-epic.md), "Create one",
@@ -185,7 +185,7 @@ Do it after each report, each answer and each end of the watch, in this order. A
 the user last: while a card is open you can do nothing else, and a phase
 that ends then waits for the answer.
 
-1. Run `python SPHarness/scripts/epic_watch.py look --issue <N>` and
+1. Run `SPHarness/sph SPHarness/scripts/epic_watch.py look --issue <N>` and
    `epic_state.py`, side by side. `look` gives every event not handled yet, and
    what it gives no longer wakes you while you do the rest, even when a card
    stays open for hours. It also records in the ledger what the phases asked and
@@ -250,7 +250,7 @@ that ends then waits for the answer.
    `for_orchestrator`, and close each with `done`; never the hand-over note,
    which only the next one closes.
 7. **Start what is `ready`**, in the epic's order, while `free` allows:
-   `python SPHarness/scripts/setup_task.py <T> --led`, whatever `phases` and
+   `SPHarness/sph SPHarness/scripts/setup_task.py <T> --led`, whatever `phases` and
    `account` say. When its `run` is not `null`, the phase is a process: run that
    command in the background ([leading-a-phase.md](leading-a-phase.md), "Leading a
    phase"). Say in one line which account
@@ -351,7 +351,7 @@ merge is always theirs.
 ## The ledger
 
 One per epic, `ledger.json` among its documents, written only by
-`python SPHarness/scripts/epic_ledger.py`; its docstring says each command and
+`SPHarness/sph SPHarness/scripts/epic_ledger.py`; its docstring says each command and
 field. The user does not read it: they ask you, and you answer from
 `summary` and `show`.
 
@@ -360,7 +360,7 @@ note, on the standard input, where they stay as they are: the option is `-`, for
 one text of a command.
 
 ```bash
-python SPHarness/scripts/epic_ledger.py settle --issue <N> --id Q-<n> --by user --answer - <<'SPH_TEXT'
+SPHarness/sph SPHarness/scripts/epic_ledger.py settle --issue <N> --id Q-<n> --by user --answer - <<'SPH_TEXT'
 <their answer>
 SPH_TEXT
 ```
@@ -374,7 +374,7 @@ writes in English, `words --issue <N> --english` is enough. With none, `next`
 gives no card, and says so.
 
 ```bash
-python SPHarness/scripts/epic_ledger.py words --issue <N> <<'SPH_WORDS'
+SPHarness/sph SPHarness/scripts/epic_ledger.py words --issue <N> <<'SPH_WORDS'
 {
   "view": "My view:",
   "explain": "Not clear? Answer \"explain\".",
@@ -396,7 +396,7 @@ gives. It is recorded whole or refused, with each key at fault, and takes the
 place of the one before:
 
 ```bash
-python SPHarness/scripts/epic_ledger.py explain --issue <N> --id Q-<n> <<'SPH_EXPLAINED'
+SPHarness/sph SPHarness/scripts/epic_ledger.py explain --issue <N> --id Q-<n> <<'SPH_EXPLAINED'
 <the JSON object>
 SPH_EXPLAINED
 ```
@@ -584,7 +584,7 @@ new explanation, then take the question with `card --id Q-<n>`. The merge stays 
 user's.
 
 ```bash
-python SPHarness/scripts/before_merge.py --issue <T>
+SPHarness/sph SPHarness/scripts/before_merge.py --issue <T>
 ```
 
 It reads CI and whether GitHub can merge, what the base changed since the branch
@@ -681,7 +681,7 @@ changed for it.
    is over, for the user may want to read them: the pull request is merged before
    the clean-up, which may still ask whether work left in the worktree can go. The
    finish is over when the `last` of its session is its report. Then
-   `python SPHarness/scripts/close_session.py --issue <N> <id>`, the task's
+   `SPHarness/sph SPHarness/scripts/close_session.py --issue <N> <id>`, the task's
    number and the `id` that
    `epic_state.py` gives: it closes a session of that task only, and
    `claude rm <id>`, which closes any, is for the user to type. The finish has already removed the plan's. The
@@ -709,7 +709,7 @@ call of a model: a background command of your session (the Bash tool's
 `run_in_background`), whose end wakes you.
 
 ```bash
-python SPHarness/scripts/epic_watch.py wait --issue <N>
+SPHarness/sph SPHarness/scripts/epic_watch.py wait --issue <N>
 ```
 
 It ends when there is something to act on, and gives every event that you have

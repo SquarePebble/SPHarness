@@ -81,7 +81,8 @@ def yes(
     """The run of the command that the question ``out`` gives for ``answer``."""
     [command] = [each["run"] for each in out["answers"] if each["answer"] == answer]
     words = shlex.split(command)
-    assert words[0] == "python" and words[1].endswith("SPHarness/scripts/abandon_task.py")
+    assert words[1].endswith("SPHarness/scripts/abandon_task.py")
+    assert words[0] == words[1].replace("scripts/abandon_task.py", "sph")
     return abandon(env, capsys, *words[2:], cwd=cwd)
 
 

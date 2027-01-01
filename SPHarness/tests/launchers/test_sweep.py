@@ -347,7 +347,7 @@ def test_a_notice_with_a_command_is_printed_by_every_sweep(main: Path, archived:
     expected = [
         "SMP_42 sph-implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
         "the pipeline stopped it and started its removal. To resume or start that phase again: "
-        f"python SPHarness/scripts/next_step.py --next-cmd implement-task --work-dir {_worktree(main, 42)} --issue 42 "
+        f"SPHarness/sph SPHarness/scripts/next_step.py --next-cmd implement-task --work-dir {_worktree(main, 42)} --issue 42 "
         "--launch"
     ]
     assert sweep.sweep(main)["lines"] == expected
