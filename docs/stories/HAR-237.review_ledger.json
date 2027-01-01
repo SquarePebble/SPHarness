@@ -1,0 +1,412 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "a2a2c4a2362d9b6085d961562f804bbf4a5889e5",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "README.md:12",
+      "title": "[discuss] [AC 9] The root `README.md` still makes a promise that is now false",
+      "note": "Decision: may this task edit the root README.md, which is outside the lane's edit scope? `Design` and AC-9 name that page, while the `Progress notes` leave it to this review. Options: (a) open the scope for that one sentence, so that it says what SPHarness/README.md now says (it downloads the harness's own Python into .sph/python, and asks before it changes anything else); (b) leave the page, take it out of `Design`, and correct it in another task: its promise stays false until then.",
+      "verdict": "CONFIRMED",
+      "evidence": "README.md:12",
+      "reproduces_when": "a person reads the root README, types its line and answers no: about 70 MB were downloaded into .sph/python before the question, though the page says that it asks before it changes anything",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: open the scope for that one sentence — only one answer holds: the approved plan names this exact change, and a no leaves a false sentence on the page that GitHub shows"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/harness_env.py:253",
+      "title": "[Contract `go_on_own`] An interrupted download does not say which step failed",
+      "note": "The contract of `go_on_own` asks that the line name the step for an interruption too. `Stopped` is a BaseException that `except _Refused` in `_own_python` (line 345) does not catch, so neither the download nor its step is named. The interrupted cases of test_a_failed_download_is_said should assert the step.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_env.py:253",
+      "reproduces_when": "Ctrl-C or a SIGTERM during the download started by adopt.py or --setup: the line is only \"it was interrupted (SIGINT): the same command can be run again\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/install.md:247",
+      "title": "[discuss] Principle: the install page still has the person start the harness's next scripts on the terminal's own `python`",
+      "note": "Principle 10, \"It is self-contained, and so is the project\", forbids \"a script of the harness that is started by the project's or the terminal's Python\". The rewritten passage says \"The next commands need a recent Python: when `python` is an older one, write `.sph/venv/bin/python` in its place\", so a recent `python` of the terminal starts them. The story leaves the commands of this form to #236, but no `Principle accepted:` row covers it. Options: (a) fix it here: this passage tells the person to start the next commands on the harness's interpreter (`.sph/venv/bin/python`, or the launcher `SPHarness/sph`) whatever `python` is, and #236 still rewrites the commands themselves; (b) keep the breach until #236, which the ledger then records.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/install.md:247",
+      "reproduces_when": "a person follows \"Install\" by hand with a recent `python` in the terminal: sync_project.py and check_project.py are started by that Python, not by the harness's own",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix here: the page tells the person to start the next commands on .sph/venv/bin/python, whatever python is on the machine"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_env.py:526",
+      "title": "[discuss] Altitude: nothing locks the build, and `_recover` takes the `.sph/venv.former` of a live rebuild for what a killed run left",
+      "note": "Deeper fix: `_recover` (line 480), called with no lock at line 526, deletes .sph/venv as soon as .sph/venv.former exists, which is also the state of every live rebuild. `Risks` accepts that a script started at that moment fails, not that it destroys the build. Graded should-fix because it takes two setups at once. Decision: (a) hold an exclusive `flock` on a file of the main checkout's .sph/ from before `_recover` to the end of the build, the download included, and around the download of `go_on_own`, as `epic_docs.locked` does: a second setup then waits, and `ensure` looks again at the interpreter once it has the lock; (b) leave it for a follow-up, and say in `Risks` that two setups at once can break the environment until the next --setup.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_env.py:484",
+      "reproduces_when": "a --setup or a move rebuilds the shared environment and, before it ends, a setup_task.py of another task finds no interpreter, or a --setup is typed in another worktree: the second build deletes the environment that the first is filling and puts the former one back under it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: the second setup waits for the first, by an exclusive lock held for the whole build, the download included"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_env.py:427",
+      "title": "An interrupted `venv` step can leave the former environment not put back",
+      "note": "Traced: on `Stopped`, `subprocess.run` kills only its direct child, while `venv` runs `ensurepip` in a process of its own, which runs pip in another. These go on writing in .sph/venv while `_recover` deletes it, then renames the former one to that same path. Whether the deletion fails, and so skips the rename, depends on timing that reading cannot settle. Graded should-fix: it needs a signal to that process alone, and the next --setup recovers the former environment. Fix: start the steps by `processes.run_group`, which stops the whole group and waits for it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_env.py:430",
+      "reproduces_when": "a SIGTERM or SIGHUP reaches the --setup process alone (a `kill <pid>`) while `python -m venv` installs pip during a rebuild",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/quality-gate.md:254",
+      "title": "[discuss] \"Its minimum\", with `harness_env.minimum` — unhandled: a project on an older version that moves straight to one whose `.python-version` holds three numbers",
+      "note": "The code that this PR replaces compared two numbers only, and it is that code which leads the move in such a project. D13 and the page say that an exact minimum reaches every project at its next move: false for these, and the remedy that the old refusal prints leads to the same refusal. Nothing breaks while the value stays `3.14`. Decision: (a) the page says that a project from before this version first moves to a version whose minimum has two numbers, then to the exact one; (b) the page says that no exact minimum is written until every project has passed this version.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/quality-gate.md:257",
+      "reproduces_when": "a later release writes 3.14.12, and a project still on a version from before HAR-237 runs /sph-update-harness: its old `running_too_old` compares (3, 14) with (3, 14, 12) and refuses, whatever 3.14 is installed",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: the user chose a third way: nothing to plan for. One sentence of the page recalls that the versions before the epic of the self-contained harness move by hand, once; by hand, it is the new version that checks the Python (decision 6 of the epic #234)"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_env.py:268",
+      "title": "`_suffices` cuts the version to as many numbers as the minimum before it compares, which changes no result",
+      "note": "Simpler: `version >= wanted` at each call (lines 212, 279, 315, 334, 465), with `_suffices` removed. Python orders a longer tuple after its own prefix, so the cut never changes the answer, and `reach_minimum` (line 186) already compares that way. The contract on two or three numbers still holds.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_env.py:270",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_env.py:210",
+      "title": "`go_on_own` checks the oldest Python again, a second refusal that can never be reached",
+      "note": "Simpler: remove `_check_oldest()` from `go_on_own`. Its only caller, `adopt.main`, has refused on `older_than_all()` just before (line 1157), with its own way to go on. `build` is then the only user of the check and can raise on `older_than_all()` itself, with no `_check_oldest` function.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:1157",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_env.py:450",
+      "title": "`_home` parses `pyvenv.cfg` by hand to learn which Python the environment is on",
+      "note": "Simpler: have the question that `_version` asks the interpreter also print `sys.base_prefix`, and give that to `_is_own`, as `go_on_own` does for the running Python (line 212); `_home` goes away. `_why_again` has just started that interpreter, so no start is added. The stand-ins of the tests, which say their base in `pyvenv.cfg`, must then answer it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_env.py:467",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/harness_env.py:540",
+      "title": "[discuss] `build` — not stated anywhere: the project's directory is renamed or moved",
+      "note": "Harmless: nothing is lost, and the line that is printed gives the command that repairs it. Choice: if it is taken, one sentence in quality-gate.md, \"The harness's environment\", says to run the setup again after the folder is renamed. Set aside: relative links, a new behaviour where the code is right.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_env.py:540",
+      "reproduces_when": "the user renames the main checkout's folder: .sph/venv/bin/python is an absolute link into the old path, so every script stops on the missing-environment line until --setup is run again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_harness_env.py:365",
+      "title": "Three parametrized tests copy a sample git repository for each case without a need of git",
+      "note": "Cheaper: a `tmp_path` with `_requirements_file`, and `harness_env._main_checkout` replaced by a function that gives it, for the 24 cases of these three tests (harness-tests.md, \"No repository without a need of git\"). The tests in a worktree keep proving the real lookup.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
