@@ -158,8 +158,11 @@
         236
       ],
       "text": "When the plan of #236 starts, tell it: searching for python SPHarness/scripts/ alone misses some commands, among them the one that closes a session after a finish; the Impact list of docs/stories/HAR-233.story.md has a wider search, and names one place that no search finds.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "told to the plan of #236",
+        "at": "2027-01-01T14:27:14Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -308,7 +311,7 @@
         "why": null,
         "at": "2027-01-01T14:19:28Z"
       },
-      "sent": null,
+      "sent": "2027-01-01T14:19:53Z",
       "withdrawn": null,
       "history": [],
       "context": "The plan is reviewed: one round of three reviewers, then a check of the corrections. Nothing critical was found and nothing is left open. The story to read before deciding: https://github.com/SquarePebble/SPHarness/blob/95dc9ae3f827053d3ee8e51629d8441cb4d98ed9/docs/stories/HAR-235.story.md",
@@ -358,10 +361,17 @@
       "whose": "user",
       "blocks": "pull-request",
       "always_user": "surface",
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "`SPHarness/sph`",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T14:21:21Z"
+      },
+      "sent": "2027-01-01T14:21:25Z",
       "withdrawn": null,
       "history": [],
       "context": "The plan is reviewed: one round of three reviewers, then a check of the corrections. Nothing critical was found and nothing is left open. The story to read before deciding: https://github.com/SquarePebble/SPHarness/blob/95dc9ae3f827053d3ee8e51629d8441cb4d98ed9/docs/stories/HAR-235.story.md",
@@ -375,6 +385,98 @@
       "words": "The versions of the harness before this epic do not matter: the one project that has it is moved by hand, once (\"je m'en fous complètement des harness avant cette tâche\", then \"oui\" to no longer handling them).",
       "state": "in-force",
       "lifted": null
+    },
+    {
+      "id": "I-2",
+      "kind": "instruction",
+      "received": "2027-01-01T14:19:53Z",
+      "tasks": [
+        235
+      ],
+      "phase": "create-plan",
+      "text": "Take out of the story what exists only for the versions before the epic; a move between two versions that have the launcher must still work, and the sessions open in this repository must be able to end.",
+      "rests_on": "Q-4",
+      "why": "what the user decided changes the contracts and the criteria",
+      "sent": "2027-01-01T14:19:53Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-3",
+      "kind": "todo",
+      "received": "2027-01-01T14:21:54Z",
+      "tasks": [],
+      "text": "At the end of the epic, once its version is published, offer the user to move the one project that has an older version, by hand (install.md, \"By hand\"), and to change the 5 lines of its own pages and tests that name the bare command. It had no open worktree, a clean main and a Python 3.14 environment on 1 January 2027.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "O-2",
+      "kind": "order",
+      "received": "2027-01-01T14:26:07Z",
+      "tasks": [],
+      "words": "\"Tout accélérer. Plans dès maintenant, tâches en parallèle, et je réponds seul aux choix techniques\": the plans of #236, #237 and #238 start before #235 is merged; these three tasks are implemented side by side once it is; the orchestrator answers the technical questions alone when it agrees with the phase, and says so each time. The merges, the principles and what the user sees or types stay the user's; their cards are shown at once, with no notice first.",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "R-3",
+      "kind": "report",
+      "received": "2027-01-01T14:26:23Z",
+      "tasks": [
+        235
+      ],
+      "phase": "create-plan",
+      "message": "msg_011CibrLdDjuyaFcjJUH6tHX",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "implementation started, led",
+        "at": "2027-01-01T14:27:14Z"
+      }
+    },
+    {
+      "id": "I-3",
+      "kind": "instruction",
+      "received": "2027-01-01T14:27:14Z",
+      "tasks": [
+        236
+      ],
+      "phase": "create-plan",
+      "text": "Plan on what #235 will bring, and name the parts of the files shared with #237; the wider search of the impact list of #233.",
+      "rests_on": null,
+      "why": "the user asked for the plans to start now and the tasks to run side by side (O-2)",
+      "sent": "2027-01-01T14:27:14Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-4",
+      "kind": "instruction",
+      "received": "2027-01-01T14:27:14Z",
+      "tasks": [
+        237
+      ],
+      "phase": "create-plan",
+      "text": "Plan on what #235 will bring, leave the commands of the pages to #236, and name the parts of the shared files.",
+      "rests_on": null,
+      "why": "the user asked for the plans to start now and the tasks to run side by side (O-2)",
+      "sent": "2027-01-01T14:27:14Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-5",
+      "kind": "instruction",
+      "received": "2027-01-01T14:27:14Z",
+      "tasks": [
+        238
+      ],
+      "phase": "create-plan",
+      "text": "Plan on what #235 will bring, and leave SPHarness/ and its generated files to #236.",
+      "rests_on": null,
+      "why": "the user asked for the plans to start now and the tasks to run side by side (O-2)",
+      "sent": "2027-01-01T14:27:14Z",
+      "withdrawn": null
     }
   ],
   "words": {
