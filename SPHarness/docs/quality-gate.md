@@ -239,12 +239,27 @@ the project's environment is the project's.
   `jinja2` and `pyyaml`, which its scripts import; `pytest`,
   `pytest-xdist` and `pytest-cov`, which its tests need
   (`SPHarness/pytest.ini` passes `--cov-report`, which pytest refuses
-  without `pytest-cov`). Its minimum Python is written once,
-  `SPHarness/scripts/.python-version`: the setup reads it, and CI passes it to
-  `actions/setup-python`. The tools that check the harness's own code, `ruff`
+  without `pytest-cov`). The tools that check the harness's own code, `ruff`
   and `mypy`, are pinned in a file of their own,
   `SPHarness/scripts/requirements-lint.txt`: a project that only uses the
   harness never runs them, and does not download them.
+- **Its own Python** — the harness always runs on a Python of its own, in `.sph/python` of the
+  main checkout, whatever the machine has: what becomes of the machine's Python never stops it.
+  The setup downloads it there when it is not there yet, 50 MB or so, with a line that says it and no
+  question. Any `python3` from 3.9 on starts the setup, macOS's own included; an older one is refused.
+  The download is made by `uv`, which the `pip` of that `python3` fetches for the time of the
+  command: nothing is installed outside `.sph/`, and a `uv` of the machine is not used.
+  The harness takes the oldest Python of `.sph/python` that suffices. Git ignores the
+  folder; one is about 70 MB.
+- **Its minimum** is written once, `SPHarness/scripts/.python-version`: the setup reads it, and CI
+  passes it to `actions/setup-python`. With two numbers, `3.14`, the newest 3.14 of the day is
+  downloaded, and any 3.14 suffices. With three, `3.14.12`, that version is, and an older patch does
+  not suffice: it is how a fix of Python reaches every project, at its next move. Such a version
+  must be one that `actions/setup-python` and the image `python` of Docker, whose tag it is for the
+  tests, already have.
+- **To update that Python by hand, or to remove one that a newer minimum replaced** — nothing does it by
+  itself, for a process at work may use it. When no task runs, delete `.sph/python` in the main checkout, then run the setup:
+  the newest one comes back, and the environment is kept, or built again when it must be.
 - **The rule** — the harness's interpreter of a tree, a worktree or the
   main checkout, is `<tree>/.sph/venv/bin/python`; no setting names another. Two
   files build the path: `SPHarness/scripts/harness_env.py`, for the scripts, and the
@@ -253,22 +268,30 @@ the project's environment is the project's.
   `SPHarness/scripts/worktree-setup.sh` makes in every new worktree, by
   `harness_env.py --link <worktree>`, before the
   project's brick ([project-scripts.md](project-scripts.md)). Git ignores
-  `.sph/venv`.
+  `.sph/venv`, and what a build sets aside beside it.
 - **The setup** — `python3 SPHarness/scripts/harness_env.py --setup` builds the
-  main checkout's `.sph/venv` with the running interpreter, any recent `python3`, when it has
-  none (with `--clear` over one whose interpreter is gone: its base
-  Python was removed), then installs the requirements of the tree it runs in into it;
+  main checkout's `.sph/venv` on the harness's own Python, when it has
+  none, then installs the requirements of the tree it runs in into it;
   run in a worktree, it then links the worktree's `.sph/venv` to it.
   Rerun, it updates: after a change of the requirements, run it again (it
   does not tell a stale environment from a fresh one). `--setup --lint`
   also installs the tools of `requirements-lint.txt`; `--setup` alone does
   not, and removes nothing. It refuses, exit 1
-  and one `error:` line, an interpreter older than `.python-version`, a
+  and one `error:` line, a `python3` older than 3.9, a
   tree whose main checkout git cannot name, a worktree whose `.sph/venv`
-  is not that link, and a failed `venv` or `pip`. The harness alone is no
+  is not that link, and a failed or interrupted download, `venv` or `pip`: it can be run again. The harness alone is no
   such tree: with its own repository in `SPHarness/` and no `.git` in the
   directory around it or above, the environment is that directory's. Run it
   once per machine, and in a worktree made before the environment existed.
+- **An environment of before** — one built on a Python of the machine, on one older than the minimum or
+  on one that is gone is built again by the next setup, with a line that says why, and not before:
+  until then it works as it did. The former one is set aside meanwhile, and put back when the build fails; the
+  tools of `--lint` are kept. While it is built, a few seconds, a script of any worktree that
+  starts then fails. A move to another version runs the setup, so each project changes once,
+  by itself.
+- **On the CI of GitHub**, told by `GITHUB_ACTIONS=true`, the setup builds the environment on the Python that
+  runs it, which the workflow has just installed: nothing is downloaded, and one older than the
+  minimum is refused.
 - **A setup in a worktree reaches every tree at once.** The environment is
   shared: what a task's own requirements ask is installed in the one that the
   main checkout and the other worktrees use, before the task is merged. After
@@ -298,7 +321,7 @@ the project's environment is the project's.
   environment. `setup_task.py` gives the main checkout's interpreter to
   `worktree-setup.sh`, which adds the options. A move starts each script, of either version, on the main
   checkout's interpreter: the version moved to may have no environment beside it. With none there, both take the Python
-  that runs them.
+  that runs them. When that one is too old for the version moved to, the environment is first built again, for that version.
 - **What does not run on it** — a brick: it starts in the caller's environment
   without the harness's (`SPHarness/scripts/bricks.py`). A script that an agent or a person types runs on the
   `python` of its command, with the standard library only; one that needs a package is started again, below.

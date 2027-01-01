@@ -343,6 +343,13 @@ def _no_harness_build(
         monkeypatch.setattr(harness_env, "ensure", lambda tree=None: None)
 
 
+@pytest.fixture(autouse=True)
+def _no_download(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No process of a test downloads a package, nor a Python, whose tool comes from ``pip``: a setup that would do it
+    fails."""
+    monkeypatch.setenv("PIP_NO_INDEX", "1")
+
+
 @pytest.fixture(scope="session")
 def harness_alone(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A temporary directory that holds a copy of ``SPHarness/`` and nothing else: the root for a test of the harness's
@@ -872,6 +879,19 @@ def write_harness_python(tree: Path, body: str | None = None, *, first: str = ""
         body = f'#!/bin/sh\n{first}\nexec "{harness_python()}" "$@"\n'
     python.write_text(body, encoding="utf-8")
     python.chmod(0o755)
+    return python
+
+
+def write_own_python(tree: Path, *, first: str = "") -> Path:
+    """Write the harness's own Python of the main checkout ``tree``, a wrapper as :func:`write_harness_python` makes, on which
+    the environment there is said to be built: a real setup downloads none, and keeps that environment; return its path."""
+    python = tree / ".sph" / "python" / "cpython-sample" / "bin" / "python3"
+    python.parent.mkdir(parents=True, exist_ok=True)
+    python.write_text(f'#!/bin/sh\n{first}\nexec "{harness_python()}" "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
+    settings = tree / ".sph" / "venv" / "pyvenv.cfg"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(f"home = {python.parent}\n", encoding="utf-8")
     return python
 
 

@@ -32,13 +32,16 @@ between the two leads, though ``start`` calls that move a rollback. So this vers
   Nothing is kept between two calls.
 - *When it fails*, exit 2 and nothing filed, set up or changed, ``{"status": "error", "message"}`` for ``start`` and
   ``{"error", "detail"}`` for the others: the origin or GitHub does not answer, the extraction fails, or that version
-  needs a newer Python than the one that would run it: the harness's interpreter of the main checkout, by which a move
-  starts every script, whatever runs this one; without that environment, the one that runs this script. This version
-  never leads in its place.
+  needs a newer Python and the environment for it cannot be built. This version never leads in its place.
+- *What it runs on*: the harness's interpreter of the main checkout, by which a move starts every script, whatever runs
+  this one; without that environment, the one that runs this script. When it is too old for that version, the
+  environment is built again first, for that version, on the harness's own Python (``harness_env.build``), which then serves the
+  version in place as well.
 
 **What each later version keeps**, for the older ones that call it (``test_what_an_older_version_calls_is_there``):
 
-- this script's place, ``scripts/update_harness.py``, and ``scripts/.python-version``;
+- this script's place, ``scripts/update_harness.py``, and the files from which the version in place builds the environment
+  for it: ``scripts/.python-version``, ``scripts/requirements.txt`` and ``scripts/requirements-lint.txt``;
 - ``start`` with ``--tag``, ``--rollback`` and ``--replace-open``, and its statuses, which the older command reads;
 - ``steps``, and the line ``Harness version:`` of the issue;
 - the steps rely, in the older prompt that runs them, only on the title **Waiting for the user.** and its point 4, on
@@ -489,7 +492,8 @@ def _python(main: Path) -> list[str]:
 
 def _pass_on(inside: Path, commit: str, argv: list[str]) -> int:
     """Run the call with the script of ``commit``, extracted from the harness ``inside`` for this call alone; its exit
-    code. Stops, nothing run, when that version cannot be extracted or needs a newer Python."""
+    code. Builds the environment again first when that version needs a newer Python. Stops, nothing run, when that version
+    cannot be extracted or its environment cannot be built."""
     with tempfile.TemporaryDirectory(prefix="sph-move-") as directory:
         archive, harness = Path(directory) / "harness.tar", Path(directory) / NAME
         try:
@@ -497,12 +501,13 @@ def _pass_on(inside: Path, commit: str, argv: list[str]) -> int:
             answer(inside, "archive", "--format=tar", f"--output={archive}", commit, what=what)
             with tarfile.open(archive) as files:
                 files.extractall(harness, filter="data")
-            wanted = harness / "scripts" / ".python-version"
-            refusal = harness_env.running_too_old(inside.parent, wanted)
+            too_old = harness_env.running_too_old(inside.parent, harness / "scripts" / ".python-version")
         except (OSError, tarfile.TarError, ValueError) as exc:
             raise Failed(_failure_of(argv[0], "the version to move to could not be prepared", str(exc)), 2) from exc
-        if refusal is not None:
-            raise Failed(_failure_of(argv[0], "the version to move to cannot run", refusal), 2)
+        problem = harness_env.build(inside.parent, harness=harness) if too_old else None
+        if problem is not None:
+            why = f"its environment could not be built: {problem}. Then run the move again"
+            raise Failed(_failure_of(argv[0], "the version to move to cannot run", why), 2)
         script = harness / "scripts" / Path(__file__).name
         return subprocess.run([*_python(inside.parent), str(script), *argv], check=False).returncode
 
