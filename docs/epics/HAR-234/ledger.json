@@ -1,7 +1,382 @@
 {
   "version": 1,
   "epic": 234,
-  "entries": [],
+  "entries": [
+    {
+      "id": "Q-1",
+      "kind": "question",
+      "received": "2027-01-01T13:00:23Z",
+      "tasks": [
+        233
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Is this the final text of the page of principles, with its new last principle, \"It is self-contained, and so is the project\"?\n\n   The whole page, to read: https://github.com/SquarePebble/SPHarness/blob/70fa8ff9329f010e7528fa5227835d538d8c0f76/docs/stories/HAR-233.story.md#contracts\n\n   The new principle, word for word:\n\n   > **It is self-contained, and so is the project.** The harness runs on its own interpreter and its own packages, from the first line of each of its scripts, whatever the `python` of the project or of the machine is, and even when there is none. What belongs to the project runs in the project's own environment, with its own tools.\n   >\n   > Forbids: a script of the harness that is started by the project's or the terminal's Python, even to pass to its own, or that loads a package from there; a project's script that runs on the harness's; asking a project to change its tools for the harness.\n   >\n   > Except: the commands that build the harness's environment, which any `python3` may start; a move from one version of the harness to another, and the sessions that were open before it, which still use the commands of the former version; the check of the CI that installs no package on purpose, to keep its token apart; this repository's own scripts, those outside `SPHarness/`, which may run on the harness's environment.\n\n   The titles, in their order; the first nine keep their place and their words:\n   - The user decides what matters, and only that\n   - Nothing that matters is merged or lost without the user knowing\n   - It does not reinvent the wheel\n   - It is pleasant to use\n   - Its users keep understanding how things work\n   - It moves with the state of the art\n   - Everything can be followed and decided from a phone\n   - It names no project that uses it in what the projects receive\n   - Its tests prove what is relied on, not lines\n   - It is self-contained, and so is the project (new)\n\n   What changed from the draft in the issue:\n   - The exception for moves now also covers the sessions that were already open when a project moves to a new version. The draft covered only the scripts that do the move. The epic already says that these sessions go on with the old commands, so the draft's words would have made that a breach.\n   - The last exception is shorter, with the same meaning.\n\n   The page tried on past decisions:\n   - The adoption asks the user to add a `python` link on their machine, because the harness's commands need one: an agent holding this page would have stopped and asked.\n   - The script that closes a session starts on any Python, then passes to the harness's own: a stop too.\n   - A project's checks are started without the harness's environment: nothing to ask, the page agrees.\n\n   Already settled by the issue, so not asked: this task only adds this principle, it comes last, and the rest of the page stays as it is. What goes against the principle today (about 330 lines of commands in the harness, a few pages, this repository's own commands) is left to the epic's four other tasks, #235 to #238. The search found no kind of breach that they leave out.\n\n   A. Yes, this is the final text — the interview closes, and the review of the plan starts.\n   B. Yes, but with the draft's exception for moves, limited to the scripts that do the move — the other tasks of the epic would have to ask you for a breach each time a script lets an already open session go on.\n   C. Change something else — say what; the text is corrected and shown again.\n\n   Not clear? Answer \"explain\".\n   Why asked: a principle stops every later task that goes against it, so its words need the user's own yes. One exception was also widened from the draft that the user had written down.\n   Recommended: A — it is the only text that agrees with what the epic already decided for the open sessions.\n   Whose: the user's — the text of a principle is theirs alone, and no earlier answer covers the widened exception.\n   Always the user's: principle",
+      "repeats": [],
+      "explanation": {
+        "task": "#233, Le principe « le harness est autonome », qui servira de règle aux quatre autres tâches",
+        "question": "Est-ce que ce texte du principe 10 est le bon, mot pour mot ?",
+        "why": "Une fois dans la page, ce texte arrêtera toute tâche qui va contre lui : il faut donc ton accord sur les mots. Le plan a aussi élargi une exception. Le texte, traduit : « Il est autonome, et le projet aussi. Le harness tourne sur son propre Python et ses propres paquets, dès la première ligne de chaque script, quel que soit le python du projet ou de la machine, et même s'il n'y en a pas. Ce qui est au projet tourne dans l'environnement du projet, avec ses outils. Interdit : un script du harness démarré par le Python du projet ou du terminal, même pour passer la main, ou qui y prend un paquet ; un script du projet qui tourne sur le Python du harness ; demander à un projet de changer ses outils pour le harness. Sauf : les commandes qui construisent l'environnement du harness ; le passage d'une version à une autre, et les sessions déjà ouvertes à ce moment-là ; le contrôle de CI qui n'installe aucun paquet, exprès ; les scripts propres à ce dépôt. »",
+        "options": [
+          {
+            "label": "Oui, ce texte",
+            "does": "Le texte est fixé, et le plan passe à sa relecture. Les sessions déjà ouvertes pendant une mise à jour ont le droit de finir avec les anciennes commandes."
+          },
+          {
+            "label": "Oui, exception plus étroite",
+            "does": "Seuls les scripts de mise à jour sont exemptés. Les autres tâches de l'epic devront te demander un accord chaque fois qu'un script laisse finir une session déjà ouverte."
+          },
+          {
+            "label": "Changer autre chose",
+            "does": "Tu dis quoi, le texte est corrigé et te revient."
+          }
+        ],
+        "example": "Un projet passe à la nouvelle version pendant qu'une session y code encore, avec des commandes « python … ». Avec A, elle finit son travail normalement. Avec B, c'est une entorse au principe, et on te pose la question.",
+        "settled": "Le principe est le dernier de la liste, et les neuf autres ne changent pas. Ce qui va contre lui aujourd'hui est corrigé par les tâches #235 à #238 : aucune issue de plus.",
+        "links": [
+          "[La page entière, dans le plan](https://github.com/SquarePebble/SPHarness/blob/70fa8ff9329f010e7528fa5227835d538d8c0f76/docs/stories/HAR-233.story.md#contracts)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "l'epic a déjà décidé de ne pas bloquer les sessions ouvertes, et ce texte est le seul qui le dise ; comme le plan"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": null,
+      "always_user": "principle",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Yes, this is the final text",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T13:13:08Z"
+      },
+      "sent": "2027-01-01T13:13:15Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "```text\n[DISCUSS] story · changed since last review: yes · last review: none · open criticals: 0\n```",
+      "message": "msg_011CibjnaTTayf9Rg5z3eRsA"
+    },
+    {
+      "id": "Q-2",
+      "kind": "question",
+      "received": "2027-01-01T13:16:24Z",
+      "tasks": [
+        233
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 1. The principle will be on the page before the harness respects it: the epic's four other tasks correct what goes against it, one after the other. Until they are merged, what should happen when a task outside the epic adds one more command written the old way, `python SPHarness/scripts/…`? It matters because an agent that sees a principle broken stops and asks you.\n\n   An example: #215 corrects the commands that the installation script prints. If it runs before #236, which changes all the commands, and adds one in the old form, the new principle forbids it.\n\n   A. The page says nothing of this period (plan's choice) — such a task stops and asks you, once for each breach seen. Nothing new goes in unnoticed, and the page needs no later change. The cost is a few questions, if other tasks run before #236 is merged.\n   B. The page gets a temporary exception: until the epic is over, a new command may use the old form — no question during that time. But #236 finds more to correct, and a last change of the page must remove the exception, or it stays by mistake.\n\n   The one choice I made myself: the exception for this repository's own scripts (D6) is worded more briefly than in the issue, with the same meaning. It is in the text that the user accepted.\n\n   Not clear? Answer \"explain\".\n   Why asked: the issue settles that the page comes first and the corrections after, but not what happens to other tasks in between, which could stop on the new principle.\n   Story's choice: A\n   Whose: the user's — it decides when they are interrupted, and B would change the text of the principle that they accepted.\n   Always the user's: principle",
+      "repeats": [],
+      "explanation": {
+        "task": "#233, Le principe « le harness est autonome », qui servira de règle aux quatre autres tâches",
+        "question": "Dernière vérification avant l'implémentation, question 1 sur 1 : d'ici la fin de l'epic, que se passe-t-il quand une autre tâche ajoute encore une commande à l'ancienne, « python SPHarness/scripts/… » ?",
+        "why": "Le principe sera dans la page avant que le harness le respecte : ce sont les tâches suivantes qui corrigent les commandes, et la #236 le fait pour presque toutes. Entre les deux, une tâche hors de l'epic peut en écrire une nouvelle sans mal faire, et un agent qui voit un principe enfreint s'arrête pour te demander. Ta réponse lance aussi l'implémentation de la 233.",
+        "options": [
+          {
+            "label": "Ne rien ajouter à la page",
+            "does": "Le texte que tu as validé ne bouge pas. Une tâche dans ce cas s'arrête et te pose la question : quelques interruptions possibles, seulement si tu lances d'autres tâches avant la fin de la #236."
+          },
+          {
+            "label": "Exception temporaire",
+            "does": "Aucune question pendant l'epic. Mais le texte validé change, la #236 a plus de commandes à corriger, et il faut penser à retirer l'exception à la fin."
+          }
+        ],
+        "example": "La #215 corrige les commandes affichées par le script d'installation. Lancée avant la #236, elle en ajoute une à l'ancienne. Avec A, elle te demande si c'est permis ; avec B, elle continue sans rien dire.",
+        "settled": "Le plan a été relu : 7 remarques, toutes corrigées, aucune sur le texte du principe. Elles complètent la liste des commandes à corriger par les autres tâches : 347 lignes au lieu de 327.",
+        "links": [
+          "[Le plan](https://github.com/SquarePebble/SPHarness/blob/e3e55533c99f88220d67760533600b966d1da9f1/docs/stories/HAR-233.story.md)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "aucune autre tâche ne tourne en ce moment, donc le cas sera rare, et une exception temporaire risque d'être oubliée dans la page ; comme le plan"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": null,
+      "always_user": "principle",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "The page says nothing of this period",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T13:25:25Z"
+      },
+      "sent": "2027-01-01T13:25:29Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "```text\n[FINALIZE] story · changed since last review: no · last review: round 1 · open criticals: 0\n```\n\nThe plan, to read before answering: https://github.com/SquarePebble/SPHarness/blob/e3e55533c99f88220d67760533600b966d1da9f1/docs/stories/HAR-233.story.md\n\n**Review, round 1:** 7 findings, all accepted; none rejected or deferred, and none is critical. None concerns the text of the principle. They were all about the list of what goes against it today, whose searches missed some places:\n- The setup of every task also starts scripts on the terminal's Python, not only the moves between versions.\n- The list now counts 347 lines of commands in place of 327, and 5 pages in place of 3.\n- The first installation script, `adopt.py`, is listed as covered by the first exception, as decision 2 of the epic says.\n\nEach of these belongs to one of the epic's tasks, #235 to #238, or falls under an exception. I made no debatable call.",
+      "message": "msg_011Cibm1CdHCLurPDMVj8BA5"
+    },
+    {
+      "id": "R-1",
+      "kind": "report",
+      "received": "2027-01-01T13:26:00Z",
+      "tasks": [
+        233
+      ],
+      "phase": "implement-task",
+      "message": "msg_011Cibmjnxgn5T5nv3Sxgv2v",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "implementation started, led; T-1 and T-2 keep what the plans of #235 and #236 must be told",
+        "at": "2027-01-01T13:30:26Z"
+      }
+    },
+    {
+      "id": "T-1",
+      "kind": "todo",
+      "received": "2027-01-01T13:30:23Z",
+      "tasks": [
+        235
+      ],
+      "text": "When the plan of #235 starts, tell it: the setup of every task also starts scripts on whatever Python runs it, through worktree-setup.sh, not only the moves between versions (from the plan of #233, its Impact list).",
+      "state": "done",
+      "done": {
+        "note": "told to the plan of #235",
+        "at": "2027-01-01T13:43:23Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "T-2",
+      "kind": "todo",
+      "received": "2027-01-01T13:30:24Z",
+      "tasks": [
+        236
+      ],
+      "text": "When the plan of #236 starts, tell it: searching for python SPHarness/scripts/ alone misses some commands, among them the one that closes a session after a finish; the Impact list of docs/stories/HAR-233.story.md has a wider search, and names one place that no search finds.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-3",
+      "kind": "question",
+      "received": "2027-01-01T13:32:40Z",
+      "tasks": [
+        233
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It brings the branch up to its base if that moved, runs the local gate if this content has not passed it (up to an hour), and merges the PR as soon as CI is green.\n   ✅ Implementation complete — quality gate passed.\n   ✅ Review loop finished (recorded in the review ledger and on the PR): one round, four reviewers, no finding; no follow-up to file.\n   ✅ PR #239: https://github.com/SquarePebble/SPHarness/pull/239\n\n   Time of the harness's tests\n\n   - GitHub: no time yet for this task; before, 3 min 33 s (#232); reference, 2 min 43 s.\n   - This machine, in Docker: no time yet for this task; before, 38 s (#232); reference, 40 s.\n\n   A time alone proves nothing: with the same tests, it grows by half and more when the machine is loaded.\n\n   How a test stays light: https://github.com/SquarePebble/SPHarness/blob/main/SPHarness/docs/harness-tests.md#a-light-test\n\n   A. Finish it — the PR is merged once CI is green, then the branch and the worktree are cleaned up; the tenth principle then holds for every later plan and review\n   B. Not now — nothing is merged; \"finish the task\" runs it later, and `/sph-abandon-task` abandons the task and merges nothing\n   Why asked: the tenth principle, \"It is self-contained, and so is the project\", is on the principles page with the exact words that the user accepted, and the nine others are unchanged; the work is done and reviewed, and a merge needs the user's yes.\n   Recommended: A — the page matches the accepted text word for word, the local gate passed, and the review found nothing\n   Whose: the user's — a merge is always theirs\n   Blocks: merge\n   Always the user's: merge",
+      "repeats": [],
+      "explanation": {
+        "task": "#233, Le principe « le harness est autonome », qui servira de règle aux quatre autres tâches",
+        "question": "Je fusionne la pull request qui ajoute le principe 10 à la page des principes ?",
+        "why": "Le travail est fini et relu, et un merge demande toujours ton accord. Tant que ce n'est pas fusionné, la tâche suivante, le lanceur isolé, ne peut pas démarrer. Dès la fusion, le principe compte pour tous les plans et toutes les relectures.",
+        "options": [
+          {
+            "label": "Fusionner",
+            "does": "La pull request est fusionnée, puis la branche et le worktree sont supprimés. Je lance ensuite le plan de la #235, le lanceur isolé."
+          },
+          {
+            "label": "Pas maintenant",
+            "does": "Rien n'est fusionné, et tout l'epic attend. Tu pourras dire « finis la tâche » plus tard."
+          }
+        ],
+        "example": null,
+        "settled": "La relecture, par quatre relecteurs, n'a rien trouvé. Seule la page des principes change, avec les documents de la tâche ; les neuf autres principes sont intacts.",
+        "links": [
+          "[La pull request](https://github.com/SquarePebble/SPHarness/pull/239)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "le texte est celui que tu as validé, rien d'autre ne change, et les trois contrôles de GitHub sont maintenant verts"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": "merge",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Fusionner",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T13:37:30Z"
+      },
+      "sent": "2027-01-01T13:37:34Z",
+      "withdrawn": null,
+      "history": [],
+      "context": null,
+      "message": "msg_011CibnFFSCYLwmnz9FK13hj"
+    },
+    {
+      "id": "R-2",
+      "kind": "report",
+      "received": "2027-01-01T13:38:45Z",
+      "tasks": [
+        233
+      ],
+      "phase": "implement-task",
+      "message": "msg_011CibniKU3fceYbLr6AFQZk",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "merged, its session closed; #235 started",
+        "at": "2027-01-01T13:43:07Z"
+      }
+    },
+    {
+      "id": "I-1",
+      "kind": "instruction",
+      "received": "2027-01-01T13:43:23Z",
+      "tasks": [
+        235
+      ],
+      "phase": "create-plan",
+      "text": "The setup of every task also starts scripts on whatever Python runs it, through worktree-setup.sh, not only the moves between versions.",
+      "rests_on": null,
+      "why": "a fact found by the plan of #233, in its impact list",
+      "sent": "2027-01-01T13:43:23Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-4",
+      "kind": "question",
+      "received": "2027-01-01T13:54:32Z",
+      "tasks": [
+        235
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 2. The plan shields the harness from the project in two ways. What a terminal or a hook starts goes through one small launcher file. When a script of the harness starts another one, it does so directly, with the same shielding. This matters because a project's own Python files can make the harness crash today, even when the harness runs on its own Python. Does this approach suit you?\n   These calls were made by the planner, and you can reopen any of them in a free answer:\n   - D4 (scripts start each other directly): the scripts do not go through the launcher, because an older version of the harness has none.\n   - D5 (the exit code when the harness's environment is missing): the launcher exits with 127, which never blocks your commands. Code 2 would.\n   - D8, its last part (a move to another version when the harness's environment is not built yet): the move starts on the Python that runs it, as today. The rest of D8 comes from the issue.\n   - D9 (the script that sets up a task's worktree): it keeps its current arguments, so that sessions open on another version still work.\n   - D10 (the harness's own tests): they run without the project's Python path, because with a trapped one the run stops at once.\n   - D11 (one more Python option, `-P`, for tools started by their module name, such as pip): without it, a file named `pip.py` at the project's root runs in place of pip.\n   - D12 (the tests' record of the files they read): it moves into the tests' stand-in for the harness's Python, because the shielding would silence it.\n   A. Shield the hooks only — the smallest change. A script started by another one can still load the project's files, and a task's setup still runs on the terminal's Python.\n   B. The launcher for the hooks, and a direct shielded start between scripts (plan's choice) — every start is covered, and moves from older versions still work. The shielding options are written in three places: the launcher, the shared Python module and the worktree setup script.\n   C. Everything through the launcher, scripts included — one single way to start. A second way is still needed for trees that hold an older version, which have no launcher.\n   Why asked: the epic asks for one launcher, but older versions of the harness do not have it. The plan therefore had to choose how scripts start each other.\n   Story's choice: B\n   Whose: the user's — it is the approach of the whole task, and the last check before the code is written.\n   Blocks: pull-request",
+      "repeats": [],
+      "explanation": {
+        "task": "#235, Le lanceur isolé, pour que le harness tourne sur son propre Python sans rien prendre au projet",
+        "question": "Dernière vérification avant l'implémentation, question 1 sur 2 : est-ce que cette façon d'isoler le harness du projet te convient ?",
+        "why": "L'epic demande un seul lanceur. Mais pendant une mise à jour, un script du harness en démarre un autre d'une version plus ancienne, qui n'a pas de lanceur. Le plan a donc dû choisir comment les scripts se démarrent entre eux. C'est l'approche de toute la tâche, avant d'écrire le code.",
+        "options": [
+          {
+            "label": "Les hooks seulement",
+            "does": "Le plus petit changement. Mais un script démarré par un autre peut encore charger un fichier du projet, et la création d'une tâche reste sur le Python du terminal : le principe n'est pas respecté."
+          },
+          {
+            "label": "Lanceur, et démarrage direct entre scripts",
+            "does": "Le lanceur sert aux hooks, puis aux commandes des agents dans la tâche suivante. Les scripts se démarrent entre eux directement, avec la même isolation. Tout est couvert, mises à jour comprises. Le coût : les options d'isolation sont écrites à trois endroits."
+          },
+          {
+            "label": "Tout par le lanceur",
+            "does": "Une seule façon de démarrer sur le papier, mais il en faut quand même une seconde pour les anciennes versions, qui n'ont pas de lanceur."
+          }
+        ],
+        "example": "Un projet a son propre fichier « yaml.py » dans son PYTHONPATH. Aujourd'hui, un script du harness qui en démarre un autre peut planter dessus. Avec A, c'est encore possible ; avec B ou C, non.",
+        "settled": "Si l'environnement du harness manque, un hook le dit sans jamais bloquer tes commandes. À la première création de tâche sur une machine, il est construit tout seul. Un fichier « pip.py » à la racine du projet ne peut plus remplacer le vrai pip. Les scripts du projet reçoivent leur environnement sans changement, et un test le vérifie.",
+        "links": [
+          "[Le plan](https://github.com/SquarePebble/SPHarness/blob/95dc9ae3f827053d3ee8e51629d8441cb4d98ed9/docs/stories/HAR-235.story.md)"
+        ],
+        "view": {
+          "answer": "B",
+          "why": "c'est la seule qui couvre tout sans double chemin caché, et un test empêche qu'un script se démarre autrement ; j'ai lu le plan, et je garderais aussi les choix qu'il a faits seul"
+        },
+        "my_option": "B",
+        "phase_option": "B"
+      },
+      "whose": "user",
+      "blocks": "pull-request",
+      "always_user": null,
+      "state": "settled",
+      "notes": [
+        {
+          "text": "The user leans to B, asks how it differs from C and what the hooks are. They also say that the versions of the harness before this task do not matter: one project has it, and it can be moved without care.",
+          "at": "2027-01-01T14:17:35Z"
+        }
+      ],
+      "answer": {
+        "by": "user",
+        "text": "The launcher for the hooks, and a direct shielded start between scripts. And the versions of the harness before this epic are no longer handled: no move from them, nor back to them, has to work by itself.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2027-01-01T14:19:28Z"
+      },
+      "sent": null,
+      "withdrawn": null,
+      "history": [],
+      "context": "The plan is reviewed: one round of three reviewers, then a check of the corrections. Nothing critical was found and nothing is left open. The story to read before deciding: https://github.com/SquarePebble/SPHarness/blob/95dc9ae3f827053d3ee8e51629d8441cb4d98ed9/docs/stories/HAR-235.story.md",
+      "message": "msg_011CibouQqRY9QhgJBZMkXei"
+    },
+    {
+      "id": "Q-5",
+      "kind": "question",
+      "received": "2027-01-01T13:54:32Z",
+      "tasks": [
+        235
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 2. What should the launcher be called, and where should it be? With the epic's next task, #236, its name will start every command of the harness that you read in a session, approve or type, so changing it later means changing about 300 places again.\n   A. `SPHarness/sph` (plan's choice) — a command reads `SPHarness/sph SPHarness/scripts/verify.py --quick`. It is short and matches your `/sph-…` commands. The name alone does not say that it runs something.\n   B. `SPHarness/run` — a command reads `SPHarness/run SPHarness/scripts/verify.py --quick`. It says what it does, but `run` is a common word and harder to search for.\n   C. `SPHarness/scripts/sph.sh` — it sits with the other scripts. Commands are longer, and the tool that writes the harness's permissions would take the launcher for the script being allowed, so that tool has to change too.\n   Why asked: the epic decided that there is one launcher, but not its name or its place, and you will see it in every command.\n   Story's choice: A\n   Whose: the user's — it changes the commands that they read, approve and type.\n   Blocks: pull-request\n   Always the user's: surface\n\nNot clear? Answer \"explain\".\n\n```text\n[FINALIZE] story · changed since last review: no · last review: check after round 1 · open criticals: 0\n```",
+      "repeats": [],
+      "explanation": {
+        "task": "#235, Le lanceur isolé, pour que le harness tourne sur son propre Python sans rien prendre au projet",
+        "question": "Dernière vérification avant l'implémentation, question 2 sur 2 : comment s'appelle le lanceur, et où est-il ?",
+        "why": "Avec la tâche suivante, la #236, ce nom ouvrira toutes les commandes du harness que tu lis, approuves ou tapes. En changer plus tard voudrait dire reprendre environ 300 endroits.",
+        "options": [
+          {
+            "label": "SPHarness/sph",
+            "does": "Une commande se lit « SPHarness/sph SPHarness/scripts/verify.py --quick ». C'est court, et dans la famille de tes commandes « /sph-… ». Le nom seul ne dit pas qu'il lance quelque chose."
+          },
+          {
+            "label": "SPHarness/run",
+            "does": "Une commande se lit « SPHarness/run SPHarness/scripts/verify.py --quick ». Le nom dit ce qu'il fait, mais « run » est un mot courant, plus difficile à rechercher."
+          },
+          {
+            "label": "SPHarness/scripts/sph.sh",
+            "does": "Il est rangé avec les autres scripts. Les commandes sont plus longues, et l'outil qui écrit les autorisations le confondrait avec le script autorisé : il faut le modifier aussi."
+          }
+        ],
+        "example": null,
+        "settled": null,
+        "links": [
+          "[Le plan](https://github.com/SquarePebble/SPHarness/blob/95dc9ae3f827053d3ee8e51629d8441cb4d98ed9/docs/stories/HAR-235.story.md)"
+        ],
+        "view": {
+          "answer": "A",
+          "why": "c'est le plus court des trois, il se retrouve facilement dans une recherche, et il ressemble aux commandes que tu tapes déjà"
+        },
+        "my_option": "A",
+        "phase_option": "A"
+      },
+      "whose": "user",
+      "blocks": "pull-request",
+      "always_user": "surface",
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": [],
+      "context": "The plan is reviewed: one round of three reviewers, then a check of the corrections. Nothing critical was found and nothing is left open. The story to read before deciding: https://github.com/SquarePebble/SPHarness/blob/95dc9ae3f827053d3ee8e51629d8441cb4d98ed9/docs/stories/HAR-235.story.md",
+      "message": "msg_011CibouQqRY9QhgJBZMkXei"
+    },
+    {
+      "id": "O-1",
+      "kind": "order",
+      "received": "2027-01-01T14:19:28Z",
+      "tasks": [],
+      "words": "The versions of the harness before this epic do not matter: the one project that has it is moved by hand, once (\"je m'en fous complètement des harness avant cette tâche\", then \"oui\" to no longer handling them).",
+      "state": "in-force",
+      "lifted": null
+    }
+  ],
   "words": {
     "view": "Mon avis :",
     "explain": "Pas clair ? Réponds « expliquer ».",

@@ -40,21 +40,31 @@ the project's own tools and environment. The user then made it a principle.
 - **A short form such as `SPHarness/sph verify`**: `sync_project.py` knows the
   harness's rights and hooks by `SPHarness/scripts/<name>.<extension>`. And one
   right for the launcher alone would allow the scripts that have none on purpose.
-- **Scripts that refuse to run outside the environment**: an older version starts
-  the new scripts by a bare `python` during a move, and so do the sessions at work.
-  `verify.py`, `finish_task.py` and others would be excepted for good. A warning is
-  enough; the user may come back to it.
+- **Scripts that refuse to run outside the environment**: the sessions at work still
+  start the new scripts by a bare `python`. A warning is enough; the user may come
+  back to it, since the moves from the older versions no longer count (below).
 - **A second environment for this repository's own scripts**: here the project is
   the harness, and the same tools would be kept up to date twice.
 
 ## What the reviewer of the cut changed
 
-- The refusal left the cut, and the former rights stay beside the new ones.
+- The refusal left the cut.
 - The moves between versions and the lane check of the CI became named exceptions.
 - The launcher must say what it does when the environment is missing, and the hooks
   keep their inline guard.
 - The harness's tests record what a child process reads through `PYTHONPATH`: the
   isolation must not silence them.
+
+## The versions before this epic are not handled
+
+The cut first asked that every project move to the new version by
+`/sph-update-harness`, with the former rights and commands kept beside the new ones.
+On 1 January 2027, at the last check of the plan of #235, the user ruled it out: one
+project alone has an older version, and it can move by hand, once. So no move from
+those versions, nor back to them, has to work by itself. A move between two versions
+that have the launcher still must: it starts the version it moves to from a temporary
+directory, with no environment beside it, so a script starts another one directly,
+on the interpreter of the project's main checkout, and not through the launcher.
 
 ## The order
 
