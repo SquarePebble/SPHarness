@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "epic": 234,
+  "entries": [],
+  "words": {
+    "view": "Mon avis :",
+    "explain": "Pas clair ? Réponds « expliquer ».",
+    "my_mark": "(mon avis)",
+    "phase_mark": "(le choix de la phase)",
+    "plan_mark": "(le choix du plan)",
+    "example": "Exemple :",
+    "settled": "Déjà réglé par la phase elle-même :",
+    "links": "Liens :",
+    "done": "Fait",
+    "not_yet": "Pas encore"
+  }
+}
