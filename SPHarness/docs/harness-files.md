@@ -77,6 +77,14 @@ to read `project_settings.py`.
 itself. It sees a command as a list that starts with `"git"`: write that
 list in the call of the shared function, not in a variable first.
 
+## Running Python
+
+A script of `SPHarness/scripts/` starts Python by `harness_env.command(<tree>, …)`, never by
+`sys.executable` nor by a path of its own: on the harness's interpreter, isolated from the
+project ([quality-gate.md](quality-gate.md), "The harness's environment"). A script of another
+version, or of a tree that may have no environment yet, is started on `harness_env.running(<main checkout>)`,
+with `harness_env.OPTIONS`. `SPHarness/tests/test_processes.py` fails on any other way.
+
 ## Reading an issue
 
 What is read of an issue decides how a script of `SPHarness/scripts/` reads it:
@@ -92,7 +100,7 @@ No other function runs `gh issue view`.
 ## The project's traces
 
 No pipeline file holds a trace of the project: a term of the setting
-`project_terms` or the prefix, in the five parts that
+`project_terms` or the prefix, in the six parts that
 `SPHarness/scripts/project_traces.py` reads
 ([harness-tests.md](harness-tests.md), "The project's traces"). Any trace
 fails the gate. The project's pages, all of `docs/project/`, are the

@@ -110,7 +110,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; [ -f \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\" ] || { echo \"SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py is missing — run: git submodule update --init SPHarness; when git says that the directory is not empty, move out what you want to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness\" >&2; exit 1; }; if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1",
+            "command": "[ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; [ -f \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\" ] || { echo \"SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py is missing — run: git submodule update --init SPHarness; when git says that the directory is not empty, move out what you want to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness\" >&2; exit 1; }; [ -f \"$CLAUDE_PROJECT_DIR/SPHarness/sph\" ] || { echo \"$CLAUDE_PROJECT_DIR/SPHarness/sph is missing: the settings are newer than the files of SPHarness/ — run: git submodule update --init SPHarness\" >&2; exit 1; }; exec sh \"$CLAUDE_PROJECT_DIR/SPHarness/sph\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"",
             "timeout": 10
           }
         ]
@@ -122,7 +122,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; [ -f \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\" ] || { echo \"SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py is missing — run: git submodule update --init SPHarness; when git says that the directory is not empty, move out what you want to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness\" >&2; exit 1; }; if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1",
+            "command": "[ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; [ -f \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\" ] || { echo \"SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py is missing — run: git submodule update --init SPHarness; when git says that the directory is not empty, move out what you want to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness\" >&2; exit 1; }; [ -f \"$CLAUDE_PROJECT_DIR/SPHarness/sph\" ] || { echo \"$CLAUDE_PROJECT_DIR/SPHarness/sph is missing: the settings are newer than the files of SPHarness/ — run: git submodule update --init SPHarness\" >&2; exit 1; }; exec sh \"$CLAUDE_PROJECT_DIR/SPHarness/sph\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"",
             "timeout": 10
           }
         ]
@@ -133,7 +133,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; [ -f \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\" ] || { echo \"SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py is missing — run: git submodule update --init SPHarness; when git says that the directory is not empty, move out what you want to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness\" >&2; exit 1; }; if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1",
+            "command": "[ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; [ -f \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\" ] || { echo \"SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py is missing — run: git submodule update --init SPHarness; when git says that the directory is not empty, move out what you want to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness\" >&2; exit 1; }; [ -f \"$CLAUDE_PROJECT_DIR/SPHarness/sph\" ] || { echo \"$CLAUDE_PROJECT_DIR/SPHarness/sph is missing: the settings are newer than the files of SPHarness/ — run: git submodule update --init SPHarness\" >&2; exit 1; }; exec sh \"$CLAUDE_PROJECT_DIR/SPHarness/sph\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"",
             "timeout": 10
           }
         ]

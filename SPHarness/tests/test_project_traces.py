@@ -27,6 +27,7 @@ PARTS = [
     "SPHarness/**/*.j2",
     "SPHarness/**/*.sh",
     "SPHarness/**/*.md",
+    "SPHarness/sph",
     "SPHarness/install/**",
 ]
 
@@ -176,7 +177,7 @@ def test_terms_are_counted_independently(tmp_path: Path, capsys: pytest.CaptureF
     ]
 
 
-def test_the_pipeline_files_are_the_five_parts(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_pipeline_files_are_the_six_parts(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     read = [
         "SPHarness/scripts/a.py",
         "SPHarness/scripts/a\\b.py",
@@ -187,6 +188,7 @@ def test_the_pipeline_files_are_the_five_parts(tree: Path, capsys: pytest.Captur
         "SPHarness/docs/d.md",
         "SPHarness/docs/lanes/e.md",
         "SPHarness/README.md",
+        "SPHarness/sph",
         "SPHarness/__init__.py",
         "SPHarness/scripts/agent_templates/sub/t.j2",
         "SPHarness/scripts/other.sh",
@@ -225,6 +227,7 @@ def test_the_pipeline_files_are_the_five_parts(tree: Path, capsys: pytest.Captur
         "SPHarness/**/*.j2": 2,
         "SPHarness/**/*.sh": 2,
         "SPHarness/**/*.md": 3,
+        "SPHarness/sph": 1,
         "SPHarness/install/**": 3,
     }
     assert code == 1
@@ -433,6 +436,7 @@ def test_the_text_summary(tree: Path, capsys: pytest.CaptureFixture[str]) -> Non
         "SPHarness/**/*.j2: 0 files, 0 traces in 0 files",
         "SPHarness/**/*.sh: 0 files, 0 traces in 0 files",
         "SPHarness/**/*.md: 0 files, 0 traces in 0 files",
+        "SPHarness/sph: 0 files, 0 traces in 0 files",
         "SPHarness/install/**: 0 files, 0 traces in 0 files",
         "prefix: 2 traces",
         "term acme: 2 traces",

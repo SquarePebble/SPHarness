@@ -246,16 +246,16 @@ the project's environment is the project's.
   `SPHarness/scripts/requirements-lint.txt`: a project that only uses the
   harness never runs them, and does not download them.
 - **The rule** — the harness's interpreter of a tree, a worktree or the
-  main checkout, is `<tree>/.sph/venv/bin/python`
-  (`SPHarness/scripts/harness_env.py`, the one module that builds the path);
-  no setting names another. One environment per repository: the main
+  main checkout, is `<tree>/.sph/venv/bin/python`; no setting names another. Two
+  files build the path: `SPHarness/scripts/harness_env.py`, for the scripts, and the
+  launcher, below, for a shell. One environment per repository: the main
   checkout's `.sph/venv` is a directory, a worktree's a link to it, which
   `SPHarness/scripts/worktree-setup.sh` makes in every new worktree, by
   `harness_env.py --link <worktree>`, before the
   project's brick ([project-scripts.md](project-scripts.md)). Git ignores
   `.sph/venv`.
 - **The setup** — `python3 SPHarness/scripts/harness_env.py --setup` builds the
-  main checkout's `.sph/venv` with the running interpreter when it has
+  main checkout's `.sph/venv` with the running interpreter, any recent `python3`, when it has
   none (with `--clear` over one whose interpreter is gone: its base
   Python was removed), then installs the requirements of the tree it runs in into it;
   run in a worktree, it then links the worktree's `.sph/venv` to it.
@@ -275,26 +275,45 @@ the project's environment is the project's.
   the merge, the main checkout so has what it needs. A task that is abandoned
   leaves the environment as it made it: `--setup` run in the main checkout
   puts back the versions that it pins there, and removes nothing.
-- **What runs on it** — the hooks of `.claude/settings.json` (the archive
+- **Isolated from the project** — every start of the harness's Python has the options
+  `-E -s`: no `PYTHON*` variable and no package of the home directory reaches it, so that
+  a `yaml.py` on the project's `PYTHONPATH` breaks nothing. A start by module (`-m`) has
+  `-P` too, which leaves out the current directory, often the project's root; pytest alone
+  has not, since the tests that it runs are imported from there. The environment itself is
+  not changed: what belongs to the project receives its own variables as they were.
+- **The launcher** — `SPHarness/sph <script> [<arguments>…]`, a shell file, starts a script
+  on the interpreter of the tree that holds it, whatever directory it is called from, with
+  any `python` on the machine or none. The script takes its place: same directory, standard
+  streams, environment and exit code. It is called by its own path: through a link made to the
+  file itself, it says so and starts nothing. It has three codes of its own: 2 with no script;
+  127 without the environment, whose line it says (below), or through such a link; and, for `setup_task.py` alone, for which
+  it builds the missing environment first, by `python3`, 1 when it cannot.
+- **Who goes through it** — what a shell starts: the hooks of `.claude/settings.json` (the archive
   guard, [sessions.md](sessions.md)) and those of the agents that can be led
-  (`led_phase.py`, [led-phase.md](led-phase.md)); the doc-drift checker and the
-  harness tests' runs that `verify.py` starts; the finish's and the
+  (`led_phase.py`, [led-phase.md](led-phase.md)).
+- **Who starts directly** — a script of the harness that starts another one, by
+  `command` of `harness_env.py`: the doc-drift checker and the
+  harness tests' runs that `verify.py` starts; the gate that the finish starts; the finish's and the
   release's render of main's agents, and the finish's `verify.py --after-merge`, on the main checkout's
-  environment. A brick never does: it starts in the caller's environment
-  without the harness's (`SPHarness/scripts/bricks.py`). Every other script of `SPHarness/scripts/` uses the standard
-  library only and runs on the `python` the agent calls.
+  environment. `setup_task.py` gives the main checkout's interpreter to
+  `worktree-setup.sh`, which adds the options. A move starts each script, of either version, on the main
+  checkout's interpreter: the version moved to may have no environment beside it. With none there, both take the Python
+  that runs them.
+- **What does not run on it** — a brick: it starts in the caller's environment
+  without the harness's (`SPHarness/scripts/bricks.py`). A script that an agent or a person types runs on the
+  `python` of its command, with the standard library only; one that needs a package is started again, below.
 - **The re-run** — the scripts that import a package (`check_doc_drift.py`
   needs `yaml`; `render_agents.py`, and `next_step.py` and
   `setup_task.py`, which render in-process, need `jinja2`;
   `check_project.py` needs both; `release.py --wait` alone, `yaml`), started on an
   interpreter that cannot import it, re-run themselves on their tree's
-  harness interpreter with the same arguments, before anything else. A
+  harness interpreter, isolated, with the same arguments, before anything else. A
   script is re-run once: when the package is not there either, it says the
   missing environment, as below.
 - **A missing environment is said**, never skipped in silence: one line,
   the same from every caller,
   `the harness's environment is missing: <path> — run: python3 SPHarness/scripts/harness_env.py --setup`.
-  The hooks print it on stderr and exit 1, an error that blocks nothing
+  The launcher prints it on stderr and exits 127, and so do the hooks: an error that blocks nothing
   (in a session whose worktree is gone, they say nothing);
   `verify.py --doc-drift`, `--harness-tests` and `--harness-checks` print it
   and exit 2, and

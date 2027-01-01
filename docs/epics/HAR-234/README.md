@@ -69,7 +69,10 @@ on the interpreter of the project's main checkout, and not through the launcher.
 ## The order
 
 #235 waits for the principle, so that its plan and its reviews rest on the page.
-#236 changes the same files as #235. #237 shares `harness_env.py` and the pages of
-the installation with #236. #238 needs what #236 settles, and can run beside #237.
+#236, #237 and #238 wait for #235 alone, and are implemented side by side: the user
+asked on 1 January 2027 for the epic to go faster, and what they need is the launcher.
+#236 and #237 share `harness_env.py`, `adopt.py` and the pages of the installation: the
+second one to merge takes in the first. Their plans started before the merge of #235,
+on its story.
 The first plan of #233 was stopped and its work dropped, on the user's word, so that
 it starts from the epic.

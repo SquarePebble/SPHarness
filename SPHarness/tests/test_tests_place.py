@@ -195,6 +195,30 @@ def test_half_the_cores_on_macos(place: Any, monkeypatch: pytest.MonkeyPatch) ->
     assert workers not in place.environment()
 
 
+_STARTS_A_SCRIPT = """\
+import os, subprocess, sys
+
+def test_a_script():
+    assert subprocess.run([sys.executable, "-c", "import jinja2, yaml"]).returncode == 0
+    assert "PYTHONHOME" not in os.environ
+"""
+
+
+def test_the_projects_python_variables_stay_out(
+    small_harness: Path, hostile_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The workers of pytest and the scripts that a test starts have no option that ignores them."""
+    import gate_helpers  # type: ignore[import-not-found]
+
+    write_files(small_harness, {"SPHarness/tests/test_a.py": _STARTS_A_SCRIPT})
+    python = str(write_harness_python(small_harness))
+    monkeypatch.setenv("PYTHONHOME", "/nowhere")
+    given = [gate_helpers.HARNESS_TESTS, *gate_helpers.HARNESS_SETTINGS, gate_helpers.HARNESS_CONFCUTDIR, "-n", "1"]
+    command = [python, "-E", "-s", "SPHarness/scripts/tests_place.py", "--", *given]
+    result = subprocess.run(command, cwd=small_harness, capture_output=True, text=True, check=False)
+    assert result.returncode == 0 and "1 passed" in result.stdout, result.stdout + result.stderr
+
+
 # A stand-in for pytest that a signal cannot miss: it blocks it, so that the system keeps it until it is waited for. It
 # ends by itself when nobody stops it.
 _STAND_IN = """#!{python}

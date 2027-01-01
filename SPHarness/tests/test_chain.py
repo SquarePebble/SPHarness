@@ -53,7 +53,7 @@ from SPHarness.tests._sample import (
     refs_of,
     write_files,
 )
-from SPHarness.tests.conftest import FakeClaude, write_harness_python
+from SPHarness.tests.conftest import NO_CACHE, FakeClaude, write_harness_python
 from SPHarness.tests.test_run_reviewers import answers, reports
 
 # Every test sets the whole harness up in a project, then runs a task there: scripts that have tests of their own.
@@ -192,7 +192,8 @@ def _bare_chain(root: Path, fakes: Path, monkeypatch: pytest.MonkeyPatch) -> Cha
     harness = sample.main / "SPHarness"
     for directory in (HARNESS_SCRIPTS, HARNESS_DOCS, HARNESS_INSTALL):
         shutil.copytree(directory, harness / directory.name, ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy(HARNESS_DIR / ".gitignore", harness)
+    for name in (".gitignore", "sph"):
+        shutil.copy(HARNESS_DIR / name, harness)  # with its mode
     # Two other modules: a selection of half of them would be all of them.
     tests = {"test_h.py": _HARNESS_TEST, "test_i.py": _HARNESS_TEST, "test_p.py": _PROJECT_CHECK}
     write_files(harness, {"pytest.ini": _HARNESS_SETTINGS, **{f"tests/{name}": text for name, text in tests.items()}})
@@ -229,6 +230,7 @@ def installed_chain(
     state = built_state(f"installed-{'submodule' if submodule else 'directory'}", build)
     root = (root or tmp_path / "sample").resolve()
     sample = Sample.at(root, copy_state(state, root, monkeypatch))
+    write_harness_python(sample.main)
     fake_claude.background(SESSION)
     return Chain(sample, tmp_path, HarnessOrigin.at(root) if submodule else None, (*LABELS, EPIC_LABEL))
 
@@ -258,7 +260,7 @@ def _install(chain: Chain) -> None:
     environment = "the harness's environment (.sph/venv)"
     assert _missing(chain.script(main, "check_project.py", code=1)).keys() == own | given | {environment}
 
-    write_harness_python(main)
+    write_harness_python(main, first=NO_CACHE)
     written = chain.script(main, "sync_project.py").splitlines()
     assert sorted(written) == sorted([f"created: label {EPIC_LABEL}", *(f"written: {path}" for path in given)])
     asked = _missing(chain.script(main, "check_project.py", code=1))

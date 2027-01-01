@@ -60,6 +60,7 @@ from SPHarness.tests._sample import (
 from SPHarness.tests.conftest import (
     FakeClaude,
     is_archived,
+    not_isolated,
     write_conversation,
     write_harness_python,
     write_notice,
@@ -304,6 +305,7 @@ class Gates:
     ) -> subprocess.CompletedProcess[bytes]:
         tree = Path(cwd)
         assert tree in (self.world.work, self.world.main) and stdout == stderr != 1
+        cmd = not_isolated(cmd)
         assert cmd[:3] == [str(tree / ".sph/venv/bin/python"), str(tree / "SPHarness/scripts/verify.py"), "--commit"]
         self.runs.append((tree, cmd[3:], env["GITHUB_BASE_REF"], self.world.git("rev-parse", "HEAD", cwd=tree)))
         during, self.during = self.during, None
@@ -353,8 +355,9 @@ class Runner:
                 return answer()
             return done
         if cmd[0] == str(self.world.main / ".sph" / "venv" / "bin" / "python"):
-            assert self._inside(cmd[1]), f"a script outside the throwaway repository: {cmd}"
-            return self.real_run(cmd, **kwargs) if self.real_scripts else _play(cmd)
+            plain = not_isolated(cmd)
+            assert self._inside(plain[1]), f"a script outside the throwaway repository: {cmd}"
+            return self.real_run(cmd, **kwargs) if self.real_scripts else _play(plain)
         assert self._inside(kwargs.get("cwd") or os.getcwd()), f"gh outside the throwaway repository: {cmd}"
         return self.github(cmd, **kwargs)
 
@@ -815,6 +818,19 @@ try:
 except processes.Stopped as stopped:
     print(stopped)
 """
+
+
+def test_the_gate_and_the_after_merge_step_run_in_a_hostile_project(tmp_path: Path, hostile_project: Path) -> None:
+    import finish_task  # type: ignore[import-not-found]
+
+    write_files(tmp_path, {"SPHarness/scripts/verify.py": "import yaml, sys\nprint('[verify] PASS', *sys.argv[1:2])\n"})
+    write_harness_python(tmp_path)
+    gate = finish_task._run_gate(tmp_path, SAMPLE_BASE)
+    assert (gate.outcome, gate.verdict) == (finish_task._GREEN, "[verify] PASS --commit"), gate
+    done: list[str] = []
+    task = finish_task.Task(work_dir=tmp_path, main_dir=tmp_path, branch="x", issue=ISSUE, setting=SAMPLE_BASE)
+    finish_task._after_merge(task, done)
+    assert done == ["[verify] PASS --after-merge"]
 
 
 def test_a_finish_that_is_stopped_lets_the_gate_kill_its_part(tmp_path: Path) -> None:

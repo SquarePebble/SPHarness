@@ -654,6 +654,7 @@ def test_the_guard_lists_name_the_modules_that_scan_the_files(hs: Any, harness_a
         "def test_only_a_main_stops",
         "def test_the_tree_names_no_base_branch",
         "def test_the_bricks_place_has_two_homes",
+        "def test_one_module_says_how_python_is_started",
         "def test_a_script_writes_its_files_with_atomic_write",
     ):
         assert scan in scripts, scan

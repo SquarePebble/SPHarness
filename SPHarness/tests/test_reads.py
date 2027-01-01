@@ -39,6 +39,10 @@ from SPHarness.tests._paths import HARNESS_SCRIPTS
 def test_reads():
     subprocess.run([sys.executable, str(HARNESS_SCRIPTS / "reads_a_page.py")], check=True)
 """
+# The same, as a script of the harness starts another one: nothing of the environment says to record.
+STARTS_IT_ISOLATED = STARTS_IT.replace("[sys.executable, ", '[str(harness_python()), "-E", "-s", ').replace(
+    "import HARNESS_SCRIPTS\n", "import HARNESS_SCRIPTS\nfrom SPHarness.tests.conftest import harness_python\n"
+)
 # A state that the first test of the run builds, and whose build reads the page.
 TAKES_A_STATE = """\
 import shutil
@@ -65,10 +69,11 @@ def harness(small_harness: Path) -> Path:
     [
         ({UNLISTED: READS}, "1 passed, 1 error"),
         ({UNLISTED: STARTS_IT, **SCRIPT}, "1 passed, 1 error"),
+        ({UNLISTED: STARTS_IT_ISOLATED, **SCRIPT}, "1 passed, 1 error"),
         # The listed module runs first, and builds the state; the other one only takes it.
         ({LISTED: TAKES_A_STATE, UNLISTED: TAKES_A_STATE}, "2 passed, 1 error"),
     ],
-    ids=["itself", "a script it starts", "a shared state that another test built"],
+    ids=["itself", "a script it starts", "an isolated script it starts", "a shared state that another test built"],
 )
 def test_an_unlisted_reader_fails(harness: Path, files: dict[str, str], ended: str) -> None:
     write_files(harness, files)
