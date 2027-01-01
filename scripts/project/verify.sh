@@ -14,6 +14,7 @@
 # tests_in: SPHarness/scripts/tests_place.py runs them. No brick of a project calls a script of the harness: this
 # repository, which develops it, is the exception (docs/project/rules.md, "The quality gate").
 # On the harness's environment, built with: python3 SPHarness/scripts/harness_env.py --setup --lint
+# -E -s before a script: the PYTHON* variables of the terminal and the packages of the home directory stay out of it.
 # Exit code: 0 passed, 1 failed, 2 could not run.
 
 set -u
@@ -60,7 +61,7 @@ PY
         missing=$(sed -n 's/^missing //p' <<<"$refused")
         if [ -n "$harness" ]; then
             echo "error: the harness's tests are not this brick's: ${harness//$'\n'/ }" >&2
-            echo "run them with: python SPHarness/scripts/verify.py --quick <paths>" >&2
+            echo "run them with: SPHarness/sph SPHarness/scripts/verify.py --quick <paths>" >&2
             exit 2
         fi
         if [ -n "$missing" ]; then
@@ -71,13 +72,13 @@ PY
         # Both variables or neither (SPHarness/docs/project-scripts.md); neither: everything counts as changed.
         if [ "$verb" = test-impacted ] && [ -n "${SPH_CHANGED_FILES:-}" ]; then
             # 0 alone skips the tests: when the script fails, they run.
-            "$python" scripts/impacted_tests.py "$SPH_CHANGED_FILES" && exit 0
+            "$python" -E -s scripts/impacted_tests.py "$SPH_CHANGED_FILES" && exit 0
         fi
         paths=(scripts/tests)
     fi
     # --ignore: a directory given that holds the harness, `.` included, never runs its tests. Whatever pytest's own
     # code (a module or a conftest it cannot import has its own), a failure is 1.
-    "$python" SPHarness/scripts/tests_place.py --tree -- --ignore=SPHarness -n auto "${paths[@]}" && exit 0
+    "$python" -E -s SPHarness/scripts/tests_place.py --tree -- --ignore=SPHarness -n auto "${paths[@]}" && exit 0
     echo "rerun: bash scripts/project/verify.sh test ${paths[*]}" >&2
     exit 1
 fi
