@@ -271,6 +271,7 @@ def test_an_agent_template_leaves_the_installers_to_ci(hs: Any, harness_alone: P
             "test_check_project",
             "test_harness_env",
             "test_installation_project",
+            "test_setup_checkout",
             "test_update_harness",
         )
     }

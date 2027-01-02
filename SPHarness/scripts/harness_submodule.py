@@ -25,17 +25,20 @@ submodule. It answers even when the directory is empty.
 The project's other submodules are ``other_submodules.py``'s, which takes
 :func:`held` from here.
 
-As a command, for ``worktree-setup.sh``, which reads its first line::
+As a command, for ``worktree-setup.sh`` and ``setup_checkout.py``, which read its first line::
 
     SPHarness/sph SPHarness/scripts/harness_submodule.py recorded <tree> [<commit>]
     SPHarness/sph SPHarness/scripts/harness_submodule.py empty <tree>
+    SPHarness/sph SPHarness/scripts/harness_submodule.py update <tree>
 
 ``recorded`` answers ``yes`` when ``SPHarness`` is a submodule in the index of
 ``tree``, or in its ``commit``, else ``no``. ``empty`` removes what Python alone
 wrote in ``<tree>/SPHarness`` and answers ``emptied``, also when nothing is
 there; with any other file, it removes nothing and answers ``held``, then those
-files, one path a line. Exit 0 with an answer; 2, the reason on stderr, when it
-cannot answer.
+files, one path a line. ``update`` does what :func:`update` does, and answers
+``unchanged``, when there was nothing to do, ``updated``, or ``kept``, for all that
+it could not move, work held and failures of git alike; then what it says. Exit 0
+with an answer; 2, the reason on stderr, when it cannot answer.
 
 Standard library only, with its siblings: a package that is missing can neither
 stop the command nor start it again.
@@ -329,7 +332,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     asked.add_argument("commit", nargs="?", default=None, help="the commit to read, by default the index")
     emptied = commands.add_parser("empty", help="remove what Python alone wrote there, unless something else is there")
     emptied.add_argument("tree", type=Path)
+    updated = commands.add_parser("update", help="bring it to the commit that the index records, unless it holds work")
+    updated.add_argument("tree", type=Path)
     args = parser.parse_args(argv)
+    if args.command == "update":
+        done = update(args.tree)
+        print("unchanged" if done is None else f"{'updated' if done.done else 'kept'}\n{done.text}")
+        return 0
     try:
         if args.command == "recorded":
             print("no" if recorded(args.tree, args.commit) is None else "yes")

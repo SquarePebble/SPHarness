@@ -158,8 +158,9 @@ error.
   render it;
 - on the main checkout after a merge (finish-task) and after the pull of
   a release (`release.py`);
-- by hand: `SPHarness/sph SPHarness/scripts/render_agents.py [--work-dir <dir>]`, once
-  on a fresh clone, and after editing a template to check it renders.
+- on a fresh clone, by `SPHarness/sph setup` ([install.md](install.md), "A new machine");
+- by hand: `SPHarness/sph SPHarness/scripts/render_agents.py [--work-dir <dir>]`, after editing a template to check
+  that it renders.
 
 Claude Code picks up a re-rendered `.claude/agents/` within seconds.
 

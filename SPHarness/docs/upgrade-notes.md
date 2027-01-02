@@ -72,9 +72,10 @@ in a branch: `git -C SPHarness fetch --tags origin`,
 `SPHarness/sph SPHarness/scripts/sync_project.py`, and
 `SPHarness/sph SPHarness/scripts/check_project.py`. Read the diff of
 `.claude/settings.json`, commit everything and open the pull request. Once it is
-merged, run `git pull`, `git submodule update --init SPHarness`, then
-`SPHarness/sph SPHarness/scripts/render_agents.py`, on each machine. It is done
-when the last line of `check_project.py` there is `nothing is missing`. The
+merged, on each machine: push a commit made inside `SPHarness/` first, if there is
+one, for git would leave it behind; then run `git pull`, then
+`git submodule update --init SPHarness && SPHarness/sph setup`. It is done
+when its last line there is `nothing is missing`. The
 later moves are made by `/sph-update-harness` again.
 
 ## A command of the harness starts with SPHarness/sph

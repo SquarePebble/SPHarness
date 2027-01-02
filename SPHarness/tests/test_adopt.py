@@ -1123,7 +1123,9 @@ def _same_quotes(text: str) -> list[int]:
     return found
 
 
-@pytest.mark.parametrize("name", ["adopt.py", "harness_env.py", "processes.py", "project_settings.py"])
+@pytest.mark.parametrize(
+    "name", ["adopt.py", "harness_env.py", "processes.py", "project_settings.py", "setup_checkout.py"]
+)
 def test_an_older_python_parses_what_refuses_it(name: str) -> None:
     text = (HARNESS_SCRIPTS / name).read_text(encoding="utf-8")
     ast.parse(text, feature_version=(3, 9))

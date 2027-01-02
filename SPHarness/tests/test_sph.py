@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._checkout import AGENT, make_checkout, python3_first
 from SPHarness.tests._paths import HARNESS_DIR, HARNESS_SCRIPTS
 from SPHarness.tests.conftest import harness_missing, harness_python, write_harness_python, write_step
 
@@ -155,3 +156,35 @@ def test_a_failed_build_starts_nothing(tree: Path, tmp_path: Path, why: str) -> 
     assert (result.returncode, result.stdout) == (1, "")
     last = "error: pip failed" if why == "it fails" else harness_missing(tree)
     assert result.stderr.splitlines()[-1] == last
+
+
+@pytest.mark.parametrize("python3", [True, False], ids=["a python3", "no python3"])
+@pytest.mark.parametrize("environment", ["whole", "missing", "its base Python is gone"])
+def test_setup_finds_a_python(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, environment: str, python3: bool) -> None:
+    """The one of the environment when it starts, else the machine's, which then builds the environment; with neither, the
+    line that says what to install. From another directory, which receives nothing."""
+    checkout = make_checkout(tmp_path / "sample", monkeypatch)
+    if environment == "whole":
+        checkout.environment()
+    else:
+        checkout.no_environment()
+    if environment == "its base Python is gone":
+        write_step(checkout.root, ".sph/venv/bin/python", "#!/nowhere/python3\n")
+    log, elsewhere = tmp_path / "started", tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    # A machine with no python3 of its own may have one that only says so, as macOS does.
+    body = f'echo "$*" >>"{log}"; exec "{harness_python()}" "$@"' if python3 else "exit 1"
+    result = checkout.run(cwd=elsewhere, env=python3_first(tmp_path, body))
+
+    assert list(elsewhere.iterdir()) == []
+    if environment != "whole" and not python3:
+        assert (result.returncode, result.stdout) == (2, "")
+        [line] = result.stderr.splitlines()
+        assert line.startswith("failed: the harness's environment — ")
+        assert "python3, 3.9 or newer" in line and "SPHarness/sph setup" in line
+        return
+    assert result.returncode == 0 and result.stdout.splitlines()[-1] == "nothing is missing", result.stderr
+    assert (checkout.root / AGENT).read_text(encoding="utf-8") == "first"
+    script = checkout.root / "SPHarness" / "scripts" / "setup_checkout.py"
+    started = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+    assert (f"-E -s {script}" in started) is (environment != "whole")

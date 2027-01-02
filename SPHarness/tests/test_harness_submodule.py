@@ -540,6 +540,33 @@ def test_the_command_empties_what_python_alone_wrote(
     assert list(where.iterdir()) == []
 
 
+def test_the_command_updates(
+    hs: Any, project: Sample, harness: HarnessOrigin, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An answer and its exit code in each case: work that is held and a git that fails are one, and move nothing."""
+
+    def updates() -> tuple[str, str]:
+        code, out, err = _command(hs, capsys, "update", project.main)
+        assert (code, err) == (0, "")
+        first, _, text = out.partition("\n")
+        return first, text
+
+    assert updates() == ("unchanged", "")
+    new = _behind(project, harness)
+    harness.gone()
+    first, text = updates()
+    assert first == "kept" and "could not be brought" in text
+    harness.back()
+    first, text = updates()
+    assert first == "updated" and new[:10] in text
+    assert hs.checked_out(project.main) == new
+
+    mine = harness.commit_inside(project.main)
+    first, text = updates()
+    assert first == "kept" and "1 commit(s)" in text
+    assert hs.checked_out(project.main) == mine
+
+
 def test_the_command_says_that_it_could_not_empty(hs: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     if os.geteuid() == 0:
         pytest.skip("root reads any directory")

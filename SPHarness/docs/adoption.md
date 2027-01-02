@@ -272,8 +272,8 @@ The body is for someone who was not there. In this order:
 - **what changes for whoever goes on as before**: the entry files; each file changed by
   decision 5, and each configuration that now leaves `SPHarness/` out; Claude Code's
   auto-memory, turned off in this project; and what the hooks of Claude Code say on a clone
-  where `SPHarness/` is empty, with the command that fills it,
-  `git submodule update --init SPHarness`;
+  where `SPHarness/` is empty, with the line that makes the clone ready, typed at its root,
+  `git submodule update --init SPHarness && SPHarness/sph setup`;
 - last, how to leave: `SPHarness/docs/install.md`, "Remove the harness".
 
 ## The finish
