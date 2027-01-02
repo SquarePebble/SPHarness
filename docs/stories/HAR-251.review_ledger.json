@@ -47,6 +47,21 @@
         "F-003": "resolved",
         "F-004": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "3f48a417392eab26e8e80bf0894aafab573d92dc",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "roster": [],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "resolved"
+      }
     }
   ],
   "findings": [
@@ -260,7 +275,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -275,6 +290,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/sph:53"
         }
       ]
     }
