@@ -562,7 +562,7 @@ def _no_real_sessions(
     for name in (*SESSION_VARIABLES, "SPH_FAKE_DOCKER", "SPH_TESTS_IN"):
         monkeypatch.delenv(name, raising=False)
     for name in ("SPH_FAKE_CLAUDE_LOG", "SPH_FAKE_CLAUDE_AGENTS", "SPH_FAKE_CLAUDE_RM_FAIL", "SPH_FAKE_CLAUDE_BG",
-                 "SPH_FAKE_CLAUDE_RUNS"):  # fmt: skip
+                 "SPH_FAKE_CLAUDE_RUNS", "SPH_FAKE_CLAUDE_AUTH"):  # fmt: skip
         monkeypatch.delenv(name, raising=False)
 
 
@@ -743,6 +743,23 @@ class FakeClaude:
     def background(self, session: str) -> None:
         """``claude --bg`` answers that it started the session ``session``; without it, it prints nothing."""
         self._monkeypatch.setenv("SPH_FAKE_CLAUDE_BG", session)
+
+    def auth(self, answer: object) -> None:
+        """``claude auth status`` prints ``answer``, JSON for anything but a string, and exits 1, as a ``claude`` that is
+        logged out does; without it, it is logged in."""
+        said = answer if isinstance(answer, str) else json.dumps(answer)
+        self._monkeypatch.setenv("SPH_FAKE_CLAUDE_AUTH", said)
+
+    def absent(self) -> None:
+        """No ``claude`` is found. Out of ``PATH``, the fake would uncover a real one."""
+        real = subprocess.run
+
+        def run(cmd: Any, *args: Any, **kwargs: Any) -> Any:
+            if cmd[0] == "claude":
+                raise FileNotFoundError(2, "No such file or directory", "claude")
+            return real(cmd, *args, **kwargs)
+
+        self._monkeypatch.setattr(subprocess, "run", run)
 
     def fail_rm(self, *ids: str) -> None:
         self._monkeypatch.setenv("SPH_FAKE_CLAUDE_RM_FAIL", ",".join(ids))

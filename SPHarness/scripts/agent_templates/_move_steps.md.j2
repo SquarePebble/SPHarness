@@ -99,7 +99,15 @@ the foreground: it may first wait for another heavy run of the machine.
   command, since a pipe hides its exit code. When it holds a line
   `[verify] whole output: .sph/verify/commit.log`, that file has the rest.
 
-For a refused `sync` or a `missing:` line, which a new run cannot change,
+A `missing:` line of the `claude` command or of `gh` is the machine's, not
+the project's: the user types the command that it gives, in a terminal
+there. When no other line is `missing:`, show it, and ask **"The move waits for
+this machine. What now?"**, options `Try again` (once the command is typed:
+this step 2 again from `sync`) · `Stop here`. After an install of `claude`,
+this session, which was open, does not find it: say first to open the app or
+the session again, then to resume the move there.
+
+For a refused `sync` or any other `missing:` line, which a new run cannot change,
 ask **"The move cannot go on. What now?"**, options `File an issue and
 abandon this move` (the files of this worktree that are not committed are
 lost, and the card says it) · `Stop here`. For any other failure, ask the same

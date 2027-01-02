@@ -1,6 +1,6 @@
 """The fake ``claude`` of the harness's tests: what it answers, step by step.
 
-It logs its call, answers ``agents``, ``rm`` and ``--bg``, plays the scripted ``-p`` runs, and does nothing else. The
+It logs its call, answers ``agents``, ``rm``, ``--bg`` and ``auth status``, plays the scripted ``-p`` runs, and does nothing else. The
 conftest puts this file first on ``PATH`` under the name ``claude``: a program, whose steps :func:`main` does. It also
 plays them with no process (``SPHarness/tests/_in_process.py``): the same :func:`steps`, whatever does them. Standard
 library only, with no other module of the harness: the program holds this file alone.
@@ -49,6 +49,9 @@ def steps(me: Process) -> Steps:
         else:
             with open(answer, encoding="utf-8") as fh:
                 yield "out", fh.read()
+    elif args[:2] == ["auth", "status"]:  # logged out, the real one prints its JSON too, and exits 1
+        yield "out", env.get("SPH_FAKE_CLAUDE_AUTH") or json.dumps({"loggedIn": True, "email": "someone@example.com"})
+        return 1 if env.get("SPH_FAKE_CLAUDE_AUTH") else 0
     elif args[:1] == ["--bg"] and env.get("SPH_FAKE_CLAUDE_BG"):
         yield "out", "backgrounded · " + env["SPH_FAKE_CLAUDE_BG"] + " · " + args[args.index("-n") + 1]
     elif args[:1] == ["rm"] and args[1:2] and args[1] in env.get("SPH_FAKE_CLAUDE_RM_FAIL", "").split(","):

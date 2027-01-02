@@ -10,7 +10,7 @@ git submodule add -b release https://github.com/SquarePebble/SPHarness.git SPHar
 It downloads the harness's own Python into the project, in `.sph/python`, which git ignores, and asks before
 it changes anything else. Then it starts a session of Claude Code that leads you
 through the rest, from your phone too. What it does, asks and leaves: "The line that starts
-an adoption", below.
+an adoption", below. What the machine must have before you type it: "What a machine needs", below.
 
 Read this page to put the harness in a project, to set up a new machine, to
 move a project to another version of the harness, or to run the reviewers
@@ -43,6 +43,24 @@ pages and stories beside it. As plain files, `SPHarness/` is the content of
 [upgrade-notes.md](upgrade-notes.md) what each version asks of the
 projects that move to it.
 
+## What a machine needs
+
+Before the harness, on each machine, and each one logged in:
+
+- **the `claude` command**. The desktop app of Claude does not install it: the harness starts its sessions
+  and its reviews with the command. Install it with `curl -fsSL https://claude.ai/install.sh | bash`. It goes into
+  `~/.local/bin`, which the `PATH` of macOS does not hold: do what the installer says of your `PATH`. Then, in a new
+  terminal, run `claude auth login`;
+- **the `gh` command**, GitHub's. Install it with `brew install gh`, or from <https://cli.github.com>, then run
+  `gh auth login`;
+- **a `python3` from 3.9 on**, the one of macOS included, for the first command alone: the harness then runs on a
+  Python of its own.
+
+A terminal, a session or the desktop app that was open during an install keeps its old `PATH`, and does not find the
+new command: open it again. After a login, nothing has to be opened again.
+
+`check_project.py` says which of `claude` and `gh` is missing or logged out, with the command to type.
+
 ## The line that starts an adoption
 
 The line adds the harness as a submodule, at the last published version, then runs
@@ -51,13 +69,12 @@ the project can write.
 
 **It gets its Python first.** The harness runs on a Python of its own, whatever the machine has: the
 script downloads it into `.sph/python`, in the project, says so, and asks nothing
-([quality-gate.md](quality-gate.md), "The harness's environment"). Any `python3` from 3.9 on starts the line,
-the one of macOS included. Typed in a worktree or in a subdirectory, the line is refused before the
+([quality-gate.md](quality-gate.md), "The harness's environment"). Typed in a worktree or in a subdirectory, the line is refused before the
 download. The setup of the harness never asks for a password: when `pip` is set to a private index that wants
 one, save it where `pip` finds it before you type the line.
 
-**Then it checks**, and changes nothing else when it refuses. It needs `gh` logged in with a repository of the
-project on GitHub, a last commit that does not hold the harness, a clean tree, and no commit of your branch that
+**Then it checks**, and changes nothing else when it refuses. It needs `claude` and `gh`, each logged in
+("What a machine needs", above), a repository of the project on GitHub, a last commit that does not hold the harness, a clean tree, and no commit of your branch that
 GitHub lacks: commit or stash your own changes, and push, before you type the line. Each cause is one `error:` line, with what to correct and
 the command to go on.
 
@@ -237,7 +254,8 @@ harness.
 ## Install
 
 By hand, step by step: what the line above does, as the reference, and the way for a harness held as
-plain files. Run everything from the root of the repository, on the main checkout.
+plain files. Run everything from the root of the repository, on the main checkout, on a machine that has what
+"What a machine needs", above, says.
 
 ### 1. The environment
 
@@ -247,8 +265,7 @@ python3 SPHarness/scripts/harness_env.py --setup
 
 It downloads the harness's own Python into `.sph/python`, without a question, and builds on it
 `.sph/venv`, the harness's environment
-([quality-gate.md](quality-gate.md), "The harness's environment"). Any
-`python3` from 3.9 on starts it. It is the one step that needs a `python3` on the machine: the
+([quality-gate.md](quality-gate.md), "The harness's environment"). It is the one step that needs a `python3` on the machine: the
 next commands start with the launcher, `SPHarness/sph`, which runs them on
 that environment.
 
@@ -310,6 +327,7 @@ Do what each `missing:` line says and run it again, until it ends on
 | `CLAUDE.md` | the line `@AGENTS.md`; a project that has one adds the line to it, and moves the rules that it holds to `AGENTS.md`, but for what is specific to Claude Code. When it is a link to the page of another tool, make it a file of its own first: else that page would import itself |
 | `scripts/project/verify.sh` | the project's checks and tests, [project-scripts.md](project-scripts.md); the four other bricks only when the project needs them |
 | the labels `kind:bug`, `kind:feature`, `target:product` and `target:factory` | on GitHub: `check_project.py` prints each command |
+| the `claude` command, `gh` | nothing in the project: it is this machine that lacks one, or its login. Type the command of the line; "What a machine needs", above |
 | the lane of each issue form | exactly one `kind:*` and one `target:*` label ([lane-model.md](lane-model.md)), in the project's own forms too |
 
 The smallest settings, for a project whose code is in `src/` and its
@@ -332,7 +350,9 @@ and a task that updates it commits only the paths that its settings list.
 
 A `note:` line asks for nothing: it says what a choice of the project
 means. A `skipped:` line says what could not be looked at, and why. The
-labels are skipped when `gh` cannot answer.
+labels are skipped when `gh` cannot answer: when it is missing or logged
+out, a `missing:` line says so too. The `claude` command is skipped when it
+gives no answer that can be read.
 
 ### 4. The agents
 
@@ -346,9 +366,10 @@ by itself. Commit the rest, then start a task with `/sph-setup-task`.
 
 ## A new machine
 
-On a clone of a project that has the harness: the environment (step 1),
+First `claude` and `gh`, each logged in: "What a machine needs", above. Then,
+on a clone of a project that has the harness: the environment (step 1),
 then the agents (step 4). `check_project.py` says whether anything is
-missing. When the harness is a submodule, clone with its files
+missing, on the machine too. When the harness is a submodule, clone with its files
 ("The harness as a submodule", below).
 
 ## The reviewers on API credits

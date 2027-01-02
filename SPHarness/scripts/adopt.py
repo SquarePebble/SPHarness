@@ -58,7 +58,7 @@ if harness_env.too_old() is None:
     import skeletons  # type: ignore[import-not-found]
     import sync_project  # type: ignore[import-not-found]
     import targets  # type: ignore[import-not-found]
-    from launchers import phase_launch  # type: ignore[import-not-found]
+    from launchers import claude_cli, phase_launch  # type: ignore[import-not-found]
 
     import utils  # type: ignore[import-not-found]
 
@@ -330,8 +330,7 @@ def _repository(root: Path) -> tuple[str, str]:
         except (ValueError, TypeError, KeyError) as exc:
             return "", f"gh repo view gave an answer that cannot be read ({exc!r})"
     said = next(iter(result.stderr.strip().splitlines()), f"exit {result.returncode}")
-    # gh exits with 4 when it has no login; a login that GitHub refuses is a 401.
-    if result.returncode == 4 or "HTTP 401" in result.stderr:
+    if utils.gh_logged_out(result):
         return "", f"gh is not logged in: run gh auth login ({said})"
     return (
         "",
@@ -790,6 +789,9 @@ def _check(root: Path) -> Ready:
     repository, unreachable = _repository(root)
     if unreachable:
         causes.append(unreachable)
+    claude = claude_cli.readiness()
+    if claude.why:
+        causes.append(f"the claude command is {claude.why}: {claude.to_do}")
     found = sync_project.plan(root, sync_project.INSTALL)
     causes += map(str, found.problems)
     unreached = _out_of_reach(root)

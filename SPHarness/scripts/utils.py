@@ -51,6 +51,12 @@ def run_gh(args: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
     return run(["gh", *args], **kwargs)
 
 
+def gh_logged_out(result: subprocess.CompletedProcess[str]) -> bool:
+    """Whether a ``gh`` command failed for want of a login: ``gh`` exits with 4 when it has none, and GitHub answers 401
+    to one that it refuses."""
+    return result.returncode == 4 or (result.returncode != 0 and "HTTP 401" in result.stderr)
+
+
 def run_git(args: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
     """Run a ``git`` command."""
     return run(["git", *args], **kwargs)
