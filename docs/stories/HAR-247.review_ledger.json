@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "dd78df1825deb39f8d067f2d757afdf3ddc05104",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/_time_limit.py:16",
+      "title": "[discuss] `LIMIT = 300` against the container's own limit — unhandled: two hangs one after the other on a worker, in Docker",
+      "note": "In Docker, the container is stopped after 600 s, and two limits of 300 s in a row on one worker always go past that. pytest is then ended before its summary: the run shows `F` letters and \"stopped after 10 minutes\", with no test named, although D7 says that a hang gets a name everywhere. A single hang is named as planned, since a whole run takes about 50 s. To decide: (a) write the test's name as soon as its limit is reached, so that it survives the end of the container, which adds an output to the contract; (b) raise the container's limit, which changes D7 (\"whose own limits stay as they are\"); (c) stop the run after some number of limits, which changes D3 (\"the run goes on\"); (d) accept it, and say so in the page and in the third Risk, which today says only that the limits add up.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/tests_place.py:280",
+      "reproduces_when": "The tests run in Docker and the same worker meets two hanging tests in a row, for example because the build of a shared state hangs: `_built` deletes the failed build, so the next test builds it again and hangs too. The second limit falls after 600 s, when `timeout` has already ended pytest.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: write the name of a test as soon as it reaches its limit — the user's order that the orchestrator answers the technical questions when it agrees with the phase: the name survives however many tests hang"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/harness-tests.md:187",
+      "title": "\"The limit of a test\", second bullet — unhandled: a test that gets the lock after the hung one was stopped",
+      "note": "True, but harmless: several tests then have a traceback without the lock, and all of them end in the build of the same state, so the reader who follows the page still repairs the right thing. One more sentence in the page would say that they are one hang.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_sample.py:338",
+      "reproduces_when": "The build of a shared state hangs each time: a test that waited gets the lock when the first one is stopped, builds the state again, and reaches its own limit in the build.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/_time_limit.py:36",
+      "title": "[discuss] `_stop` — unhandled: a developer stopped in a debugger inside a test",
+      "note": "True, but harmless: the prompt ends with a message that says why, no saved work is lost, and the test can be run again. It follows from D4 (every test, no setting nor marker), so it is no open choice: at most, one line in the page. The gate's rerun hint does not lead there: it goes through `verify.py --quick`, whose workers (`-n auto`) give no prompt.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_time_limit.py:39",
+      "reproduces_when": "A developer runs one test with raw `pytest` and a `breakpoint()` in it, and stays at the prompt for more than 300 s.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_time_limit.py:42",
+      "title": "The two tests of the limit wait in real time",
+      "note": "Cheaper: the two tests wait about 5 s and 4 s for real, against \"Nothing waits for real\" in `harness-tests.md`. In the first one, the started shell could send `SIGALRM` to its parent once it has written its file, instead of waiting for a limit lowered to 5 s; the second one would still prove the real timer.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
