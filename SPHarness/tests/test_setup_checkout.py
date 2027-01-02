@@ -8,8 +8,11 @@ tested with the launcher (``test_sph.py``).
 from __future__ import annotations
 
 import json
+import os
 import re
+import signal
 import subprocess
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -162,6 +165,46 @@ def test_a_failed_step_stops_there(
     assert work() == before
     assert (checkout.root / AGENT).exists() is rendered
     assert "nothing is missing" not in result.stdout
+
+
+WAITS = """\
+import pathlib, sys, time
+try:
+    pathlib.Path("started").touch()
+    time.sleep(60)
+except KeyboardInterrupt:
+    time.sleep(1)
+    pathlib.Path("put back").touch()
+    sys.exit(1)
+"""
+
+
+@pytest.mark.parametrize(
+    ("script", "step"), [("harness_env.py", "the harness's environment"), ("render_agents.py", "the agents")]
+)
+def test_an_interrupted_step_is_said(checkout: Checkout, script: str, step: str) -> None:
+    """By Ctrl-C, which a terminal sends to all that the command started. The second setup of the environment has the time to
+    put the former one back: every worktree uses it."""
+    checkout.environment()
+    checkout.harness.recorded_elsewhere(checkout.harness.version({f"scripts/{script}": WAITS}))
+    checkout.sample.git("pull", "-q", "--ff-only")
+    process = subprocess.Popen(
+        [str(checkout.root / "SPHarness" / "sph"), "setup"],
+        cwd=checkout.root,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    while not (checkout.root / "started").exists():
+        assert process.poll() is None
+        time.sleep(0.02)
+    os.killpg(process.pid, signal.SIGINT)
+    *said, last = process.communicate()[1].splitlines()
+    assert process.returncode == 2
+    assert last.startswith(f"failed: {step} — ") and said[-1] == "error: it was interrupted"
+    assert (checkout.root / "put back").exists() or script != "harness_env.py"
 
 
 def test_it_takes_no_option(checkout: Checkout) -> None:

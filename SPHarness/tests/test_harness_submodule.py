@@ -567,6 +567,27 @@ def test_the_command_updates(
     assert hs.checked_out(project.main) == mine
 
 
+def test_a_submodule_in_conflict_is_kept(
+    hs: Any, project: Sample, harness: HarnessOrigin, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Two branches moved it, and the merge under way records no commit: git skips it and says nothing of it."""
+    versions = [_version(harness, number) for number in (2, 3)]
+    project.git("checkout", "-q", "-b", "other")
+    _record(project, versions[0])
+    project.git("checkout", "-q", SAMPLE_BASE)
+    _record(project, versions[1])
+    assert project.git("merge", "-q", "other", check=False).returncode != 0
+    there = hs.checked_out(project.main)
+    for asked in (None, versions[1]):  # the files are at the former commit, then at one of the two
+        if asked is not None:
+            harness.git("fetch", "-q", "origin", cwd=project.main / NAME)
+            harness.git("checkout", "-q", asked, cwd=project.main / NAME)
+            there = asked
+        code, out, _ = _command(hs, capsys, "update", project.main)
+        assert code == 0 and out.startswith("kept\n") and "in conflict" in out
+        assert hs.checked_out(project.main) == there
+
+
 def test_the_command_says_that_it_could_not_empty(hs: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     if os.geteuid() == 0:
         pytest.skip("root reads any directory")

@@ -202,12 +202,17 @@ def update(tree: Path, known: Collection[str] = ()) -> Update | None:
     A merge that replaces a plain directory by the submodule leaves the files that git does not track, and git then
     fills nothing: the caches of Python are removed first, and anything else is left, with all there is.
 
+    In conflict in a merge under way, no commit is recorded, and git skips it with no error: it is left as it is.
+
     A fill that stopped before its checkout is finished: the files that are not there are no work, and git is forced,
     since it writes none when its ``HEAD`` is already at the recorded commit. Never raises.
     """
     where = tree / NAME
     try:
         wanted = recorded(tree)
+        if wanted is not None and answer(tree, "ls-files", "--unmerged", "--", NAME):
+            settle = f"settle it, with git add {NAME} once the commit to record is checked out there"
+            return Update(False, f"{where} was left as it is: {NAME} is in conflict in the index: {settle}")
         there = checked_out(tree) if wanted is not None else None
         unfilled = there is not None and _unfilled(tree)
         if wanted == there and not unfilled:

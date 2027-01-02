@@ -17,7 +17,7 @@ The environment first, for the harness's Python is what moves the files without 
 step is a process of its own, started by its path: the files change under this script, which imports nothing more then.
 
 The launcher starts it on any ``python3`` from 3.9 on when there is no environment that starts: nothing but ``harness_env``
-and what that one loads is imported here, and no syntax is newer than theirs. It builds the environment, so it says
+and ``processes`` is imported here, and no syntax is newer than theirs. It builds the environment, so it says
 nothing of the Python that runs it. No right names it: it starts the project check, which has none
 (``SPHarness/docs/install.md``, "Why no right for these three commands").
 
@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import harness_env  # type: ignore[import-not-found]
+import processes  # type: ignore[import-not-found]
 
 COMMAND = "SPHarness/sph setup"
 ENVIRONMENT = "the harness's environment"
@@ -50,9 +51,10 @@ TO_DO = {
     "SPHarness/sph SPHarness/scripts/check_project.py",
     CHECK: f"it crashed: what the project lacks is not known. Run again: {COMMAND}",
 }
-# What stops a step from outside: an interpreter or a file that is not there, or Ctrl-C. Named here, for the formatter
-# writes a list of exceptions as an older Python cannot read it.
-_CUT = (harness_env.Missing, OSError, KeyboardInterrupt)
+# What stops a step from outside: an interpreter or a file that is not there; Ctrl-C, or another signal. Named here, for
+# the formatter writes a list of exceptions as an older Python cannot read it.
+_ABSENT = (harness_env.Missing, OSError)
+_INTERRUPTED = (KeyboardInterrupt, processes.Stopped)
 
 
 class _Stopped(Exception):
@@ -93,6 +95,17 @@ def _done(tree: Path, script: str, *arguments: str) -> str:
     return result.stdout
 
 
+def _setup_again(tree: Path) -> None:
+    """The setup of the environment, by the files just fetched. Interrupted, it has the time to put the former environment
+    back, which every worktree uses."""
+    sys.stdout.flush()
+    script = tree / "SPHarness" / "scripts" / "harness_env.py"
+    command = harness_env.command(tree, str(script), "--setup")
+    code = processes.run_group(command, cwd=tree, grace=processes.CALLER_GRACE).returncode
+    if code != 0:
+        raise _Stopped(f"error: {script.name} failed (exit {code})")
+
+
 def project_check(tree: Path) -> Checked:
     """Run the project check of ``tree`` and show what it says. Python exits 1 on a crash, as the check does when something
     is missing: only the verdict, its last line, tells them apart."""
@@ -110,8 +123,10 @@ def _step(name: str) -> Iterator[None]:
         yield
     except _Stopped as stopped:
         said = str(stopped)
-    except _CUT as cut:
-        said = f"error: {cut or 'it was interrupted'}"
+    except _ABSENT as absent:
+        said = f"error: {absent}"
+    except _INTERRUPTED:
+        said = "error: it was interrupted"
     else:
         return
     sys.stdout.flush()
@@ -131,7 +146,7 @@ def _set_up(tree: Path) -> int:
         print(said, end="")
     if answer == "updated":
         with _step(ENVIRONMENT):
-            print(_done(tree, "harness_env.py", "--setup"), end="")
+            _setup_again(tree)
     with _step(AGENTS):
         _done(tree, "render_agents.py", "--work-dir", str(tree))
         print("the agents are ready")
