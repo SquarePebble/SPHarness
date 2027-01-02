@@ -1205,14 +1205,12 @@ def test_the_credits_with_no_key_command_set_nothing_up(
     assert (exc.value.code, json.loads(capsys.readouterr().out)["error"]) == (1, "no key")
 
 
-def _claude_answers(monkeypatch: pytest.MonkeyPatch, answer: str | None) -> None:
-    """``claude auth status`` prints ``answer`` and exits 1, as when it is logged out; ``None``: no ``claude`` is
-    found. Every other command is the one that the test has."""
+def _claude_answers(monkeypatch: pytest.MonkeyPatch, answer: str) -> None:
+    """``claude auth status`` prints ``answer`` and exits 1, as when it is logged out. Every other command is the one
+    that the test has."""
     before = subprocess.run
 
     def run(cmd: list[str], *args: Any, **kwargs: Any) -> Any:
-        if cmd[:1] == ["claude"] and answer is None:
-            raise FileNotFoundError(2, "No such file or directory", "claude")
         if cmd == AUTH:
             return subprocess.CompletedProcess(cmd, 1, answer, "")
         return before(cmd, *args, **kwargs)
@@ -1228,6 +1226,7 @@ def test_without_claude_nothing_is_made(
     tmp_path: Path,
     github: Any,
     base_world: BaseWorld,
+    fake_claude: FakeClaude,
     way: str,
     logged_out: bool,
 ) -> None:
@@ -1245,7 +1244,10 @@ def test_without_claude_nothing_is_made(
     github.add(42, labels=_TASK)
     made: list[list[str]] = []
     _worktree_setup(monkeypatch, tmp_path, calls=made)
-    _claude_answers(monkeypatch, '{"loggedIn": false}' if logged_out else None)
+    if logged_out:
+        _claude_answers(monkeypatch, '{"loggedIn": false}')
+    else:
+        fake_claude.absent()
     world, git_seen = _fake_world(github), []
 
     def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -1277,12 +1279,16 @@ def test_a_setup_that_goes_on_without_a_ready_claude(
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
     github: Any,
+    fake_claude: FakeClaude,
     answer: str | None,
     flags: list[str],
 ) -> None:
     github.add(42, labels=_TASK)
     _worktree_setup(monkeypatch, tmp_path)
-    _claude_answers(monkeypatch, answer)
+    if answer is None:
+        fake_claude.absent()
+    else:
+        _claude_answers(monkeypatch, answer)
     assert _main(monkeypatch, tmp_path, github, _TASK, ["42", *flags])["issue"] == 42
     assert json.loads(capsys.readouterr().out)["launch_error"] is None
 

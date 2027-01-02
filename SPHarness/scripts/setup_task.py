@@ -869,8 +869,8 @@ def main() -> None:
     # The phase runs on ``claude``, and so do the reviews of every phase, whoever starts the session.
     if not args.no_worktree:
         claude = claude_cli.readiness()
-        if claude.error:
-            output_json({"error": claude.error, "detail": claude.to_do})
+        if claude.why:
+            output_json({"error": f"the claude command is {claude.why}", "detail": claude.to_do})
             sys.exit(1)
 
     launch = not args.no_worktree and not args.no_launch

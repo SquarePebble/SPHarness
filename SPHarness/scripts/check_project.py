@@ -538,8 +538,9 @@ def claude() -> Line:
     found = claude_cli.readiness()
     if found.unread:
         return Line(SKIPPED, CLAUDE, found.unread)
-    if found.error:
-        return Line(MISSING, CLAUDE, found.to_do if found.missing else f"it is not logged in; {found.to_do}")
+    if found.why:
+        missing = found.why == claude_cli.MISSING
+        return Line(MISSING, CLAUDE, found.to_do if missing else f"it is {found.why}; {found.to_do}")
     return Line(OK, f"{CLAUDE}, logged in")
 
 

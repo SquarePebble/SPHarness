@@ -76,7 +76,8 @@ version is shown as the ``VERSION`` file of its commit, else its ``release-v*`` 
   ``answers``, a list of ``{"label", "run"}``: pick it up, its session started again, or its setup run again when it has
   no worktree; or abandon it and start this one. ``--replace-open N`` abandons that move first: its PR closed unmerged
   when one is open, its worktree and its branches removed by ``abandon_task.py --agreed --keep-issue``, or, when the
-  version in place has none, by its ``finish_task.py --discard-local-work``, N closed as not planned. When that script
+  version in place has none, by its ``finish_task.py --discard-local-work``, N closed as not planned. It abandons
+  nothing when ``claude`` is missing or not logged in, which the setup would refuse: ``error``. When that script
   asks something, about commits that nothing else keeps for instance, the answer is ``error``, with
   its JSON under ``finish``: the session asks its question, runs the answer, then the same ``start`` again. On a no, N
   stays open, its PR already closed;
@@ -150,6 +151,7 @@ import project_settings  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from harness_submodule import GitError, answer  # type: ignore[import-not-found]
+from launchers import claude_cli  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     VERSION_FORM,
@@ -726,6 +728,11 @@ def start(args: argparse.Namespace) -> dict[str, Any]:
             answers=_answers(main, move, names, args),
         )
     if args.replace_open is not None and any(int(move["number"]) == args.replace_open for move in moves):
+        # The setup refuses it too, but once the open move is gone.
+        claude = claude_cli.readiness()
+        if claude.why:
+            kept = f"Nothing was done: the move #{args.replace_open} is still open."
+            _stop("error", f"the claude command is {claude.why}: {claude.to_do}\n{kept}", 2)
         _replace(main, args.replace_open, names)
     title = f"{_move_words(rollback)} {to['version']}"
     setup = _setup(main, title, body_of(tag, rollback, to["version"]), tag)

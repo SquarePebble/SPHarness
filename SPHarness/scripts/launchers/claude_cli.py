@@ -459,16 +459,17 @@ INSTALL_CLAUDE = (
     "run: claude auth login"
 )
 LOG_CLAUDE_IN = "run: claude auth login"
+MISSING, LOGGED_OUT = "missing", "not logged in"
 
 
 @dataclass(frozen=True)
 class Readiness:
-    """Whether ``claude`` can run on this machine: it can when all is empty. ``error``: it is ``missing``, or not logged
-    in, and ``to_do``, what the person does about it. ``unread``: why it is not known, which is no reason to refuse."""
+    """Whether ``claude`` can run on this machine: it can when all is empty. ``why``: it cannot, being :data:`MISSING` or
+    :data:`LOGGED_OUT`, and ``to_do``, what the person does about it. ``unread``: why it is not known, which is no reason
+    to refuse."""
 
-    error: str = ""
+    why: str = ""
     to_do: str = ""
-    missing: bool = False
     unread: str = ""
 
 
@@ -478,7 +479,7 @@ def readiness() -> Readiness:
     back. Never raises."""
     result = _claude(["claude", "auth", "status"], CLAUDE_TIMEOUT_S)
     if result == _NOT_FOUND:
-        return Readiness("the claude command is missing", INSTALL_CLAUDE, missing=True)
+        return Readiness(MISSING, INSTALL_CLAUDE)
     if isinstance(result, str):
         return Readiness(unread=f"claude auth status gave no answer: {result}")
     try:
@@ -488,7 +489,7 @@ def readiness() -> Readiness:
     # Logged out is exit 1, with the same JSON.
     logged_in = answer.get("loggedIn") if isinstance(answer, dict) else None
     if logged_in is False:
-        return Readiness("the claude command is not logged in", LOG_CLAUDE_IN)
+        return Readiness(LOGGED_OUT, LOG_CLAUDE_IN)
     if logged_in is not True:
         return Readiness(unread=f"claude auth status gave no answer that can be read (exit {result.returncode})")
     return Readiness()

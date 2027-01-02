@@ -790,8 +790,8 @@ def _check(root: Path) -> Ready:
     if unreachable:
         causes.append(unreachable)
     claude = claude_cli.readiness()
-    if claude.error:
-        causes.append(f"{claude.error}: {claude.to_do}")
+    if claude.why:
+        causes.append(f"the claude command is {claude.why}: {claude.to_do}")
     found = sync_project.plan(root, sync_project.INSTALL)
     causes += map(str, found.problems)
     unreached = _out_of_reach(root)
