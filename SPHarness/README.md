@@ -67,7 +67,8 @@ the project and the machine. It asks you nothing.
 It installs nothing of your project: its own tools are yours to install, as on any machine.
 
 Later, after a `git pull` or when something no longer works, run `SPHarness/sph setup` again. When it
-answers that it cannot open `setup`, paste the whole line above. When that changes nothing, the project
+answers that it cannot open `setup`, paste the whole line above. If you made a commit inside `SPHarness/`,
+push it first: that line would leave it behind without telling you. When that changes nothing, the project
 has an older version of the harness: its own page `SPHarness/docs/install.md`, "A new machine", says what
 to run.
 
