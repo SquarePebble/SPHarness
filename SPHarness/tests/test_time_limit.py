@@ -43,6 +43,8 @@ def test_a_test_that_hangs_is_named_and_stopped(small_harness: Path, tmp_path: P
     assert result.returncode == 1, result.stdout + result.stderr
     assert f"FAILED {MODULE}::test_hangs - Failed: stopped after 5 s, the limit of a test" in result.stdout
     assert "1 failed, 2 passed" in result.stdout
+    # Written at the limit itself: pytest's summary never comes when the run is ended first.
+    assert result.stderr.splitlines() == ["", f"{MODULE}::test_hangs: stopped after 5 s, the limit of a test"]
     started = there.read_text(encoding="utf-8").split()
     assert len(started) == 3
     left = subprocess.run(["ps", "-o", "stat=", "-p", ",".join(started)], capture_output=True, text=True, check=False)
@@ -60,3 +62,4 @@ def test_the_end_of_a_test_is_stopped_too(small_harness: Path) -> None:
     for ended in ("FAILED", "ERROR"):
         assert re.search(rf"^{ended} {MODULE}::test_hangs - .*stopped after 3 s", result.stdout, re.MULTILINE), ended
     assert "1 failed, 2 passed, 1 error" in result.stdout
+    assert result.stderr.count("stopped after") == 1

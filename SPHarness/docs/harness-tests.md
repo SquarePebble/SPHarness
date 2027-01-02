@@ -179,9 +179,11 @@ command that builds it.
 it runs: on the machine, in Docker and in CI. No setting nor marker changes it
 (`SPHarness/tests/_time_limit.py`). A test that reaches it is a failure, or an error when its
 setup or its end hung, which says `stopped after 300 s, the limit of a test` and shows where it
-waited; the run goes on with the other tests, and ends red. The processes that the test started
-are killed with it, and so are the others of their groups. Two things to know when you read such
-a run:
+waited; the run goes on with the other tests, and ends red. Its name and that message are also
+written as soon as it reaches the limit: in Docker, where a whole run may take 10 minutes, two
+hangs one after the other end the run before pytest's summary. The processes that the test
+started are killed with it, and so are the others of their groups. Two things to know when you
+read such a run:
 
 - a process whose parent had already ended when the limit was reached may stay, since nothing
   ties it to the test any more: look for it with `ps`;

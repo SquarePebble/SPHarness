@@ -3,6 +3,7 @@ started is stopped, and the run goes on with the others. The conftest of a direc
 
 from __future__ import annotations
 
+import functools
 import os
 import signal
 import subprocess
@@ -17,14 +18,15 @@ LIMIT = 300
 AGAIN = 30
 
 # The real ones: a test may have replaced them when the limit is reached.
-_Popen, _kill, _getpid, _getpgrp = subprocess.Popen, os.kill, os.getpid, os.getpgrp
+_Popen, _kill, _getpid, _getpgrp, _write = subprocess.Popen, os.kill, os.getpid, os.getpgrp, os.write
 # Where pytest turns what a phase of a test raises into its result.
 _PHASE = pytest.CallInfo.from_call.__func__.__code__
+_NAMED = pytest.StashKey[bool]()
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
-def pytest_runtest_protocol() -> Iterator[None]:
-    former = signal.signal(signal.SIGALRM, _stop)
+def pytest_runtest_protocol(item: pytest.Item) -> Iterator[None]:
+    former = signal.signal(signal.SIGALRM, functools.partial(_stop, item))
     signal.setitimer(signal.ITIMER_REAL, LIMIT, AGAIN)
     try:
         return (yield)
@@ -33,21 +35,33 @@ def pytest_runtest_protocol() -> Iterator[None]:
         signal.signal(signal.SIGALRM, former)
 
 
-def _stop(_signum: int, frame: FrameType | None) -> None:
+def _stop(item: pytest.Item, _signum: int, frame: FrameType | None) -> None:
     """Between two phases, pytest itself is at work, and a failure raised there would end the run: the next signal does
     it."""
     while frame is not None and frame.f_code is not _PHASE:
         frame = frame.f_back
     if frame is None:
         return
+    message = f"stopped after {LIMIT} s, the limit of a test"
     try:
+        _name(item, message)
         for pid in _started():
             try:
                 _kill(pid, signal.SIGKILL)
             except ProcessLookupError, PermissionError:  # it has ended
                 pass
     finally:
-        pytest.fail(f"stopped after {LIMIT} s, the limit of a test")
+        pytest.fail(message)
+
+
+def _name(item: pytest.Item, message: str) -> None:
+    """Write the name of the test at once, and once, on the error output of the run, which a worker shares: several hangs
+    may last longer than the run may, in Docker, and pytest then never comes to its summary."""
+    if item.stash.get(_NAMED, False):
+        return
+    item.stash[_NAMED] = True
+    with item.config.pluginmanager.getplugin("capturemanager").global_and_fixture_disabled():
+        _write(2, f"\n{item.nodeid}: {message}\n".encode())
 
 
 def _started() -> list[int]:
