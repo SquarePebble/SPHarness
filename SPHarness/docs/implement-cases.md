@@ -124,7 +124,9 @@ case: do the `then` of its option. In this order:
 
 When the JSON of the `sph-finish-task` sub-agent has the `status`
 `blocked` or `question` (`sph-update-harness`, which fixes nothing itself,
-acts on `blocked` as its own prompt says):
+acts on `blocked` as its own prompt says). When the orchestrator of a led phase
+runs the finish, it asks the user the `question` itself, and sends the phase the
+JSON of a `blocked` one, in an `[orchestrator]` message:
 
 - **`blocked`** — nothing was merged or removed. Say what blocks, from
   the sub-agent's answer, and fix it in this session; in an implement

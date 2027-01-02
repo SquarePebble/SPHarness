@@ -44,9 +44,9 @@ of its base to its branch: do not ask before running.
 
 ## Run as a sub-agent
 
-Usually you are a sub-agent of the implement session (or of a move of the
-harness, or of the session that received `/sph-finish-task`), which holds the
-user. When its prompt gives you the
+Usually you are a sub-agent of the implement session (or of the session
+that leads the task, of a move of the harness, or of the session that
+received `/sph-finish-task`), which holds the user. When its prompt gives you the
 command to start with, run it instead of the one below; then run every
 `run` command while the answer is `waiting`. Stop at the first `done`,
 `question`, `blocked` or `error` and, however you were spawned, end your
