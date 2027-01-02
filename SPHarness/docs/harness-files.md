@@ -132,6 +132,42 @@ tests, and fails on a bare command that is not one of these, which it lists. It 
 one, before a script of `SPHarness/scripts/`; it does not see a name that a variable
 holds. `SPHarness/tests/agents/test_claude_settings.py` holds the rights.
 
+## A command in a message
+
+A message that stops on a problem is read by the user, who pastes the command
+that it holds as it is. So **a message gives facts where no command is right for
+every project**: what was found, and what must be true to go on, the way there
+left to the user. A message is what a script prints, and what a prompt or a page
+has an agent tell the user; a command that an agent runs itself is none.
+
+It prints a command in two cases:
+
+- **the command is the harness's own**: a command of the harness, the line that
+  installs it included; one that undoes only what the harness, or that line, put
+  there; or the merge of a task's base into its branch, which the method itself
+  makes. No other merge is;
+- **it is right everywhere**: in every project that can meet the message, it does
+  what the message says, leaves nothing that the project may refuse later, such
+  as a merge commit, and loses no commit, file or change, unless losing them is
+  what the message offers, as to give up a rebase. A command that may be refused
+  is right too, when the refusal changes nothing and gives its reason.
+
+So `git push` is printed for a branch that is only ahead of GitHub, though a
+protected branch refuses it. For a branch that has diverged, neither a merge nor a
+rebase is: the first adds a commit that a linear history refuses, the second
+rewrites commits. A warning beside a command does not make it right.
+
+This is decided for each case that the message meets: it may print a command in
+the ordinary one, and give facts in the others.
+
+An example is the adoption that stops on a branch that has diverged from GitHub
+(`_once_together` in `SPHarness/scripts/adopt.py`). It gives the commits that each
+side has and the other lacks, prints the command that undoes what the line of the
+adoption added, says in words to bring the two sides together the way the project
+does, then prints that line, to type again.
+
+The rule holds for a message when it is written or changed.
+
 ## Reading an issue
 
 What is read of an issue decides how a script of `SPHarness/scripts/` reads it:
