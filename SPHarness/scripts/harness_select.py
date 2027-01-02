@@ -127,6 +127,7 @@ _INSTALLERS = (
     "test_check_project",
     "test_harness_env",
     "test_installation_project",
+    "test_setup_checkout",
     "test_update_harness",
 )
 # From a place — a file, or a directory with a trailing `/` — to the test modules that read it as text. A file's readers
@@ -134,7 +135,7 @@ _INSTALLERS = (
 # A test that reads a file of a place, and that the place does not list, fails and names both (SPHarness/tests/_reads.py).
 # A test that lists a directory, or checks that a file exists, reads nothing: it is here by hand (`test_models`).
 READERS: dict[str, tuple[str, ...]] = {
-    "SPHarness/README.md": _modules(*_EVERY, *_LINKS, "test_adopt"),
+    "SPHarness/README.md": _modules(*_EVERY, *_LINKS, "test_adopt", "test_setup_checkout"),
     "SPHarness/docs/": _modules(
         *_EVERY,
         *_LINKS,

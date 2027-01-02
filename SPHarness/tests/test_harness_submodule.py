@@ -540,6 +540,54 @@ def test_the_command_empties_what_python_alone_wrote(
     assert list(where.iterdir()) == []
 
 
+def test_the_command_updates(
+    hs: Any, project: Sample, harness: HarnessOrigin, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An answer and its exit code in each case: work that is held and a git that fails are one, and move nothing."""
+
+    def updates() -> tuple[str, str]:
+        code, out, err = _command(hs, capsys, "update", project.main)
+        assert (code, err) == (0, "")
+        first, _, text = out.partition("\n")
+        return first, text
+
+    assert updates() == ("unchanged", "")
+    new = _behind(project, harness)
+    harness.gone()
+    first, text = updates()
+    assert first == "kept" and "could not be brought" in text
+    harness.back()
+    first, text = updates()
+    assert first == "updated" and new[:10] in text
+    assert hs.checked_out(project.main) == new
+
+    mine = harness.commit_inside(project.main)
+    first, text = updates()
+    assert first == "kept" and "1 commit(s)" in text
+    assert hs.checked_out(project.main) == mine
+
+
+def test_a_submodule_in_conflict_is_kept(
+    hs: Any, project: Sample, harness: HarnessOrigin, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Two branches moved it, and the merge under way records no commit: git skips it and says nothing of it."""
+    versions = [_version(harness, number) for number in (2, 3)]
+    project.git("checkout", "-q", "-b", "other")
+    _record(project, versions[0])
+    project.git("checkout", "-q", SAMPLE_BASE)
+    _record(project, versions[1])
+    assert project.git("merge", "-q", "other", check=False).returncode != 0
+    there = hs.checked_out(project.main)
+    for asked in (None, versions[1]):  # the files are at the former commit, then at one of the two
+        if asked is not None:
+            harness.git("fetch", "-q", "origin", cwd=project.main / NAME)
+            harness.git("checkout", "-q", asked, cwd=project.main / NAME)
+            there = asked
+        code, out, _ = _command(hs, capsys, "update", project.main)
+        assert code == 0 and out.startswith("kept\n") and "in conflict" in out
+        assert hs.checked_out(project.main) == there
+
+
 def test_the_command_says_that_it_could_not_empty(hs: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     if os.geteuid() == 0:
         pytest.skip("root reads any directory")

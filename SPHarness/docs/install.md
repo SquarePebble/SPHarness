@@ -12,6 +12,14 @@ it changes anything else. Then it starts a session of Claude Code that leads you
 through the rest, from your phone too. What it does, asks and leaves: "The line that starts
 an adoption", below. What the machine must have before you type it: "What a machine needs", below.
 
+On every other machine, where the project has the harness already, one line makes a clone ready:
+
+```bash
+git submodule update --init SPHarness && SPHarness/sph setup
+```
+
+What it does: "A new machine", below.
+
 Read this page to put the harness in a project, to set up a new machine, to
 move a project to another version of the harness, or to run the reviewers
 on API credits ("The reviewers on API credits", below).
@@ -32,6 +40,9 @@ commands do the link:
 A third one, `python3 SPHarness/scripts/adopt.py`, the second half of the line above, starts
 an adoption: it runs both, and writes a first text of what the project must write. The
 command `/sph-adopt`, in a session, leads the rest.
+
+A last one, `SPHarness/sph setup`, is for the machine, not for the project: each machine needs it, and it
+changes nothing that the project commits.
 
 **Versions.** The harness's repository publishes each version on its branch
 `release`, which holds the harness alone, at its root, under a tag
@@ -357,20 +368,40 @@ gives no answer that can be read.
 ### 4. The agents
 
 ```bash
-SPHarness/sph SPHarness/scripts/render_agents.py
+SPHarness/sph setup
 ```
 
-`check_project.py` tries this render and keeps nothing of it. The agents
-are never committed: each machine renders its own, and each worktree too,
-by itself. Commit the rest, then start a task with `/sph-setup-task`.
+It writes the agents, which `check_project.py` only tries, then runs that check again ("A new machine", below).
+The agents are never committed: each machine makes its own with this command, and the setup of a task
+makes those of its worktree. Commit the rest, then start a task with `/sph-setup-task`.
 
 ## A new machine
 
-First `claude` and `gh`, each logged in: "What a machine needs", above. Then,
-on a clone of a project that has the harness: the environment (step 1),
-then the agents (step 4). `check_project.py` says whether anything is
-missing, on the machine too. When the harness is a submodule, clone with its files
-("The harness as a submodule", below).
+First `claude` and `gh`, each logged in: "What a machine needs", above. Then, in a terminal, at the root of a
+clone of a project that has the harness:
+
+```bash
+git submodule update --init SPHarness && SPHarness/sph setup
+```
+
+The first half fills `SPHarness/`, which a plain `git clone` leaves empty; it does nothing when the harness is plain
+files of the project. The second half makes the clone ready. It asks nothing, and does in order:
+
+1. the harness's environment, built, updated or repaired, as `harness_env.py --setup` does
+   ([quality-gate.md](quality-gate.md), "The harness's environment");
+2. the files of `SPHarness/`, when it is a submodule that is not at the commit that the project records: it brings them
+   there, says so in one line, and does step 1 again with them. Work made inside is never moved: the command stops and
+   names it;
+3. the agents;
+4. the project check, `check_project.py`, which says what the project and the machine still lack.
+
+**Its last line says what is left**: `nothing is missing`, exit 0; `<n> missing`, exit 1, and each `missing:` line above
+says what to do; or `failed: <step> — <what to do>`, exit 2: it stopped at that step, for the cause said above, and did
+nothing of the next ones.
+
+**Later**, after a `git pull` or when something no longer works, `SPHarness/sph setup` alone does it again. It changes
+nothing of the project's own environment, and no file that git tracks but those of the submodule. In the worktree of a
+task, it acts on that worktree.
 
 ## The reviewers on API credits
 
@@ -493,20 +524,20 @@ git also fetches the harness when the project moved to another version of
 it, and a harness's origin that does not answer then stops a review, a
 setup or a release. `check_project.py` says when the line is missing.
 
-**Clone** a project that has it:
+**Clone** a project that has it as any other, then, at its root:
 
 ```bash
-git clone --recurse-submodules <the project's URL>
+git submodule update --init SPHarness && SPHarness/sph setup
 ```
 
-On a clone made without that option, `SPHarness/` is empty, and each
-hook of Claude Code says so: run `git submodule update --init SPHarness`.
+Until then `SPHarness/` is empty, and each hook of Claude Code says so. What the line does: "A new machine", above.
 
-**Pull.** `git pull --recurse-submodules` brings the project and the
-harness's files up to date together. After a plain `git pull`, the files
-are still the old ones: run `git submodule update --init SPHarness`.
+**Pull.** After a `git pull`, the files of the harness are still the old ones: run
+`SPHarness/sph setup`, which brings them to the recorded commit, then the environment and the agents.
 Nothing does it for you, so that nothing changes under a session that is
-working.
+working. When it answers that it cannot open `setup`, the files are older than this command: type the line of
+"Clone", above, that one time. Its first half leaves a commit made inside `SPHarness/` behind without a word, where
+`SPHarness/sph setup` stops and names it: push such a commit to a branch of the harness's origin first.
 
 **Move to another version** with one command, on the main checkout:
 
@@ -623,13 +654,12 @@ Each other checkout meets the same leftovers when it takes the move in:
   directories and the directories then empty, and fills the submodule. With
   any other file there, ignored by git or not, it removes nothing: a
   `Warning:` line names the first files, what to do, and what did not run.
-- **The worktree of another task**, once it has merged the base, and
-  **another clone**, after its `git pull`: move out what you want to keep,
-  then run there:
+- **The worktree of another task** and **another clone**. In this order: the worktree merges the base, or the clone
+  pulls, so that it records the submodule; then move out of `SPHarness/` what you want to keep; then run there:
 
   ```bash
-  rm -rf SPHarness && git submodule update --init SPHarness
-  SPHarness/sph SPHarness/scripts/render_agents.py
+  rm -rf SPHarness
+  git submodule update --init SPHarness && SPHarness/sph setup
   ```
 
   Until then each hook of Claude Code says it. For the worktree of a task,
@@ -664,6 +694,9 @@ must: no permission of the harness names them. With a right for `sync_project.py
 could change the original of the permissions, run the command, and widen its own rights with
 no question asked. `adopt.py` runs that same command. It also asks its own question, in the
 terminal, which an agent cannot answer.
+
+`SPHarness/sph setup` has no right either, for it ends on the project check. A person types it. An agent that
+only lacks the environment or the agents runs `harness_env.py --setup` or `render_agents.py`, which have theirs.
 
 `/sph-update-harness` runs the first two through the verb `sync` of
 `update_harness.py`, which auto mode judges and another mode asks for ("Move to

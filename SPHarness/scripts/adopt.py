@@ -41,7 +41,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import shlex
 import subprocess
 import sys
@@ -55,6 +54,7 @@ import project_settings  # type: ignore[import-not-found]
 if harness_env.too_old() is None:
     import check_project  # type: ignore[import-not-found]
     import harness_submodule  # type: ignore[import-not-found]
+    import setup_checkout  # type: ignore[import-not-found]
     import skeletons  # type: ignore[import-not-found]
     import sync_project  # type: ignore[import-not-found]
     import targets  # type: ignore[import-not-found]
@@ -1099,25 +1099,12 @@ def _say_uncommitted(root: Path) -> None:
 
 
 def _project_check(root: Path) -> None:
-    """What is still missing, by the script itself, on the harness's interpreter: the last thing that a run says. Python
-    exits 1 on a crash too, as the check does when something is missing: only the last line, ``<n> missing``, tells them
-    apart. What the check says on stderr, the traceback of a crash, goes straight to the terminal."""
-    print("\nWhat the project check says:", flush=True)
-    script = root / NAME / "scripts" / "check_project.py"
-    checked = subprocess.run(
-        harness_env.command(root, str(script)),
-        cwd=str(root),
-        stdout=subprocess.PIPE,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
-    print(checked.stdout, end="")
-    code = checked.returncode
-    ended = code == 0 or (code == 1 and re.search(r"^\d+ missing\n\Z", checked.stdout, re.MULTILINE))
-    if not ended:
+    """What is still missing, by the script itself, on the harness's interpreter: the last thing that a run says."""
+    print("\nWhat the project check says:")
+    checked = setup_checkout.project_check(root)
+    if not checked.ended:
         raise StepFailed(
-            f"the project check crashed (exit {code}): what the project still lacks is not known. If it crashes each "
+            f"the project check crashed (exit {checked.code}): what the project still lacks is not known. If it crashes each "
             f"time, {ORDER}, typed in a Claude Code session on the project, goes on from there"
         )
 
