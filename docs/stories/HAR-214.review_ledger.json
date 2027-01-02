@@ -26,6 +26,34 @@
         "F-006": "new",
         "F-007": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "228c4e169e54a53be248773978d11b04d6653a0a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-003": "reopened",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved"
+      }
     }
   ],
   "findings": [
@@ -45,7 +73,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -60,6 +88,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Clean up from the phone: type `finish the task` in the session of the task; when it has none, the clean-up stays in the to-dos of the leading session, and is started again when the user says so"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:657"
         }
       ]
     },
@@ -79,7 +113,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -94,6 +128,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:433"
         }
       ]
     },
@@ -101,21 +141,21 @@
       "id": "F-003",
       "round": 1,
       "source": "sph-review-edge-case-hunter",
-      "reported_severity": "should-fix",
+      "reported_severity": "must-fix",
       "severity": "should-fix",
-      "where": "SPHarness/docs/lead-epic.md:96",
+      "where": "SPHarness/docs/lead-epic.md:98",
       "title": "\"Take an epic over\" step 1, with \"When your conversation grows too large\" (:553): a finish started before and still running when the epic is taken over is not handled",
-      "note": "Traced for two sessions open at once: a yes on the second card ends on `error`, \"another finish is running in this worktree\" (finish_task.py:1101), and a \"Not now\" does not stop the merge under way. After a `/clear`, it depends on whether the background sub-agent survives, which the repository does not say. Fix: do not propose `/clear` while a finish runs, as for an open discussion, and settle whether another session leads, or a finish still runs, before the card is shown again.",
+      "note": "The fix of F-003 is there (step 2 comes first, and no `/clear` is proposed while a finish runs), but its test has a hole: waiting for the process to end leads straight into the gap between two runs. Lowered to should-fix, as F-003 was: it needs two sessions open at once, or a sub-agent that outlives its session. Possible fix: conclude that no finish runs only when several looks in a row, spread over more than one gap, find none; or have the session that started the finish stop it first.",
       "verdict": "CONFIRMED",
-      "evidence": "SPHarness/docs/lead-epic.md:98",
-      "reproduces_when": "The finish is in its local gate or waits for CI, and a second session takes the epic over while the first is still open: step 1 shows the card again before step 2 asks whether another session leads.",
+      "evidence": "SPHarness/scripts/finish_task.py:2180",
+      "reproduces_when": "A finish waits for CI for more than three minutes, and a second session takes the epic over, with the user's agreement, while the first one is still open. The script ends on `waiting` and its sub-agent has not started the next run yet: `pgrep` prints nothing, the card is shown, the user says no, and the next run merges.",
       "needs_user": false,
       "grave_if_true": false,
       "settled": false,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 1,
+      "decided_round": 2,
       "history": [
         {
           "round": 1,
@@ -125,6 +165,24 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: sph-review-correctness-hunter (C-1); previous: {\"reported_severity\": \"should-fix\", \"severity\": \"should-fix\", \"where\": \"SPHarness/docs/lead-epic.md:96\", \"verdict\": \"CONFIRMED\", \"evidence\": \"SPHarness/docs/lead-epic.md:98\", \"reproduces_when\": \"The finish is in its local gate or waits for CI, and a second session takes the epic over while the first is still open: step 1 shows the card again before step 2 asks whether another session leads.\", \"note\": \"Traced for two sessions open at once: a yes on the second card ends on `error`, \\\"another finish is running in this worktree\\\" (finish_task.py:1101), and a \\\"Not now\\\" does not stop the merge under way. After a `/clear`, it depends on whether the background sub-agent survives, which the repository does not say. Fix: do not propose `/clear` while a finish runs, as for an open discussion, and settle whether another session leads, or a finish still runs, before the card is shown again.\", \"needs_user\": false, \"grave_if_true\": false, \"settled\": false}"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "merged: STILL-PRESENT from check, REOPENS applied"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
@@ -147,7 +205,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -162,6 +220,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: No: a yes given in advance counts for one finish; after a blocked finish, the card is shown again"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:676"
         }
       ]
     },
@@ -181,7 +245,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -196,6 +260,18 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "accepted",
+          "note": "duplicate: sph-review-correctness-hunter (C-5)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:647"
         }
       ]
     },
@@ -261,6 +337,176 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:633",
+      "title": "\"Before a merge\", while the finish runs — unhandled: the user takes their yes back",
+      "note": "Line 461 sends the correction to the phase, while line 633 says to write nothing to it, and neither stops the merge. Fix: on such words, the leading session first stops its own `sph-finish-task` sub-agent and checks that no `finish_task.py` is left running. It then reads whether the pull request was merged, tells the user, and withdraws the yes. The next start undoes a merge of the base that was left half done.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:461",
+      "reproduces_when": "The user said yes, the finish is in its local gate or waits for CI, and the user then tells the leading session not to merge. The only rule for a corrected answer sends it to the phase, which no longer runs the finish: the sub-agent goes on and merges.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:663",
+      "title": "\"In the ledger\", the yes withdrawn when the finish is \"stopped by the user, or refused twice\" — unhandled: the task afterwards, still unmerged",
+      "note": "Choice: when the finish ends unmerged without `blocked`, the leading session keeps an open to-do of its own that names the task left to merge, and tells the user. A later yes is recorded on a new entry, made with `ask` and then `settle`, before the finish starts again. Set aside: asking \"Finish the task?\" again at once, which would put back in front of the user the question that they just stopped.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:356",
+      "reproduces_when": "CI is slow, the finish asks whether to keep waiting, and the user chooses to stop; or they choose `Stop here` on an `error`. The yes is withdrawn, no entry of the ledger says that the task is still to merge, and a later \"merge it\" cannot be settled on the withdrawn question.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:676",
+      "title": "[discuss] \"A yes given in advance\" — unhandled: an order that covers several tasks, and a finish that ends unmerged other than by `blocked`",
+      "note": "D5 says that a yes given in advance counts for one finish, but not what that means when the user's words cover several tasks; `lift` ends the whole order. To decide: (1) one finish for each task: the order stays in force for the other tasks, and only the task whose finish ended is noted as used; or (2) one finish in all: after the first one, the card is shown for each later task. With either option, any end of the finish that leaves the task unmerged uses up the yes for that task, not `blocked` alone: today, after `Stop here`, the finish could start again with no card.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:639",
+      "reproduces_when": "The user says \"merge them all when they are ready\" in an epic of three tasks, recorded as one order, and the finish of the first task is `blocked` by a red check: lifting the order also ends the user's yes for the two others.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: One finish for each task: the order stays in force for the other tasks; any end of the finish that leaves the task unmerged uses up the yes for that task alone, whose card is then shown"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/lead-epic.md:650",
+      "title": "\"When Claude Code refuses the start\" — unhandled: the refused start is the one made after a `question`",
+      "note": "Harmless: started again without the flag, the finish asks the same question once more, and nothing is merged or lost. Possible fix: start again with the `run` of the user's answer, and have the words to type name that action.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:651",
+      "reproduces_when": "The pull request is merged, the worktree holds local work, the user agrees to remove it, and Claude Code refuses the start that carries `--discard-local-work`.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/lead-epic.md:99",
+      "title": "\"Take an epic over\", step 1, the `pgrep` pattern — unhandled: a worktree whose path is the start of another one",
+      "note": "Harmless: the card is held back until the other task's finish ends, and nothing is merged or lost. The fix of C-1 changes the same line, and can end the pattern with `<worktree>( |$)`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:99",
+      "reproduces_when": "The epic is taken over while #21 has a yes in `unsent` and no finish running, and #214 is being finished: the pattern for `HAR_21` also matches `HAR_214`.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
