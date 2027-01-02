@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -1096,12 +1097,27 @@ def _say_uncommitted(root: Path) -> None:
 
 
 def _project_check(root: Path) -> None:
-    """What is still missing, by the script itself, on the harness's interpreter: the last thing that a run says."""
+    """What is still missing, by the script itself, on the harness's interpreter: the last thing that a run says. Python
+    exits 1 on a crash too, as the check does when something is missing: only the last line, ``<n> missing``, tells them
+    apart. What the check says on stderr, the traceback of a crash, goes straight to the terminal."""
     print("\nWhat the project check says:", flush=True)
     script = root / NAME / "scripts" / "check_project.py"
-    code = subprocess.run(harness_env.command(root, str(script)), cwd=str(root), check=False).returncode
-    if code not in (0, 1):
-        raise StepFailed(f"check_project.py stopped (exit {code})")
+    checked = subprocess.run(
+        harness_env.command(root, str(script)),
+        cwd=str(root),
+        stdout=subprocess.PIPE,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    print(checked.stdout, end="")
+    code = checked.returncode
+    ended = code == 0 or (code == 1 and re.search(r"^\d+ missing\n\Z", checked.stdout, re.MULTILINE))
+    if not ended:
+        raise StepFailed(
+            f"the project check crashed (exit {code}): what the project still lacks is not known. If it crashes each "
+            f"time, {ORDER}, typed in a Claude Code session on the project, goes on from there"
+        )
 
 
 def _session_name(root: Path) -> str:

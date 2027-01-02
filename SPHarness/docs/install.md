@@ -104,6 +104,7 @@ the pattern, `not committed: …`, by each run until the pattern is corrected.
 **Last, it says what is still missing**, as `check_project.py` does. A skeleton counts as missing
 until it is written: it holds one line with the text `SPHarness skeleton:`, which says what to write.
 The session writes them with you; "3. What the project writes", below, says more of each file.
+When this check crashes, the adoption stops there, as a step that failed, and opens no session.
 
 **When Claude Code refuses to start the session**, as in a folder that it was never told to
 trust, the last lines give the command that opens it in the terminal: paste it, and answer
@@ -115,7 +116,9 @@ goes on from where the adoption stands.
 `python3 SPHarness/scripts/adopt.py` again, which goes on from there. When a hook of the
 project refuses the commit, the script gives the `git add` and the `git commit` to run by hand, with
 the message that you want. Once the harness is committed, the script commits nothing more: run
-again, it only says what is still missing.
+again, it only says what is still missing. When it is the project check that crashes, and
+crashes again at each run, `/sph-adopt`, typed in a session of Claude Code on the project,
+goes on from there.
 
 ## Give an adoption up
 
