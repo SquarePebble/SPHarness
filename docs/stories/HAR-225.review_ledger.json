@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "f42c112763221f701e142cb8d7dc1a47502f83a1",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/worktree-setup.sh:305",
+      "title": "`_sph_refuse_both_sides` — unhandled: a submodule that is unmerged in the index is named three times",
+      "note": "Real but harmless: `ls-files -s` lists an unmerged path once per stage, and nothing on the way to lines 305-306 removes the repeats, so the message names SPHarness three times. The setup still stops as it should, the facts stay true and nothing is lost. The former command repeated the path too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:221",
+      "reproduces_when": "both sides of the task's branch moved SPHarness to commits where neither contains the other; the user merges origin's branch in the kept worktree, git stops on the conflict on SPHarness, and the setup is run again before the merge is committed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

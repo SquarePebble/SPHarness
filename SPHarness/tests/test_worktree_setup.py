@@ -1162,16 +1162,25 @@ def test_a_branch_behind_origin_is_moved_forward(task: tuple[Repo, Path], kept: 
     assert _kept(res) is kept
 
 
+def _said_of_both_sides(res: Result) -> str:
+    """What the setup says of commits on both sides, which holds no git command: none is right for every project."""
+    _before, found, said = res.stderr.partition("Error: origin/")
+    assert found, res.stderr
+    assert "git " not in said
+    return said
+
+
 def test_commits_on_both_sides_are_refused_at_every_run(task: tuple[Repo, Path]) -> None:
     """The worktree that the first refusal leaves makes the second run neither accept the branch nor reset it."""
     repo, wt = task
     mine = _commit(repo, wt, "mine.txt")
     _partial(repo, wt)
     repo.git("worktree", "remove", str(wt))
-    _push_elsewhere(repo, "theirs.txt")
+    theirs = _push_elsewhere(repo, "theirs.txt")
     for _run in range(2):
-        assert "has commits not in local" in _refused(repo.setup(BRANCH)).stderr
-        assert _local(repo)[BRANCH] == mine
+        said = _said_of_both_sides(_refused(repo.setup(BRANCH)))
+        assert mine in said and theirs in said
+        assert (_local(repo)[BRANCH], refs_of(repo.origin)[BRANCH]) == (mine, theirs)
 
 
 @pytest.mark.parametrize("name", ["README.md", "theirs.txt"], ids=["tracked", "untracked"])
@@ -1259,11 +1268,14 @@ def test_a_kept_worktree_moved_forward_has_the_version_of_its_branch(filled: tup
 
 
 def test_the_way_out_of_commits_on_both_sides_updates_the_harness(filled: tuple[Repo, HarnessOrigin, Path]) -> None:
-    """A rebase moves the commit that the branch records, not the files: the next setup would keep the old ones."""
+    """A merge moves the commit that the branch records, not the files: the next setup would keep the old ones. So the
+    error names the harness, to be brought there too."""
     repo, harness, wt = filled
     _commit(repo, wt, "mine.txt")
     _record_version(repo, harness, BRANCH, "2")
-    _run_printed(repo, _refused(repo.setup(BRANCH)))
+    assert "SPHarness" in _said_of_both_sides(_refused(repo.setup(BRANCH)))
+    repo.git("merge", "-q", "--no-edit", UPSTREAM, cwd=wt)
+    repo.git("submodule", "update", "--recursive", cwd=wt)
     _done(repo.setup(BRANCH))
     assert (_version(wt), _state(repo, wt).changes) == ("2\n", [])
     assert (wt / "mine.txt").is_file()

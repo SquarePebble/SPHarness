@@ -119,7 +119,7 @@ command that builds it.
 
   A module that reads a file whose change is not to select it is on a second
   list, `LEFT_TO_CI`, of the same form, which that check accepts too. It holds
-  the six modules that install the harness in a sample, for the agent
+  the modules that install the harness in a sample, for the agent
   templates: they render the agents on their way and take a minute, while the
   readers test what a template says. What they alone would catch, such as a
   broken `git add` line of an implement agent, which `test_chain.py` runs, is
