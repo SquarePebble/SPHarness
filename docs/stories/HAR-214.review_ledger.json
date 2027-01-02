@@ -54,6 +54,24 @@
         "F-004": "resolved",
         "F-005": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "03b259fb2aa44068d1321ba54c28ae326c1535b8",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "roster": [],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-003": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved"
+      }
     }
   ],
   "findings": [
@@ -153,7 +171,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -186,6 +204,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:100"
         }
       ]
     },
@@ -359,7 +383,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -374,6 +398,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:653"
         }
       ]
     },
@@ -393,7 +423,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -408,6 +438,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:677"
         }
       ]
     },
@@ -427,7 +463,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -442,6 +478,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: One finish for each task: the order stays in force for the other tasks; any end of the finish that leaves the task unmerged uses up the yes for that task alone, whose card is then shown"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:692"
         }
       ]
     },
