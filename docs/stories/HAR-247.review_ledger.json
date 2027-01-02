@@ -43,6 +43,21 @@
         "F-005": "new",
         "F-001": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "6b1fcd825811a0ea8ef999761278964f2f51c6cc",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "roster": [],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "resolved"
+      }
     }
   ],
   "findings": [
@@ -204,7 +219,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -219,6 +234,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_time_limit.py:60"
         }
       ]
     }
