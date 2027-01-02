@@ -99,9 +99,11 @@ def give_an_environment(tree: Path, ready: Path) -> None:
 
 
 def python3_first(directory: Path, body: str) -> dict[str, str]:
-    """The environment of a machine whose ``python3`` does ``body``."""
+    """The environment of a person's machine, whose ``python3`` does ``body``: on the CI of GitHub, a setup builds on the
+    Python that runs it, and would leave aside the one of :func:`give_an_environment`."""
     write_step(directory, "bin/python3", f"#!/bin/sh\n{body}\n")
-    return {**os.environ, "PATH": f"{directory / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+    given = {name: value for name, value in os.environ.items() if name != "GITHUB_ACTIONS"}
+    return {**given, "PATH": f"{directory / 'bin'}{os.pathsep}{given['PATH']}"}
 
 
 def make_checkout(root: Path, monkeypatch: pytest.MonkeyPatch) -> Checkout:
