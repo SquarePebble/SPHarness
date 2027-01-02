@@ -96,9 +96,11 @@ you lead:
    message reached the phase. One is never sent: the user's yes to "Finish the
    task?", the trace of a merge that the session before you had started ("Before a
    merge"). Do step 2 before you do anything about it, then look for that finish, which
-   may still run: `pgrep -fl '[f]inish_task.py.*<worktree>'` prints a line when it does.
-   Wait for its end then, and show no card: a "no" would not stop it. Once none runs,
-   look at the pull request. When it is not merged, show the card again, and
+   may still run: `pgrep -fl '[f]inish_task.py.*<worktree>( |$)'` prints a line when its
+   script does. That script ends and starts again while it waits for CI: only six looks
+   in a row, 20 seconds apart, that print nothing say that no finish runs. While one
+   does, wait for its end, and show no card: a "no" would not stop it. Then look at the
+   pull request. When it is not merged, show the card again, and
    record the new answer with `correct`. When it is merged and the worktree of the task
    is still there, ask the user on a card whether to clean up, then start the finish
    again: it merges nothing more. When nothing is left, `withdraw` it.
@@ -463,7 +465,8 @@ The ledger holds five kinds of entries:
   Q-<n>`, after a new explanation when something changed since —, then record
   the new answer with `correct --reason`, why it changed; the old one stays in
   the entry's `history`. Send it with the line `The user corrects:`
-  ([led-phase.md](led-phase.md), "The messages"), then `sent`:
+  ([led-phase.md](led-phase.md), "The messages"), then `sent`. A yes to "Finish the
+  task?" that they take back goes to no phase: you stop the finish ("Before a merge").
   - it goes to the phase of the task that is at work now, a later one than the
     one that asked included; to a process that works, at the end of its turn,
     and the user is told so;
@@ -647,6 +650,12 @@ act on its `status`:
   running in the worktree, offer neither: wait for the end of that one. When the same
   error comes back, name the two ways left, below, on the card.
 
+**When the user takes their yes back** while the finish runs, stop it first: your
+sub-agent, then its `finish_task.py` if one is left ("Take an epic over", step 1, gives
+the command that shows it). Then read whether the pull request was merged meanwhile, and
+tell them; when it was, ask whether to clean up. Nothing else is to undo: the next finish undoes a merge of the base
+that was left half done.
+
 **When Claude Code refuses the start**, do not get the merge done another way. Tell the
 user, with the one step: type here `merge pull request <P>`. These words start the
 finish again. Refused again, try nothing more, and name the two ways left:
@@ -661,21 +670,30 @@ finish again. Refused again, try nothing more, and name the two ways left:
 
 **In the ledger** of an epic, the yes is recorded with `settle --by user` before the
 start, and never marked `sent`. `withdraw` it, for no phase waits for it, once the finish
-is over: `done`, `blocked`, stopped by the user, or refused twice; and before any message
-to the phase. Until then it is in `unsent`, the trace of a merge under way.
+is over: `done`, `blocked`, stopped or taken back by the user, or refused twice; and
+before any message to the phase. Until then it is in `unsent`, the trace of a merge
+under way.
+
+**A finish that ends with the task not merged**, and not `blocked`, leaves nothing for the
+phase to do. Keep an open to-do of your own that names the task left to merge, and tell
+the user; do not ask "Finish the task?" again by yourself. Their later word to merge it is
+a new yes: record it on a new entry, the phase's question given again to `ask`, then
+`settle`, before you start the finish. Close the to-do once the task is merged.
 
 **A yes given in advance**, "merge it when it is ready" for instance, is recorded as an
-order, in the user's words. Once the phase asks, it is their answer, with no card, when
-these four things hold:
+order, in the user's words, with one `--task` for each task that they cover. Once the
+phase asks, it is their answer, with no card, when these four things hold:
 
 - the state meets each limit that their words set;
 - their words are still in your conversation;
 - `before_merge.py` answers `clear`;
 - its `review` does not say `unreviewed`.
 
-Else, as after a `/clear`, show the card. That yes counts for one finish: after a
-`blocked` one, `lift` the order, and the card is shown when the phase asks again, for
-the user has not seen what was corrected since.
+Else, as after a `/clear`, show the card. That yes counts for one finish of each
+task. Once the finish of a task has ended with the task not merged, `blocked` or
+not, it is used up for that task alone: `lift` the order, then record the same words
+again for the other tasks that they cover, if any. The card is shown when the phase asks
+again, for the user has not seen what was corrected since.
 
 ## After a plan
 
