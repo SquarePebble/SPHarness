@@ -57,7 +57,7 @@ def test_the_end_of_a_test_is_stopped_too(small_harness: Path) -> None:
         "\ndef test_hangs(held):\n    time.sleep(60)\n"
         "\ndef test_after():\n    pass\n"
     )
-    result = _run(small_harness, hangs, limit=3, again=1)
+    result = _run(small_harness, hangs, limit=3, again=5)
     assert result.returncode == 1, result.stdout + result.stderr
     for ended in ("FAILED", "ERROR"):
         assert re.search(rf"^{ended} {MODULE}::test_hangs - .*stopped after 3 s", result.stdout, re.MULTILINE), ended
