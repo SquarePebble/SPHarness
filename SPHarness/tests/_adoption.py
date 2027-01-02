@@ -52,6 +52,7 @@ class Adoption:
         self.unpushed = False
         self._check, self._session = check_project.main, adopt._session
         self.real_go_on_own = harness_env.go_on_own
+        self.real_project_check = adopt._project_check
         self._patch = monkeypatch
         self._capfd = capfd
         for module in (adopt, check_project, sync_project):
@@ -81,11 +82,18 @@ class Adoption:
         subprocess.run(["sh", "-ec", command], cwd=self.root, capture_output=True, text=True, check=True)
 
     def run(
-        self, answer: str | None = "y", code: int = 0, *, check: bool = False, session: bool = False
+        self,
+        answer: str | None = "y",
+        code: int = 0,
+        *,
+        check: bool = False,
+        session: bool = False,
+        as_process: bool = False,
     ) -> tuple[list[str], list[str]]:
         """One run, which must exit ``code``: what it says on stdout and on stderr. ``answer`` is the person's, ``None``
         for an input that is no terminal; ``check``, ``session``: with the project check at its end, and the session,
-        which the others leave out. The commits of the project are pushed first (:meth:`push`)."""
+        which the others leave out; ``as_process``: with the project check started as a real run does, from the harness of
+        the sample. The commits of the project are pushed first (:meth:`push`)."""
 
         def ask(prompt: str) -> str:
             self.asked += 1
@@ -93,8 +101,12 @@ class Adoption:
             assert answer is not None
             return answer
 
+        def in_process(_root: Path) -> None:
+            if check:
+                self._check([])
+
         self._patch.setattr(self.script.utils, "run_gh", self.github.gh)
-        self._patch.setattr(self.script, "_project_check", lambda root: self._check([]) if check else None)
+        self._patch.setattr(self.script, "_project_check", self.real_project_check if as_process else in_process)
         self._patch.setattr(self.script, "_session", self._session if session else lambda root, start: None)
         self._patch.setattr("builtins.input", ask)
         self._patch.setattr(sys, "stdin", type("Input", (), {"isatty": lambda _: answer is not None})())
