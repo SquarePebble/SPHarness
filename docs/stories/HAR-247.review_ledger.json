@@ -23,6 +23,26 @@
         "F-003": "new",
         "F-004": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "81eea085fecf5f88b793b1c76aaa65dda0fa1620",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-001": "resolved"
+      }
     }
   ],
   "findings": [
@@ -42,7 +62,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -57,6 +77,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: write the name of a test as soon as it reaches its limit — the user's order that the orchestrator answers the technical questions when it agrees with the phase: the name survives however many tests hang"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/_time_limit.py:47"
         }
       ]
     },
@@ -159,6 +185,40 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_time_limit.py:60",
+      "title": "`test_the_end_of_a_test_is_stopped_too` lowers `AGAIN` to 1 s, which can make the test itself red on a loaded machine",
+      "note": "The mechanism is real: when two finalizers of one teardown fail, pytest 9.2.0 raises a group whose summary line reads \"errors while tearing down …\", without `stopped after 3 s`, so the check at line 63 fails. Not proved: that the teardown ever takes that long. It needs a heavy slowdown, and the walk of `tmp_path` that the reviewer names does not run here, because the test's body failed. The effect would be a random red of the gate with nothing broken. Fix: a larger `again` (5, as in the first test), which adds about 4 s to this test. It is not F-004, which was about the time these tests cost.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/tests/test_time_limit.py:60",
+      "reproduces_when": "The suite runs on an overloaded machine: after the fixture `held` is stopped at 4 s, the handler's `ps` ends in time, but the remaining teardown of the small harness's fixtures is still running when the next signal comes at 5 s.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
