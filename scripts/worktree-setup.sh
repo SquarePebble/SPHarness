@@ -296,18 +296,23 @@ _sph_has_commit() {
     git -C "${WORKTREE_DIR}/$1" cat-file -e "$2^{commit}" 2>/dev/null
 }
 
-# Stop when each side has commits that the other has not: what to keep is the user's.
+# Stop when each side has commits that the other has not: what to keep is the user's. No
+# command is printed: a merge or a rebase is the project's choice, and what the branch will
+# record for its submodules is not known before.
 _sph_refuse_both_sides() {
     [ "$ORIGIN_ONLY" -gt 0 ] && [ "$LOCAL_ONLY" -gt 0 ] || return 0
     local submodules
-    # A rebase moves the commits that the branch records, not the files of its submodules.
-    submodules="$(_sph_submodules_command "$(_sph_filled_submodules)")"
+    submodules="$(_sph_filled_submodules)"
+    submodules=${submodules//$'\n'/, }
     {
         echo "Error: origin/${BRANCH} has commits not in local ${BRANCH}, which has commits not on origin."
         echo "  Only on origin: ${ORIGIN_ONLY}, up to ${ORIGIN_TIP}"
         echo "  Only here:      ${LOCAL_ONLY}, up to $(git -C "$MAIN_DIR" rev-parse "refs/heads/${BRANCH}")"
-        echo "Nothing was dropped. Bring them together, then run the setup again:"
-        echo "  cd ${WORKTREE_DIR} && git fetch && git rebase origin/${BRANCH}${submodules:+ && ${submodules}}"
+        echo "Nothing was dropped. In ${WORKTREE_DIR}, bring the two sides together the way the project does."
+        # Bringing them together moves the commits that the branch records, not the files of its submodules.
+        [ -z "$submodules" ] \
+            || echo "Then bring these submodules, and those that they hold, to the commits that the branch then records: ${submodules}"
+        echo "Then run the setup again."
     } >&2
     exit 1
 }

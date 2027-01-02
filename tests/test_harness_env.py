@@ -927,7 +927,7 @@ def test_every_script_says_it() -> None:
                 first.setdefault(path.name, ast.unparse(node.body[0]))
     call = "harness_env.warn_outside()"
     silent = {name for name, statement in first.items() if statement != call}
-    assert silent == {"harness_env.py", "adopt.py", "session_guard.py", "verify.py"}
+    assert silent == {"harness_env.py", "adopt.py", "setup_checkout.py", "session_guard.py", "verify.py"}
     assert first["verify.py"] == f"if '--lane-check' not in sys.argv:\n    {call}"
 
 

@@ -41,6 +41,10 @@ on the API credits or with `epic_phases` at `"processes"`, where it gives the co
 **Refuses** (exit 2, nothing created) project settings that it cannot use
 ([settings.md](settings.md), "The two files") and a worktrees directory that it
 cannot use ([settings.md](settings.md), "`worktrees_dir`").
+**Refuses too** (exit 1, nothing created, no issue read or filed), but with `--no-worktree`, when the
+`claude` command is missing or not logged in, whatever pays for the phase and whoever starts its session: the reviews of
+every phase run it. `detail` is the command to type ([install.md](install.md), "What a machine needs"). An answer
+of `claude` that cannot be read stops nothing.
 **Fails** (exit 1) when the project's worktree step exits non-zero, or
 when the submodule `SPHarness/` cannot be filled (its origin does not
 answer): nothing is pushed, the worktree is removed with whatever the step left
@@ -278,7 +282,9 @@ goes against one ([rules.md](rules.md), "Sources of truth").
 ## `finish-task` (`sph-finish-task`)
 
 **Runs on**: the worktree, which it removes — as a sub-agent of the
-implement session, or by hand with `/sph-finish-task`. It only merges: what
+implement session, or by hand with `/sph-finish-task`. The finish of a led task is a
+sub-agent of the session that leads it, started from the main checkout: it runs where
+the user said yes ([lead-epic.md](lead-epic.md), "Before a merge"). It only merges: what
 abandons a task is "Abandoning a task", below.
 **Input**: the task's PR. One of a fork is the task's only when the fork
 is the user's, the owner of `origin`: anyone may give a branch the task's name.

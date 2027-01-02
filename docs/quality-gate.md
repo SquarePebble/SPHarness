@@ -282,8 +282,8 @@ the project's environment is the project's.
   tree whose main checkout git cannot name, a worktree whose `.sph/venv`
   is not that link, and a failed or interrupted download, `venv` or `pip`: it can be run again. The harness alone is no
   such tree: with its own repository in `SPHarness/` and no `.git` in the
-  directory around it or above, the environment is that directory's. Run it
-  once per machine, and in a worktree made before the environment existed.
+  directory around it or above, the environment is that directory's. On a new machine, and in a worktree made before
+  the environment existed, `SPHarness/sph setup`, below, runs it with what comes next.
 - **An environment of before** — one built on a Python of the machine, on one older than the minimum or
   on one that is gone is built again by the next setup, with a line that says why, and not before:
   until then it works as it did. The former one is set aside meanwhile, and put back when the build fails; the
@@ -312,6 +312,12 @@ the project's environment is the project's.
   file itself, it says so and starts nothing. It has three codes of its own: 2 with no script;
   127 without the environment, whose line it says (below), or through such a link; and, for `setup_task.py` alone, for which
   it builds the missing environment first, by `python3`, 1 when it cannot.
+- **The command of a machine** — `SPHarness/sph setup`, the one short form of the launcher, makes a checkout ready: the
+  environment, the files of the submodule, the agents, then the project check
+  ([install.md](install.md), "A new machine"). It is `SPHarness/scripts/setup_checkout.py`, which needs no environment: it starts
+  on the tree's when its Python starts, else on a `python3` from 3.9 on. Exit 0 or 1 is the verdict of the project check;
+  2 says that a step failed, or that no Python could start it, in a last line on stderr, `failed: <step> — <what to do>`.
+  A script whose path is `setup` is started as `./setup`.
 - **Who goes through it** — what a shell starts: every command that an agent or a person types
   ([harness-files.md](harness-files.md), "A command of the harness"), the doc drift and the harness's tests of
   the CI, the hooks of `.claude/settings.json` (the archive
@@ -326,8 +332,8 @@ the project's environment is the project's.
   checkout's interpreter: the version moved to may have no environment beside it. With none there, both take the Python
   that runs them. When that one is too old for the version moved to, the environment is first built again, for that version.
 - **What does not run on it** — a brick: it starts in the caller's environment
-  without the harness's (`SPHarness/scripts/bricks.py`). Nor do the setup, above, and
-  `adopt.py`, which build it, nor `verify.py --lane-check` in CI, which needs no package.
+  without the harness's (`SPHarness/scripts/bricks.py`). Nor do the setup, above, `setup_checkout.py` and
+  `adopt.py`, which build it and may start without it, nor `verify.py --lane-check` in CI, which needs no package.
 - **A start outside it is said** — a script started by another Python, as by the former command
   `python SPHarness/scripts/…`, says it in one `warning:` line on stderr, with the command to use, and goes on
   (`warn_outside` of `harness_env.py`): its output, its arguments and its exit code are the same. "Outside" is any

@@ -103,7 +103,7 @@ MARKERS = (
     Marker("Why asked:", (), (LED_PAGE,), (lambda it: it == phases.WHY_ASKED,)),
     Marker("Whose:", (), (LED_PAGE, LEADING_PAGE, LEAD_PAGE)),
     Marker("Story's choice:", (), (LED_PAGE, LEAD_PAGE), (phases.has_storys_choice,)),
-    Marker("The user's answer:", (), (LED_PAGE, LEADING_PAGE, LEAD_PAGE)),
+    Marker("The user's answer:", (), (LED_PAGE, LEADING_PAGE)),
     Marker("Settled:", (), (LED_PAGE,)),
     Marker("The user corrects:", (), (LED_PAGE, LEAD_PAGE)),
     Marker("The user gives it back:", (), (LED_PAGE, LEADING_PAGE)),

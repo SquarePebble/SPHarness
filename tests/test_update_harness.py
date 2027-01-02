@@ -361,6 +361,16 @@ def test_an_open_move_is_found_then_abandoned_for_the_newest_version(move: Move,
 
 
 @WHOLE
+def test_an_open_move_is_kept_when_no_other_one_can_start(move: Move) -> None:
+    """Its setup would refuse a ``claude`` that is not ready, once the first move is gone."""
+    move.chain.env["SPH_FAKE_CLAUDE_AUTH"] = '{"loggedIn": false}'
+    stopped = move.run(move.start()["answers"][1]["run"], code=2)
+    assert stopped["status"] == "error" and "run: claude auth login" in stopped["message"], stopped
+    assert (move.issue(FILED).state, move.filed()) == ("OPEN", [FILED])
+    assert move.worktree(FILED).is_dir()
+
+
+@WHOLE
 def test_start_answers_for_the_version_asked(move: Move) -> None:
     """The main checkout's copy is cut at the version in place: git sees none of the older ones behind it."""
     sample, inside = move.chain.sample, move.main / "SPHarness"

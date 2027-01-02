@@ -162,7 +162,10 @@ sessions already removed and the record kept, holding only the sessions
 not removed: the rerun removes no session twice and still finds the one
 it runs in. The JSON of a `done` run carries `close_session`, the
 command that removes that last session, which runs it after printing the
-report: the session closes itself, without asking.
+report: the session closes itself, without asking. The finish of a led task runs in
+the session that leads it, which is not in the record: it removes the session of the
+implementation too, and `close_session` is `null`. What the user types there during
+the finish may get no answer; its conversation is kept, `claude --resume <session id>`.
 `close_session` is `null`, and the session stays open, with no question,
 when the report holds a warning: the next setup, hand-off or finish of any
 task sweeps it. The notice of an archived session is no reason to stay: it is

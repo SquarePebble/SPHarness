@@ -119,7 +119,7 @@ command that builds it.
 
   A module that reads a file whose change is not to select it is on a second
   list, `LEFT_TO_CI`, of the same form, which that check accepts too. It holds
-  the six modules that install the harness in a sample, for the agent
+  the modules that install the harness in a sample, for the agent
   templates: they render the agents on their way and take a minute, while the
   readers test what a template says. What they alone would catch, such as a
   broken `git add` line of an implement agent, which `test_chain.py` runs, is
@@ -174,6 +174,22 @@ command that builds it.
   that proved no real use asks the user whether to lower it, rather than
   keeping those tests; the floor is lowered only on their yes, its reason
   in the commit message.
+
+**The limit of a test.** A test may take 5 minutes, its setup and its end included, wherever
+it runs: on the machine, in Docker and in CI. No setting nor marker changes it
+(`SPHarness/tests/_time_limit.py`). A test that reaches it is a failure, or an error when its
+setup or its end hung, which says `stopped after 300 s, the limit of a test` and shows where it
+waited; the run goes on with the other tests, and ends red. Its name and that message are also
+written as soon as it reaches the limit: in Docker, where a whole run may take 10 minutes, two
+hangs one after the other end the run before pytest's summary. The processes that the test
+started are killed with it, and so are the others of their groups. Two things to know when you
+read such a run:
+
+- a process whose parent had already ended when the limit was reached may stay, since nothing
+  ties it to the test any more: look for it with `ps`;
+- several tests may be named for one hang: those that waited for a shared state (below) that the
+  hung test was building reach their own limit, and their traceback shows the lock of
+  `SPHarness/tests/_sample.py`. The one to repair is the one whose traceback does not.
 
 **`project_check`.** A test that checks the project the harness is
 installed in — a file around `SPHarness/`: `.claude/`, `docs/`,

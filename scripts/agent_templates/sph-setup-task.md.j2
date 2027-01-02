@@ -152,6 +152,11 @@ Give the command a timeout of 300000 ms: it starts the next session.
 - **Exit 1, `agent render failed`**: run the two commands of `detail`
   in order; the second one starts the session, with the short name
   already stored.
+- **Exit 1, `the claude command is missing`**: an error too, its `detail`
+  being what the user types in a terminal of this machine. This session,
+  which was open, does not find the command after its install: say, with
+  `detail`, to open the app or the session again before `Try again`, which
+  runs the setup again.
 - **Any other failure**: report `error` and `detail`; it is an error
   (**Waiting for the user.**, point 4), where `Try again` runs the setup
   again. When the error carries `filed_issue`, the issue is already

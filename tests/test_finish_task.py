@@ -419,8 +419,8 @@ def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
 
     # The finish is the worktree's own, as in a task.
     monkeypatch.setattr(finish_task, "_SCRIPT", world.work / "SPHarness" / "scripts" / "finish_task.py")
-    # finish_task changes the process's directory: this restores it afterwards.
-    monkeypatch.chdir(world.root)
+    # It starts there too. finish_task changes the process's directory: this restores it afterwards.
+    monkeypatch.chdir(world.work)
     github = FakeGitHub(origin=str(world.origin), runs=[ci_run("CI")], only=ASKED)
     # Its text names no issue: these tests are about the issue that the merge leaves open.
     files = changed("SPHarness/scripts/tool.py")
@@ -596,6 +596,17 @@ def test_pending_ci_is_a_wait(env: Env, capsys, monkeypatch, fake_claude: FakeCl
     assert "1 of 2 check(s) pending: Tests" in out["message"]
     assert_untouched(env)
     _assert_session_open(env, fake_claude, record, out)
+
+
+def test_the_next_command_is_the_one_of_the_directory_the_finish_started_in(env: Env, capsys, monkeypatch) -> None:
+    """Started from the main checkout on a task's worktree, as by the session that leads the task: only the short form is
+    the one that the project's ``allow`` rule matches there."""
+    monkeypatch.setattr(env.module, "_SCRIPT", env.world.main / "SPHarness" / "scripts" / "finish_task.py")
+    monkeypatch.chdir(env.world.main)
+    env.pr["checks"] = PENDING
+    out = finish(env, capsys)
+    assert out["status"] == "waiting"
+    assert out["run"] == f"SPHarness/sph SPHarness/scripts/finish_task.py --work-dir {env.world.work}"
 
 
 def test_a_failed_check_blocks(env: Env, capsys, monkeypatch, fake_claude: FakeClaude) -> None:

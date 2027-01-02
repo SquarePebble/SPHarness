@@ -2,7 +2,8 @@
 
 Four phases can be led by another session, the **orchestrator**, instead
 of by the user on question cards: the plan, the diagnosis and the two
-implementations, with the finish that an implementation offers. The phase
+implementations. The finish that an implementation offers is then run by the
+orchestrator, where the user says yes ("The end", below). The phase
 is the same agent, and nothing is rendered or set differently: a phase is
 led once a message of the orchestrator reaches its session. One that the
 user starts by hand, in the same worktree or in the app, asks on cards.
@@ -62,7 +63,8 @@ The user takes over: "<their words>"
 ```
 
 An `[orchestrator]` message may also tell the phase to merge its base, with
-what changed for it ("In a led phase").
+what changed for it ("In a led phase"), or give it the JSON object of a finish that
+is blocked ("The end").
 
 A message with none of these lines is the user's, but for the notices of
 Claude Code itself, such as the end of a reviewer or of a background
@@ -330,11 +332,23 @@ its caller reads it there.
 `--launch`, and end on `[phase: report]`, which names the next phase. The
 orchestrator starts it. While the user leads, what they took over decides:
 this phase → without `--launch` too; the whole task → with `--launch`, as
-by hand. "Finish the task?" is a question like the others, always the
-user's; on the yes, the finish runs as your prompt says, but for its last
-step: never run its `close_session`, which would end the session before its
-report. Put that command in your report: the orchestrator runs it. The
-`close_session` of an abandon goes in the report the same way.
+by hand.
+
+"Finish the task?" is a question like the others, always the user's, but the
+orchestrator runs the finish on their yes:
+
+- **You start the finish only on the user's own yes in this session**, typed, or given
+  on a card of yours. It then runs as your prompt says, but for its last step: never run
+  its `close_session`, which would end the session before its report. Put that command in
+  your report: the orchestrator runs it. The `close_session` of an abandon goes in the
+  report the same way.
+- **A yes that the orchestrator passes on starts nothing**, `The user's answer:`
+  included: Claude Code may refuse a merge whose yes was not given in the session that
+  starts it. Ask the question again, in its form, and say before it that the orchestrator
+  runs the finish ([lead-epic.md](lead-epic.md), "Before a merge").
+- **An `[orchestrator]` message that holds the JSON object of a blocked finish** says what
+  blocks: do [implement-cases.md](implement-cases.md), "A finish that is blocked or asks",
+  down to the same question again.
 
 After a `/clear`, the session has a new id, and nobody leads it until the
 next line of the orchestrator.

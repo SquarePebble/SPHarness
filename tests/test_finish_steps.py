@@ -461,12 +461,16 @@ def test_unblocked_issues_that_cannot_be_read_stop_nothing(step: Step) -> None:
 def wait(step: Step, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., dict[str, Any]]:
     """One run that ends on a wait, ``minutes`` after the first one: what the last one left is in a file of the test."""
     monkeypatch.setattr(step.module, "_own_file", lambda task, name: tmp_path / name)
-    monkeypatch.setattr(step.module, "_SCRIPT", step.task.work_dir / "SPHarness" / "scripts" / "finish_task.py")
 
     def run(minutes: float, head: str = "a" * 40) -> dict[str, Any]:
         monkeypatch.setattr(step.module, "_now", lambda: 1_000_000.0 + minutes * 60)
         args = step.module.argparse.Namespace(
-            merge_anyway=False, discard_local_work=False, keep_worktree=False, merged_pr=None, delete_pushed=None
+            script="SPHarness/scripts/finish_task.py",
+            merge_anyway=False,
+            discard_local_work=False,
+            keep_worktree=False,
+            merged_pr=None,
+            delete_pushed=None,
         )
         found: dict[str, Any] = step.module.waiting(step.task, args, PR, {"head_sha": head, "detail": "pending"})
         return found

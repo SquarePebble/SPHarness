@@ -54,10 +54,11 @@ import project_settings  # type: ignore[import-not-found]
 if harness_env.too_old() is None:
     import check_project  # type: ignore[import-not-found]
     import harness_submodule  # type: ignore[import-not-found]
+    import setup_checkout  # type: ignore[import-not-found]
     import skeletons  # type: ignore[import-not-found]
     import sync_project  # type: ignore[import-not-found]
     import targets  # type: ignore[import-not-found]
-    from launchers import phase_launch  # type: ignore[import-not-found]
+    from launchers import claude_cli, phase_launch  # type: ignore[import-not-found]
 
     import utils  # type: ignore[import-not-found]
 
@@ -329,8 +330,7 @@ def _repository(root: Path) -> tuple[str, str]:
         except (ValueError, TypeError, KeyError) as exc:
             return "", f"gh repo view gave an answer that cannot be read ({exc!r})"
     said = next(iter(result.stderr.strip().splitlines()), f"exit {result.returncode}")
-    # gh exits with 4 when it has no login; a login that GitHub refuses is a 401.
-    if result.returncode == 4 or "HTTP 401" in result.stderr:
+    if utils.gh_logged_out(result):
         return "", f"gh is not logged in: run gh auth login ({said})"
     return (
         "",
@@ -789,6 +789,9 @@ def _check(root: Path) -> Ready:
     repository, unreachable = _repository(root)
     if unreachable:
         causes.append(unreachable)
+    claude = claude_cli.readiness()
+    if claude.why:
+        causes.append(f"the claude command is {claude.why}: {claude.to_do}")
     found = sync_project.plan(root, sync_project.INSTALL)
     causes += map(str, found.problems)
     unreached = _out_of_reach(root)
@@ -1097,11 +1100,13 @@ def _say_uncommitted(root: Path) -> None:
 
 def _project_check(root: Path) -> None:
     """What is still missing, by the script itself, on the harness's interpreter: the last thing that a run says."""
-    print("\nWhat the project check says:", flush=True)
-    script = root / NAME / "scripts" / "check_project.py"
-    code = subprocess.run(harness_env.command(root, str(script)), cwd=str(root), check=False).returncode
-    if code not in (0, 1):
-        raise StepFailed(f"check_project.py stopped (exit {code})")
+    print("\nWhat the project check says:")
+    checked = setup_checkout.project_check(root)
+    if not checked.ended:
+        raise StepFailed(
+            f"the project check crashed (exit {checked.code}): what the project still lacks is not known. If it crashes each "
+            f"time, {ORDER}, typed in a Claude Code session on the project, goes on from there"
+        )
 
 
 def _session_name(root: Path) -> str:
