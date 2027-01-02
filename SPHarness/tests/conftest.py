@@ -37,7 +37,7 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests import _fake_claude, _reads
+from SPHarness.tests import _fake_claude, _reads, _time_limit
 from SPHarness.tests._in_process import Machine
 from SPHarness.tests._paths import (
     HARNESS_DIR,
@@ -64,6 +64,9 @@ from SPHarness.tests._sample import (
     run_directory,
     use_states,
 )
+
+# Each test has a limit of time.
+pytest_runtest_protocol = _time_limit.pytest_runtest_protocol
 
 # One record of reads per test of this process: a child that outlives its test never writes in the next one's.
 _RECORDS = itertools.count()
@@ -378,6 +381,7 @@ def small_harness(tmp_path: Path) -> Path:
         "_paths.py",
         "_reads.py",
         "_sample.py",
+        "_time_limit.py",
         "conftest.py",
     ):
         shutil.copy(HARNESS_TESTS / name, tests)
