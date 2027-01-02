@@ -1237,6 +1237,23 @@ def test_the_session_of_the_adoption(adoption: Adoption, fake_claude: FakeClaude
         assert by_hand not in said and said[-1] == GOES_ON
 
 
+@pytest.mark.usefixtures("machine")
+@pytest.mark.parametrize("listed", [[], ["ok: one", "missing: two — do it"]], ids=["at_once", "midway"])
+def test_a_project_check_that_crashes_stops_the_adoption(
+    adoption: Adoption, fake_claude: FakeClaude, listed: list[str]
+) -> None:
+    """Python exits 1 then, as the check does when something is missing."""
+    lines = [*(f"print({line!r})" for line in listed), 'raise RuntimeError("broken")']
+    adoption.put("SPHarness/scripts/check_project.py", "\n".join(lines) + "\n")
+    said, errors = adoption.run(code=1, session=True, as_process=True)
+    [error] = _of("error", errors)
+    assert "project check crashed" in error and "/sph-adopt" in error
+    assert any(COMMAND in line for line in errors[errors.index(f"error: {error}") + 1 :])
+    assert "RuntimeError: broken" in errors
+    assert set(listed) <= set(said)
+    assert _started(fake_claude) == [] and GOES_ON not in said
+
+
 # --------------------------------------------------------------------------- #
 # The entry files, and what git ignores
 # --------------------------------------------------------------------------- #

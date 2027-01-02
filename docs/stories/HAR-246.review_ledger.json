@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "dee452548d0102ad83f17e1269a2765f472bd19f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/adopt.py:1105",
+      "title": "`_project_check` — unhandled: Ctrl-C while the check is still running loses the lines already produced",
+      "note": "Real but harmless: only the display of a run that the person interrupts is lost. What the adoption did stays, the error gives the command to run again, and check_project.py run directly still shows its lines one by one. D3 already accepts that the list shows only once the check has ended.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/adopt.py:1105",
+      "reproduces_when": "`gh label list`, the last thing the check asks (check_project.py:531, no timeout), stalls on the network and the person presses Ctrl-C: the KeyboardInterrupt leaves subprocess.run before the print of line 1113",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_adopt.py:1241",
+      "title": "The two cases of the crash, `at_once` and `midway`, each play a whole adoption",
+      "note": "Cheaper: keep `midway` alone on the whole command, and prove `at_once` by calling `real_project_check` directly with the crashing stand-in, expecting StepFailed. harness-tests.md, \"A light test\": \"One test of the whole command then proves that the command calls it, not one for each case.\" A heavy test reported as nice-to-have stays so, with no verdict.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
