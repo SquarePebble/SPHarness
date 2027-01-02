@@ -45,6 +45,14 @@ settings directory, before the issue is filed; otherwise right after git
 is asked for the listed worktree, still before anything is created, on
 the kept worktree's parent when there is one, since the script may
 rebuild it there.
+With a worktree, ``claude`` must be on the machine and logged in, whatever pays for
+the phase, and with ``--no-launch`` too: the reviews of every phase run it. Else the
+setup exits 1 once the command line and the settings are checked, before it
+picks, reads or files an issue: ``the claude command is missing`` or ``the claude
+command is not logged in``, with what to do as ``detail``. It is asked by
+``claude auth status``, in the environment of this script as it is: the key of
+the credits is not added, and an ``ANTHROPIC_API_KEY`` already there is a
+login. An answer that cannot be read stops nothing.
 The task's base branch is read with the prefix: the setting
 ``base_branch`` (exit 2 ``bad project settings`` when it cannot be used).
 ``--base <branch>`` gives the task another base. The base is checked on
@@ -161,7 +169,7 @@ import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
-from launchers import phase_launch, sessions, sweep  # type: ignore[import-not-found]
+from launchers import claude_cli, phase_launch, sessions, sweep  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     NOT_OF_LANE,
     UnknownPhaseError,
@@ -857,6 +865,13 @@ def main() -> None:
         repo = api_mode.Repository(main_dir)
         as_process = api_mode.require_processes(repo)
         account, unread = api_mode.require_choice(repo, args.account)
+
+    # The phase runs on ``claude``, and so do the reviews of every phase, whoever starts the session.
+    if not args.no_worktree:
+        claude = claude_cli.readiness()
+        if claude.error:
+            output_json({"error": claude.error, "detail": claude.to_do})
+            sys.exit(1)
 
     launch = not args.no_worktree and not args.no_launch
     header: list[str] = []

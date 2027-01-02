@@ -3,7 +3,7 @@ remove the sessions; and which session this one is.
 
 What runs a command here never raises, closes ``stdin`` and has a time limit, but for :func:`remove_session_detached`,
 for which nobody waits. The output of the short commands (``backgrounded · <id>``, ``claude agents --json``, ``No
-session matching``) is read here only, as Claude Code 2.1.335 prints it.
+session matching``) is read here only, as Claude Code 2.1.335 prints it; that of ``claude auth status``, as 2.1.358 does.
 
 How a session is started and listed: ``SPHarness/docs/harness.md``, "The launch"; how it ends:
 ``SPHarness/docs/sessions.md``.
@@ -419,6 +419,7 @@ LAUNCH_TIMEOUT_S = 60
 CLAUDE_TIMEOUT_S = 30
 _BACKGROUNDED = re.compile(r"^backgrounded\s+·\s+(\S+)")
 _NO_SESSION = "No session matching"
+_NOT_FOUND = "claude was not found"
 
 
 class _TimedOut(str):
@@ -443,7 +444,7 @@ def _claude(argv: list[str], timeout: int, cwd: str | None = None) -> subprocess
             check=False,
         )
     except FileNotFoundError:
-        return "claude was not found"
+        return _NOT_FOUND
     except subprocess.TimeoutExpired as exc:
         cut = _TimedOut(f"timed out after {timeout} s")
         # Bytes, whatever the encoding asked for.
@@ -451,6 +452,46 @@ def _claude(argv: list[str], timeout: int, cwd: str | None = None) -> subprocess
         return cut
     except (OSError, subprocess.SubprocessError) as exc:
         return str(exc) or repr(exc)
+
+
+INSTALL_CLAUDE = (
+    "install it: curl -fsSL https://claude.ai/install.sh | bash — do what it says of your PATH, then, in a new terminal, "
+    "run: claude auth login"
+)
+LOG_CLAUDE_IN = "run: claude auth login"
+
+
+@dataclass(frozen=True)
+class Readiness:
+    """Whether ``claude`` can run on this machine: it can when all is empty. ``error``: it is ``missing``, or not logged
+    in, and ``to_do``, what the person does about it. ``unread``: why it is not known, which is no reason to refuse."""
+
+    error: str = ""
+    to_do: str = ""
+    missing: bool = False
+    unread: str = ""
+
+
+def readiness() -> Readiness:
+    """``claude auth status``, which calls no model, in the environment as it is: an ``ANTHROPIC_API_KEY`` there is a
+    login, as it is for a session. Its answer names the person and their organization: nothing of it is ever given
+    back. Never raises."""
+    result = _claude(["claude", "auth", "status"], CLAUDE_TIMEOUT_S)
+    if result == _NOT_FOUND:
+        return Readiness("the claude command is missing", INSTALL_CLAUDE, missing=True)
+    if isinstance(result, str):
+        return Readiness(unread=f"claude auth status gave no answer: {result}")
+    try:
+        answer = json.loads(result.stdout)
+    except ValueError, RecursionError:
+        answer = None
+    # Logged out is exit 1, with the same JSON.
+    logged_in = answer.get("loggedIn") if isinstance(answer, dict) else None
+    if logged_in is False:
+        return Readiness("the claude command is not logged in", LOG_CLAUDE_IN)
+    if logged_in is not True:
+        return Readiness(unread=f"claude auth status gave no answer that can be read (exit {result.returncode})")
+    return Readiness()
 
 
 def quota_output(argv: list[str], timeout: int) -> str:

@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._in_process import Machine
 from SPHarness.tests._sample import (
     SAMPLE_BRICKS,
     SAMPLE_ENTRY_FILES,
@@ -21,7 +22,7 @@ from SPHarness.tests._sample import (
     make_sample,
     make_submodule,
 )
-from SPHarness.tests.conftest import write_brick, write_harness_python, write_settings
+from SPHarness.tests.conftest import FakeClaude, write_brick, write_harness_python, write_settings
 
 # The settings of the checked tree are the subject.
 pytestmark = [pytest.mark.real_task_names, pytest.mark.real_task_base, pytest.mark.real_paths]
@@ -81,7 +82,9 @@ class Checked:
 
 
 @pytest.fixture
-def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Checked:
+def project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], machine: Machine
+) -> Checked:
     import check_project  # type: ignore[import-not-found]
     import sync_project  # type: ignore[import-not-found]
 
@@ -119,6 +122,8 @@ def test_a_complete_project_lacks_nothing_and_stays_as_it_was(project: Checked, 
         "blank issues, off",
         ENVIRONMENT,
         "the agents",
+        "the claude command, logged in",
+        "gh, logged in",
         *(f"label {name}" for name in LABELS),
     ]
     assert said["missing"] == said["skipped"] == said["note"] == []
@@ -615,7 +620,7 @@ def test_agents_that_cannot_be_rendered(project: Checked, monkeypatch: pytest.Mo
 
 
 # --------------------------------------------------------------------------- #
-# The labels on GitHub
+# The machine, and the labels on GitHub
 # --------------------------------------------------------------------------- #
 
 
@@ -627,31 +632,105 @@ def test_a_missing_label_is_said_with_its_command(project: Checked) -> None:
     ]
 
 
+EMAIL = "someone@example.com"
+INSTALL_CLAUDE = (
+    "the claude command — install it: curl -fsSL https://claude.ai/install.sh | bash — do what it says of your PATH, "
+    "then, in a new terminal, run: claude auth login"
+)
+
+
+@pytest.mark.parametrize(
+    ("answer", "state", "said"),
+    [
+        (None, "missing", INSTALL_CLAUDE),
+        (
+            {"loggedIn": False, "email": EMAIL},
+            "missing",
+            "the claude command — it is not logged in; run: claude auth login",
+        ),
+        (
+            f"error: unknown command, {EMAIL}",
+            "skipped",
+            "the claude command — claude auth status gave no answer that can be read (exit 1)",
+        ),
+        ([EMAIL], "skipped", "the claude command — claude auth status gave no answer that can be read (exit 1)"),
+    ],
+    ids=["absent", "logged-out", "no-json", "no-object"],
+)
+def test_a_claude_command_that_is_not_ready(
+    project: Checked, fake_claude: FakeClaude, answer: object, state: str, said: str
+) -> None:
+    """Nothing of the answer, which names the person, is printed."""
+    if answer is None:
+        fake_claude.absent()
+    else:
+        fake_claude.auth(answer)
+    found = project.said()
+    assert {each: found[each] for each in ("missing", "skipped")} == {"missing": [], "skipped": [], state: [said]}
+    assert EMAIL not in str(found)
+
+
 def _no_gh() -> subprocess.CompletedProcess[str]:
     raise FileNotFoundError(2, "No such file or directory", "gh")
+
+
+INSTALL_GH = "gh — install it: brew install gh, or https://cli.github.com — then run: gh auth login"
+LOG_GH_IN = "gh — it is not logged in; run: gh auth login"
+
+
+@pytest.mark.parametrize(
+    ("answer", "said", "why"),
+    [
+        (_no_gh, INSTALL_GH, "gh is missing"),
+        (
+            lambda: subprocess.CompletedProcess([], 4, "", "gh: set the GH_TOKEN variable\n"),
+            LOG_GH_IN,
+            "gh is not logged in",
+        ),
+        (
+            lambda: subprocess.CompletedProcess([], 1, "", "HTTP 401: Bad credentials (https://api.github.com)\n"),
+            LOG_GH_IN,
+            "gh is not logged in",
+        ),
+    ],
+    ids=["no-gh", "no-token", "refused-token"],
+)
+def test_a_gh_that_is_not_ready(
+    project: Checked, answer: Callable[[], subprocess.CompletedProcess[str]], said: str, why: str
+) -> None:
+    project.labels = answer
+    found = project.said()
+    assert (found["missing"], found["skipped"]) == ([said], [f"the labels of the lanes on GitHub — {why}"])
 
 
 @pytest.mark.parametrize(
     ("answer", "reason"),
     [
-        (
-            lambda: subprocess.CompletedProcess([], 4, "", "gh: set the GH_TOKEN variable\n\nexample:\n"),
-            "gh: set the GH",
-        ),
+        (lambda: subprocess.CompletedProcess([], 1, "", "no git remotes found\n\nexample:\n"), "no git remotes found"),
         (lambda: subprocess.CompletedProcess([], 1, "", ""), "exit 1"),
         (lambda: subprocess.CompletedProcess([], 0, "not JSON", ""), "gh gave no answer that can be read"),
-        (_no_gh, "gh gave no answer that can be read ([Errno 2]"),
     ],
-    ids=["no-token", "silent", "no-json", "no-gh"],
+    ids=["no-repository", "silent", "no-json"],
 )
 def test_labels_are_skipped_with_the_reason_of_gh(
     project: Checked, answer: Callable[[], subprocess.CompletedProcess[str]], reason: str
 ) -> None:
+    """Nothing is said of ``gh`` itself."""
     project.labels = answer
     said = project.said()
     assert said["missing"] == []
     [line] = said["skipped"]
     assert line.startswith(f"the labels of the lanes on GitHub — {reason}")
+    assert not [line for line in said["ok"] if line.startswith("gh")]
+
+
+def test_the_tree_alone_says_nothing_of_the_machine(project: Checked, fake_claude: FakeClaude) -> None:
+    """What the CI of a project runs, where neither command is expected."""
+    import check_project  # type: ignore[import-not-found]
+
+    fake_claude.absent()
+    project.labels = _no_gh
+    assert {line.state for line in check_project.installation(project.root)} == {"ok"}
 
 
 # --------------------------------------------------------------------------- #

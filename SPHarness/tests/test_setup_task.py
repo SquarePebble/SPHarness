@@ -22,6 +22,12 @@ from SPHarness.tests._gitrepo import make_repo
 from SPHarness.tests._sample import SAMPLE_BASE, Sample, commit_on, make_sample
 from SPHarness.tests.conftest import FakeClaude, write_harness_python, write_settings
 
+AUTH = ["claude", "auth", "status"]
+
+
+def _logged_in(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess(cmd, 0, '{"loggedIn": true}', "")
+
 
 @pytest.fixture(autouse=True)
 def _records(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -37,7 +43,7 @@ def _records(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Monke
 
 @pytest.fixture(autouse=True)
 def _claude_lists_nothing(fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """The sweep's ``claude agents`` is answered here, with nothing listed: no test starts the fake ``claude`` of
+    """The sweep's ``claude agents`` is answered here, with nothing listed, and ``claude`` is logged in: no test starts the fake ``claude`` of
     ``PATH``, a process. Every other command is the real one's. A test that gives ``subprocess.run`` its own answers
     replaces this one; the fake's log, read when the test ends, says that none reached ``PATH``."""
     real_run = subprocess.run
@@ -45,6 +51,8 @@ def _claude_lists_nothing(fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPat
     def run(cmd: list[str], *args: Any, **kwargs: Any) -> Any:
         if cmd[:2] == ["claude", "agents"]:
             return subprocess.CompletedProcess(cmd, 0, "[]", "")
+        if cmd == AUTH:
+            return _logged_in(cmd)
         return real_run(cmd, *args, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", run)
@@ -983,6 +991,8 @@ def _worktree_setup(
     import setup_task
 
     def fake_subprocess_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd == AUTH:
+            return _logged_in(cmd)
         if cmd[:1] == ["claude"]:
             if claude is not None:
                 return claude(cmd, **kwargs)
@@ -1193,6 +1203,88 @@ def test_the_credits_with_no_key_command_set_nothing_up(
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
     assert (exc.value.code, json.loads(capsys.readouterr().out)["error"]) == (1, "no key")
+
+
+def _claude_answers(monkeypatch: pytest.MonkeyPatch, answer: str | None) -> None:
+    """``claude auth status`` prints ``answer`` and exits 1, as when it is logged out; ``None``: no ``claude`` is
+    found. Every other command is the one that the test has."""
+    before = subprocess.run
+
+    def run(cmd: list[str], *args: Any, **kwargs: Any) -> Any:
+        if cmd[:1] == ["claude"] and answer is None:
+            raise FileNotFoundError(2, "No such file or directory", "claude")
+        if cmd == AUTH:
+            return subprocess.CompletedProcess(cmd, 1, answer, "")
+        return before(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+
+@pytest.mark.parametrize("logged_out", [False, True], ids=["absent", "logged-out"])
+@pytest.mark.parametrize("way", ["42", "new", "auto", "no-launch", "credits"])
+def test_without_claude_nothing_is_made(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    github: Any,
+    base_world: BaseWorld,
+    way: str,
+    logged_out: bool,
+) -> None:
+    """Whatever the way in and whatever pays: no ``gh`` command, no label and no git command that writes."""
+    body = tmp_path / "body.md"
+    body.write_text("text", encoding="utf-8")
+    write_settings(tmp_path, {"reviewer_api_key_helper": "print-the-key"}, "settings.local.json")
+    argv = {
+        "42": ["42"],
+        "new": ["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join(_TASK)],
+        "auto": ["--auto"],
+        "no-launch": ["42", "--no-launch"],
+        "credits": ["42", "--led", "--account", "credits"],
+    }[way]
+    github.add(42, labels=_TASK)
+    made: list[list[str]] = []
+    _worktree_setup(monkeypatch, tmp_path, calls=made)
+    _claude_answers(monkeypatch, '{"loggedIn": false}' if logged_out else None)
+    world, git_seen = _fake_world(github), []
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        git_seen.append(cmd)
+        return world(cmd, **kwargs)
+
+    with pytest.raises(SystemExit) as exc:
+        _main(monkeypatch, tmp_path, github, _TASK, argv, run=run)
+    assert exc.value.code == 1
+    install = (
+        "install it: curl -fsSL https://claude.ai/install.sh | bash — do what it says of your PATH, then, in a new "
+        "terminal, run: claude auth login"
+    )
+    assert json.loads(capsys.readouterr().out) == (
+        {"error": "the claude command is not logged in", "detail": "run: claude auth login"}
+        if logged_out
+        else {"error": "the claude command is missing", "detail": install}
+    )
+    assert (github.calls, base_world.calls, made, git_seen) == ([], [], [], [])
+
+
+@pytest.mark.parametrize(
+    ("answer", "flags"),
+    [(None, ["--no-worktree"]), ("no JSON", []), ("[]", [])],
+    ids=["no-worktree", "no-json", "no-object"],
+)
+def test_a_setup_that_goes_on_without_a_ready_claude(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    github: Any,
+    answer: str | None,
+    flags: list[str],
+) -> None:
+    github.add(42, labels=_TASK)
+    _worktree_setup(monkeypatch, tmp_path)
+    _claude_answers(monkeypatch, answer)
+    assert _main(monkeypatch, tmp_path, github, _TASK, ["42", *flags])["issue"] == 42
+    assert json.loads(capsys.readouterr().out)["launch_error"] is None
 
 
 @pytest.mark.parametrize(
@@ -1860,7 +1952,7 @@ def test_a_sweep_that_cannot_list_does_not_fail_the_setup(
 def _nothing_runs(monkeypatch: pytest.MonkeyPatch, main: Path, listing: str | None = None) -> list[list[str]]:
     """Only ``get_main_worktree`` answers (``main``) and ``git … check-ignore`` (the settings check) runs for real;
     with ``listing``, ``git … worktree list --porcelain`` answers it too (the "can be created" check comes
-    after it). Any other command, gh or git, fails the test. Returns the listing calls made."""
+    after it), and ``claude`` is logged in. Any other command, gh or git, fails the test. Returns the listing calls made."""
     import setup_task
 
     import utils
@@ -1874,6 +1966,8 @@ def _nothing_runs(monkeypatch: pytest.MonkeyPatch, main: Path, listing: str | No
         if listing is not None and cmd[:1] == ["git"] and cmd[-3:] == ["worktree", "list", "--porcelain"]:
             listed.append(list(cmd))
             return subprocess.CompletedProcess(cmd, 0, listing, "")
+        if cmd == AUTH:
+            return _logged_in(cmd)
         raise AssertionError(f"a command ran before the settings check: {cmd}")
 
     monkeypatch.setattr(utils, "run", no_call)
