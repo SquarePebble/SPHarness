@@ -164,10 +164,11 @@ Pass their answer on with
 `The user's answer:`, or have the phase ask, with
 `[orchestrator: ask the user]`.
 
-"Finish the task?" is always the user's. Pass their yes on as
-[lead-epic.md](lead-epic.md), "Before a merge", says, for a task outside an
-epic too. So is the question of an abandon, whose words, the script's, say what is
-lost: never answer it yourself.
+"Finish the task?" is always the user's. On their yes, you run the finish
+yourself, and never pass the yes on: [lead-epic.md](lead-epic.md), "Before a
+merge", says how, for a task outside an epic too. The question of an abandon is
+always the user's as well: its words, the script's, say what is lost. Never
+answer it yourself.
 
 **When the user takes over**, stop waiting for the phase's questions.
 A take-over is for one phase: at its report, start the next one, lead it,
@@ -192,11 +193,11 @@ When none runs, lead from the next one.
 
 - A phase that you started is in the task's session record
   ([sessions.md](sessions.md), "The record, and the sessions' end"): the finish
-  removes the session of its plan, as by hand. A process is there too, among
-  its runs; its conversation is kept, never removed, and there is no session
+  that you run removes its sessions, that of its implementation included. A
+  process is there too, among its runs; its conversation is kept, never removed, and there is no session
   of it to close: `claude --resume <session_id>` opens it again. No led phase closes itself: you
-  close the one that ran the finish, or the abandon, with the command of its report, once the
-  task is merged or abandoned, for the user may want to read it until then. The sweep of the
+  close one that ran the abandon, or the finish when the user said yes there, with the command
+  of its report, once the task is abandoned or merged, for the user may want to read it until then. The sweep of the
   sessions whose worktree is gone leaves it to you.
 - A session opened by hand in the worktree is in no record. A `--launch`, with
   `--led` or not, sees it when its name says the phase: it starts

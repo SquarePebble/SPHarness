@@ -282,7 +282,9 @@ goes against one ([rules.md](rules.md), "Sources of truth").
 ## `finish-task` (`sph-finish-task`)
 
 **Runs on**: the worktree, which it removes — as a sub-agent of the
-implement session, or by hand with `/sph-finish-task`. It only merges: what
+implement session, or by hand with `/sph-finish-task`. The finish of a led task is a
+sub-agent of the session that leads it, started from the main checkout: it runs where
+the user said yes ([lead-epic.md](lead-epic.md), "Before a merge"). It only merges: what
 abandons a task is "Abandoning a task", below.
 **Input**: the task's PR. One of a fork is the task's only when the fork
 is the user's, the owner of `origin`: anyone may give a branch the task's name.

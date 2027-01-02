@@ -347,8 +347,7 @@ def _command(
     flags += [] if whose is None else ["--merged-pr", whose]
     pushed = delete_pushed or args.delete_pushed
     flags += [] if pushed is None else ["--delete-pushed", pushed]
-    script = typed("finish_task.py", task.work_dir)
-    return shlex.join(harness_env.launched(script, "--work-dir", str(task.work_dir), *flags))
+    return shlex.join(harness_env.launched(args.script, "--work-dir", str(task.work_dir), *flags))
 
 
 # --------------------------------------------------------------------------- #
@@ -2069,6 +2068,8 @@ def merge(
 
 def finish(args: argparse.Namespace) -> dict[str, Any]:
     task = resolve_task(args.work_dir)
+    # As the session types it, where it is now: the worktree, or the main checkout.
+    args.script = typed("finish_task.py", Path.cwd())
     # The scripts used below read git and gh from the process's directory.
     os.chdir(task.work_dir)
     with _alone(task):

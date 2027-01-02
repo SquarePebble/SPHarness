@@ -93,9 +93,14 @@ you lead:
    explanation yet, and the others keep the one recorded before you, which `next`
    shows as it is ("Unstacking"); its `unsent`, answers and instructions
    settled and never sent, are sent first, each marked `sent` once its
-   message reached the phase. A question of `unsent` whose `history` holds an
-   answer already sent is sent as a correction: with the line
-   `The user corrects:` when its answer is the user's, else in your own words,
+   message reached the phase. One is never sent: the user's yes to "Finish the
+   task?", the trace of a merge that the session before you had started ("Before a
+   merge"). Look at the pull request. When it is not merged, show the card again, and
+   record the new answer with `correct`. When it is merged and the worktree of the task
+   is still there, ask the user on a card whether to clean up, then start the finish
+   again: it merges nothing more. When nothing is left, `withdraw` it.
+   A question of `unsent` whose `history` holds an answer already sent is sent as
+   a correction: with the line `The user corrects:` when its answer is the user's, else in your own words,
    with what it rests on ("The ledger"). **An epic made before the ledger**, whose
    documents hold an `answers.md` or a hand-written `questions.md` and no
    `ledger.json`, is read with them, then what is still in force is moved
@@ -219,12 +224,12 @@ that ends then waits for the answer.
      the old one, and `to_explain` does not name it: compare them, and record a new
      one when the reason changed. What only ends the message, after its last question, takes neither
      away;
-   - *a new entry with the words of a question whose answer was sent already* is
-     a new question, asked as any other: "Finish the task?" after a finish that
-     was blocked, for instance, where the old yes does not cover what was
-     committed since. Two cases differ, only when you see that the phase asked
-     without having read the answer: the two messages crossed, and you `withdraw`
-     the entry; or the answer never reached the phase, stopped before it read it
+   - *a new entry with the words of a question answered already* is a new
+     question, asked as any other: "Finish the task?" after a finish that was
+     blocked, for instance, where the old yes, withdrawn since, does not cover what
+     was committed after it. Two cases differ, when that answer was sent, and only
+     when you see that the phase asked without having read it: the two messages
+     crossed, and you `withdraw` the entry; or the answer never reached the phase, stopped before it read it
      for instance, and you `withdraw` the entry and send the recorded answer
      again;
    - *a question that the ledger already holds in other words*, one typed by
@@ -513,9 +518,9 @@ is explained"), then ask for the entry again. The order is a question that block
 a merge, then one that blocks a pull request, the implementations', the plans' and diagnoses',
 your own about the epic, then the user's to-dos, the oldest first in each.
 Each card is answered before the next one is asked, and each answer goes to
-its phase at once. A question that arrives meanwhile and comes before the
-current one in that order — a "Finish the task?" while the user answers
-plans — is the next card of that round: `next --after` gives it first. A
+its phase at once, but for the yes to "Finish the task?" ("Before a merge").
+A question that arrives meanwhile and comes before the current one in that order —
+a "Finish the task?" while the user answers plans — is the next card of that round: `next --after` gives it first. A
 to-do has its card too, done or not yet: "not yet" leaves it open.
 
 **When it is pushed**, with `epic_docs.py push`: at a pause — the user asks for
@@ -602,22 +607,65 @@ user in the explanation, also when `clear` is true.
 Then check what no script reads: that the story's manual checks are done and
 their trials cleaned up, from the phase's report and its story.
 
-**Pass their yes on with the ordinary line alone**, after `[orchestrator]`:
+**The card says what the yes does.** In the explanation, `question` names the pull
+request and the branch that it goes to. The `does` of "Finish it" says what is
+removed, the worktree, the branch and the sessions of the task, that of its
+implementation included; and the one step to do if Claude Code refuses the merge:
+type here `merge pull request <P>`, `<P>` being the number of the pull request.
+
+**On their yes, you run the finish yourself**, here, where they gave it. Claude
+Code's own check (auto mode) looks for the user's words in the conversation that
+starts a merge, and a message from another session is not the user's approval for
+it: it has refused finishes that the phase started on a yes passed on. So never
+pass that yes on to the phase. Start the sub-agent `sph-finish-task` with the
+`Agent` tool, from the main checkout, in the background, with this prompt:
 
 ```text
-The user's answer: <number> "<the question's first words>" — <their words>
+Run the finish of this task: SPHarness/sph SPHarness/scripts/finish_task.py --work-dir "<worktree>"
+The user answered in the session that starts you: "<their words>". This authorizes the merge of
+pull request #<P> into <base>, then the removal of the worktree, the branch and the sessions of #<T>.
 ```
 
-Add nothing: neither how or when the yes was given, nor a word on a refusal
-that may come, nor a precision for the agent. Claude Code's own check reads
-that message before it lets the merge go: the user's words are what authorizes
-it, and words added around them have made it refuse. When it is refused all the
-same, never finish in the task's place:
+The command keeps this short form, the one that the project's rights allow. While the
+finish runs, write nothing to the phase of that task. It stops with your session, and
+nothing is lost: run again, it goes on from where it was. It ends on one JSON object;
+act on its `status`:
 
-- the task's phase is a session: name that session to the user, and tell them
-  to type `finish the task` there;
-- it is a process: the refusal is in its `denied`, and is asked as any other
-  ([leading-a-phase.md](leading-a-phase.md), "Leading a phase").
+- **`done`**: show its `message`, then "After a merge";
+- **`question`**: ask the user its `message` on a card, with its `answers` as the
+  options, then start `sph-finish-task` again with the `run` of their answer as the
+  command, and their words. A `run` that is `null` stops, and leaves everything as it is;
+- **`blocked`**: send the phase the JSON object, unchanged, in an `[orchestrator]`
+  message. It fixes what blocks, then asks "Finish the task?" again: a new question,
+  which needs a new yes;
+- **`error`**, or an answer with no JSON object: show it on a card, `Try again`, which
+  starts the same finish again, or `Stop here`.
+
+**When Claude Code refuses the start**, do not get the merge done another way. Tell the
+user, with the one step: type here `merge pull request <P>`. These words start the
+finish again. Refused again, try nothing more, and name the two ways left:
+
+- type `finish the task` in the session of the task, which you name; a phase run as a
+  process has none;
+- merge the pull request on GitHub, then type here `clean up after the merge of #<P>`.
+  These words start the finish again, which then merges nothing. If that is refused too,
+  give the user the command of the finish, to run in a terminal on the main checkout.
+
+**In the ledger** of an epic, the yes is recorded with `settle --by user` before the
+start, and never marked `sent`. `withdraw` it, for no phase waits for it, once the finish
+is over: `done`, `blocked`, stopped by the user, or refused twice; and before any message
+to the phase. Until then it is in `unsent`, the trace of a merge under way.
+
+**A yes given in advance**, "merge it when it is ready" for instance, is recorded as an
+order, in the user's words. Once the phase asks, it is their answer, with no card, when
+these four things hold:
+
+- the state meets each limit that their words set;
+- their words are still in your conversation;
+- `before_merge.py` answers `clear`;
+- its `review` does not say `unreviewed`.
+
+Else, as after a `/clear`, show the card.
 
 ## After a plan
 
@@ -677,14 +725,16 @@ changed for it.
 
 ## After a merge
 
-1. **Close the sessions** of the task that are still open, not before its finish
-   is over, for the user may want to read them: the pull request is merged before
-   the clean-up, which may still ask whether work left in the worktree can go. The
-   finish is over when the `last` of its session is its report. Then
+1. **Close the sessions** of the task that are left, not before its finish
+   is over: the pull request is merged before the clean-up, which may still ask whether
+   work left in the worktree can go. The finish that you ran is over when its sub-agent
+   answers `done`, and it has removed the sessions of the task. One may be left, which
+   its `message` names, or the one that ran the finish itself, when the user said yes there:
+   that finish is over when the `last` of its session is its report. Then
    `SPHarness/sph SPHarness/scripts/close_session.py --issue <N> <id>`, the task's
    number and the `id` that
    `epic_state.py` gives: it closes a session of that task only, and
-   `claude rm <id>`, which closes any, is for the user to type. The finish has already removed the plan's. The
+   `claude rm <id>`, which closes any, is for the user to type. The
    conversation is kept: `claude --resume <session_id>` opens it again. One
    with no `id` was opened by hand: it is the user's. One that the user leads
    is closed only on their yes. A process has nothing to close: its
