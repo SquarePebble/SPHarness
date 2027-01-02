@@ -13,7 +13,11 @@ from pathlib import Path
 import pytest
 from _trial import LABELS, Tree, make_project, make_tree
 
+from SPHarness.tests import _time_limit
 from SPHarness.tests._sample import Sample, run_directory, use_states
+
+# Each test has the limit of time of the harness's.
+pytest_runtest_protocol = _time_limit.pytest_runtest_protocol
 
 ROOT = Path(__file__).resolve().parents[2]
 
