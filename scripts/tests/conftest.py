@@ -13,7 +13,11 @@ from pathlib import Path
 import pytest
 from _trial import LABELS, Tree, make_project, make_tree
 
+from SPHarness.tests import _time_limit
 from SPHarness.tests._sample import Sample, run_directory, use_states
+
+# Each test has the limit of time of the harness's.
+pytest_runtest_protocol = _time_limit.pytest_runtest_protocol
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -70,13 +74,16 @@ def _shared_states(tmp_path_factory: pytest.TempPathFactory) -> None:
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """A fake ``gh`` first on ``PATH``, the bricks' log, no worker for a nested pytest, no change set handed down,
+    """A fake ``gh`` and a fake ``claude``, logged in, first on ``PATH``, the bricks' log, no worker for a nested pytest, no change set handed down,
     the machine's lock and temporary space of the test's own, and a temporary working directory."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     gh = bin_dir / "gh"
     gh.write_text(f"#!/bin/sh\necho '{json.dumps([{'name': name} for name in LABELS])}'\n", encoding="utf-8")
     gh.chmod(0o755)
+    claude = bin_dir / "claude"
+    claude.write_text("#!/bin/sh\necho '{\"loggedIn\": true}'\n", encoding="utf-8")
+    claude.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setenv("SAMPLE_LOG", str(tmp_path / "bricks.log"))
     # Git reads no configuration of the developer; make_sample sets its own later, which holds the same.

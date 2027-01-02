@@ -27,6 +27,7 @@ import pytest
 
 from SPHarness.tests._adoption import BRANCH, LABELS, RIGHTS, Adoption, adoption_state
 from SPHarness.tests._fake_github import FakeGitHub, Program
+from SPHarness.tests._in_process import Machine
 from SPHarness.tests._paths import HARNESS_DIR, HARNESS_DOCS, HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
@@ -62,7 +63,7 @@ Make = Callable[[str], Adoption]
 
 
 @pytest.fixture
-def make(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> Make:
+def make(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], machine: Machine) -> Make:
     return lambda name: adoption_state(name, tmp_path / "sample", monkeypatch, capfd)
 
 
@@ -236,24 +237,54 @@ def _taken_name(adoption: Adoption) -> None:
     adoption.git("commit", "-q", "-m", "ours", "--", ".github")
 
 
+def _no_gh(adoption: Adoption) -> None:
+    adoption.github.answers = {"repo view": [FileNotFoundError(2, "No such file or directory", "gh")]}
+
+
+def _as_it_is(_adoption: Adoption) -> None:
+    """The project lacks nothing: it is the machine that does."""
+
+
+NO_CLAUDE = "the claude command is missing: install it: curl -fsSL https://claude.ai/install.sh | bash"
+
+
 @pytest.mark.parametrize(
-    ("change", "causes"),
+    ("change", "claude", "causes"),
     [
-        (_gh_answers(4, "To get started with GitHub CLI, please run:  gh auth login"), ["gh is not logged in"]),
-        (_gh_answers(1, "no git remotes found"), ["gh finds no repository of this project"]),
-        (_untracked, ["the tree is not clean: notes.txt"]),
-        (_taken_name, [".github/workflows/sph-harness.yml: the harness writes a file of this name"]),
+        (_gh_answers(4, "To get started with GitHub CLI, please run:  gh auth login"), "", ["gh is not logged in"]),
+        (_gh_answers(1, "no git remotes found"), "", ["gh finds no repository of this project"]),
+        (_untracked, "", ["the tree is not clean: notes.txt"]),
+        (_taken_name, "", [".github/workflows/sph-harness.yml: the harness writes a file of this name"]),
+        (_as_it_is, "absent", [NO_CLAUDE]),
+        (_as_it_is, "logged out", ["the claude command is not logged in: run: claude auth login"]),
+        (_no_gh, "absent", ["gh cannot be started", NO_CLAUDE]),
     ],
-    ids=["no-login", "no-repository", "not-clean", "sync"],
+    ids=["no-login", "no-repository", "not-clean", "sync", "no-claude", "claude-logged-out", "no-gh-no-claude"],
 )
-def test_a_refusal_changes_nothing(adoption: Adoption, change: Callable[[Adoption], None], causes: list[str]) -> None:
+def test_a_refusal_changes_nothing(
+    adoption: Adoption,
+    fake_claude: FakeClaude,
+    change: Callable[[Adoption], None],
+    claude: str,
+    causes: list[str],
+) -> None:
     change(adoption)
+    if claude == "absent":
+        fake_claude.absent()
+    elif claude:
+        fake_claude.auth({"loggedIn": False})
     said = adoption.refused()
     errors = _of("error", said)
     assert len(errors) == len(causes) and all(error.startswith(c) for error, c in zip(errors, causes, strict=True))
     assert adoption.asked == 0
     assert UNDO in said and GIVE_UP not in said
     assert any(COMMAND in line for line in said)
+
+
+def test_a_claude_whose_answer_cannot_be_read_stops_nothing(adoption: Adoption, fake_claude: FakeClaude) -> None:
+    fake_claude.auth("no JSON")
+    adoption.refused(answer="n")
+    assert adoption.asked == 1
 
 
 def _printed(said: list[str], after: str) -> str:

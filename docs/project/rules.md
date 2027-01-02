@@ -71,6 +71,8 @@ The method's rule:
 - None of them measures coverage, so the pre-commit run measures no coverage of the
   changed product lines: the product's coverage is held by the full run, in CI,
   which holds `SPHarness/scripts` to its floor (`SPHarness/scripts/coverage.ini`).
+- Each test of `scripts/tests/` has the same limit of time as the harness's
+  ([harness-tests.md](../../SPHarness/docs/harness-tests.md), "The harness tests").
 - **Where they run.** The test verbs start pytest by the harness's
   `SPHarness/scripts/tests_place.py`: on the machine, or in a container that receives
   the whole tree, as `SPH_TESTS_IN` says, else the setting `tests_in`

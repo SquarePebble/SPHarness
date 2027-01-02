@@ -41,6 +41,10 @@ on the API credits or with `epic_phases` at `"processes"`, where it gives the co
 **Refuses** (exit 2, nothing created) project settings that it cannot use
 ([settings.md](settings.md), "The two files") and a worktrees directory that it
 cannot use ([settings.md](settings.md), "`worktrees_dir`").
+**Refuses too** (exit 1, nothing created, no issue read or filed), but with `--no-worktree`, when the
+`claude` command is missing or not logged in, whatever pays for the phase and whoever starts its session: the reviews of
+every phase run it. `detail` is the command to type ([install.md](install.md), "What a machine needs"). An answer
+of `claude` that cannot be read stops nothing.
 **Fails** (exit 1) when the project's worktree step exits non-zero, or
 when the submodule `SPHarness/` cannot be filled (its origin does not
 answer): nothing is pushed, the worktree is removed with whatever the step left

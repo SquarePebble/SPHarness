@@ -495,9 +495,12 @@ def test_ready_for_a_first_task(whole: Adopting, capfd: pytest.CaptureFixture[st
 
 
 @WHOLE
-def test_the_way_before_still_works(whole: Adopting, capfd: pytest.CaptureFixture[str]) -> None:
+def test_the_way_before_still_works(
+    whole: Adopting, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A branch that is no task's passes the harness's checks, its hooks say nothing, and the project's own files are as
     before, but for what an adoption changes in them."""
+    import change_set  # type: ignore[import-not-found]
     import check_doc_drift  # type: ignore[import-not-found]
     import check_project  # type: ignore[import-not-found]
     import lane_check  # type: ignore[import-not-found]
@@ -515,6 +518,8 @@ def test_the_way_before_still_works(whole: Adopting, capfd: pytest.CaptureFixtur
     whole.git("switch", "-q", "-c", "fix-the-greeting")
     whole.adoption.put("src/app.sh", "echo hello, world\n")
     whole.adoption.commit()
+    # The lane check reads the branch of the tree that holds its script: here, the one where the tests run.
+    monkeypatch.setattr(change_set, "REPO_ROOT", whole.root)
     assert lane_check.check("fix-the-greeting") == lane_check.LaneCheckResult()
     given = ["--repo-root", str(whole.root), "--branch", "fix-the-greeting", "--paths", "src/app.sh"]
     assert check_doc_drift.main(given) == 0

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Say what the project lacks for the harness to work in it, and what to do about each thing.
+"""Say what the project, and this machine, lack for the harness to work, and what to do about each thing.
 
-It looks at the tree that holds it and changes nothing there. One line for
-each thing:
+It looks at the tree that holds it and changes nothing there, then at the two
+commands that the harness needs on the machine, ``claude`` and ``gh``, each
+installed and logged in, then at the labels on GitHub. One line for each
+thing:
 
 - ``ok: <thing>``
 - ``missing: <thing> — <what to do>``
@@ -12,6 +14,8 @@ each thing:
   failure.
 
 The last line is ``nothing is missing``, exit 0, or ``<n> missing``, exit 1.
+A project's CI, where neither command is expected, calls
+:func:`installation`, which says nothing of the machine.
 What each thing is for, and how to write it, is in
 ``SPHarness/docs/install.md``. A file that is still its skeleton
 (``skeletons.py``) is one ``missing:`` line, and nothing else is said of it.
@@ -55,6 +59,7 @@ import sync_project  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
+from launchers import claude_cli  # type: ignore[import-not-found]
 
 import utils  # type: ignore[import-not-found]
 
@@ -502,7 +507,8 @@ def _agents(root: Path) -> Line:
 
 
 def installation(root: Path) -> Iterator[Line]:
-    """What the tree ``root`` holds and lacks: everything but the labels, which GitHub holds."""
+    """What the tree ``root`` holds and lacks: all but the commands of the machine, and the labels, which GitHub
+    holds."""
     settings, pages, environment = _settings(root), _pages(root), _environment(root)
     yield from settings
     yield from pages
@@ -524,32 +530,57 @@ def installation(root: Path) -> Iterator[Line]:
     yield Line(SKIPPED, "the agents", f"missing: {', '.join(lacking)}") if lacking else _agents(root)
 
 
-def labels(root: Path) -> list[Line]:
-    """The labels that declare a lane, in the repository on GitHub."""
-    reason = ""
+CLAUDE, GH, LABELS = "the claude command", "gh", "the labels of the lanes on GitHub"
+
+
+def claude() -> Line:
+    """The ``claude`` command of this machine."""
+    found = claude_cli.readiness()
+    if found.unread:
+        return Line(SKIPPED, CLAUDE, found.unread)
+    if found.why:
+        missing = found.why == claude_cli.MISSING
+        return Line(MISSING, CLAUDE, found.to_do if missing else f"it is {found.why}; {found.to_do}")
+    return Line(OK, f"{CLAUDE}, logged in")
+
+
+def github(root: Path) -> list[Line]:
+    """The ``gh`` of this machine, and the labels that declare a lane, in the repository on GitHub: one call says both.
+    Nothing is said of a ``gh`` that fails for another reason than its login."""
     try:
         result = utils.run_gh(
             ["label", "list", "--json", "name", "--limit", "1000"], check=False, cwd=str(root), stdin=subprocess.DEVNULL
         )
-        there = {label["name"] for label in json.loads(result.stdout)} if result.returncode == 0 else set()
-        reason = "" if result.returncode == 0 else _first_line(result)
-    except (OSError, ValueError, TypeError, KeyError) as exc:
-        reason = f"gh gave no answer that can be read ({exc})"
-    if reason:
-        return [Line(SKIPPED, "the labels of the lanes on GitHub", reason)]
+    except OSError:
+        install = "install it: brew install gh, or https://cli.github.com — then run: gh auth login"
+        return [Line(MISSING, GH, install), Line(SKIPPED, LABELS, "gh is missing")]
+    if utils.gh_logged_out(result):
+        login = "it is not logged in; run: gh auth login"
+        return [Line(MISSING, GH, login), Line(SKIPPED, LABELS, "gh is not logged in")]
+    if result.returncode != 0:
+        return [Line(SKIPPED, LABELS, _first_line(result))]
+    try:
+        there = {label["name"] for label in json.loads(result.stdout)}
+    except (ValueError, TypeError, KeyError) as exc:
+        return [Line(SKIPPED, LABELS, f"gh gave no answer that can be read ({exc})")]
     return [
-        Line(OK, f"label {name}") if name in there else Line(MISSING, f"label {name}", f"run: gh label create {name}")
-        for name in targets.LANE_LABELS
+        Line(OK, f"{GH}, logged in"),
+        *(
+            Line(OK, f"label {name}")
+            if name in there
+            else Line(MISSING, f"label {name}", f"run: gh label create {name}")
+            for name in targets.LANE_LABELS
+        ),
     ]
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="check_project.py", description="Say what this project lacks for the harness to work in it."
+        prog="check_project.py", description="Say what this project, and this machine, lack for the harness to work."
     )
     parser.parse_args(argv)
     missing = 0
-    for lines in (installation(REPO_ROOT), labels(REPO_ROOT)):
+    for lines in (installation(REPO_ROOT), [claude()], github(REPO_ROOT)):
         for line in lines:
             print(line)
             missing += line.state == MISSING

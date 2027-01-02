@@ -65,7 +65,8 @@ part. Take the first that holds:
 - **No step needs the computer.** Claude Code asks for a permission before a command that
   no right covers, and the user answers it on the phone, in the session. Say so before
   the first one. Those that ask: `SPHarness/sph SPHarness/scripts/check_project.py`,
-  `git switch`, `git rm`, and the project's own commands, its checks first.
+  `git switch`, `git rm`, and the project's own commands, its checks first. One exception: a
+  `missing:` line of the `claude` command or of `gh` is the machine's ("The decisions", 8).
 - **A defect of the harness, or an idea for it**, that the user wants reported: follow
   `SPHarness/install/commands/sph-harness-issue.md`, the command `/sph-harness-issue`. One
   that you meet yourself: say what went wrong, and add in one sentence, once for each
@@ -222,7 +223,11 @@ hides. Propose the smallest correction of that pattern. On `missing:`, the adopt
 for it. On `note:`, the user may refuse, and the file then stays on this machine alone.
 
 **8. What remains.** Each line `missing:` or `left:` of `check_project.py` and of
-`adopt.py`, until nothing is missing.
+`adopt.py`, until nothing is missing. One of the `claude` command or of `gh` is the machine's,
+not the project's: the user types the command that it gives, in a terminal there. Show the
+line, then ask `Try again` · `Stop here`. `Try again` is enough after a login. After an
+install of `claude`, this session, which was open, does not find it: say first to open the app
+or the session again, then `/sph-adopt`, which goes on from here.
 
 ## What it writes
 

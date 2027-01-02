@@ -1,0 +1,360 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "02317e7b50bc42ac9400dee104d07527e6ac22ab",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "9d45e34116c94648ce39e2487edf84223234129e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-007": "duplicate"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/agent_templates/_move_steps.md.j2:103",
+      "title": "[discuss] Principle: a harness move led from the phone now has a step that only the computer can do",
+      "note": "Principle 7, \"Everything can be followed and decided from a phone\", forbids \"a step that needs the computer's screen\". The new text says \"the user types the command that it gives, in a terminal there\" (_move_steps.md.j2:103), and adoption.md (line 65 and decision 8) writes it as an exception to \"No step needs the computer\". The story plans it, but no row says `Principle accepted:`. To decide: (1) fix it: the session itself runs the install and the login where it can, and the user approves and signs in from the phone; whether each login can be finished that way is still to be tried; or (2) keep the breach: a machine that lacks `claude` or `gh`, or its login, is put right at the computer.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_move_steps.md.j2:103",
+      "reproduces_when": "a harness move or an adoption is led from the phone, and check_project.py prints a `missing:` line for `claude` or `gh`: the only way on is to type a command in a terminal of the computer, and after an install of `claude` to open the app or the session again",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-setup-task.md.j2:155",
+      "title": "\"Any other failure\": `Try again` cannot pass after `claude` was installed while the setup session was open",
+      "note": "Raised to must-fix: it is the story's own scenario, and the setup stays blocked although the user did what it said. The open session keeps its old PATH (install.md, \"What a machine needs\"), so `Try again` gives the same error each time. The move's steps and adoption.md say to open the app or the session again; sph-setup-task.md.j2:155 and sph-update-harness.md:43 do not. Fix: say it in both prompts, for a missing `claude` only; after a login, `Try again` is enough.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-setup-task.md.j2:155",
+      "reproduces_when": "on a Mac that has the desktop app but no `claude` command, the user runs /sph-setup-task (or /sph-update-harness) in the app, installs `claude` and logs in from a new terminal, then answers `Try again` in the session that was open",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/sph-setup-task.md.j2:155"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:729",
+      "title": "[discuss] `start --replace-open` destroys the old move before the setup refuses for a missing or logged-out `claude`",
+      "note": "`_replace` (line 729) closes the old move's PR and issue and removes its worktree before `_setup` (line 731) meets the new refusal: the user agreed to a swap, and is left with neither move until `claude` is ready. Choice: ask `claude_cli.readiness()` in `start` before `_replace`, and stop there with the same error, in line with the story's goal of stopping before anything is done. Set aside: leaving it as it is, since a later `start` works.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:729",
+      "reproduces_when": "a move of the harness is open, `claude` is missing or logged out, and the user answers \"Abandon it and start this one\" to /sph-update-harness",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:732"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_setup_task.py:1208",
+      "title": "The `None` branch of `_claude_answers` duplicates `FakeClaude.absent()` of the shared conftest",
+      "note": "Duplicates: `FakeClaude.absent()` (SPHarness/tests/conftest.py:753) already wraps the current `subprocess.run`, raises the same FileNotFoundError for any `claude` command and passes every other command on, as the `None` branch of `_claude_answers` does. Fix: both tests take `fake_claude` and call `fake_claude.absent()` after `_worktree_setup`; `_claude_answers` keeps only the printed answer.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/conftest.py:753",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_setup_task.py:1250"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude_cli.py:465",
+      "title": "`Readiness` holds four independent fields for four exclusive states, and `missing` repeats the others",
+      "note": "Simpler: `missing` is true exactly when `error` is \"the claude command is missing\", and check_project.py:542, its one reader, types \"it is not logged in\" again. Keep the cause once, as a short `why` (\"missing\" or \"not logged in\") beside `to_do` and `unread`: setup_task.py and adopt.py write `the claude command is {why}`, and check_project.py uses the same `why`. check_project.py still chooses between two forms, since the contract gives the missing line no \"it is …\"; no printed text changes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude_cli.py:481",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude_cli.py:471"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/check_project.py:556",
+      "title": "[discuss] `github`: a 401 that comes from a `GH_TOKEN` or `GITHUB_TOKEN` in the environment is not fixed by the command given",
+      "note": "The code gives `run: gh auth login` for every 401, wherever the token comes from. That `gh` then refuses the login and asks to clear the variable is not shown by this repository; if so, nothing is lost, and `gh` itself says what to do. To decide, since the contract fixes the text of this line: keep it as it is, or change the contract so that the line names `GH_TOKEN` or `GITHUB_TOKEN` when one is set.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/check_project.py:556",
+      "reproduces_when": "the shell profile exports an expired `GH_TOKEN`, and `gh label list` answers `HTTP 401: Bad credentials`",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude_cli.py:446",
+      "title": "Hypothetical: no `claude` and an unreadable directory on `PATH` is read as `skipped:`, not as missing",
+      "note": "Hypothetical: it needs both no `claude` and a directory on `PATH` that the user cannot read; the check then prints `skipped:` with the reason.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-1)"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_check_project.py:661",
+      "title": "Seven test cases each run the whole project check to prove one or two lines",
+      "note": "Cheaper: call `check_project.claude()` and `check_project.github(root)` in the process for the seven cases, with no sample repository, and keep one whole run for each of the two, which proves that the line is printed, counted and exits 1.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
