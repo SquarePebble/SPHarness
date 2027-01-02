@@ -158,7 +158,10 @@ def test_a_failed_build_starts_nothing(tree: Path, tmp_path: Path, why: str) -> 
     assert result.stderr.splitlines()[-1] == last
 
 
-@pytest.mark.parametrize("python3", [True, False], ids=["a python3", "no python3"])
+REFUSES = "python3: this version is not installed"
+
+
+@pytest.mark.parametrize("python3", [True, False], ids=["a python3", "no python3 that starts"])
 @pytest.mark.parametrize("environment", ["whole", "missing", "its base Python is gone"])
 def test_setup_finds_a_python(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, environment: str, python3: bool) -> None:
     """The one of the environment when it starts, else the machine's, which then builds the environment; with neither, the
@@ -172,14 +175,15 @@ def test_setup_finds_a_python(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, e
         write_step(checkout.root, ".sph/venv/bin/python", "#!/nowhere/python3\n")
     log, elsewhere = tmp_path / "started", tmp_path / "elsewhere"
     elsewhere.mkdir()
-    # A machine with no python3 of its own may have one that only says so, as macOS does.
-    body = f'echo "$*" >>"{log}"; exec "{harness_python()}" "$@"' if python3 else "exit 1"
+    # One that only says why it does not start: that of macOS without its tools, or the shim of a version that is not there.
+    body = f'echo "$*" >>"{log}"; exec "{harness_python()}" "$@"' if python3 else f"echo '{REFUSES}' >&2; exit 127"
     result = checkout.run(cwd=elsewhere, env=python3_first(tmp_path, body))
 
     assert list(elsewhere.iterdir()) == []
     if environment != "whole" and not python3:
         assert (result.returncode, result.stdout) == (2, "")
-        [line] = result.stderr.splitlines()
+        [why, line] = result.stderr.splitlines()
+        assert why == REFUSES
         assert line.startswith("failed: the harness's environment — ")
         assert "python3, 3.9 or newer" in line and "SPHarness/sph setup" in line
         return

@@ -42,12 +42,17 @@ python="${tree}/.sph/venv/bin/python"
 
 if [ "$1" = "setup" ]; then
     shift
+    recent="import sys; sys.exit(sys.version_info < (3, 9))"
     for each in "$python" python3; do
         # Asked by a start: the base of an environment may be gone, or be another machine's.
-        if "$each" -E -s -c "import sys; sys.exit(sys.version_info < (3, 9))" </dev/null >/dev/null 2>&1; then
+        if "$each" -E -s -c "$recent" </dev/null >/dev/null 2>&1; then
             exec "$each" -E -s "${tree}/SPHarness/scripts/setup_checkout.py" "$@"
         fi
     done
+    # One that is there may say why it does not start, as the shim of a version that is not installed does.
+    if command -v python3 >/dev/null 2>&1; then
+        python3 -E -s -c "$recent" </dev/null >&2
+    fi
     printf '%s\n' "failed: the harness's environment — install a python3, 3.9 or newer, then run: SPHarness/sph setup" >&2
     exit 2
 fi
