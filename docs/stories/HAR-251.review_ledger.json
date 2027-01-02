@@ -62,6 +62,22 @@
       "effects": {
         "F-006": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "f777412c842860f6c7cbdf6f29334f5a29921122",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {}
     }
   ],
   "findings": [
