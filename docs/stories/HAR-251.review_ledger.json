@@ -1,0 +1,202 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "10d86e9eb999876400121843a65a4e827132a55e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/README.md:70",
+      "title": "[discuss] Principle: the README tells a person whose files are behind to run git's bare update, and does not say that it leaves a commit made inside `SPHarness/` behind",
+      "note": "Principle 2, \"Nothing that matters is merged or lost without the user knowing\", forbids \"a dropped piece of work that the user was not told of\". Both READMEs say \"When it answers that it cannot open `setup`, paste the whole line above\", with no warning, while install.md (line 539) says that this line \"leaves a commit made inside `SPHarness/` behind without a word\". It matters once per machine, and only when a commit was made inside SPHarness/. To decide: (1) the fix: add to both READMEs, whose text you approved, a short sentence that says to push such a commit first; or (2) keep the text as it is, and the breach is recorded as accepted.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/README.md:70",
+      "reproduces_when": "A machine whose SPHarness/ is older than this command and holds an unpushed local commit: after a git pull, `SPHarness/sph setup` cannot open `setup`, and the person pastes the whole line as the README says. `git submodule update --init SPHarness` then checks out the recorded commit and says nothing of theirs",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: one sentence in both READMEs, right after \"paste the whole line above.\": \"If you made a commit inside `SPHarness/`, push it first: that line would leave it behind without telling you.\""
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/setup_checkout.py:114",
+      "title": "On Ctrl-C during step 2, 3 or 4, the step's message is a bare `error: `: the fallback 'it was interrupted' can never be used",
+      "note": "Leftover: the branch 'it was interrupted' is never reached, because `cut` is an exception object, always truthy, and the text of a KeyboardInterrupt is empty. Fix: `str(cut) or 'it was interrupted'`. Not must-fix: the exit code and the `failed:` line are right, and the person has just pressed Ctrl-C.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_checkout.py:114",
+      "reproduces_when": "Ctrl-C while `SPHarness/sph setup` waits on the move of the files, the second environment setup, the render of the agents or the project check",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/harness_submodule.py:369",
+      "title": "`main`, `update` verb — unhandled: `SPHarness` in conflict in the index is answered `updated` when nothing moved",
+      "note": "Raised to must-fix: the contract of the new verb asks for `kept` \"for all that `update` could not move\", and here it answers `updated` and names a commit that is not checked out. `recorded()` (line 96) returns the first index entry, the merge base in a conflict; git skips an unmerged submodule with exit 0, and line 237 reports success. The code is at lines 92-101 and 231-237: the file has no line 369. Fix: answer `kept` and say that SPHarness is in conflict.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_submodule.py:231",
+      "reproduces_when": "A git pull or a merge of the base ends with a submodule conflict on SPHarness, both sides having moved the harness, and the person runs `SPHarness/sph setup` before solving it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/setup_checkout.py:78",
+      "title": "`_start`, used for the second `harness_env.py --setup` (line 134) — unhandled: Ctrl-C while that child rebuilds the environment",
+      "note": "Raised to should-fix: `subprocess.run` kills the child on Ctrl-C, so the cleanup of `_set_aside` (harness_env.py:554-561), which puts the former environment back, does not run. The environment that all the worktrees share stays half built until the next setup. Nothing is lost: running `SPHarness/sph setup` again repairs it (`_recover`), and the `failed:` line says to run it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_checkout.py:78",
+      "reproduces_when": "The version just fetched needs a newer Python, so the second step 1 builds .sph/venv again, and the person presses Ctrl-C during its venv or pip",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "nice-to-have",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_sph.py:163",
+      "title": "`test_setup_finds_a_python` runs the whole chain of real scripts with coverage, for lines already measured elsewhere",
+      "note": "Cheaper: add `@pytest.mark.usefixtures(\"unmeasured\")` to this test, as test_worktree_setup.py:52 and test_chain.py:62 do. It proves a shell script, and the Python scripts that it starts have tests of their own.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
