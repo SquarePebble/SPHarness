@@ -43,7 +43,8 @@ missing where it is required, or empty, is a refusal (exit 1).
   ``known``: a question of the same
   task and phase, with the same words and the same options, that a phase still waits on is there already, whatever its
   spaces, its line ``Why asked:`` and what follows its options, ``Recommended:`` for instance — open, or settled with its answer not sent yet, whose
-  answer is then to be sent, not asked again. The entry takes the ``--number`` given, the phase's latest, and the marks
+  answer is then to be sent, not asked again, but for the user's yes to "Finish the task?", never sent
+  (``SPHarness/docs/lead-epic.md``, "Before a merge"). The entry takes the ``--number`` given, the phase's latest, and the marks
   given that it lacks (a mark is never taken away); a text that says something else beside its words and its options
   takes the place of the old one, kept in ``repeats``; the explanation then goes, but when only what ends the message,
   after its last question, differs; an answer not sent, whoever gave it, is dropped (kept in ``notes``), and the question

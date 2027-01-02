@@ -95,7 +95,10 @@ you lead:
    settled and never sent, are sent first, each marked `sent` once its
    message reached the phase. One is never sent: the user's yes to "Finish the
    task?", the trace of a merge that the session before you had started ("Before a
-   merge"). Look at the pull request. When it is not merged, show the card again, and
+   merge"). Do step 2 before you do anything about it, then look for that finish, which
+   may still run: `pgrep -fl '[f]inish_task.py.*<worktree>'` prints a line when it does.
+   Wait for its end then, and show no card: a "no" would not stop it. Once none runs,
+   look at the pull request. When it is not merged, show the card again, and
    record the new answer with `correct`. When it is merged and the worktree of the task
    is still there, ask the user on a card whether to clean up, then start the finish
    again: it merges nothing more. When nothing is left, `withdraw` it.
@@ -427,7 +430,8 @@ The ledger holds five kinds of entries:
   carries that the entry lacked; what that message said before its questions is
   in the `notes`. A repeat of a question settled and not sent yet stays
   `settled`: send its answer, never ask it again, though the reason of
-  its recommendation changed. When the phase now recommends another option, or its
+  its recommendation changed. The yes to "Finish the task?" is never sent: the finish
+  that you run answers it ("Before a merge"). When the phase now recommends another option, or its
   recommendation cannot be read, the question is asked again: the answer, given on
   what the phase said before, is dropped, and kept in the `notes`. Other answers
   and instructions may rest on it: `show --rests-on Q-<n>` lists them. Hold back
@@ -554,8 +558,8 @@ git. In `epic_state.py`'s answer, `context` gives the size of your conversation,
 in this conversation, or when 100,000 more were added since you last did. After a
 summary of your conversation, `/compact` included, it is the first time again.
 
-While a discussion is open, wait for its end. Else go through the round, but put
-up no card, even while the user answers the waiting questions one after the
+While a discussion is open, or a finish that you started runs, wait for its end.
+Else go through the round, but put up no card, even while the user answers the waiting questions one after the
 other: an open card leaves no place to type `/clear`, and the questions stay in
 the ledger. Then:
 
@@ -639,7 +643,9 @@ act on its `status`:
   message. It fixes what blocks, then asks "Finish the task?" again: a new question,
   which needs a new yes;
 - **`error`**, or an answer with no JSON object: show it on a card, `Try again`, which
-  starts the same finish again, or `Stop here`.
+  starts the same finish again, or `Stop here`. When it says that another finish is
+  running in the worktree, offer neither: wait for the end of that one. When the same
+  error comes back, name the two ways left, below, on the card.
 
 **When Claude Code refuses the start**, do not get the merge done another way. Tell the
 user, with the one step: type here `merge pull request <P>`. These words start the
@@ -648,8 +654,10 @@ finish again. Refused again, try nothing more, and name the two ways left:
 - type `finish the task` in the session of the task, which you name; a phase run as a
   process has none;
 - merge the pull request on GitHub, then type here `clean up after the merge of #<P>`.
-  These words start the finish again, which then merges nothing. If that is refused too,
-  give the user the command of the finish, to run in a terminal on the main checkout.
+  These words start the finish again, which then merges nothing. If that fails too, the
+  user types `finish the task` in the session of the task. When it has none, the clean-up
+  stays in your to-dos, with the worktree and the branch, and you start it again when
+  they say so: tell them.
 
 **In the ledger** of an epic, the yes is recorded with `settle --by user` before the
 start, and never marked `sent`. `withdraw` it, for no phase waits for it, once the finish
@@ -665,7 +673,9 @@ these four things hold:
 - `before_merge.py` answers `clear`;
 - its `review` does not say `unreviewed`.
 
-Else, as after a `/clear`, show the card.
+Else, as after a `/clear`, show the card. That yes counts for one finish: after a
+`blocked` one, `lift` the order, and the card is shown when the phase asks again, for
+the user has not seen what was corrected since.
 
 ## After a plan
 
